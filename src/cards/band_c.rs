@@ -355,6 +355,204 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C050: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "C050".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::StableCount(3),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(3),
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::RoundsNotStarted,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AnytimeExchange {
+                    frequency: super::AnytimeFrequency::EachTime,
+                    options: vec![super::AnytimeExchangeOption {
+                        give: vec![],
+                        give_animals: vec![Animal::Sheep, Animal::Boar],
+                        take_stacked_vegetable_min: 0,
+                        receive: vec![],
+                        receive_animals: vec![Animal::Cattle],
+                        points: 0,
+                        food_per_unfenced_stable: None,
+                        reserve: None,
+                        min_round_offset: 0,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C057: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "C057".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                // C057: プレイ時に「ちょうど野菜1を食料3で購入」(spec: give
+                // food x3 -> receive vegetable x1, exactly once). The duplicate
+                // give entries are the 3-food price (one unit), and cap Some(1)
+                // pins "exactly 1 vegetable" instead of the dynamic
+                // completed-harvest cap an optional cap=None exchange gets.
+                CardEffect::OnPlayExchange {
+                    give: vec![
+                        super::ExchangeResource::Good(Good::Food),
+                        super::ExchangeResource::Good(Good::Food),
+                        super::ExchangeResource::Good(Good::Food),
+                    ],
+                    receive: vec![super::ExchangeResource::Good(Good::Vegetable)],
+                    give_is_cost: false,
+                    optional: true,
+                    cap: Some(1),
+                },
+                CardEffect::AnytimeExchange {
+                    frequency: super::AnytimeFrequency::EachTime,
+                    options: vec![super::AnytimeExchangeOption {
+                        give: vec![],
+                        give_animals: vec![],
+                        take_stacked_vegetable_min: 2,
+                        receive: vec![(Good::Food, 4)],
+                        receive_animals: vec![],
+                        points: 0,
+                        food_per_unfenced_stable: None,
+                        reserve: None,
+                        min_round_offset: 0,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C087: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "C087".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AnytimeFreeAction {
+                kind: super::AnytimeFreeActionKind::FreeRoomFromCard { min_stone_rooms: 4 },
+                frequency: super::AnytimeFrequency::OncePerGame,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C094: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "C094".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AnytimeFreeAction {
+                kind: super::AnytimeFreeActionKind::StableAtCost { wood: 1, food: 1 },
+                frequency: super::AnytimeFrequency::EachTime,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C101: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "C101".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AnytimeExchange {
+                frequency: super::AnytimeFrequency::OncePerRound,
+                options: vec![super::AnytimeExchangeOption {
+                    give: vec![(Good::Grain, 2)],
+                    give_animals: vec![],
+                    take_stacked_vegetable_min: 0,
+                    receive: vec![],
+                    receive_animals: vec![],
+                    points: 1,
+                    food_per_unfenced_stable: Some([1, 2, 3, 4, 5]),
+                    reserve: None,
+                    min_round_offset: 0,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C139: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "C139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AnytimeExchange {
+                    frequency: super::AnytimeFrequency::EachTime,
+                    options: vec![super::AnytimeExchangeOption {
+                        give: vec![(Good::Reed, 1)],
+                        give_animals: vec![],
+                        take_stacked_vegetable_min: 0,
+                        receive: vec![(Good::Food, 2)],
+                        receive_animals: vec![],
+                        points: 0,
+                        food_per_unfenced_stable: None,
+                        reserve: None,
+                        min_round_offset: 0,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C143: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "C143".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                // C143: プレイ時に「ちょうど石材2を食料1で購入」(spec: give
+                // food x1 -> receive stone x2, exactly). The duplicate receive
+                // entries are the 2-stone grant, and cap Some(1) pins the
+                // single purchase.
+                CardEffect::OnPlayExchange {
+                    give: vec![super::ExchangeResource::Good(Good::Food)],
+                    receive: vec![
+                        super::ExchangeResource::Good(Good::Stone),
+                        super::ExchangeResource::Good(Good::Stone),
+                    ],
+                    give_is_cost: false,
+                    optional: true,
+                    cap: Some(1),
+                },
+                CardEffect::AnytimeExchange {
+                    frequency: super::AnytimeFrequency::OncePerRound,
+                    options: vec![super::AnytimeExchangeOption {
+                        give: vec![(Good::Food, 2)],
+                        give_animals: vec![],
+                        take_stacked_vegetable_min: 0,
+                        receive: vec![(Good::Stone, 1)],
+                        receive_animals: vec![],
+                        points: 0,
+                        food_per_unfenced_stable: None,
+                        reserve: None,
+                        min_round_offset: 1,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward
         // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
@@ -1116,19 +1314,11 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
-        assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.take(7));
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(

@@ -343,6 +343,11 @@ impl CardRegistryBuilder {
         // For Step 1, we index based on CardEffect variants present
         for effect in &self.cards[index].effects {
             let kind = match effect {
+                // Anytime free-action chapter: no dispatcher event kind; the
+                // owner triggers them through FreeAction::CardExchange /
+                // CardFreeAction outside the phase dispatcher.
+                crate::cards::CardEffect::AnytimeExchange { .. }
+                | crate::cards::CardEffect::AnytimeFreeAction { .. } => continue,
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
@@ -619,6 +624,22 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::AnytimeExchange { options, .. } => options
+                            .iter()
+                            .flat_map(|o| {
+                                o.receive
+                                    .iter()
+                                    .map(|&(_, a)| a)
+                                    .chain(std::iter::once(o.points))
+                                    .chain(o.food_per_unfenced_stable.iter().flatten().copied())
+                                    .chain(o.reserve.as_ref().map(|r| r.amount))
+                                    .chain(std::iter::once(
+                                        u32::try_from(o.receive_animals.len()).unwrap_or(0),
+                                    ))
+                            })
+                            .max()
+                            .unwrap_or(1),
+                        crate::cards::CardEffect::AnytimeFreeAction { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }

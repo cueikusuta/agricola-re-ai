@@ -533,6 +533,25 @@ pub enum FreeAction {
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
     },
+    /// Card-driven anytime conversion (B032/B069/B080/B104/B157/C050/C057/C101/
+    /// C139/C143/D060/D106/D122/D162): resolve `option` of the played card's
+    /// `CardEffect::AnytimeExchange`. The engine validates the option index,
+    /// the per-round / per-game use period, the payment resources and the
+    /// round gate, so an unpayable or exhausted option is rejected instead of
+    /// half-applied. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and the replay hash stay unchanged.
+    CardExchange {
+        card_id: String,
+        option: usize,
+    },
+    /// Card-driven worker-free construction/renovation
+    /// (C087/C094/D013/D087/E013/E014). `cell` is the farm cell to build on
+    /// for the build kinds and `None` for the renovation kinds. Appended at
+    /// the enum tail for the same compatibility reasons as `CardExchange`.
+    CardFreeAction {
+        card_id: String,
+        cell: Option<usize>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -2166,6 +2185,195 @@ impl Game {
         probe.apply_free(player, free.clone())
     }
 
+    /// Bounded candidate list of the card-driven anytime conversions and
+    /// worker-free constructions `player` may trigger RIGHT NOW, in the same
+    /// position as the existing fireplace/cooking free actions: the engine
+    /// offers them to the human UI and to any candidate-narrowing caller, and
+    /// every entry is independently re-validated by `apply_free` (this list
+    /// never defines legality by itself).
+    ///
+    /// The list is linear in played cards x printed options (plus at most one
+    /// build cell per construction card), so it cannot branch-combination
+    /// explode the AI search: a player holding every chapter card is offered
+    /// at most a few dozen free actions, each already fully specified.
+    pub fn available_card_free_actions(&self, player: usize) -> Vec<FreeAction> {
+        use crate::cards::{AnytimeFreeActionKind, AnytimeFrequency, CardEffect as E};
+        if self.public.finished || self.pending.is_some() || player >= self.public.players.len() {
+            return Vec::new();
+        }
+        let p = &self.public.players[player];
+        let round = self.public.round;
+        let fewest_family = self
+            .public
+            .players
+            .iter()
+            .enumerate()
+            .all(|(i, other)| i == player || other.family > p.family);
+        let mut out = Vec::new();
+        for card_id in &p.played_cards {
+            let Some(card) = self.card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                match effect {
+                    E::AnytimeExchange { options, frequency } => {
+                        let exhausted = match frequency {
+                            AnytimeFrequency::OncePerRound => {
+                                self.public.card_uses.get(card_id).copied().unwrap_or(0) >= 1
+                            }
+                            AnytimeFrequency::OncePerGame => {
+                                self.public
+                                    .card_uses_game
+                                    .get(card_id)
+                                    .copied()
+                                    .unwrap_or(0)
+                                    >= 1
+                            }
+                            AnytimeFrequency::EachTime => false,
+                        };
+                        if exhausted {
+                            continue;
+                        }
+                        for (index, option) in options.iter().enumerate() {
+                            if option.min_round_offset > 0 {
+                                let unlock = p.anytime_unlock_rounds.get(card_id).copied();
+                                let unlocked = unlock.is_some_and(|u| round >= u);
+                                if !unlocked {
+                                    continue;
+                                }
+                            }
+                            let payable = option
+                                .give
+                                .iter()
+                                .all(|&(good, amount)| p.supply.get(good) >= amount)
+                                && option.give_animals.iter().all(|animal| {
+                                    p.pastures
+                                        .iter()
+                                        .any(|q| q.animal == Some(*animal) && q.quantity > 0)
+                                        || p.farm
+                                            .iter()
+                                            .any(|cell| cell.stable_animal == Some(*animal))
+                                        || p.pet == Some(*animal)
+                                });
+                            let stacked = option.take_stacked_vegetable_min == 0
+                                || p.farm.iter().any(|cell| {
+                                    matches!(
+                                        cell.tile,
+                                        Tile::Field {
+                                            crop: Some(Crop::Vegetable),
+                                            remaining
+                                        } if u32::from(remaining) >= option.take_stacked_vegetable_min
+                                    )
+                                });
+                            let reachable = option.reserve.as_ref().is_none_or(|reserve| {
+                                reserve
+                                    .offsets
+                                    .iter()
+                                    .any(|&offset| u32::from(round) + u32::from(offset) <= 14)
+                            });
+                            if payable && stacked && reachable {
+                                out.push(FreeAction::CardExchange {
+                                    card_id: card_id.clone(),
+                                    option: index,
+                                });
+                            }
+                        }
+                    }
+                    E::AnytimeFreeAction { kind, frequency } => {
+                        let exhausted = match frequency {
+                            AnytimeFrequency::OncePerRound => {
+                                self.public.card_uses.get(card_id).copied().unwrap_or(0) >= 1
+                            }
+                            AnytimeFrequency::OncePerGame => {
+                                self.public
+                                    .card_uses_game
+                                    .get(card_id)
+                                    .copied()
+                                    .unwrap_or(0)
+                                    >= 1
+                            }
+                            AnytimeFrequency::EachTime => false,
+                        };
+                        if exhausted {
+                            continue;
+                        }
+                        let first_room_cell = || {
+                            (0..FARM_CELLS).find(|&i| {
+                                matches!(p.farm[i].tile, Tile::Empty)
+                                    && !p.farm[i].stable
+                                    && neighbors(i)
+                                        .iter()
+                                        .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+                            })
+                        };
+                        let first_stable_cell =
+                            || (0..FARM_CELLS).find(|&i| stable_site_available(p, i));
+                        let action = match kind {
+                            AnytimeFreeActionKind::FreeRoomFromCard { min_stone_rooms } => {
+                                if p.house == House::Stone
+                                    && p.rooms()
+                                        >= usize::try_from(*min_stone_rooms).unwrap_or(usize::MAX)
+                                {
+                                    first_room_cell().map(|cell| FreeAction::CardFreeAction {
+                                        card_id: card_id.clone(),
+                                        cell: Some(cell),
+                                    })
+                                } else {
+                                    None
+                                }
+                            }
+                            AnytimeFreeActionKind::FreeRoom { min_rooms } => {
+                                if p.rooms() >= usize::try_from(*min_rooms).unwrap_or(usize::MAX) {
+                                    first_room_cell().map(|cell| FreeAction::CardFreeAction {
+                                        card_id: card_id.clone(),
+                                        cell: Some(cell),
+                                    })
+                                } else {
+                                    None
+                                }
+                            }
+                            AnytimeFreeActionKind::StableAtCost { wood, food } => {
+                                if p.supply.wood >= *wood && p.supply.food >= *food {
+                                    first_stable_cell().map(|cell| FreeAction::CardFreeAction {
+                                        card_id: card_id.clone(),
+                                        cell: Some(cell),
+                                    })
+                                } else {
+                                    None
+                                }
+                            }
+                            AnytimeFreeActionKind::TrowelRenovate => (p.house != House::Stone)
+                                .then(|| FreeAction::CardFreeAction {
+                                    card_id: card_id.clone(),
+                                    cell: None,
+                                }),
+                            AnytimeFreeActionKind::FreeRenovateToStone => (p.house == House::Clay)
+                                .then(|| FreeAction::CardFreeAction {
+                                    card_id: card_id.clone(),
+                                    cell: None,
+                                }),
+                            AnytimeFreeActionKind::RoomBuildIfFewestFamily => {
+                                if fewest_family && p.supply.reed >= 2 && can_build(p) {
+                                    first_room_cell().map(|cell| FreeAction::CardFreeAction {
+                                        card_id: card_id.clone(),
+                                        cell: Some(cell),
+                                    })
+                                } else {
+                                    None
+                                }
+                            }
+                        };
+                        if let Some(action) = action {
+                            out.push(action);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        out
+    }
+
     pub fn apply_free(&mut self, player: usize, free: FreeAction) -> Result<()> {
         if self.public.finished || player >= self.public.players.len() {
             return Err("not an active game/player".into());
@@ -3689,6 +3897,17 @@ impl Game {
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
+        // E014 伐採のこぎり: the owner may take the room-construction action
+        // only while EVERY other player has more family members. Evaluated
+        // before the mutable player borrow below.
+        let fewest_family = {
+            let me = &self.public.players[id];
+            self.public
+                .players
+                .iter()
+                .enumerate()
+                .all(|(i, other)| i == id || other.family > me.family)
+        };
         let p = &mut self.public.players[id];
         match act {
             FreeAction::ConvertCrop { good, quantity } => {
@@ -3755,10 +3974,334 @@ impl Game {
             } => {
                 rearrange_animals(p, pasture, stables, *pet)?;
             }
+            FreeAction::CardExchange { card_id, option } => {
+                resolve_card_exchange(
+                    &self.card_set,
+                    p,
+                    &mut self.public.card_uses,
+                    &mut self.public.card_uses_game,
+                    self.public.round,
+                    card_id,
+                    *option,
+                )?;
+            }
+            FreeAction::CardFreeAction { card_id, cell } => {
+                resolve_card_free_action(
+                    &self.card_set,
+                    p,
+                    &mut self.public.card_uses,
+                    &mut self.public.card_uses_game,
+                    fewest_family,
+                    card_id,
+                    *cell,
+                )?;
+            }
         }
         Ok(())
     }
 }
+/// Take one animal of `animal` off the owner's farm for a card payment
+/// (B104 夢羊病者 / B157 塩作り / C050 厩の庭). The source is chosen
+/// deterministically in the engine's usual order — a pasture holding the
+/// species, then a stable, then the pet slot — so the free action stays a
+/// small, hash-stable decision (the human UI may submit any legal explicit
+/// `AnimalLocation` through the existing animal free actions instead).
+fn take_one_farm_animal(p: &mut Player, animal: Animal) -> Result<()> {
+    if let Some(pasture) = p
+        .pastures
+        .iter_mut()
+        .find(|pasture| pasture.animal == Some(animal) && pasture.quantity > 0)
+    {
+        pasture.quantity -= 1;
+        if pasture.quantity == 0 {
+            pasture.animal = None;
+        }
+        return Ok(());
+    }
+    if let Some(cell) = p
+        .farm
+        .iter()
+        .position(|cell| cell.stable_animal == Some(animal))
+    {
+        p.farm[cell].stable_animal = None;
+        return Ok(());
+    }
+    if p.pet == Some(animal) {
+        p.pet = None;
+        return Ok(());
+    }
+    Err("player does not keep that animal on the farm".into())
+}
+
+/// Build one room on `cell` without paying resources (C087 左官屋 / D087 建築士).
+/// Site legality is the ordinary room rule; only the payment is waived.
+fn build_room_free(p: &mut Player, cell: usize) -> Result<()> {
+    if cell >= FARM_CELLS
+        || !matches!(p.farm[cell].tile, Tile::Empty)
+        || p.farm[cell].stable
+        || !neighbors(cell)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+    {
+        return Err("room location illegal".into());
+    }
+    p.farm[cell].tile = Tile::Room;
+    Ok(())
+}
+
+/// Resolve one option of a played card's `CardEffect::AnytimeExchange`
+/// (chapter: いつでも実行可能な任意変換). Validates the use period, the round
+/// gate, every payment and the reserve targets BEFORE anything is granted, so
+/// a rejected option never leaves a half-applied state (the caller's clone
+/// transaction is the second layer).
+fn resolve_card_exchange(
+    card_set: &crate::cards::CardSet,
+    p: &mut Player,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    round: u8,
+    card_id: &str,
+    option_index: usize,
+) -> Result<()> {
+    use crate::cards::{AnytimeFrequency, CardEffect};
+    let card = card_set.definition(card_id).ok_or("unknown card")?;
+    if !p.played_cards.iter().any(|id| id == card_id) {
+        return Err("card is not in the player's played area".into());
+    }
+    let (options, frequency) = card
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            CardEffect::AnytimeExchange { options, frequency } => Some((options, *frequency)),
+            _ => None,
+        })
+        .ok_or("card has no anytime exchange")?;
+    let option = options
+        .get(option_index)
+        .cloned()
+        .ok_or("unknown exchange option")?;
+    match frequency {
+        AnytimeFrequency::OncePerRound => {
+            if card_uses.get(card_id).copied().unwrap_or(0) >= 1 {
+                return Err("exchange already used this round".into());
+            }
+        }
+        AnytimeFrequency::OncePerGame => {
+            if card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+                return Err("exchange already used this game".into());
+            }
+        }
+        AnytimeFrequency::EachTime => {}
+    }
+    if option.min_round_offset > 0 {
+        let unlock = p
+            .anytime_unlock_rounds
+            .get(card_id)
+            .copied()
+            .ok_or("card has no recorded unlock round")?;
+        if round < unlock {
+            return Err("exchange is not unlocked yet".into());
+        }
+    }
+    // A reserve that only targets rounds past the last one would grant
+    // nothing: refuse it instead of accepting a silent no-op (D106 in round
+    // 13/14, where current + 2 has no round space left).
+    if let Some(reserve) = &option.reserve {
+        if reserve
+            .offsets
+            .iter()
+            .all(|&offset| u32::from(round) + u32::from(offset) > 14)
+        {
+            return Err("reserve targets no remaining round".into());
+        }
+    }
+    let stacked_cell = if option.take_stacked_vegetable_min > 0 {
+        Some(
+            p.farm
+                .iter()
+                .enumerate()
+                .find(|(_, cell)| {
+                    matches!(
+                        cell.tile,
+                        Tile::Field {
+                            crop: Some(Crop::Vegetable),
+                            remaining
+                        } if u32::from(remaining) >= option.take_stacked_vegetable_min
+                    )
+                })
+                .map(|(i, _)| i)
+                .ok_or("no field holds enough stacked vegetables")?,
+        )
+    } else {
+        None
+    };
+    for animal in &option.give_animals {
+        take_one_farm_animal(p, *animal)?;
+    }
+    for &(good, amount) in &option.give {
+        p.supply.pay(good, amount)?;
+    }
+    if let Some(cell) = stacked_cell {
+        if let Tile::Field { remaining, .. } = &mut p.farm[cell].tile {
+            *remaining -= 1;
+        }
+    }
+    for &(good, amount) in &option.receive {
+        p.supply.gain(good, amount);
+    }
+    for animal in &option.receive_animals {
+        let plan = crate::card_events::auto_animal_plan(p, *animal, 1);
+        place_animals(p, &plan, 1)?;
+        crate::card_events::award_animal_acquisition_bonuses(card_set, p)?;
+    }
+    if let Some(table) = option.food_per_unfenced_stable {
+        let unfenced = p
+            .farm
+            .iter()
+            .filter(|cell| cell.stable && !matches!(cell.tile, Tile::Pasture { .. }))
+            .count()
+            .min(table.len() - 1);
+        p.supply.gain(Good::Food, table[unfenced]);
+    }
+    if option.points > 0 {
+        p.bonus_points += i32::try_from(option.points).map_err(|_| "bonus points overflow")?;
+    }
+    if let Some(reserve) = &option.reserve {
+        for &offset in &reserve.offsets {
+            p.schedule_round_space_delivery(
+                round.saturating_add(offset),
+                card_id,
+                crate::model::RoundSpacePayload::Good {
+                    good: reserve.good,
+                    amount: reserve.amount,
+                },
+            );
+        }
+    }
+    match frequency {
+        AnytimeFrequency::OncePerRound => {
+            *card_uses.entry(card_id.to_owned()).or_insert(0) += 1;
+        }
+        AnytimeFrequency::OncePerGame => {
+            *card_uses_game.entry(card_id.to_owned()).or_insert(0) += 1;
+        }
+        AnytimeFrequency::EachTime => {}
+    }
+    Ok(())
+}
+
+/// Resolve one worker-free construction/renovation of a played card's
+/// `CardEffect::AnytimeFreeAction` (C087/C094/D013/D087/E013/E014).
+/// `fewest_family` is the E014 precondition evaluated by the caller (every
+/// other player has more family members than the owner).
+fn resolve_card_free_action(
+    card_set: &crate::cards::CardSet,
+    p: &mut Player,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    fewest_family: bool,
+    card_id: &str,
+    cell: Option<usize>,
+) -> Result<()> {
+    use crate::cards::{AnytimeFreeActionKind, AnytimeFrequency, CardEffect};
+    let card = card_set.definition(card_id).ok_or("unknown card")?;
+    if !p.played_cards.iter().any(|id| id == card_id) {
+        return Err("card is not in the player's played area".into());
+    }
+    let (kind, frequency) = card
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            CardEffect::AnytimeFreeAction { kind, frequency } => Some((*kind, *frequency)),
+            _ => None,
+        })
+        .ok_or("card has no anytime free action")?;
+    if let AnytimeFrequency::OncePerGame = frequency {
+        if card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+            return Err("free action already used this game".into());
+        }
+    }
+    if let AnytimeFrequency::OncePerRound = frequency {
+        if card_uses.get(card_id).copied().unwrap_or(0) >= 1 {
+            return Err("free action already used this round".into());
+        }
+    }
+    match kind {
+        AnytimeFreeActionKind::FreeRoomFromCard { min_stone_rooms } => {
+            if p.house != House::Stone
+                || p.rooms() < usize::try_from(min_stone_rooms).unwrap_or(usize::MAX)
+            {
+                return Err("stone house with enough rooms required".into());
+            }
+            build_room_free(p, cell.ok_or("build cell required")?)?;
+        }
+        AnytimeFreeActionKind::FreeRoom { min_rooms } => {
+            if p.rooms() < usize::try_from(min_rooms).unwrap_or(usize::MAX) {
+                return Err("not enough rooms yet".into());
+            }
+            build_room_free(p, cell.ok_or("build cell required")?)?;
+        }
+        AnytimeFreeActionKind::StableAtCost { wood, food } => {
+            if !stable_site_available(p, cell.ok_or("build cell required")?) {
+                return Err("stable location illegal".into());
+            }
+            p.supply.pay(Good::Wood, wood)?;
+            p.supply.pay(Good::Food, food)?;
+            p.farm[cell.expect("checked above")].stable = true;
+        }
+        AnytimeFreeActionKind::TrowelRenovate => {
+            if p.house == House::Stone {
+                return Err("stone is the final house".into());
+            }
+            let rooms = p.rooms() as u32;
+            if p.house == House::Wood {
+                // Printed per-room cost from a wooden house: stone + reed + food.
+                p.supply.pay(Good::Stone, rooms)?;
+                p.supply.pay(Good::Reed, rooms)?;
+                p.supply.pay(Good::Food, rooms)?;
+            } else {
+                // Printed per-room cost from a clay (brick) house: stone only.
+                p.supply.pay(Good::Stone, rooms)?;
+            }
+            p.house = House::Stone;
+        }
+        AnytimeFreeActionKind::FreeRenovateToStone => {
+            if p.house != House::Clay {
+                return Err("only a clay house can be reconstructed in stone".into());
+            }
+            let (_, good, extra_discount) =
+                renovation_target(p).ok_or("stone is the final house")?;
+            let cost = (p.rooms() as u32)
+                .saturating_sub(if good == Good::Stone {
+                    p.stone_cost_discount
+                } else {
+                    0
+                })
+                .saturating_sub(extra_discount);
+            p.supply.pay(good, cost)?;
+            p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
+            p.house = House::Stone;
+        }
+        AnytimeFreeActionKind::RoomBuildIfFewestFamily => {
+            if !fewest_family {
+                return Err("every other player must have more family members".into());
+            }
+            let cell = cell.ok_or("build cell required")?;
+            build_room(p, cell)?;
+        }
+    }
+    match frequency {
+        AnytimeFrequency::OncePerRound => {
+            *card_uses.entry(card_id.to_owned()).or_insert(0) += 1;
+        }
+        AnytimeFrequency::OncePerGame => {
+            *card_uses_game.entry(card_id.to_owned()).or_insert(0) += 1;
+        }
+        AnytimeFrequency::EachTime => {}
+    }
+    Ok(())
+}
+
 fn selected_round_space_card_set(
     card_set: &crate::cards::CardSet,
     card_id: &str,

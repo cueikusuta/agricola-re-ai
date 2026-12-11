@@ -435,6 +435,130 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D013: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "D013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AnytimeFreeAction {
+                kind: super::AnytimeFreeActionKind::TrowelRenovate,
+                frequency: super::AnytimeFrequency::EachTime,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D087: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "D087".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AnytimeFreeAction {
+                kind: super::AnytimeFreeActionKind::FreeRoom { min_rooms: 5 },
+                frequency: super::AnytimeFrequency::OncePerGame,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D106: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "D106".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AnytimeExchange {
+                frequency: super::AnytimeFrequency::EachTime,
+                options: vec![super::AnytimeExchangeOption {
+                    give: vec![(Good::Grain, 1)],
+                    give_animals: vec![],
+                    take_stacked_vegetable_min: 0,
+                    receive: vec![],
+                    receive_animals: vec![],
+                    points: 0,
+                    food_per_unfenced_stable: None,
+                    reserve: Some(super::AnytimeReserve {
+                        good: Good::Food,
+                        amount: 4,
+                        offsets: vec![2],
+                    }),
+                    min_round_offset: 0,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D122: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "D122".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AnytimeExchange {
+                    frequency: super::AnytimeFrequency::OncePerRound,
+                    options: vec![super::AnytimeExchangeOption {
+                        give: vec![(Good::Food, 2)],
+                        give_animals: vec![],
+                        take_stacked_vegetable_min: 0,
+                        receive: vec![(Good::Clay, 2)],
+                        receive_animals: vec![],
+                        points: 0,
+                        food_per_unfenced_stable: None,
+                        reserve: None,
+                        min_round_offset: 0,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D162: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "D162".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AnytimeExchange {
+                    frequency: super::AnytimeFrequency::EachTime,
+                    options: vec![
+                        super::AnytimeExchangeOption {
+                            give: vec![(Good::Clay, 2)],
+                            give_animals: vec![],
+                            take_stacked_vegetable_min: 0,
+                            receive: vec![(Good::Stone, 1)],
+                            receive_animals: vec![],
+                            points: 0,
+                            food_per_unfenced_stable: None,
+                            reserve: None,
+                            min_round_offset: 0,
+                        },
+                        super::AnytimeExchangeOption {
+                            give: vec![(Good::Clay, 3)],
+                            give_animals: vec![],
+                            take_stacked_vegetable_min: 0,
+                            receive: vec![(Good::Stone, 2)],
+                            receive_animals: vec![],
+                            points: 0,
+                            food_per_unfenced_stable: None,
+                            reserve: None,
+                            min_round_offset: 0,
+                        },
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

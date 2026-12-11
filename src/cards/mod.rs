@@ -1102,6 +1102,30 @@ pub enum CardEffect {
         space: Space,
         reed_discount_per_room: u32,
     },
+    /// Anytime (いつでも) free-action conversion chapter: resource ⇄
+    /// resource/food/animal/bonus-point/future-reservation exchange the owner
+    /// may trigger at any time through `engine::FreeAction::CardExchange`
+    /// (B032/B069/B080/B104/B157/C050/C057/C101/C139/C143/D060/D106/D122/D162).
+    /// Each printed exchange size/choice is one entry of `options`; an option
+    /// whose `give` goods (or `give_animals`, or a stacked field vegetable) are
+    /// not payable is simply not offered — no partial exchange ever runs.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    AnytimeExchange {
+        options: Vec<AnytimeExchangeOption>,
+        frequency: AnytimeFrequency,
+    },
+    /// Anytime (いつでも) worker-free construction/renovation chapter
+    /// (C087/C094/D013/D087/E013/E014), resolved through
+    /// `engine::FreeAction::CardFreeAction` as an in-turn free action with no
+    /// worker placement. The per-card use period rides the existing
+    /// `PublicState::card_uses` (per round) / `card_uses_game` (per game)
+    /// ledgers. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AnytimeFreeAction {
+        kind: AnytimeFreeActionKind,
+        frequency: AnytimeFrequency,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1137,6 +1161,96 @@ impl RoundFilter {
         }
         Ok(())
     }
+}
+
+/// Use period of an anytime card effect. The per-round ledger
+/// (`PublicState::card_uses`) is cleared at every round start, so `OncePerRound`
+/// resets automatically; `OncePerGame` uses the never-cleared
+/// `PublicState::card_uses_game`. `EachTime` is unlimited — every card's
+/// conversion consumes its `give` resources, so repeated use is bounded by the
+/// owner's stock (no infinite-loop path exists by construction; the chapter
+/// tests pin that).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeFrequency {
+    EachTime,
+    OncePerRound,
+    OncePerGame,
+}
+
+/// One printed option of a [`CardEffect::AnytimeExchange`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AnytimeExchangeOption {
+    /// Goods paid from the owner's supply.
+    pub give: Vec<(Good, u32)>,
+    /// Animals paid from the owner's farm, one of EACH listed type
+    /// (B104 夢羊病者: [sheep]; B157 塩作り: one of sheep/boar/cattle as three
+    /// separate options; C050 厩の庭: [sheep, boar]).
+    pub give_animals: Vec<Animal>,
+    /// Take the top vegetable off a field holding at least
+    /// `take_stacked_vegetable_min` stacked vegetables (C057 生野菜).
+    pub take_stacked_vegetable_min: u32,
+    /// Goods granted to the owner's supply.
+    pub receive: Vec<(Good, u32)>,
+    /// Animals granted to the owner's farm, placed deterministically
+    /// (`card_events::auto_animal_plan`: free pasture capacity, then an
+    /// empty stable, then the pet slot, then discarded) — B104 夢羊病者's
+    /// boar and C050 厩の庭's cattle.
+    pub receive_animals: Vec<Animal>,
+    /// Bonus points granted immediately (B032 煮沸釜 / C101 屋台の所有者).
+    pub points: u32,
+    /// Food granted per unfenced stable on the owner's farm, table index 0..=4
+    /// (C101 屋台の所有者: 1/2/3/4/5). Five stables can never stand on a farm
+    /// (the 2016 limit is four), so the 0-4 table is exhaustive.
+    pub food_per_unfenced_stable: Option<[u32; 5]>,
+    /// Goods reserved on future round spaces, collected by this same card at
+    /// those rounds' start (B069/B157/D106).
+    pub reserve: Option<AnytimeReserve>,
+    /// Round offset from the round the card was PLAYED after which this option
+    /// unlocks (C143 石買い付け人: 1 = from the next round). 0 = no gate.
+    pub min_round_offset: u8,
+}
+
+/// Goods a conversion reserves on future round spaces (offsets from the round
+/// the conversion is used in, same convention as
+/// [`CardEffect::OnPlayPlaceOnRoundSpaces`]). Rounds past 14 are dropped by
+/// [`crate::model::Player::schedule_round_space_delivery`], and the candidate
+/// generator refuses options whose every offset is already past the last round
+/// (D106 in round 13/14), so a conversion never promises an unreachable grant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AnytimeReserve {
+    pub good: Good,
+    pub amount: u32,
+    pub offsets: Vec<u8>,
+}
+
+/// Worker-free construction/renovation kinds of
+/// [`CardEffect::AnytimeFreeAction`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeFreeActionKind {
+    /// C087 左官屋: build the stone room carried on the card for free (no
+    /// resources), once the owner's house is stone with at least
+    /// `min_stone_rooms` rooms. Once per game.
+    FreeRoomFromCard { min_stone_rooms: u32 },
+    /// D087 建築士: build one room for free (no resources), once the owner has
+    /// at least `min_rooms` rooms. Once per game.
+    FreeRoom { min_rooms: u32 },
+    /// C094 厩掃除人: build one stable at the printed alternate cost instead of
+    /// the ordinary 2 wood (wood 1 + food 1 on the printed card). Any time.
+    StableAtCost { wood: u32, food: u32 },
+    /// D013 こて: renovate to a stone house at the printed per-room cost —
+    /// wood house: stone 1 + reed 1 + food 1 per room; clay house: stone 1 per
+    /// room. Any time.
+    TrowelRenovate,
+    /// E013 石の家改築: renovate a clay (brick) house to stone at the normal
+    /// renovation cost (1 reed + stone per room, discounts apply). Any time.
+    FreeRenovateToStone,
+    /// E014 伐採のこぎり: take the room-construction action (normal cost) when
+    /// every OTHER player has more family members than the owner. Any time.
+    RoomBuildIfFewestFamily,
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1466,6 +1580,8 @@ impl CardEffect {
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
             CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::AnytimeExchange { .. } => "anytime_exchange",
+            CardEffect::AnytimeFreeAction { .. } => "anytime_free_action",
         }
     }
 }
@@ -1538,6 +1654,12 @@ pub enum CountKind {
     MajorImprovementsBottomRow,
     /// Number of sown fields (fields with a crop planted).
     SownFields,
+    /// Number of rounds that have not started yet, including the current one's
+    /// remainder — C050 厩の庭 pays 1 food per round space that had not begun
+    /// when the card was played (14 - current round). Evaluated by the play
+    /// dispatcher, which knows the round; the hand-less legacy projection
+    /// never fires it.
+    RoundsNotStarted,
 }
 
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
@@ -1722,6 +1844,10 @@ pub enum CardRequirement {
     /// Appended as the final variant so existing variants' serialized
     /// representation is unaffected.
     RoundIn(RoundFilter),
+    /// C050 厩の庭 (Stable Yard): at least `n` stables standing on the farm
+    /// (the 2016 farm limit is four). Appended as the final variant so
+    /// existing variants' serialized representation is unaffected.
+    StableCount(u8),
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1805,6 +1931,15 @@ pub enum ScoreBonusRule {
     /// 2 at 6+). Appended at the enum tail so existing serde variants and
     /// saved-game bytes are unchanged.
     VegetablesFifthSixth,
+    /// D060 大製陶所 (Large Pottery): at end scoring, the amount paired with
+    /// the highest threshold the owner's stock of `good` reaches (printed:
+    /// 3/5/6/7 clay -> 1/2/3/4 points), else 0. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    ResourceThresholds {
+        good: Good,
+        thresholds: [u32; 4],
+        amounts: [u32; 4],
+    },
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2070,6 +2205,26 @@ impl CardSet {
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
                         | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        // Anytime chapter: a non-zero receive amount is the
+                        // smallest unit that can ever be granted by any option,
+                        // so the deck-wide 0..=30 sanity window still applies.
+                        // receive_animals also counts as a grant (1 per animal).
+                        CardEffect::AnytimeExchange { options, .. } => options
+                            .iter()
+                            .flat_map(|o| {
+                                o.receive
+                                    .iter()
+                                    .map(|&(_, a)| a)
+                                    .chain(std::iter::once(o.points))
+                                    .chain(o.food_per_unfenced_stable.iter().flatten().copied())
+                                    .chain(o.reserve.as_ref().map(|r| r.amount))
+                                    .chain(std::iter::once(
+                                        u32::try_from(o.receive_animals.len()).unwrap_or(0),
+                                    ))
+                            })
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::AnytimeFreeAction { .. } => 1,
                         // Round-space placement (A019/A044/A047/B020/D043):
                         // the payoff is per payload, so the largest payload
                         // amount bounds the sanity check; a field-tile
@@ -2685,6 +2840,9 @@ pub fn can_play(
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
+            CardRequirement::StableCount(n) => {
+                player.farm.iter().filter(|c| c.stable).count() >= usize::from(*n)
+            }
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no
             // crop and no C006 stone (a stone field counts as sown).
             CardRequirement::MinimumEmptyFields(min) => {
@@ -2859,6 +3017,10 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         major_improvements_bottom_row(player) as u32
                     }
                     CountKind::SownFields => sown_field_count(player) as u32,
+                    // Round-conditioned: the hand-less legacy projection has no
+                    // round context, so it grants nothing (the play dispatcher
+                    // evaluates it; same contract as OnPlayGainIfRound).
+                    CountKind::RoundsNotStarted => 0,
                 };
                 let bonus = count
                     .checked_mul(*amount)
@@ -3381,6 +3543,20 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         3 => 3,
                         _ => 5,
                     }
+                }
+                ScoreBonusRule::ResourceThresholds {
+                    good,
+                    thresholds,
+                    amounts,
+                } => {
+                    let held = player.supply.get(*good);
+                    thresholds
+                        .iter()
+                        .zip(amounts.iter())
+                        .rev()
+                        .find(|&(&threshold, _)| held >= threshold)
+                        .map(|(&_, &amount)| amount as i32)
+                        .unwrap_or(0)
                 }
                 ScoreBonusRule::FullPastures => player
                     .pastures

@@ -722,6 +722,10 @@ fn card_priority(
     let horizon = i64::from(15u8.saturating_sub(round)).min(5);
     for effect in &card.effects {
         value += match effect {
+                // Anytime free-action chapter: not exercised by the heuristic
+                // valuation (the free action itself is a separate decision).
+                                CardEffect::AnytimeExchange { .. }
+                                | CardEffect::AnytimeFreeAction { .. } => 0,
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
@@ -881,6 +885,7 @@ fn card_priority(
                         crate::cards::CountKind::ClayRooms => 1, // ~1 clay room after upgrade
                         crate::cards::CountKind::Improvements => 3, // ~3 improvements (base + 2 minor)
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
+                        crate::cards::CountKind::RoundsNotStarted => 7, // ~half the game left
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
                     };

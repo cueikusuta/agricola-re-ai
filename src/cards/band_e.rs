@@ -181,6 +181,32 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E013: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "E013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![CardEffect::AnytimeFreeAction {
+                kind: super::AnytimeFreeActionKind::FreeRenovateToStone,
+                frequency: super::AnytimeFrequency::EachTime,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E014: いつでも変換 / ワーカーなし自由アクション章
+        CardDefinition {
+            use_limit: None,
+            id: "E014".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AnytimeFreeAction {
+                kind: super::AnytimeFreeActionKind::RoomBuildIfFewestFamily,
+                frequency: super::AnytimeFrequency::EachTime,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E055 石の堰 (Stone Weir): cost 1 stone, 1 bonus point, prerequisites
         // 2 occupations. Each time the owner uses the Fishing accumulation
         // space with 0/1/2/3 food standing on it, gain an additional 4/3/2/1
