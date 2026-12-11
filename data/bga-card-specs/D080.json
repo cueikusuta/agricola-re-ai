@@ -83,7 +83,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V01/V02 remaining)"
+      "the wiki reports 1 wood / 1 food as an alternative cost; the printed base resource cost is not stated",
+      "effects[0].conditions: predicate for 'improvement costs 2+ clay' not in vocabulary",
+      "effects[0].trigger: after_improvement includes this card itself? needs clarification"
     ],
     "test_case_ids": [
       "D080-pay-wood-build-clay-improvement",
@@ -93,6 +95,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "V08 (spend 1 fence from supply cost) resolved via play.cost_expr; remaining gaps: V01/V02."
+    "notes": "Cost: 1 wood OR 1 food (OR cost, Stage 1). Effect: When building an improvement costing 2+ clay, gain 1 stone. Passes to left neighbor. Ledger has cost=unknown and cost_alternative='1 木/1 飯'."
   }
 }

@@ -106,8 +106,10 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
+    ],
     "test_case_ids": [
       "A020-normal",
       "A020-boundary"
@@ -115,6 +117,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "notes": "Immediately plow up to 2 fields."
   }
 }

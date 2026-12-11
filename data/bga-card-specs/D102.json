@@ -81,7 +81,10 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V01 remaining)"
+      "play.cost: the ledger records cost=none, but the wiki lists 'return or cook 1 pig' as the cost; the printed base cost stays open and no cost_expr is recorded until that conflict is resolved",
+      "effects[0].trigger: returning_home_phase は語彙に追加されたが、『各帰宅フェイズの開始時』の正確なタイミング（収穫のないラウンドも含むか、人物帰還前か後か）",
+      "effects[0].steps[0].params.kind=other: return_stable_for_resources_and_action の詳細仕様（厩の選択・既に動物がいる厩は返却不可か・小進歩アクションの即時実行か保留か）",
+      "classification: 段階3（帰宅フェイズ・はじめ）だが、厩返却の制約条件と小進歩アクション付与のメカニクスが語彙外"
     ],
     "test_case_ids": [
       "D102-home-phase-return-stable-gain-resources",

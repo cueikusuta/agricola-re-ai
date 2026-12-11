@@ -310,7 +310,16 @@ def run() -> int:
                 if cases:
                     raise ValueError("test case references are not present")
             if status == "bga_checked":
-                unresolved_cost = play["cost"] is None and play.get("cost_expr") is None
+                # play.cost may stay null only when cost_expr carries the whole cost.
+                # A card that still lists an "alternative cost" has no known base cost
+                # and must stay fail closed.
+                unresolved_cost = (
+                    play["cost"] is None
+                    and (
+                        play.get("cost_expr") is None
+                        or play.get("alternative_cost_notes") is not None
+                    )
+                )
                 unresolved_other_play_field = any(
                     play[key] is None for key in ("prerequisites", "printed_points")
                 )
