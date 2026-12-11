@@ -16,3 +16,14 @@
 - 再開はこの節の「現在地」から。章ごとに commit と push を行う。
 - 共通条件: PRは作成まででマージしない。効果の扱いが決まらないカードは決めず、文献要約を添えて
   人間への質問チェックリストに残す。
+
+## DeepAI — 台帳と実装状況の突合（C帯21枚、ブランチ `research/deepai-ledger-status-21`）
+
+- 基点: `origin/main` = `6650320`。成果物: `result-deepai-ledger-status-21.md`。**コード・効果・テストは変更しない。**
+- 対象: C004 C005 C007 C055 C063 C068 C083 C142 C017 C076 C106 C111 C116 C147 C006 C066 C002 C013 C064 C067 C141 の21枚。
+- 現在地: 全章完了。PR を作成し、Actions の結果を待つ。**マージしない。**
+- 第1章: 台帳21行を更新（tested 17 / implemented 3 / in_progress 1）。従来は21枚すべて `not_started`。
+- 第2章: 仕様JSON 14枚を更新。C006/C007 は PR #406、C076 は PR #473 が同ファイルを変更中のため仕様JSONは触らず、台帳のみ更新。
+- 第3章: 検証: 仕様ゲート `errors: []` / ブロッカー `problems: []` / カタログ `errors: []` / BGA Python 26 tests OK / builder 3 tests OK / `cargo fmt --check` OK。
+- 第4章: 原因は `scripts/collect_bga_card_data.py:322-326` のID文字列走査。台帳はレジストリ由来に変えるのが望ましい（本PRの範囲外）。
+- 再開はこの節の「現在地」から。章ごとに commit と push を行う。

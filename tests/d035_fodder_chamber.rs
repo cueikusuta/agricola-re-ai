@@ -11,10 +11,7 @@ use agricola_re_ai::model::{Animal, Pasture, Player};
 
 fn d035_set(players: usize) -> CardSet {
     CardSet {
-        definitions: verified_band_d_cards()
-            .into_iter()
-            .filter(|card| card.id == "D035")
-            .collect(),
+        definitions: verified_band_d_cards(),
     }
     .projected_for_players(players)
     .unwrap_or_else(|e| panic!("D035 must project for {players} players: {e}"))

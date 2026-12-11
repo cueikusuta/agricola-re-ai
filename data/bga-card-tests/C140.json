@@ -16,110 +16,18 @@
       }
     },
     {
-      "id": "C140-bake-bread-at-meetingplace-with-resources",
+      "id": "C140-substitution-pending",
       "scope": "effect_only",
       "setup": {
-        "grain": 1,
-        "has_baking_improvement": true
+        "grain": 1
       },
       "action": {
-        "use_space": "meeting_place",
-        "choose_bake_bread_instead": true
+        "use_space": "minor_improvement_action"
       },
       "expected": {
-        "action_taken": "bake_bread",
-        "grain_delta": -1,
-        "food_delta": 2,
-        "space_occupied": true
+        "review_status": "needs_resolution"
       },
-      "notes": "Player with grain and baking improvement can choose Bake Bread instead of Minor Improvement at MeetingPlace"
-    },
-    {
-      "id": "C140-bake-bread-at-meetingplace-no-grain",
-      "scope": "effect_only",
-      "setup": {
-        "grain": 0,
-        "has_baking_improvement": true
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "choose_bake_bread_instead": true
-      },
-      "expected": {
-        "action_allowed": false,
-        "notes": "Bake Bread alternative not available without grain"
-      },
-      "notes": "Bake Bread requires grain; substitution not offered when grain=0"
-    },
-    {
-      "id": "C140-bake-bread-at-meetingplace-no-oven",
-      "scope": "effect_only",
-      "setup": {
-        "grain": 1,
-        "has_baking_improvement": false
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "choose_bake_bread_instead": true
-      },
-      "expected": {
-        "action_allowed": false,
-        "notes": "Bake Bread alternative not available without baking improvement"
-      },
-      "notes": "Bake Bread requires a baking improvement (oven/hearth); substitution not offered when none"
-    },
-    {
-      "id": "C140-bake-bread-at-major-improvement-space",
-      "scope": "effect_only",
-      "setup": {
-        "grain": 1,
-        "has_baking_improvement": true
-      },
-      "action": {
-        "use_space": "major_improvement",
-        "detail": "play_minor",
-        "choose_bake_bread_instead": true
-      },
-      "expected": {
-        "action_taken": "bake_bread",
-        "grain_delta": -1,
-        "food_delta": 2,
-        "space_occupied": true
-      },
-      "notes": "MajorImprovement space with PlayMinor detail also counts as Minor Improvement action"
-    },
-    {
-      "id": "C140-bake-bread-consumes-action-slot",
-      "scope": "effect_only",
-      "setup": {
-        "grain": 1,
-        "has_baking_improvement": true
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "choose_bake_bread_instead": true
-      },
-      "expected": {
-        "space_occupied": true,
-        "minor_improvement_not_taken": true
-      },
-      "notes": "Taking Bake Bread instead consumes the action slot; it's a replacement not an additional action"
-    },
-    {
-      "id": "C140-round-2-3-4-5-minor-improvement-grant",
-      "scope": "effect_only",
-      "setup": {
-        "round": 3,
-        "grain": 1,
-        "has_baking_improvement": true
-      },
-      "action": {
-        "round_minor_improvement_grant": true
-      },
-      "expected": {
-        "bake_bread_alternative_available": true
-      },
-      "notes": "In rounds 2/3/4/5 when gaining Minor Improvement action, Bake Bread alternative becomes available"
+      "notes": "Fail-closed: the Bake Bread substitution mechanic is not formalized (same class as B026)."
     }
   ]
 }

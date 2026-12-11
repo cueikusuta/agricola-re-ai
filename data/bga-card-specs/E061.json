@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. Implemented in band_e.rs (E061, Prerequisite MinimumCropFields grain 2, HarvestStartGain food 4). BGA wiki (cardlist_733, 2024/10) confirms prerequisite 小麦畑2 and unconditional harvest-start gain; the wiki writes レンガ for the clay cost, consistent with its other cards (e.g. A064 Barley Mill 1木+4レンガ), so ledger clay:2 is used."
+    "implementation_status": "not_started",
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }

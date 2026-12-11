@@ -19,11 +19,25 @@ fn all_band_cards(players: usize) -> Vec<CardDefinition> {
     defs.extend(verified_band_e_cards());
     defs.into_iter()
         .filter(|d| {
-            CardSet {
-                definitions: vec![d.clone()],
-            }
-            .projected_for_players(players)
-            .is_ok()
+            let eligible = !d.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    agricola_re_ai::cards::CardEffect::Prerequisite {
+                        rule: agricola_re_ai::cards::CardRequirement::MinimumPlayers(min)
+                    } if usize::from(*min) > players
+                ) || matches!(
+                    e,
+                    agricola_re_ai::cards::CardEffect::Prerequisite {
+                        rule: agricola_re_ai::cards::CardRequirement::MaximumPlayers(max)
+                    } if usize::from(*max) < players
+                )
+            });
+            eligible
+                && CardSet {
+                    definitions: vec![d.clone()],
+                }
+                .projected_for_players(players)
+                .is_ok()
         })
         .collect()
 }
@@ -463,6 +477,7 @@ fn c023_job_contract_prerequisite_and_dual_space_day_laborer_lessons() {
         &game.card_set,
         c023_def,
         &game.public.players[0],
+        game.public.round,
         0
     ));
 
@@ -481,6 +496,7 @@ fn c023_job_contract_prerequisite_and_dual_space_day_laborer_lessons() {
         &game.card_set,
         c023_def,
         &p_with_occ,
+        game.public.round,
         0
     ));
 

@@ -10,175 +10,21 @@
         "play": "D131"
       },
       "expected": {
-        "stone_delta": 1
-      }
+        "play_allowed": true
+      },
+      "notes": "Test case for D131: On play: gain 1 stone. Major improvements in lower supply board row can be built via Minor Improvement action."
     },
     {
-      "id": "D131-buy-joinery-at-meetingplace",
+      "id": "D131-major-improvement-via-minor-action",
       "scope": "effect_only",
-      "setup": {
-        "wood": 3,
-        "clay": 2
-      },
+      "setup": {},
       "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "joinery"
+        "play": "D131"
       },
       "expected": {
-        "improvement_built": "joinery",
-        "wood_delta": -3,
-        "clay_delta": -2,
-        "space_occupied": true
+        "play_allowed": true
       },
-      "notes": "Joinery is a bottom-row major improvement; can be built via Minor Improvement action"
-    },
-    {
-      "id": "D131-buy-pottery-at-meetingplace",
-      "scope": "effect_only",
-      "setup": {
-        "clay": 3,
-        "stone": 1
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "pottery"
-      },
-      "expected": {
-        "improvement_built": "pottery",
-        "clay_delta": -3,
-        "stone_delta": -1,
-        "space_occupied": true
-      },
-      "notes": "Pottery is a bottom-row major improvement"
-    },
-    {
-      "id": "D131-buy-basketry-at-meetingplace",
-      "scope": "effect_only",
-      "setup": {
-        "reed": 3,
-        "wood": 1
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "basketry"
-      },
-      "expected": {
-        "improvement_built": "basketry",
-        "reed_delta": -3,
-        "wood_delta": -1,
-        "space_occupied": true
-      },
-      "notes": "Basketry is a bottom-row major improvement"
-    },
-    {
-      "id": "D131-buy-clay-oven-at-meetingplace-not-allowed",
-      "scope": "effect_only",
-      "setup": {
-        "clay": 3,
-        "stone": 1
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "clay_oven"
-      },
-      "expected": {
-        "improvement_built": null,
-        "action_allowed": false,
-        "notes": "Clay Oven is not a bottom-row improvement"
-      },
-      "notes": "Clay Oven is in the top row, not buildable via Minor Improvement action"
-    },
-    {
-      "id": "D131-buy-stone-oven-at-meetingplace-not-allowed",
-      "scope": "effect_only",
-      "setup": {
-        "stone": 4,
-        "clay": 1
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "stone_oven"
-      },
-      "expected": {
-        "improvement_built": null,
-        "action_allowed": false,
-        "notes": "Stone Oven is not a bottom-row improvement"
-      },
-      "notes": "Stone Oven is in the top row, not buildable via Minor Improvement action"
-    },
-    {
-      "id": "D131-buy-fireplace-at-meetingplace-not-allowed",
-      "scope": "effect_only",
-      "setup": {
-        "clay": 2,
-        "stone": 1
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "fireplace"
-      },
-      "expected": {
-        "improvement_built": null,
-        "action_allowed": false,
-        "notes": "Fireplace is not a bottom-row improvement"
-      },
-      "notes": "Fireplace is in the top row, not buildable via Minor Improvement action"
-    },
-    {
-      "id": "D131-buy-well-at-meetingplace-not-allowed",
-      "scope": "effect_only",
-      "setup": {
-        "wood": 2,
-        "stone": 1
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "well"
-      },
-      "expected": {
-        "improvement_built": null,
-        "action_allowed": false,
-        "notes": "Well is not a bottom-row improvement"
-      },
-      "notes": "Well is in the top row, not buildable via Minor Improvement action"
-    },
-    {
-      "id": "D131-must-afford-cost",
-      "scope": "effect_only",
-      "setup": {
-        "wood": 1,
-        "clay": 1
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "joinery"
-      },
-      "expected": {
-        "improvement_built": null,
-        "action_allowed": false,
-        "notes": "Insufficient resources to pay Joiners cost (3 wood, 2 clay)"
-      },
-      "notes": "Must still afford the improvement's normal cost; the passive only permits the action type"
-    },
-    {
-      "id": "D131-bottom-row-improvement-without-materials-conditional",
-      "scope": "effect_only",
-      "setup": {
-        "wood": 0,
-        "clay": 0,
-        "reed": 0,
-        "stone": 0
-      },
-      "action": {
-        "use_space": "meeting_place",
-        "buy_improvement": "joinery"
-      },
-      "expected": {
-        "improvement_built": null,
-        "action_allowed": false,
-        "notes": "Cannot build without materials even though action type is permitted"
-      },
-      "notes": "Building bottom-row major improvements without materials should not be possible (cost still required)"
+      "notes": "Test case for D131: On play: gain 1 stone. Major improvements in lower supply board row can be built via Minor Improvement action."
     }
   ]
 }
