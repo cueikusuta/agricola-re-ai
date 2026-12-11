@@ -1800,6 +1800,11 @@ pub enum ScoreBonusRule {
     /// here the value is computed from the live final state and is never
     /// added to the printed `card_points`.
     FullPastures,
+    /// C059 シュナップス蒸留所 (Schnapps Distillery): at end scoring, 1 bonus
+    /// point for the 5th vegetable in supply and 1 more for the 6th (1 at 5+,
+    /// 2 at 6+). Appended at the enum tail so existing serde variants and
+    /// saved-game bytes are unchanged.
+    VegetablesFifthSixth,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3385,6 +3390,10 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         capacity > 0 && pasture.quantity == capacity
                     })
                     .count() as i32,
+                ScoreBonusRule::VegetablesFifthSixth => {
+                    // C059: the 5th and 6th vegetable in supply each score 1 point.
+                    player.supply.vegetable.saturating_sub(4).min(2) as i32
+                }
             },
             _ => 0,
         })
