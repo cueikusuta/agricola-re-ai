@@ -1,23 +1,25 @@
 # PR #729 レビュー記録（Issue #1054 / tier-2）
 
-- レビュー日: 2026-12-11（再検証: 2026-12-11）
+- レビュー日: 2026-12-11（再検証: 2026-12-11 / `main` 更新後: 2026-12-11）
 - 対象PR: [#729 Implement special field cards (B072, B113, B141, D025, D075, E068-E080)](https://github.com/cueikusuta/agricola-re-ai/pull/729)
 - レビュー対象HEAD: `da8b7e452e8cb86f95b1141c07943c514c62fd45`（ブランチ `agricola/t_5e62b404-10`）
-- 基準HEAD: `main` = `06286e9`（2026-12-12 07:47 +09:00。本記録の初版は `main` = `e278d00` 時点）
+- 基準HEAD: `main` = `fd33f06`（2026-12-12 09:00 頃 +09:00 時点。本記録の初版は `main` = `e278d00`、その後 `06286e9` 時点で再検証）
 - 基準: `AGENTS.md`（特に第2項 1 Issue = 1 ブランチ = 1 PR、第3項、第6項、第7項、第18項）、`docs/agents/reviewer.md`
 - 判定: **マージ不可（Changes requested）**
 - 記録の出所: 初版は PR #1070（ブランチ `review/issue-1054-pr-729`）。PR #1070 は作業ブランチが古い `main` から派生していたため、最新 `main` の小さなブランチへ内容を移植して置換した（`Supersedes #1070`）。
 
-## 1. 差分の規模と範囲（`main` = `06286e9` との比較）
+## 1. 差分の規模と範囲（`main` = `fd33f06` との比較）
 
 | 項目 | 結果 |
 | --- | --- |
-| PR ページ表示 | 538 ファイル / 147 コミット / +25,539 −5,913 |
-| 3点差分（`main...HEAD`） | **538 ファイル**（うち 530 ファイルは `main` と内容が異なる） |
-| `main` との乖離 | merge-base `cc0220f` に対し、`main` は **76 コミット**先行。`mergeable = CONFLICTING` |
+| PR ページ表示 | 538 ファイル / 147 コミット / +25,539 −5,913（PR の base は `2cd95f77`） |
+| 3点差分（`main...HEAD`） | **538 ファイル**（うち 678 ファイルが `main` と内容一致せず。`main` 側の削除・統合ファイルを含む） |
+| `main` との乖離 | merge-base `cc0220f` に対し、`main` は **81 コミット**先行。`mergeable_state = dirty`（コンフリクト） |
 | ディレクトリ内訳（3点差分） | `data/` 434、`tests/` 45、`docs/` 24、`src/` 22、リポジトリ直下 7、`scripts/` 4、`schemas/` 1、`.github/` 1 |
 
-ブランチは `main` が持つ 76 コミット（例: `29e7f2f` #1056、`2d7112c` #412）を取り込んでおらず、逆にブランチ側には `main` 未取り込みのマージコミット（`a7f0c7bb` = #326、`e514f870` = #735、`39af6190` = #731、`8a767250` = #310）が混在している。そのため差分は「10枚のカード実装」に絞れない。
+ブランチは `main` が持つ 81 コミット（例: `29e7f2f` #1056、`2d7112c` #412、`fcd1a5e` = #1101 のエンジン責務分割）を取り込んでおらず、逆にブランチ側には `main` 未取り込みのマージコミット（`a7f0c7bb` = #326、`e514f870` = #735、`39af6190` = #731、`8a767250` = #310）が混在している。そのため差分は「10枚のカード実装」に絞れない。
+
+`main` との衝突はドライランで **30 パス**（`data/` 19、`src/` 7、`PROGRESS.md`、`docs/bga-card-effect-vocabulary.md`、`schemas/bga-card-spec.schema.json`、`scripts/build_bga_card_specs.py`）。衝突した `src/` は `card_events.rs`、`cards/band_a.rs`、`cards/band_b.rs`、`cards/mod.rs`、`engine.rs`、`policy.rs`、`registry.rs`。うち `src/engine.rs` は `main` で `src/engine/` 配下へ責務分割されたため、同じ解消を再現できない。
 
 ## 2. CI・マージ可否（対象HEAD `da8b7e45`）
 
@@ -34,7 +36,7 @@
 
 ### P1-1 マージコンフリクト
 
-`mergeable = CONFLICTING`。merge-base `cc0220f` に対し `main` が 76 コミット先行している。衝突を解消しない限りマージできない。
+`mergeable_state = dirty`。merge-base `cc0220f` に対し `main` が 81 コミット先行している。`main` では `src/engine.rs` が `src/engine/` へ分割され、`band_a.rs`・`registry.rs`・`policy.rs` も変わっており、PR が触るファイルと 30 パスで衝突する。衝突を解消しない限りマージできない。
 
 ### P1-2 スコープ外の変更を大量に含む（第2項「1 Issue = 1 ブランチ = 1 PR」違反）
 
