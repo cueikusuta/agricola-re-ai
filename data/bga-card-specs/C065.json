@@ -50,12 +50,15 @@
             "kind": "place_on_round_spaces",
             "good": "grain",
             "amount": 1,
-            "fixed_rounds": [
-              8,
-              10,
-              12
-            ],
-            "only_remaining": true
+            "schedule": {
+              "mode": "fixed_remaining",
+              "rounds": [
+                8,
+                10,
+                12
+              ],
+              "overflow": "discard"
+            }
           }
         }
       ],
@@ -65,7 +68,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Place 1 grain on each of the remaining spaces for rounds 8, 10 and 12; at the start of those rounds you get the grain (encoded as on_play placement; the round-start pickup is the space's own rule)."
+      "notes": "Place 1 grain on each of the remaining spaces for rounds 8, 10 and 12; the round-start pickup is the space's own rule."
     }
   ],
   "post_play": {
@@ -75,7 +78,7 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "play.cost: the wiki shows the alternative cost 3 木/3 レンガ (3 wood OR 3 clay); a choice cost has no established encoding — modeled as alternative_cost_notes with cost=null",
-      "effects.0.rounds: placing grain only on the remaining spaces of rounds 8, 10 and 12 has no established place_on_round_spaces shape (fixed-round + remaining combination) — a params encoding is used and flagged"
+      "effects: V09 fixed_remaining placement for rounds 8/10/12 is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
       "C065-normal",
@@ -83,7 +86,7 @@
       "C065-last"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
     "notes": "Place 1 grain each on the remaining spaces for rounds 8, 10 and 12. At the start of these rounds, you get the grain."
   }

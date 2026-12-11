@@ -304,3 +304,61 @@
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
+
+## 2026-12-11追補：V09 予約配置（`place_on_round_spaces`）のスケジュール語彙
+
+`place_on_round_spaces`（上表 `operation: other` の kind）の `rounds` 引数を置き換える
+統一仕様として `schedule` を追加する。`V09` は未解決カードの語彙集計（リポジトリ未収録）における区分名である。
+本節が `schedule` をリポジトリの正本に置く最初の節であり、`rounds` の旧形式も
+後方互換のため引き続き受理する。
+
+### `schedule` の形
+
+| mode | パラメータ | 生成するラウンド | 根拠カード |
+|---|---|---|---|
+| `offsets` | `offsets: [u8, ...]`（現在ラウンドからの相対） | `current + k` を昇順に | `C078` +5/+7/+9/+11/+13、`D091` +4/+7/+10、`B044` +3/+4、`D106` +2 |
+| `next_n` | `n: u8` | `current+1` から連続 `n` 個 | `C118` 5、`D111` 6、`B046` 5 |
+| `fixed_remaining` | `rounds: [u8, ...]`（絶対ラウンド） | そのまま（現在ラウンド以前は生成しない） | `B014` [12]、`C065` [8,10,12]、`E119` [9] |
+| `alternating_next_n` | `n: u8`, `sequence: [good, ...]`（**1周期**） | `current+1` から `n` 個、`sequence` を循環 | `E120` n=6、`[wood, clay]` |
+| `offset_expr` | `expr`（数量式） | `current + expr` の1個 | `D022` 現在R + 建設資材数 |
+
+- **14超は破棄のみ**。`overflow` は `"discard"` だけを許し、14へ丸める扱い
+  （`clamp_14` 等）は語彙に置かない。現在ラウンド以前も生成しない。
+  根拠は `docs/future-round-reservation-foundation.md` の「相対・盤面計算の結果が現在以前
+  または14を超える場合は配置しない」という既存基盤の契約と、エンジンの
+  `RoundSpaceTargets::resolve`（14超・現在以前を `None`）/ `Player::reserve_round_space_delivery`
+  （`round > 14` を拒否）。
+- `alternating_next_n` の `sequence` は循環の1周期だけを書く（6要素に展開しない）。
+  周期の途中で14を超える場合は、その要素から先を破棄する。
+- 複数品目は `amounts: [{good, amount}, ...]` に統一する（`resources` は使わない）。
+  品物ではなくしるしを置く場合は `marker_kind` を使い、`good` / `amounts` は書かない。
+  既存の `marker_kind` に加えて `field_tile`（無料耕作の予約）、
+  `stone_room_conditional`（石の家なら無料の部屋建設）、
+  `person_from_supply`（供給から置く人物）を追加する。
+- 同じカードの `round_start` 側は `round_space_has_placed_good`（品物）または
+  `round_space_has_marker`（しるし）で受ける。改築のたびに積む（`D111`）ような
+  複数回の発動は、予約台帳が**加算的に積む**ことを契約とし、上書き・置換はしない。
+- `stack_on_overlap`（`D111` の旧キー）は本節の「加算的に積む」が正本であり、
+  個別カードの `params` に置かない。
+
+旧形式（`rounds: 3` / `rounds: "remaining"` / `"remaining_even"` / `"remaining_odd"` /
+`rounds: [{"op": "add", ...}]` / `rounds_ahead: [...]` / `rounds: "even_unstarted"`）は
+既存カードのデータに残っている。**新規・改訂時は `schedule` へ寄せる**が、旧形式の
+一括移行は本節の範囲外（未解決カードの再仕様時に個別に置き換える）。
+
+### 本節の適用状況（データ契約のみ）
+
+| カード | 記録した契約 | 残る未解決 |
+|---|---|---|
+| `C078` ヒキガエル | `offsets` +5/7/9/11/13、葦1 | Rust 実装と実行回帰テスト |
+| `C118` 木材集め | `next_n` n=5、木材1 | 同上 |
+| `D091` 鋤手 | `offsets` +4/+7/+10、`field_tile`、食料1で耕作または辞退 | Rust 実装、headless の決定経路 |
+| `D111` 内装業者 | `next_n` n=6、改築ごとに積載、食料1 | Rust 実装 |
+| `E120` くず回収者 | `alternating_next_n` n=6、`[wood, clay]` | Rust 実装、E帯の人数適格は `unknown` のまま |
+| `B014` / `B044` / `B046` / `C065` / `E119` | 各 `schedule` と `amounts` の統一 | 石の家条件付き建設・プレイコスト・ラウンド一致述語など（各specの `unresolved_fields`） |
+| `D022` 労働許可証 | `offset_expr`（現在R + 建設資材数）、`person_from_supply` | 一時的な人物アクションの接続 |
+| `D106` ウイスキー蒸留者 | `offsets` +2、食料4 | 「いつでも」受付窓 |
+
+- **実装ゲート**: 本節はデータ契約であり Rust 実装を意味しない。対象カードは
+  エンジン実装と実行テストが揃うまで `review.status: needs_resolution` /
+  `review.implementation_status: "not_started"` のまま維持する。
