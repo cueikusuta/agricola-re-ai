@@ -4,14 +4,19 @@
 //! follow-ups documented in `PROGRESS.md`.
 
 use agricola_re_ai::cards::{
-    play, verified_band_b_cards, CardEffect, CardKind, CardRequirement, CardSet,
+    play, verified_band_b_cards, verified_round_start_phase_cards, CardEffect, CardKind,
+    CardRequirement, CardSet,
 };
 use agricola_re_ai::model::{Good, Player};
 
 fn set() -> CardSet {
-    CardSet {
-        definitions: verified_band_b_cards(),
-    }
+    let mut definitions = verified_band_b_cards();
+    // B116 is canonically defined in the round-start chapter
+    // (verified_round_start_phase_cards, which carries its complete on_play +
+    // reed-bank definition). Merge it in so this freebuff on-play chapter can
+    // pin B116's wood gain without duplicating the card definition.
+    definitions.extend(verified_round_start_phase_cards());
+    CardSet { definitions }
 }
 
 fn play_card(id: &str, kind: CardKind, wood: u32) -> Player {

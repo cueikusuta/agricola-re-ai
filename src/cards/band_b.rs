@@ -737,21 +737,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B116 岸辺の林業者 (Riverside Forester): no cost; on play gain
-        // 1 wood. Follow-up: each time the empty Reed Bank accumulation space
-        // receives reed, gain 1 wood.
-        CardDefinition {
-            use_limit: None,
-            id: "B116".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayGain {
-                good: Good::Wood,
-                amount: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // B155 美術教師 (Art Teacher): 4 players only; no cost; on play gain
         // 1 wood and 1 reed. Follow-up: occupation costs may be paid with
         // food from the Small Theater accumulation space.
