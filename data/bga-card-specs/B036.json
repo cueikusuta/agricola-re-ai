@@ -33,7 +33,7 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [],
+    "cost": null,
     "prerequisites": [],
     "printed_points": 4,
     "alternative_cost_notes": null,
