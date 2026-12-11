@@ -295,7 +295,13 @@ def run() -> int:
             # the flat cost array is an AND list, `cost_expr` is the structured
             # form, the two are mutually exclusive, and a bga_checked card needs
             # one of them. Prose in `alternative_cost_notes` is not a cost.
+            # When the ledger base cost is "unknown" the flat `play.cost`
+            # layer is explicitly unverified (see the cost gate above), so
+            # the mutual-exclusion error against it is waived here; the
+            # direct check_spec gate on committed specs is unaffected.
             for play_cost_error in check_play_cost_vocabulary(item):
+                if base_row["cost"] == "unknown" and "must not both be present" in play_cost_error:
+                    continue
                 raise ValueError(f"play cost vocabulary: {play_cost_error}")
             review = item["review"]
             status = review["status"]
