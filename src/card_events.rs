@@ -48,7 +48,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
-        CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayAllOtherPlayersGain { .. } => {
+            TriggerPhase::Before
+        }
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -203,6 +205,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
+        // PR #968 batch: before-improvement / before-occupation / before-sow
+        // effects are engine-handled (never phase-scanned); the owner-used
+        // work-phase-end gain is applied by the engine dispatcher.
+        CardEffect::BeforePlayImprovementGain { .. }
+        | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::BeforeUnconditionalSowOptionalPlow { .. } => TriggerPhase::After,
     }
 }
 
@@ -723,6 +732,8 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
                 }
+                // C038: handled in dispatch_play where &mut [Player] is available.
+                CardEffect::OnPlayAllOtherPlayersGain { .. } => EffectResult::Resolved,
                 CardEffect::OnPlayGainPerStored {
                     stored,
                     divisor,
@@ -1486,6 +1497,12 @@ fn resolve_phase_scan(
                 } => handle_after_work_phase_gain_if_resource_greater_than(
                     ctx, good, than, gain, *amount,
                 )?,
+                // PR #968 batch: engine-handled before-work / before-play and
+                // owner-used work-phase-end effects never resolve here.
+                CardEffect::BeforePlayImprovementGain { .. }
+                | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+                | CardEffect::BeforeUnconditionalSowOptionalPlow { .. }
+                | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
                 CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                     spaces,
                     good,
@@ -1949,7 +1966,7 @@ fn effect_condition_holds(
         // resolution window (start_round rejects a carried pending), which
         // bricked every A118-holder harvest — review finding (c) of PR #385.
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
-        CardEffect::OnPlayGain { .. } => true,
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayAllOtherPlayersGain { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
@@ -2121,7 +2138,11 @@ fn effect_condition_holds(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::BeforePlayImprovementGain { .. }
+        | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+        | CardEffect::BeforeUnconditionalSowOptionalPlow { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         // B054 肥料運搬車: fires only from the after-sow dispatch
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
@@ -2253,6 +2274,8 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
+            // C038: handled in dispatch_play where &mut [Player] is available.
+            CardEffect::OnPlayAllOtherPlayersGain { .. } => EffectResult::Resolved,
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,
@@ -2996,6 +3019,12 @@ pub fn execute_chosen_triggers(
             } => handle_after_work_phase_gain_if_resource_greater_than(
                 ctx, good, than, gain, *amount,
             )?,
+            // PR #968 batch: engine-handled before-work / before-play and
+            // owner-used work-phase-end effects never resolve here.
+            CardEffect::BeforePlayImprovementGain { .. }
+            | CardEffect::BeforePlayOccupationOptionalExchange { .. }
+            | CardEffect::BeforeUnconditionalSowOptionalPlow { .. }
+            | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                 spaces,
                 good,
@@ -3142,6 +3171,9 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
+        crate::cards::CardRequirement::ExactAnimals { animal, number } => {
+            p.animal_count(*animal) == *number
+        }
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
@@ -7190,6 +7222,26 @@ pub fn dispatch_play(
                 .card_points
                 .checked_sub(card.points)
                 .ok_or("card points underflow on pass-left")?;
+        }
+    }
+
+    // C038 キリスト教 (Christianity): when played, all other players gain
+    // `amount` of `good`. Runs after every phase (and after the pass-left
+    // zone move) where the full players slice is available again.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        for effect in &new_card.effects {
+            if let CardEffect::OnPlayAllOtherPlayersGain { good, amount } = effect {
+                for (other_idx, other) in players.iter_mut().enumerate() {
+                    if other_idx != player {
+                        let next = other
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        other.supply.set(*good, next);
+                    }
+                }
+            }
         }
     }
     Ok(())

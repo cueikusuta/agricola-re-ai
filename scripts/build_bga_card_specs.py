@@ -1772,6 +1772,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
         "notes": "Before each unconditional Sow, may pay 3 food to plow 1 field.",
+        "implementation_status": "implemented",
         "tests": [
             case("D017-normal", {"food": 3, "fields": 2}, {"sow": 1, "use_card": True},
                  {"food_delta": -3, "fields_delta": 1}),

@@ -32,6 +32,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D017 ドリル鍬 (Drill Harrow): cost 1 wood; each time before an
+        // unconditional Sow action, you may pay 3 food to plow 1 field —
+        // `BeforeUnconditionalSowOptionalPlow`, resolved by the engine
+        // pre-work pause (agricola.cloudfree.jp ?p=2904, spec D017.json).
+        card(
+            "D017",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::BeforeUnconditionalSowOptionalPlow {
+                pay_good: Good::Food,
+                pay_amount: 3,
+            }],
+        ),
         // D100 君主 (Sovereign): no cost; at scoring, 1 bonus point per scoring
         // category that has reached its maximum of 4 points (fenced stables
         // included).

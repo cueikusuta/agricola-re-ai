@@ -34,6 +34,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C038 キリスト教 (Christianity): no cost, 2 points, prerequisite
+        // exactly 1 sheep; when played, all other players gain 1 food —
+        // `ExactAnimals` prerequisite + `OnPlayAllOtherPlayersGain`
+        // (agricola.cloudfree.jp ?p=3051, spec C038.json).
+        CardDefinition {
+            use_limit: None,
+            id: "C038".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactAnimals {
+                        animal: Animal::Sheep,
+                        number: 1,
+                    },
+                },
+                CardEffect::OnPlayAllOtherPlayersGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
@@ -1110,9 +1134,13 @@ mod verified_band_c_tests {
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
-        let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
-        minors1.extend(minors);
+        let rest: Vec<String> = band_minors.into_iter().filter(|id| id != focus).collect();
+        // Seat 0 takes enough of the remaining band-C minors that seat 1
+        // stays within the seven-minor hand cap as the pool grows (the
+        // fixed split of four broke when C038 joined the pool).
+        let take = rest.len().saturating_sub(7).min(6);
+        minors0.extend(rest.iter().take(take).cloned());
+        minors1.extend(rest.into_iter().skip(take));
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
