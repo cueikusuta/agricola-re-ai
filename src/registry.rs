@@ -175,6 +175,11 @@ pub enum EventKind {
     /// Worker placed on a space
     #[default]
     WorkerPlaced,
+    /// Work phase start: the preparation phase is over and the work phase
+    /// opens, before the first worker of the round is placed (A076 わら粘土).
+    /// Appended at the enum tail for serde stability, exactly like
+    /// `AfterSow` / `WorkPhaseEnd`.
+    WorkPhaseStart,
     /// Card played from hand
     CardPlayed,
     /// Round start
@@ -216,6 +221,7 @@ impl EventKind {
             EventKind::ImprovementPlayed,
             EventKind::AfterSow,
             EventKind::WorkPhaseEnd,
+            EventKind::WorkPhaseStart,
         ]
     }
 }
@@ -543,8 +549,26 @@ impl CardRegistryBuilder {
                     EventKind::RoundStart
                 }
                 crate::cards::CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => {
-                    EventKind::RoundStart
-                }
+                                    EventKind::RoundStart
+                                }
+                                // A076/B070/B089/B110/A096/B116/C103/E102 round-start and
+                                // preparation-phase cards fire at the round-start dispatch
+                                // (the accumulation refill is the end of the preparation
+                                // phase, and it runs immediately before the dispatch).
+                                crate::cards::CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
+                                | crate::cards::CardEffect::StartRoundGainIfStoneStock { .. }
+                                | crate::cards::CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
+                                | crate::cards::CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
+                                | crate::cards::CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+                                | crate::cards::CardEffect::StartRoundChooseExchange { .. }
+                                | crate::cards::CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
+                                    EventKind::RoundStart
+                                }
+                                // A076 わら粘土: the work phase opens after the preparation
+                                // phase and before the first worker placement.
+                                crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. } => {
+                                    EventKind::WorkPhaseStart
+                                }
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
@@ -884,7 +908,27 @@ impl CardRegistryBuilder {
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
-                    };
+                                                // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
+                        // C103/E102) and the work-phase-start card (A076): fixed printed
+                        // amounts, so the sanity check reports them directly.
+                        crate::cards::CardEffect::StartRoundGainIfStoneStock { amount, round14_amount, .. } => {
+                            (*amount).max(*round14_amount)
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        | crate::cards::CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
+                        | crate::cards::CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
+                        | crate::cards::CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
+                            offers.iter().map(|o| o.gain_amount).max().unwrap_or(1)
+                        }
+                        | crate::cards::CardEffect::StartRoundChooseExchange { options } => options
+                            .iter()
+                            .flat_map(|o| o.receive.iter())
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1),
+                        | crate::cards::CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
+                        | crate::cards::CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => *give_amount,
+};
                     amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
@@ -1258,6 +1302,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_extra_simple_cards(),
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
         crate::cards::verified_round_start_cards(),
+        // Chapter 2 round-start / preparation-phase / work-phase-start cards
+        // (A076/A096/B070/B089/B110/B116/C103/E102).
+        crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_d_cards(),
         crate::cards::verified_band_e_cards(),

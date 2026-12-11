@@ -1,7 +1,8 @@
 //! Cross-deck preset card pools (M6/M7 starter & shared verified sets).
 use super::{
     CardDefinition, CardEffect, CardKind, CardRequirement, ExchangeResource, HarvestFieldRule,
-    PassiveRule, ScoreBonusRule, StablePlacementScope,
+    PassiveRule, ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption,
+    StartRoundPurchaseOffer,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -2991,6 +2992,237 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                 grain_cost: 1,
                 food_per_space: 1,
                 num_spaces: 4,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
+/// Chapter 2 round-start / preparation-phase / work-phase-start cards
+/// (A076 わら粘土, A096 受注生産職人, B070 新規購入, B089 馬手,
+/// B110 路面舗装工, B116 岸辺の林業者, C103 青果商, E102 獲得者).
+///
+/// Kept as its own function (not folded into `verified_round_start_cards`)
+/// because the chapter-1 function's exact card list is pinned by
+/// `tests/ch06_round_start_gains.rs`. Like the band pools, these cards are
+/// registered in the default registry but stay out of the A/B two-player
+/// preset.
+pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
+    let minor = CardKind::MinorImprovement;
+    let occupation = CardKind::Occupation;
+    vec![
+        // A076 わら粘土 (Cob): at the start of each work phase, while the
+        // owner's stock holds at least 1 clay, exchange exactly 1 grain for
+        // 2 clay + 1 food. Optional; the work-phase-start dispatch has no
+        // player-decision channel, so the engine exchanges deterministically
+        // when the exchange is possible (see
+        // card_events::handle_work_phase_start_optional_exchange).
+        // Spec: data/bga-card-specs/A076.json (trigger work_phase_start).
+        CardDefinition {
+            use_limit: None,
+            id: "A076".into(),
+            kind: minor,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseStartOptionalExchange {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: vec![(Good::Clay, 2), (Good::Food, 1)],
+                require_good: Good::Clay,
+                require_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A096 受注生産職人 (Task Artisan): when played, gain 1 wood and one
+        // Minor Improvement action; and each time a NEW stone accumulation
+        // space (Western/Eastern Quarry round card) appears in a preparation
+        // phase, gain 1 wood again. The action-grant half has no engine slot
+        // at this dispatch point (recorded limitation), so only the material
+        // gain is carried. Spec: data/bga-card-specs/A096.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A096".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundGainIfStoneSpaceRevealed {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B070 新規購入 (New Purchase): before each round that ends with a
+        // harvest starts, buy up to 1 of each crop kind: 2 food -> 1 grain,
+        // 4 food -> 1 vegetable. Spec: data/bga-card-specs/B070.json
+        // (trigger harvest_start, offers with max_per_type 1). The card is
+        // passed to the left neighbour after play (post_play).
+        CardDefinition {
+            use_limit: None,
+            id: "B070".into(),
+            kind: minor,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundBuyCropsIfHarvestRound {
+                offers: vec![
+                    StartRoundPurchaseOffer {
+                        cost_food: 2,
+                        gain_good: Good::Grain,
+                        gain_amount: 1,
+                    },
+                    StartRoundPurchaseOffer {
+                        cost_food: 4,
+                        gain_good: Good::Vegetable,
+                        gain_amount: 1,
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+        },
+        // B089 馬手 (Groom): when played, immediately gain 1 wood; once the
+        // owner lives in a stone house, at the start of each round they may
+        // build exactly 1 stable for 1 wood. Spec:
+        // data/bga-card-specs/B089.json (trigger on_play plus the stone-house
+        // round half).
+        CardDefinition {
+            use_limit: None,
+            id: "B089".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B110 路面舗装工 (Pavior): each preparation-phase end with 1+ stone in
+        // stock gains 1 food (round 14: 1 vegetable instead). Spec:
+        // data/bga-card-specs/B110.json (trigger setup_phase_end).
+        CardDefinition {
+            use_limit: None,
+            id: "B110".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundGainIfStoneStock {
+                good: Good::Food,
+                amount: 1,
+                round14_good: Good::Vegetable,
+                round14_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B116 岸辺の林業者 (Shoreforester): when played, gain 1 wood; and each
+        // time the empty Reed Bank accumulation space receives its reeds in
+        // the preparation phase, gain 1 wood. Spec:
+        // data/bga-card-specs/B116.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B116".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::StartRoundGainIfReedBedReceivedReed {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C103 青果商 (Green Grocer): at the start of each round, exactly one
+        // of the printed exchanges: 2 food <-> 1 grain (both directions),
+        // cattle <-> vegetable and 2 sheep <-> vegetable (both directions).
+        // The animal-side options are carried in the definition for catalog
+        // fidelity but the engine can only resolve the goods-side ones: the
+        // round-start channel cannot carry the animal placement plan the
+        // printed animal exchanges need, so an animal option is skipped by
+        // the handler (recorded limitation) instead of being guessed. The
+        // goods-side options are resolved with the first-affordable policy.
+        // Spec: data/bga-card-specs/C103.json.
+        CardDefinition {
+            use_limit: None,
+            id: "C103".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundChooseExchange {
+                options: vec![
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Food, 2)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Grain, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Grain, 1)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Food, 2)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![],
+                        give_animals: vec![(Animal::Cattle, 1)],
+                        receive: vec![(Good::Vegetable, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        give_animals: vec![],
+                        receive: vec![],
+                        receive_animals: vec![(Animal::Cattle, 1)],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![],
+                        give_animals: vec![(Animal::Sheep, 2)],
+                        receive: vec![(Good::Vegetable, 1)],
+                        receive_animals: vec![],
+                    },
+                    StartRoundExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        give_animals: vec![],
+                        receive: vec![],
+                        receive_animals: vec![(Animal::Sheep, 2)],
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E102 獲得者 (Acquirer): at the start of each round, pay food equal
+        // to the family size to buy 1 good of choice from the general supply.
+        // PR #490's fix is honored: an unaffordable payment spends nothing.
+        // The printed animal options (sheep/boar/cattle) need an animal
+        // placement plan this dispatch cannot carry, so the engine's option
+        // list holds the six material/crop goods and the animal half is a
+        // recorded limitation. Spec: data/bga-card-specs/E102.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E102".into(),
+            kind: occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundBuyGoodForFamilyFood {
+                options: vec![
+                    Good::Wood,
+                    Good::Clay,
+                    Good::Reed,
+                    Good::Stone,
+                    Good::Grain,
+                    Good::Vegetable,
+                ],
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
