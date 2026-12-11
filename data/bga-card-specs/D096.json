@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -90,9 +96,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1].steps[0].params: discount_cost で『進歩1つを木材1安く出せる』が小進歩のみか大進歩も含むか（日語: 進歩=大小進歩両方の可能性、英語版確認要）",
-      "effects[1].steps[0].params.segment_cap: 『1つ』が部屋建設1回につき1回のみか、累積上限があるか",
-      "classification: 段階3（部屋・建設イベント）だが、割引対象が小進歩のみか大進歩も含むかが文献で要確認"
+      "effects: 語彙・基盤不足 — 部屋建設後トリガー（after_room_construction）での大小進歩1枚の木材1割引（discount_cost scope=any_improvement）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D096-on-play-gain-wood-2",
@@ -102,6 +106,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Effect: On play, gain 2 wood. Ongoing: each time you build a room, you may play 1 improvement (minor/major?) at 1 wood discount. Trigger: on_play + after_room_construction. Unresolved: improvement scope (minor only or both), discount cap per room build."
+    "notes": "解釈確定（Compendium v4.1 / BGA #51078）: プレイ時に木2獲得。部屋を1つ建てるたび、大進歩・小進歩のいずれか1枚を木1安く出せる（1部屋につき1回）。残課題は部屋建設トリガーと割引基盤不足のみ。"
   }
 }

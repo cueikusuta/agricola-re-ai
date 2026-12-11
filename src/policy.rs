@@ -207,12 +207,14 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             result.push(Plant {
                 cell,
                 crop: Crop::Grain,
+                extra: false,
             });
             gr -= 1
         } else if ve > 0 {
             result.push(Plant {
                 cell,
                 crop: Crop::Vegetable,
+                extra: false,
             });
             ve -= 1
         }
@@ -726,6 +728,8 @@ fn card_priority(
         value += match effect {
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
+                                | CardEffect::OnPlayGainAnimal { .. }
+                | CardEffect::OnPlayGainChoice { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
@@ -748,6 +752,11 @@ fn card_priority(
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
+                CardEffect::AnimalHolding { .. } => {
+                    // Bounded heuristic: one animal worth ~4 points per
+                    // remaining round (scoring + breeding value).
+                    horizon * 4
+                }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }
@@ -849,15 +858,41 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
+                // A120 レンガ大工: the renovation half of the round-space
+                // placement family. Its scheduled clay arrives once per
+                // round over the coming rounds (and only once per game), so
+                // it is valued like D081's clay-bonus shape: a single
+                // payload of `amount` at the recurring discount.
+                | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
                                 | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                // B134 名家録の編纂者: the printed table pays food + bonus
+                // points (3/2/1 by renovation round); value each unit like
+                // food and halve like the other renovation follow-ups (at
+                // most one stone renovation per game).
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    food,
+                    points,
+                    ..
+                } => {
+                    card_good_value(Good::Food) * i64::from(*food + *points) * horizon / 2
+                }
                 CardEffect::AfterSowGainPerDistinctCrop { amount } => {
                     // Heuristic: ~1.5 distinct crops per sow action on average
                     card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
+                }
+                // C084 ライ麦飼料 family (A084/C084/D167): one newborn
+                // animal per non-harvest round that fires: average animal
+                // value minus the grain paid each time, for the remaining
+                // horizon (same shape as the other recurring-gain arms).
+                CardEffect::SpecialBreed { grain, .. } => {
+                    (card_animal_value(Animal::Boar)
+                        - card_good_value(Good::Grain) * i64::from(*grain))
+                        * horizon
                 }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
@@ -1124,8 +1159,7 @@ fn card_priority(
                                     // conditional arms.
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
-                                CardEffect::OnPlayGainAnimal { animal, amount, .. }
-                                                                | CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
+                                CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
                                                                     card_animal_value(*animal) * i64::from(*amount) * horizon
                                                                 }
                                                                 // A002 移動耕作 / B068 マメ畑 / C017 新しい畑: a free field is
@@ -1258,6 +1292,17 @@ fn card_priority(
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
+                                // A041 キッチンスライサー: 2 wood + 1 vegetable per
+                                // fireplace -> hearth upgrade. The heuristic cannot
+                                // count upgrades, so value one upgrade's bundle at
+                                // the conditional half-weight the sibling
+                                // conditional arms use.
+                                CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                                    (card_good_value(Good::Wood) * i64::from(*wood)
+                                        + card_good_value(Good::Vegetable) * i64::from(*vegetable))
+                                        * horizon
+                                        / 2
+                                }
                                 CardEffect::AfterRenovationInRounds {
                                     rounds,
                                     goods,

@@ -42,6 +42,17 @@ pub(super) fn resolve_effect(
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
+        CardEffect::OnPlayGainChoice { options } => {
+            if let Some((good, amount)) = options.first() {
+                handle_on_play_gain(ctx, player, good, *amount)?;
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AnimalHolding {
+            kind,
+            capacity,
+            unused_food_yield,
+        } => handle_animal_holding(ctx, player, card_id, kind, capacity, *unused_food_yield),
         CardEffect::OnPlayGainPerStored {
             stored,
             divisor,
@@ -92,7 +103,7 @@ pub(super) fn resolve_effect(
             vegetable_only,
         } => handle_on_play_plow_field(ctx, *fields, *adjacent, *vegetable_only)?,
         CardEffect::OnPlayGainAnimal { animal, amount } => {
-            handle_on_play_gain_animal(ctx, animal, *amount)?
+            handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
         }
         // D007: effect_condition_holds selected the current round's
         // single exact-match row, so grant that row unconditionally.
@@ -490,6 +501,18 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        CardEffect::AfterRenovationPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        } => handle_after_renovation_place_on_round_spaces(
+            ctx,
+            card_id,
+            good,
+            *amount,
+            *rounds,
+            trigger_data,
+        )?,
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,
@@ -528,6 +551,19 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationBuildStable { free_stables } => {
             handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
         }
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+            min_round,
+            max_round,
+            food,
+            points,
+        } => handle_after_renovation_food_and_points_if_round_in_range(
+            ctx,
+            *min_round,
+            *max_round,
+            *food,
+            *points,
+            trigger_data,
+        )?,
         CardEffect::AfterHarvestBakeGain { amount } => {
             handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
         }
@@ -824,5 +860,12 @@ pub(super) fn resolve_effect(
             *require_good,
             *require_amount,
         )?,
+        CardEffect::SpecialBreed {
+            grain,
+            allow_field_grain,
+        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+            handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
+        }
     })
 }
