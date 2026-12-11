@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Space};
+use crate::model::{Animal, Good, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
