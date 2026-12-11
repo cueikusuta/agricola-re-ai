@@ -3396,6 +3396,105 @@ impl Game {
                 player.improvements.push(improvement);
                 Ok(())
             }
+            (
+                PendingKind::MajorOrMinorImprovementAction { options, .. },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // A095 釣り師: the granted "Major or Minor Improvement" action
+                // plays exactly one improvement and nothing else. `None`
+                // declines (only a declinable decision may offer that; the
+                // pattern `validate_resolution` already refused it otherwise).
+                let Some(position) = option else {
+                    return Ok(());
+                };
+                let candidate = options
+                    .get(*position)
+                    .ok_or("invalid major-or-minor improvement index")?;
+                match candidate {
+                    crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
+                        // Re-resolve the offered market entry from its stable
+                        // ID, never from the stored index: the market shrinks
+                        // as improvements are bought, so a stale index could
+                        // otherwise name a different improvement. The engine's
+                        // canonical purchase applies the same cost/discount
+                        // rules as the Major Improvement space (and its Well
+                        // schedule side effect); instant baking stays 0 —
+                        // the granted action does not bake.
+                        let item = *Improvement::ALL
+                            .iter()
+                            .find(|improvement| improvement.id() == improvement_id.as_str())
+                            .ok_or("unknown major improvement in decision")?;
+                        let round = self.public.round;
+                        let player = &mut self.public.players[pending.player];
+                        crate::engine::buy_major_improvement(
+                            player,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            round,
+                            item,
+                        )
+                    }
+                    crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
+                        // A minor improvement is a hand card, played through
+                        // the same chain as every other "Major or Minor
+                        // Improvement" action: validate + pay, move hand ->
+                        // played, then dispatch its own Replace/Before phases
+                        // as an improvement action (so A109's after-improvement
+                        // trigger and the printed pass-left destination both
+                        // apply). The pending slot is empty here by
+                        // construction, so the dispatcher cannot re-enter it.
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[pending.player],
+                            &mut self.public.players[pending.player],
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::play_from_hand(&mut ctx, pending.player, card_id)
+                            .map_err(|e| e.to_string())?;
+                        crate::card_events::dispatch_play(
+                            &self.card_set,
+                            pending.player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            true, // a Major-or-Minor Improvement action
+                        )?;
+                        let num_players = self.public.players.len();
+                        let card_set = self.card_set.clone();
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &card_set,
+                            pending.player,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())
+                    }
+                }
+            }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's

@@ -410,6 +410,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A095 釣り師: the granted Major-or-Minor Improvement action
+                // follows the worker placement.
+                crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                    ..
+                } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -825,6 +830,12 @@ impl CardRegistryBuilder {
                         } => *wood_cost,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // A095 釣り師 grants an action, not goods: the
+                        // resource-amount sanity check reports the neutral
+                        // unit like the sibling after-worker space effects.
+                        crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                            ..
+                        } => 1,
                     };
                     amount == 0 || amount > 30
                 })

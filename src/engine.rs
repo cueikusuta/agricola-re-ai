@@ -766,7 +766,10 @@ fn can_buy(p: &Player, market: &[Improvement]) -> bool {
                     .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3))
     })
 }
-fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
+/// Printed cost of a major improvement with the owner's discounts applied.
+/// Shared with A095 釣り師's granted Major-or-Minor action, whose candidate
+/// list shows the same discounted price the Major Improvement space charges.
+pub(crate) fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
     i.cost()
         .into_iter()
         .map(|(good, amount)| {
@@ -3929,6 +3932,37 @@ fn major_improvement_allowed_via_minor(
             })
         })
     })
+}
+
+/// Buy one major improvement at its printed cost, with no instant baking and
+/// no Fireplace exchange. Used by A095 釣り師's granted "Major or Minor
+/// Improvement" action, which reaches the market outside the Major Improvement
+/// space: the market lookup, the discount rules (`major_cost`) and the Well's
+/// delayed-food side effect are exactly the space path's, but the granted
+/// action never bakes and cannot ask which Fireplace to exchange, so it always
+/// pays the printed cost (`PurchaseMode::Pay`) instead of silently exchanging
+/// an owned Fireplace the way the legacy `PurchaseMode::Auto` detail does.
+pub(crate) fn buy_major_improvement(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+) -> Result<()> {
+    buy_improvement(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        PurchaseArgs {
+            instant_bake: 0,
+            allocation: None,
+            mode: PurchaseMode::Pay,
+        },
+    )
 }
 
 fn buy_improvement(
