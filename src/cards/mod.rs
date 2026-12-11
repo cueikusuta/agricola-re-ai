@@ -3053,6 +3053,21 @@ fn safe_gain(player: &mut Player, good: Good, amount: u32) -> Result<(), String>
     Ok(())
 }
 
+/// Apply pairs in printed order, retaining each caller's existing overflow diagnostic.
+pub(crate) fn gain_per_matching_improvement(
+    player: &mut Player,
+    pairs: &[(crate::model::Improvement, Good)],
+    overflow: &'static str,
+) -> Result<(), String> {
+    for &(improvement, good) in pairs {
+        if player.improvements.contains(&improvement) {
+            let next = player.supply.get(good).checked_add(1).ok_or(overflow)?;
+            player.supply.set(good, next);
+        }
+    }
+    Ok(())
+}
+
 /// Execute one prevalidated card play; the containing Game transaction provides rollback.
 /// This function validates the play, pays costs, applies on-play effects (Before phase),
 /// moves the card from hand to played, and updates card_points.
@@ -3449,11 +3464,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // no hand or market dependency, so the projection path resolves
             // the same gains as the play dispatcher.
             CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
-                for (improvement, good) in pairs {
-                    if player.improvements.contains(improvement) {
-                        safe_gain(player, *good, 1)?;
-                    }
-                }
+                gain_per_matching_improvement(player, pairs, "card resource overflow")?;
             }
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand

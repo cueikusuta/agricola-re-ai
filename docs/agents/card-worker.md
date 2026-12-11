@@ -17,7 +17,7 @@
 - プール数や検証台帳の整合更新が必要な場合の該当ドキュメント／CSV（対象カード分のみ）
 
 次のような広域・基盤ファイルの変更はレーンBの範囲外であり禁止する：
-- `src/engine.rs`, `src/card_events.rs`, `src/harvest.rs`, `src/score.rs`, `src/registry.rs`, `src/model.rs`, `src/pending.rs`, `src/validation.rs` などのエンジン本体
+- `src/engine.rs`, `src/engine/*.rs`, `src/card_events.rs`, `src/card_events/*.rs`, `src/harvest.rs`, `src/score.rs`, `src/registry.rs`, `src/model.rs`, `src/pending.rs`, `src/validation.rs` などのエンジン本体
 - `.github/workflows/**`, `Cargo.toml`, `Cargo.lock`
 - 対象外カードの定義・仕様・テスト
 
