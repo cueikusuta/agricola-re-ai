@@ -473,7 +473,9 @@
 | `allow_major_via_minor` 拡張 (`operation: other`) | `cost_override`（建設コスト上書き）および `supply_region`（`"lower_row"` 等）を追加 | `D131` 職人技術奨励者（下段大進歩）、`E109` 編みひも作り（葦1+石1で建設） |
 | `buy_good_or_animal` (`operation: other`) | `options: [{good, cost}]`, `max_total`, `requires_capacity`（家畜は収容必須） | `C167` 家畜買い取り人（食料1/2/2で羊/猪/牛1購入）、`D161` キャベツ買い |
 
-- **この語彙のみで確定可能になるカード（単独9件）**: `C062` 調理場の拡張 / `D088` 石臼職人 / `D095` 現場監督 / `D096` 家具調達人 / `D113` 食料商人 / `D121` 左官 / `D125` 森林交易人 / `D131` 職人技術奨励者 / `E106` 急ぎの売り手。複合関与を含む全38件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
+**実装ゲート:** この語彙案だけではプレイヤーの選択権を実装したことにならない。D088 の「may」置換、D113 の購入数/最終単位レート、E106 の素材別レートと共有上限について、選択された支払計画をアクション詳細に載せ、同じ計画を合法性検査・支払いに使う経路が必要。自動選択で代用せず、D088 / D113 / E106 はその経路と回帰テストが揃うまで `needs_resolution` のまま fail-closed とする（D088 の選択権は A016 の既存判断と同じく #711 で追跡）。
+
+- **語彙集計上でV04が単独ブロッカーの候補（9件。選択API・テスト等の実装ゲート通過を意味しない）**: `C062` 調理場の拡張 / `D088` 石臼職人 / `D095` 現場監督 / `D096` 家具調達人 / `D113` 食料商人 / `D121` 左官 / `D125` 森林交易人 / `D131` 職人技術奨励者 / `E106` 急ぎの売り手。複合関与を含む全38件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 
 ---
 
@@ -524,14 +526,15 @@
 
 ### V08. プレイコストの拡張案（関与27件 / 単独14件・即効性1位）
 
-現行の `play.cost` は「固定資源のAND配列」のみを想定しているため、以下の統一 `CostExpr` 形式へ拡張する（既存配列形式と後方互換を維持）。
+`play.cost` は既存の固定資源AND配列として残し、それだけで表せない選択・動的・非資源コストは `play.cost_expr` に記録する。`schemas/bga-card-spec.schema.json` は下記の `type` / `kind` / フィールドを閉じた語彙として検証し、未知の種類や余分なキーを拒否する。これはカード仕様データの契約であり、Rustエンジンの実装済みを意味しない。各カードは対応コードと実行テストが揃うまで `review.implementation_status: "not_started"` のままとする。
 
-| 拡張形式（`play.cost` / `play.cost_expr`） | 構造・意味 | 根拠カードと記述（BGA準拠） |
+| 拡張形式（`play.cost_expr`） | 正規構造・意味 | 根拠カードと記述（BGA準拠） |
 |---|---|---|
-| ORコスト（選択支払い） | `{ "one_of": [ [{"good":"food","amount":2}], [{"good":"grain","amount":1}] ] }`。複合（`(2木 OR 2レンガ) + 1葦`）は `all_of` と `one_of` の入れ子で表現 | `A004` 幅木（2飯/1小麦）、`A009` 子供の動物市場（1羊）、`A064` 大麦製粉機（1木4レンガ/2石）、`B043` 料理店、`B044` ひな小屋、`B046` 会館、`B048` 森の石、`B065` 小麦貯蔵庫、`C040` ズタ袋、`C044` 鶏小屋、`C065` 穀物倉庫、`D080` レンガハンマー、`D083` 残飯、`E002` 改築資材、`E021` 羊皮の絨毯、`E030` 子供のおもちゃ、`E047` 樹液採取器、`E048` 町役場 |
-| 動的コスト（式・ラウンド別表） | `{ "dynamic": { "by_round": {"1-3":[{"good":"grain","amount":1}], "4-5":[{"good":"grain","amount":1},{"good":"food","amount":1}]} } }` または `{ "good": "clay", "amount": {"op":"family_count","args":[]} }` | `A020` 畝立て鋤（R1-3: 小麦1 / R4-5: 小麦1+食料1）、`B036` ガラスビン（家族1人につきレンガ1+食料1）、`C165` 獲物捕り（残収穫数分の食料） |
-| 非資源コスト（返却・支払い） | `{ "kind": "return_improvement", "options": ["fireplace","cooking_hearth"] }` / `{ "kind": "return_stable", "amount": 1 }` / `{ "kind": "spend_fence", "amount": 1 }` / `{ "kind": "return_or_cook_animal", "animal": "wild_boar", "amount": 1 }` | `A060` 東洋かまど（かまど/調理場返却）、`C054` 露店（厩1返却・柵1支払）、`C060` 陶工の小窯（レンガ窯/石窯返却）、`D082` 狩りの記念品（猪1返却/調理）、`D102` 厩の見本作り（厩1返却） |
-| 支払った選択肢の参照 | `paid_cost_option_index`（カウント源・条件）。どのORコストを払ったかで後続効果のラウンド数等を分岐 | `B065` 小麦貯蔵庫（木2→2R / レンガ2→3R / 石2→4R） |
+| 原子コスト | `{ "type": "item", "item": {"kind":"good", "good":"food", "amount":2} }`。`kind` は `good` / `animal` / `return_improvement` / `return_stable` / `spend_fence` / `return_or_cook_animal` | `A009` 子供の動物市場（1羊）、`A060` 東洋かまど（進歩返却）、`C054` 露店（厩返却）、`D102` 厩の見本作り（厩返却） |
+| AND / OR コスト | `all_of` は `items`、`one_of` は `options` に再帰的なCostExpr配列を持つ。例: `{ "type":"one_of", "options":[{"type":"item","item":{"kind":"good","good":"food","amount":2}}, {"type":"item","item":{"kind":"good","good":"grain","amount":1}}] }`。複合（`(木1 + 粘土4 OR 石2)`）は `all_of` / `one_of` の入れ子 | `A004` 幅木（2飯/1小麦）、`A064` 大麦製粉機（木1+粘土4/石2）、`B043` 料理店、`B044` ひな小屋、`B046` 会館、`B048` 森の石、`B065` 小麦貯蔵庫、`C040` ズタ袋、`C044` 鶏小屋、`C065` 穀物倉庫、`D080` レンガハンマー、`D083` 残飯、`E002` 改築資材、`E021` 羊皮の絨毯、`E030` 子供のおもちゃ、`E047` 樹液採取器、`E048` 町役場 |
+| ラウンド別・動的数量 | `by_round.bands` は `min_round` / `max_round` / `cost` を持ち、範囲は昇順・非重複。品物の `amount` は非負整数、`{"source":"family_count"}` などの数量源、または `{"per":{"source":"family_count","factor":1}}`。 | `A020` 畝立て鋤（R1-3: 小麦1 / R4-5: 小麦1+食料1）、`B036` ガラスビン（家族1人につきレンガ1+食料1）、`C165` 獲物捕り（残収穫数分の食料） |
+| 非資源コスト | `return_improvement.options` は返却する進歩の候補、`return_stable.amount` は厩数、`spend_fence.amount` は手元柵消費、`return_or_cook_animal` は家畜種と数量を表す。 | `A060` 東洋かまど（かまど/調理場返却）、`C054` 露店（厩1返却・柵1支払）、`C060` 陶工の小窯（レンガ窯/石窯返却）、`D082` 狩りの記念品（猪1返却/調理）、`D102` 厩の見本作り（厩1返却） |
+| 支払った選択肢の参照 | 将来の効果がどのコスト枝を選んだかに依存する場合は、支払選択と後続効果の対応を別途仕様化する。`cost_expr` の構造だけで暗黙の効果を推測しない。 | `B065` 小麦貯蔵庫（木2→2R / レンガ2→3R / 石2→4R） |
 
 - **この語彙のみで確定可能になるカード（単独14件）**: `A004` 幅木 / `A009` 子供の動物市場 / `A020` 畝立て鋤 / `A064` 大麦製粉機 / `B036` ガラスビン / `C040` ズタ袋 / `C044` 鶏小屋 / `C165` 獲物捕り / `D083` 残飯 / `E002` 改築資材 / `E021` 羊皮の絨毯 / `E030` 子供のおもちゃ / `E047` 樹液採取器 / `E048` 町役場。複合関与を含む全27件は [`docs/needs-resolution-vocabulary-gap-summary.md`](needs-resolution-vocabulary-gap-summary.md) を参照。
 

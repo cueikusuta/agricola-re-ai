@@ -1,0 +1,27 @@
+"""Select Cargo integration tests that reference the card spec directory."""
+
+from pathlib import Path
+import subprocess
+
+
+def test_args(tests: Path) -> list[str]:
+    args = []
+    for source in sorted(tests.rglob("*.rs")):
+        # Ignore standalone line comments (many tests cite a spec as background).
+        if not any("bga-card-specs" in line and not line.lstrip().startswith("//")
+                   for line in source.read_text(encoding="utf-8").splitlines()):
+            continue
+        if source.parent != tests:
+            # A shared module may be imported by multiple test binaries.
+            return ["--tests"]
+        args.extend(["--test", source.stem])
+    if not args:
+        raise RuntimeError("No integration test references bga-card-specs")
+    return args
+
+
+if __name__ == "__main__":
+    command = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
+               *test_args(Path("tests"))]
+    print("Running", command, flush=True)
+    subprocess.run(command, check=True)

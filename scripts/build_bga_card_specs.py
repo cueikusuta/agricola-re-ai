@@ -4994,6 +4994,167 @@ def parse_cost(raw: str):
     return entries
 
 
+
+# V08/V04 specification updates. This generator records the data contract only;
+# Rust implementation and executable regression tests are tracked separately.
+COST_SPEC_NOTES = (
+    "V08/V04 semantics are captured in this specification. This non-Rust-only "
+    "change does not include engine code or executable card tests."
+)
+
+CARDS["A004"].update(
+    {
+        "status": "bga_checked",
+        "unresolved": [],
+        "implementation_status": "not_started",
+        "notes": COST_SPEC_NOTES,
+        "cost_expr": {
+            "type": "one_of",
+            "options": [
+                {"type": "item", "item": {"kind": "good", "good": "food", "amount": 2}},
+                {"type": "item", "item": {"kind": "good", "good": "grain", "amount": 1}},
+            ],
+        },
+    }
+)
+CARDS["A009"].update(
+    {
+        "status": "bga_checked",
+        "unresolved": [],
+        "implementation_status": "not_started",
+        "notes": COST_SPEC_NOTES,
+        "cost_expr": {
+            "type": "item",
+            "item": {"kind": "animal", "animal": "sheep", "amount": 1},
+        },
+        "effects": [
+            {
+                "trigger": "on_play",
+                "conditions": [],
+                "steps": [
+                    {
+                        "operation": "gain_resource",
+                        "target": "owner",
+                        "params": {"good": "cattle", "amount": 1},
+                    }
+                ],
+                "optional": False,
+                "frequency": "once_per_play",
+                "notes": "Play cost is 1 sheep (via play.cost_expr); on play gain 1 cattle.",
+                "duration": "instant",
+                "snapshot": "after_event",
+                "order": 1,
+            }
+        ],
+    }
+)
+CARDS["A020"].update(
+    {
+        "status": "bga_checked",
+        "unresolved": [],
+        "implementation_status": "not_started",
+        "notes": COST_SPEC_NOTES,
+        "cost_expr": {
+            "type": "by_round",
+            "bands": [
+                {
+                    "min_round": 1,
+                    "max_round": 3,
+                    "cost": {
+                        "type": "item",
+                        "item": {"kind": "good", "good": "grain", "amount": 1},
+                    },
+                },
+                {
+                    "min_round": 4,
+                    "max_round": 5,
+                    "cost": {
+                        "type": "all_of",
+                        "items": [
+                            {
+                                "type": "item",
+                                "item": {"kind": "good", "good": "grain", "amount": 1},
+                            },
+                            {
+                                "type": "item",
+                                "item": {"kind": "good", "good": "food", "amount": 1},
+                            },
+                        ],
+                    },
+                },
+            ],
+        },
+    }
+)
+CARDS["A064"].update(
+    {
+        "status": "bga_checked",
+        "unresolved": [],
+        "implementation_status": "not_started",
+        "notes": COST_SPEC_NOTES,
+        "cost_expr": {
+            "type": "one_of",
+            "options": [
+                {
+                    "type": "all_of",
+                    "items": [
+                        {"type": "item", "item": {"kind": "good", "good": "wood", "amount": 1}},
+                        {"type": "item", "item": {"kind": "good", "good": "clay", "amount": 4}},
+                    ],
+                },
+                {"type": "item", "item": {"kind": "good", "good": "stone", "amount": 2}},
+            ],
+        },
+    }
+)
+CARDS["C054"].update(
+    {
+        "status": "needs_resolution",
+        "unresolved": ["effects (V01 remaining)"],
+        "implementation_status": "not_started",
+        "notes": "V08 (return fireplace cost) resolved via play.cost_expr; remaining gap: V01.",
+        "cost_expr": {
+            "type": "item",
+            "item": {
+                "kind": "return_improvement",
+                "options": ["fireplace_2", "fireplace_3"],
+            },
+        },
+    }
+)
+CARDS["C056"].update(
+    {
+        "status": "needs_resolution",
+        "unresolved": ["effects (V02 remaining)"],
+        "implementation_status": "not_started",
+        "notes": "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02.",
+    }
+)
+CARDS["D083"].update(
+    {
+        "status": "bga_checked",
+        "unresolved": [],
+        "implementation_status": "not_started",
+        "notes": COST_SPEC_NOTES,
+        "cost_expr": {
+            "type": "one_of",
+            "options": [
+                {"type": "item", "item": {"kind": "good", "good": "food", "amount": 2}},
+                {"type": "item", "item": {"kind": "good", "good": "grain", "amount": 1}},
+            ],
+        },
+    }
+)
+CARDS["E048"].update(
+    {
+        "status": "bga_checked",
+        "unresolved": [],
+        "implementation_status": "not_started",
+        "notes": COST_SPEC_NOTES,
+        "cost": [{"good": "wood", "amount": 2}, {"good": "clay", "amount": 2}],
+    }
+)
+
 def build_spec(row: dict) -> dict:
     card_id = row["card_id"]
     entry = CARDS[card_id]
@@ -5006,6 +5167,10 @@ def build_spec(row: dict) -> dict:
     }
     if row["cost_alternative"] not in ("none", "", "unknown"):
         play["alternative_cost_notes"] = row["cost_alternative"]
+    if "cost" in entry:
+        play["cost"] = entry["cost"]
+    if "cost_expr" in entry:
+        play["cost_expr"] = entry["cost_expr"]
     tests = entry["tests"]
     review = {
         "status": entry.get("status", "bga_checked"),
