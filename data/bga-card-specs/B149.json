@@ -46,7 +46,7 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "remove_stables",
+            "kind": "remove_stables_from_stock",
             "count": 3
           }
         },
@@ -59,10 +59,11 @@
           }
         },
         {
-          "operation": "build_stable",
+          "operation": "other",
           "target": "board",
           "params": {
-            "count": 1
+            "kind": "build_pasture_on_two_spaces",
+            "fence_cost_wood": 2
           }
         }
       ],
@@ -71,8 +72,8 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "On play: remove 3 stables from stock, fence 2 farm spaces (wood 2 total), build 1 pasture."
+      "decision_owner": "owner",
+      "notes": "On play: remove 3 stables from personal stock (return to game supply), pay 2 wood, build 1 pasture covering exactly 2 farm spaces."
     }
   ],
   "post_play": {
@@ -84,7 +85,7 @@
     "test_case_ids": ["B149-normal"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On play: remove 3 stables from stock, pay wood 2, build 1 pasture. Eligibility 2=no, 3=no, 4=yes (from ledger). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "On play: remove 3 stables from personal stock (return to general supply), pay 2 wood, build 1 pasture on 2 farm spaces. Eligibility: 2=no, 3=no, 4=yes. Requires fence building with wood cost and stable removal from stock."
   }
 }
