@@ -1,5 +1,8 @@
 //! E-deck band card definitions.
-use super::{CardDefinition, CardEffect, CardKind, HarvestFieldRule, ScoreBonusRule};
+use super::{
+    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
+    CardRequirement, HarvestFieldRule, ScoreBonusRule,
+};
 use crate::model::{Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
@@ -202,6 +205,103 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 kind: super::AnytimeFreeActionKind::RoomBuildIfFewestFamily,
                 frequency: super::AnytimeFrequency::EachTime,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E055 石の堰 (Stone Weir): cost 1 stone, 1 bonus point, prerequisites
+        // 2 occupations. Each time the owner uses the Fishing accumulation
+        // space with 0/1/2/3 food standing on it, gain an additional 4/3/2/1
+        // food from the general supply (BGA wiki E055 p=2698 and the English
+        // list). The pre-placement count is the amount standing, because the
+        // Fishing space pays out what it holds.
+        CardDefinition {
+            use_limit: None,
+            id: "E055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterWorkerAccumulationCountGain {
+                    matcher: AccumulationMatcher::Space(Space::Fishing),
+                    mode: AccumulationCountMode::Exact,
+                    tiers: vec![
+                        (0, vec![(Good::Food, 4)]),
+                        (1, vec![(Good::Food, 3)]),
+                        (2, vec![(Good::Food, 2)]),
+                        (3, vec![(Good::Food, 1)]),
+                    ],
+                    bonus_same_good: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E059 刃付き櫛 (Comb and Cutter): cost 1 wood, 0 points. Each time the
+        // owner uses the Day Laborer action space, gain 1 food per sheep
+        // standing on the Sheep Market accumulation space, up to 4 (BGA wiki
+        // E059 p=2694 and the English list). The sheep ledger is read from the
+        // animal-market accumulations the dispatcher threads.
+        CardDefinition {
+            use_limit: None,
+            id: "E059".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGainPerMarketAnimal {
+                space: Space::DayLaborer,
+                market: Space::SheepMarket,
+                good: Good::Food,
+                amount: 1,
+                cap: 4,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E067 穀物袋 (Grain Bag): cost 1 reed, 1 bonus point. Each time the
+        // owner uses the Grain Seeds action space, gain 1 grain per baking
+        // improvement the owner has (BGA wiki E067 p=2686 and the English list:
+        // fireplace / cooking hearth / clay oven / stone oven).
+        CardDefinition {
+            use_limit: None,
+            id: "E067".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerGainPerBakingImprovement {
+                space: Space::GrainSeeds,
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E116 もみの木切り (Fir Cutter): no cost, 0 points. On play gain 1 food
+        // immediately; each time the owner uses an animal accumulation space
+        // with their 1st/2nd/3rd/4th/5th person, gain 1/1/2/2/3 wood (BGA wiki
+        // E116 p=2637 and the English list). The on-play gain is the plain
+        // OnPlayGain; the wood rows read the worker ordinal and the animal
+        // markets, which pay no good accumulation so no pre-count applies.
+        CardDefinition {
+            use_limit: None,
+            id: "E116".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerOrdinalAccumulationGain {
+                    matcher: AccumulationMatcher::Livestock,
+                    tiers: vec![
+                        (None, vec![(Good::Wood, 1)]),
+                        (None, vec![(Good::Wood, 1)]),
+                        (None, vec![(Good::Wood, 2)]),
+                        (None, vec![(Good::Wood, 2)]),
+                        (None, vec![(Good::Wood, 3)]),
+                    ],
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

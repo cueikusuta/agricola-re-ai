@@ -88,6 +88,9 @@ fn dispatch(
         false,
         &mut well_mirror,
         previous,
+        None,
+        None,
+        0,
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players
