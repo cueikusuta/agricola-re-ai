@@ -1184,11 +1184,15 @@ mod verified_band_d_tests {
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
         definitions.retain(|d| {
-            CardSet {
+            let single = CardSet {
                 definitions: vec![d.clone()],
-            }
-            .projected_for_players(players)
-            .is_ok()
+            };
+            single
+                .projected_for_players(players)
+                .is_ok_and(|projected| {
+                    players_guarded_effects_valid(&d.id, &projected.definitions[0].effects, players)
+                        .is_none()
+                })
         });
         let set = CardSet { definitions };
         // The raw catalog carries player-count guard runs (D035, C142, ...),
