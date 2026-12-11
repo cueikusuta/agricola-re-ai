@@ -8,7 +8,7 @@ verification.  It checks that:
 * ``data/bga-card-base-ledger.csv`` keeps all 840 existing card ids and agrees
   with ``docs/card-catalog-ae-preliminary.csv`` on id, name and card type;
 * every per-card spec in ``data/bga-card-specs/`` points at a ledger id and
-  agrees with the base ledger on identity, BGA status, cost and printed points;
+  agrees with the base ledger on identity, play action, BGA status, cost and printed points;
 * every spec's test-case references exist in ``data/bga-card-tests/``;
 * ``bga_checked`` specs have resolved play fields, effects, a known destination,
   at least one reference and no unresolved fields;
@@ -230,6 +230,8 @@ def run() -> int:
             if bga["base_2016"] != base_row["base_2016"]:
                 raise ValueError("bga.base_2016 differs from the base ledger")
             play = item["play"]
+            if base_row["action"] != "unknown" and play["action"] != base_row["action"]:
+                raise ValueError("play.action differs from the base ledger")
             if play["printed_points"] is not None and str(play["printed_points"]) != base_row["printed_points"]:
                 raise ValueError("printed_points differs from the base ledger")
             if play["cost"] is not None:

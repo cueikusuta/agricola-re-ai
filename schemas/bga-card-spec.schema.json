@@ -489,6 +489,9 @@
             "discount_cost",
             "grant_action",
             "exchange",
+            "add_occupation",
+            "add_major_improvement",
+            "sow_on_card_field",
             "other"
           ]
         },

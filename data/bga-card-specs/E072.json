@@ -55,14 +55,16 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "modify_capacity",
           "target": "owner",
           "params": {
-            "action": "this_card_is_a_field",
-            "card_field": true,
-            "crops": [
-              "any"
-            ]
+            "kind": "add_field_like",
+            "name": "Artichoke Field",
+            "sowable": [
+              "grain",
+              "vegetable"
+            ],
+            "counts_as_fields": 1
           }
         }
       ],
@@ -72,16 +74,20 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "This card is a field on your board (card-as-field modeling not in the vocabulary); the wiki does not restrict its crops."
+      "notes": "This card is a field; the source does not restrict the crop type."
     },
     {
       "trigger": "harvest_field_phase",
       "conditions": [
         {
-          "predicate": "harvested_this_card_at_least",
+          "predicate": "field_is",
           "params": {
-            "n": 1
+            "name": "Artichoke Field"
           }
+        },
+        {
+          "predicate": "harvested_any",
+          "params": {}
         }
       ],
       "steps": [
@@ -100,7 +106,7 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "During each harvest's field phase, if at least 1 good was harvested from this card, gain 1 food."
+      "notes": "During each harvest field phase, if at least 1 good is harvested from this card, gain 1 food (at most once for this card in that phase)."
     }
   ],
   "post_play": {
@@ -109,16 +115,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: card-as-field modeling ('this card is a field') is not covered by the effect vocabulary (BQ-7 / R-C1). Re-checked 2026-11-24: JA p=2681 + EN list confirm 'このカードは畑である / This card is a field'; residual is engine-design, not literature-decidable.",
-      "effects.1.granularity: source confirms '各収穫の畑フェイズで、このカードから品物1以上を収穫したならば、食料1を得る / During the field phase of each harvest, if you harvest at least 1 good from this card, you also get 1 food'; the per-card-field harvest granularity in the engine remains undecided (BQ-7)."
+      "Card-field harvest dispatch and the per-card/per-harvest once-only guard are not implemented in this non-Rust contract.",
+      "Existing card rules that read grid fields directly are not automatically made card-field-aware by this specification."
     ],
     "test_case_ids": [
       "E072-harvest-food",
-      "E072-no-harvest-no-food"
+      "E072-no-harvest-no-food",
+      "E072-multiple-goods-one-food"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 wood (JA table: コスト=1 木). Prerequisite: 2 occupations (JA table: 条件=職業2). Printed points: 1 (JA table: 勝利点=1). Effect: this card is a field; during each harvest's field phase, if at least 1 good was harvested from this card, gain 1 food. Sources: JA p=2681 (rev. 2024/10/10), EN cardlist_en/ (rev. 2026/06/12), both re-checked 2026-11-24. Third-party BGA wiki cross-check only; not official Lookout verification. Remaining gaps are card-as-field modeling and card-field harvest granularity — see unresolved_fields. status stays needs_resolution."
+    "notes": "Source: this card is a field; during each harvest field phase, harvesting at least one good from this card grants 1 food. The contract is one food per card per harvest field phase, not one per good; runtime dispatch remains unimplemented."
   }
 }
