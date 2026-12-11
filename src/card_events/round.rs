@@ -758,3 +758,105 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
     ctx.player.supply.set(good, next);
     Ok(())
 }
+
+// C084 ライ麦飼料 (Perennial Rye) family (A084/C084/D167): at the end of a
+// round WITHOUT a harvest, the owner may pay `grain` grain to breed exactly
+// one eligible species (1 offspring). This is NOT a breeding phase: nothing
+// here goes through the harvest breeding plan machinery and no
+// breeding-phase trigger can fire from it. The condition scan already gated
+// the site to `EventKind::RoundEnd` + a non-harvest round; this handler
+// re-checks both for the chosen-order executor parity, then applies the
+// shared `breeding::special_breed_one` helper (eligibility = same-species
+// >= 2 plus room for one more; species picked in sheep -> boar -> cattle
+// order; grain from the supply, plus field grain only when the card allows
+// it). A failed payment or no eligible species is a silent no-op — the
+// round-end dispatcher cannot represent a player decision, so the card's
+// printed "may" is resolved greedily (breed when able), exactly like every
+// other round-boundary effect in the engine.
+pub(super) fn handle_special_breed(
+    ctx: &mut DispatchContext<'_>,
+    grain: u32,
+    allow_field_grain: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    Ok(EffectResult::Resolved)
+}
+
+/// D093 羊調査員: once per work phase, the owner may pay 1 sheep and 2 food
+/// to return one of their already-placed workers home (making that worker
+/// available for re-placement this round).
+pub(super) fn handle_after_work_phase_return_placed_person_home(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    cost_sheep: u32,
+    cost_food: u32,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Check if the player has the resources (sheep is an Animal, not a Good)
+    if ctx.player.animal_count(Animal::Sheep) < cost_sheep
+        || ctx.player.supply.get(Good::Food) < cost_food
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({
+            "action": "return_placed_person_home",
+            "card_owner": ctx.card_owner,
+            "cost_sheep": cost_sheep,
+            "cost_food": cost_food,
+        }),
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "action": "return_placed_person_home",
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// E010 麦わら帽子: at the end of the work phases of rounds 3 and 6, if
+/// the owner has a person on Farmland, they MAY move that person to an
+/// unoccupied action space and take that action, OR gain 1 food instead.
+pub(super) fn handle_after_work_phase_move_from_farmland(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger_rounds: &[u8],
+    or_gain_food: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkPhaseEnd {
+        return Ok(EffectResult::Resolved);
+    }
+    if !trigger_rounds.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({
+            "action": "move_from_farmland_or_gain_food",
+            "card_owner": ctx.card_owner,
+            "or_gain_food": or_gain_food,
+        }),
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "action": "move_from_farmland_or_gain_food",
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
+}

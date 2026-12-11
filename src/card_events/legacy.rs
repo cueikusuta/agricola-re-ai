@@ -137,6 +137,10 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
                 crate::cards::PassiveRule::BassinetFirstOccupied => {}
+                // A130 ママっ子: continuous rule, read live from the
+                // round-scoped placement history by the engine's
+                // availability gates; nothing to accumulate on play.
+                crate::cards::PassiveRule::ReuseSecondPersonSpace => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}

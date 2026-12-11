@@ -180,6 +180,37 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        // B134 名家録の編纂者 (Housebook Master): only the renovation that
+        // ends at the stone house qualifies (the wood->clay->stone ladder
+        // makes that once per game), and only inside the definition row's
+        // round range (rounds 1-11 / 12 / 13 partition the axis).
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+            min_round,
+            max_round,
+            ..
+        } => {
+            renovation_qualifies(player, trigger)
+                && player.house == crate::model::House::Stone
+                && (*min_round..=*max_round).contains(&round)
+        }
+        // A120 レンガ大工: the same renovation gate plus the spec's negated
+        // `house_is: wood` condition (the house is no longer wooden after
+        // the event). A material change implies the new material is clay or
+        // stone, so the explicit negated gate documents the spec predicate
+        // instead of relying on the implication alone. Adding rooms to a
+        // clay house is not a renovation, so it never fires.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
+        // A041 キッチンスライサー: a fireplace (Fireplace2/Fireplace3) present
+        // in the pre-action snapshot and gone now, with a cooking hearth
+        // (Hearth4/Hearth5) present now and absent before — the exact
+        // signature of a Fireplace -> Cooking Hearth upgrade. The site is the
+        // shared ClayConstruction scan; the identification lives here and in
+        // the handler so the gate can never disagree with the execution.
+        CardEffect::AfterFireplaceUpgradeGain { .. } => {
+            fireplace_upgrade_qualifies(player, trigger)
+        }
         CardEffect::AfterRenovationInRounds { rounds, house, .. } => {
             renovation_qualifies(player, trigger)
                 && rounds.matches(round)
@@ -455,11 +486,67 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
         }
+        // C084 ライ麦飼料 family (A084/C084/D167): end of each round WITHOUT
+        // a harvest (e.g. R1,2,3,5,6,8,10,12 — the complement of
+        // HARVEST_ROUNDS). HARVEST_ROUNDS is read from the registry constant
+        // so the engine and this condition can never drift apart.
+        CardEffect::SpecialBreed { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
+        }
+        // Worker-movement chapter (束32): A129/B130/B150 fire on the owner's
+        // own use of either pair member; the destination's availability is
+        // judged in the handler (it needs the round's revealed spaces, which
+        // the condition scan does not carry).
+        CardEffect::AfterWorkerMoveSameWorkerUseOther { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // Worker-movement chapter (束32): C023 fires on the owner's own use of
+        // the printed first space; both-unoccupied is judged in the handler.
+        CardEffect::AfterWorkerUseTwoSpacesOnePerson { first, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*first)
+        }
+        // Worker-movement chapter (束32): B152 fires on the owner's own use of
+        // Day Laborer; destination availability judged in handler.
+        CardEffect::AfterWorkerMoveToChoiceOfSpaces { source, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*source)
+        }
+        // C022 籠椅子: fires in the post-work chain of the very action that
+        // played this card. Matching the card id keeps the any-player scan
+        // (which reuses this trigger for every seat's played cards) from
+        // re-firing it for a player who merely owns the card.
+        CardEffect::OnPlayRecallFirstPlacedPerson { .. } => {
+            trigger.card_played.as_deref() == Some(_card_id)
+        }
+        // C150: your turn reuse neighbor space.
+        CardEffect::YourTurnReuseNeighborSpace { .. } => trigger.site == EventKind::WorkerPlaced,
+        // D093: after work phase return placed person home.
+        CardEffect::AfterWorkPhaseReturnPlacedPersonHome { .. } => {
+            trigger.site == EventKind::WorkPhaseEnd
+        }
+        // D094: after room construction return first from meeting place.
+        CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. } => {
+            trigger.site == EventKind::ClayConstruction
+        }
+        // D103: after worker place person on card for resources.
+        CardEffect::AfterWorkerPlacePersonOnCardForResources { trigger_spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| trigger_spaces.contains(&s))
+        }
+        // D150: on action family growth return first.
+        CardEffect::OnActionFamilyGrowthReturnFirst { trigger_spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| trigger_spaces.contains(&s))
+        }
+        // E010: after work phase move from farmland.
+        CardEffect::AfterWorkPhaseMoveFromFarmland { trigger_rounds, .. } => {
+            trigger.site == EventKind::WorkPhaseEnd && trigger_rounds.contains(&round)
         }
         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
         // C103/E102): only the site is gated here, because every one of them

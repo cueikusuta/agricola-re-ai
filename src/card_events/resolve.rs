@@ -490,6 +490,35 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        // A120 レンガ大工: the renovation-triggered placement half of
+        // the round-space delivery family.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        } => handle_after_renovation_place_on_round_spaces(
+            ctx,
+            card_id,
+            good,
+            *amount,
+            *rounds,
+            trigger_data,
+        )?,
+        // B134 名家録の編纂者 (Housebook Master): stone-house
+        // renovation bonus — food + bonus points by round row.
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+            min_round,
+            max_round,
+            food,
+            points,
+        } => handle_after_renovation_food_and_points_if_round_in_range(
+            ctx,
+            *min_round,
+            *max_round,
+            *food,
+            *points,
+            trigger_data,
+        )?,
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,
@@ -777,6 +806,137 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        // Worker-movement chapter (束32): A129/B130/B150 and C023.
+        CardEffect::AfterWorkerMoveSameWorkerUseOther {
+            spaces,
+            pay_good,
+            pay_amount,
+            other_must_be_unoccupied,
+        } => handle_after_worker_move_same_worker_use_other(
+            ctx,
+            card_id,
+            spaces,
+            *pay_good,
+            *pay_amount,
+            *other_must_be_unoccupied,
+            trigger_data,
+            trigger_data.revealed_round_cards.as_slice(),
+        )?,
+        CardEffect::AfterWorkerUseTwoSpacesOnePerson { first, second } => {
+            handle_after_worker_use_two_spaces_one_person(
+                ctx,
+                card_id,
+                *first,
+                *second,
+                trigger_data,
+            )?
+        }
+        // Worker-movement chapter (束32): B152 駆け出し画家.
+        CardEffect::AfterWorkerMoveToChoiceOfSpaces {
+            source,
+            destinations,
+            pay_good,
+            pay_amount,
+        } => handle_after_worker_move_to_choice_of_spaces(
+            ctx,
+            card_id,
+            *source,
+            destinations,
+            *pay_good,
+            *pay_amount,
+            trigger_data,
+        )?,
+        // C022 籠椅子: on-play recall first placed person during work phase.
+        CardEffect::OnPlayRecallFirstPlacedPerson { during_work_phase } => {
+            handle_on_play_recall_first_placed_person(
+                ctx,
+                card_id,
+                *during_work_phase,
+                trigger_data,
+            )?
+        }
+        // C150 オウムブリーダー: your turn reuse neighbor space.
+        CardEffect::YourTurnReuseNeighborSpace {
+            neighbor,
+            pay_good,
+            pay_amount,
+            allow_occupied,
+        } => handle_your_turn_reuse_neighbor_space(
+            ctx,
+            card_id,
+            *neighbor,
+            *pay_good,
+            *pay_amount,
+            *allow_occupied,
+            trigger_data,
+        )?,
+        // D093 羊調査員: after work phase return placed person home.
+        CardEffect::AfterWorkPhaseReturnPlacedPersonHome {
+            cost_sheep,
+            cost_food,
+        } => handle_after_work_phase_return_placed_person_home(
+            ctx,
+            card_id,
+            *cost_sheep,
+            *cost_food,
+            trigger_data,
+        )?,
+        // D094 恐妻家: after room construction return first from meeting place.
+        CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { exempt_space } => {
+            handle_after_room_construction_return_first_from_meeting_place(
+                ctx,
+                card_id,
+                *exempt_space,
+                trigger_data,
+            )?
+        }
+        // D103 運河の船頭: after worker place person on card for resources.
+        CardEffect::AfterWorkerPlacePersonOnCardForResources {
+            trigger_spaces,
+            pay_good,
+            pay_amount,
+            gain_options,
+        } => handle_after_worker_place_person_on_card_for_resources(
+            ctx,
+            card_id,
+            trigger_spaces,
+            *pay_good,
+            *pay_amount,
+            gain_options,
+            trigger_data,
+        )?,
+        // D150 信仰深い配偶者: on action family growth return first.
+        CardEffect::OnActionFamilyGrowthReturnFirst {
+            trigger_spaces,
+            once_per_round,
+        } => handle_on_action_family_growth_return_first(
+            ctx,
+            card_id,
+            trigger_spaces,
+            *once_per_round,
+            trigger_data,
+        )?,
+        // E010 麦わら帽子: after work phase move from farmland.
+        CardEffect::AfterWorkPhaseMoveFromFarmland {
+            trigger_rounds,
+            or_gain_food,
+        } => handle_after_work_phase_move_from_farmland(
+            ctx,
+            card_id,
+            trigger_rounds,
+            *or_gain_food,
+            trigger_data,
+        )?,
+        // C084 ライ麦飼料 family (A084/C084/D167): round-end breed.
+        CardEffect::SpecialBreed {
+            grain,
+            allow_field_grain,
+        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade
+        // gain, unconditional once the condition holds.
+        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+            handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
+        }
         // Round-start / preparation-phase cards (B070/B110/A096/B116/
         // B089/C103/E102) and the work-phase-start card (A076).
         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {

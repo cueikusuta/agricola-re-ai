@@ -6,15 +6,59 @@
 //! one run per game, so each test projects the band-D set for its player
 //! count before scoring.
 
-use agricola_re_ai::cards::{end_game_bonus, verified_band_d_cards, CardSet};
+use agricola_re_ai::cards::{
+    end_game_bonus, verified_band_d_cards, CardEffect, CardRequirement, CardSet,
+};
 use agricola_re_ai::model::{Animal, Pasture, Player};
 
-fn d035_set(players: usize) -> CardSet {
-    CardSet {
-        definitions: verified_band_d_cards(),
+/// Whether the player-guard grammar would project this card to an EMPTY effect
+/// list at `players`: its first real (non-prerequisite) effect already sits
+/// under a player-count run whose guards are unsatisfied. Such a card makes
+/// `projected_for_players` reject the whole set by design (PR #368).
+/// D150 信仰深い配偶者 (4 players only, encoded as the leading
+/// `Prerequisite { MinimumPlayers(4) }` run A155/B153 also use) is the
+/// band-D example.
+fn projects_to_empty(card: &agricola_re_ai::cards::CardDefinition, players: usize) -> bool {
+    let mut regular = 0usize;
+    let mut guarded_out = 0usize;
+    let mut guard_unsatisfied = false;
+    for effect in &card.effects {
+        match effect {
+            CardEffect::Prerequisite { rule } => match rule {
+                CardRequirement::MinimumPlayers(min) => {
+                    guard_unsatisfied |= usize::from(*min) > players
+                }
+                CardRequirement::MaximumPlayers(max) => {
+                    guard_unsatisfied |= usize::from(*max) < players
+                }
+                _ => {}
+            },
+            _ => {
+                regular += 1;
+                if guard_unsatisfied {
+                    guarded_out += 1;
+                }
+                // A real effect ends the guard run that covers it, so the
+                // next run starts from a clean slate.
+                guard_unsatisfied = false;
+            }
+        }
     }
-    .projected_for_players(players)
-    .unwrap_or_else(|e| panic!("D035 must project for {players} players: {e}"))
+    regular > 0 && guarded_out == regular
+}
+
+fn d035_set(players: usize) -> CardSet {
+    let mut definitions = verified_band_d_cards();
+    // The band-D raw catalog carries player-count eligibility guards on some
+    // occupations. A card whose every real effect sits out of range
+    // (D150 信仰深い配偶者, 4 players only) projects to an empty effect list,
+    // and `projected_for_players` rejects the whole set there by design
+    // (PR #368). Drop only those; D035's threshold runs keep exactly one
+    // EndGameBonus run at every player count, so it always projects.
+    definitions.retain(|card| !projects_to_empty(card, players));
+    CardSet { definitions }
+        .projected_for_players(players)
+        .unwrap_or_else(|e| panic!("D035 must project for {players} players: {e}"))
 }
 
 /// A player with only D035 in the played area and the given livestock.

@@ -31,6 +31,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         good,
         amount,
     };
+    let occupation = CardKind::Occupation;
     vec![
         // D100 君主 (Sovereign): no cost; at scoring, 1 bonus point per scoring
         // category that has reached its maximum of 4 points (fenced stables
@@ -305,6 +306,83 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 6,
                 },
                 CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // Worker-movement chapter (束32) — D093 羊調査員 (Sheep Inspector):
+        // occupation, eligible at 2-4 players. Once per work phase, pay 1 sheep
+        // and 2 food to return one placed person home (available for re-placement
+        // this round). Uses the new AfterWorkPhaseReturnPlacedPersonHome variant.
+        // data/bga-card-specs/D093.json.
+        card(
+            "D093",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkPhaseReturnPlacedPersonHome {
+                cost_sheep: 1,
+                cost_food: 2,
+            }],
+        ),
+        // Worker-movement chapter (束32) — D094 恐妻家 (Henpecked Husband):
+        // occupation, eligible at 2-4 players. When the owner's 2nd person
+        // this round performs a room construction (Build Rooms action), return
+        // the owner's 1st person this round home (unless on Meeting Place).
+        // Uses the new AfterRoomConstructionReturnFirstFromMeetingPlace variant.
+        // data/bga-card-specs/D094.json.
+        card(
+            "D094",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace {
+                    exempt_space: Space::MeetingPlace,
+                },
+            ],
+        ),
+        // Worker-movement chapter (束32) — D103 運河の船頭 (Canal Boatman):
+        // occupation, eligible at 2-4 players. Each time the owner uses Fishing
+        // or Reed Bank, may pay 1 food to place a person on this card and gain
+        // either 3 stone OR 1 grain + 1 vegetable. Uses the new
+        // AfterWorkerPlacePersonOnCardForResources variant.
+        // data/bga-card-specs/D103.json.
+        card(
+            "D103",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerPlacePersonOnCardForResources {
+                trigger_spaces: vec![Space::Fishing, Space::ReedBank],
+                pay_good: Good::Food,
+                pay_amount: 1,
+                gain_options: vec![
+                    crate::cards::ResourceGainOption {
+                        resources: vec![(Good::Stone, 3)],
+                    },
+                    crate::cards::ResourceGainOption {
+                        resources: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                    },
+                ],
+            }],
+        ),
+        // Worker-movement chapter (束32) — D150 信仰深い配偶者 (Godly Spouse):
+        // occupation, eligible at 4 players. When the owner uses Family Growth
+        // with their 2nd person this round, return their 1st person home.
+        // Once per round. Uses the new OnActionFamilyGrowthReturnFirst variant.
+        // data/bga-card-specs/D150.json.
+        card(
+            "D150",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnActionFamilyGrowthReturnFirst {
+                    trigger_spaces: vec![
+                        Space::FamilyGrowthWithRoom,
+                        Space::FamilyGrowthNoRoom,
+                        Space::ModestFamilyGrowth,
+                    ],
+                    once_per_round: true,
+                },
             ],
         ),
         // D140 大口たたき (Loudmouth): no cost, 0 points. Each time the owner
@@ -1150,7 +1228,18 @@ mod verified_band_d_tests {
                     .expect("verified basic card set")
                     .definitions,
             );
-            definitions.extend(verified_band_d_cards());
+            // 束32追加カード(D150)は4人専用ガード付きなので2人戦では除く
+            // （band-C の production_definitions と同じ方針）。
+            definitions.extend(verified_band_d_cards().into_iter().filter(|c| {
+                !c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if *min > 2
+                    )
+                })
+            }));
         } else {
             definitions.extend(verified_scoring_cards(players));
             definitions.extend(verified_minor_worker_cards(players));
@@ -1168,9 +1257,21 @@ mod verified_band_d_tests {
             definitions.extend(verified_passive_cards());
             definitions.extend(verified_simple_occupations(players));
             definitions.extend(verified_extra_simple_cards());
-            definitions.extend(verified_band_c_cards());
-            definitions.extend(verified_band_d_cards());
-            definitions.extend(verified_band_e_cards());
+            // 束32追加カード(C150/D150など)は4人専用ガード付きなので、
+            // 3人戦では人数ガードが成立しないカードを除く。
+            let keep = |c: &CardDefinition| {
+                !c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if usize::from(*min) > players
+                    )
+                })
+            };
+            definitions.extend(verified_band_c_cards().into_iter().filter(|c| keep(c)));
+            definitions.extend(verified_band_d_cards().into_iter().filter(|c| keep(c)));
+            definitions.extend(verified_band_e_cards().into_iter().filter(|c| keep(c)));
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);

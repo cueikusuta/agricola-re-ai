@@ -28,7 +28,7 @@ mod dispatch;
 pub use dispatch::{
     dispatch_after_clay_construction, dispatch_after_harvest_bake, dispatch_after_harvest_complete,
     dispatch_after_sow, dispatch_after_worker, dispatch_after_worker_with_board_context,
-    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play,
+    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play, dispatch_round_end,
     dispatch_start_round, dispatch_work_phase_end, dispatch_work_phase_start,
 };
 
@@ -222,6 +222,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. } => TriggerPhase::Before,
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
+        // A120 レンガ大工: renovation-triggered placement — After phase, on
+        // the same ClayConstruction site as the D081/B016 follow-ups.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
         // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
@@ -231,11 +234,45 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
+        // Worker-movement chapter (束32) — A129/B130/B150 move-and-use and
+        // C023 two-spaces-one-person fire after the triggering worker
+        // placement resolved.
+        CardEffect::AfterWorkerMoveSameWorkerUseOther { .. }
+        | CardEffect::AfterWorkerUseTwoSpacesOnePerson { .. } => TriggerPhase::After,
+        // B152: after worker move to choice of spaces
+        CardEffect::AfterWorkerMoveToChoiceOfSpaces { .. } => TriggerPhase::After,
+        // C022 籠椅子: the on-play recall needs a player decision, and the
+        // play dispatcher's Before scan cannot carry one (the play
+        // transaction is already applied on the caller's working clone). It
+        // therefore fires in the play action's post-work chain (After phase),
+        // where the engine commits and resumes the pause.
+        CardEffect::OnPlayRecallFirstPlacedPerson { .. } => TriggerPhase::After,
+        // C150: your turn reuse neighbor space (requires decision)
+        CardEffect::YourTurnReuseNeighborSpace { .. } => TriggerPhase::Interrupt,
+        // D093: after work phase return person home
+        CardEffect::AfterWorkPhaseReturnPlacedPersonHome { .. } => TriggerPhase::After,
+        // D094: after room construction return first from meeting place
+        CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. } => TriggerPhase::After,
+        // D103: after worker place person on card for resources
+        CardEffect::AfterWorkerPlacePersonOnCardForResources { .. } => TriggerPhase::After,
+        // D150: on action family growth return first
+        CardEffect::OnActionFamilyGrowthReturnFirst { .. } => TriggerPhase::After,
+        // E010: after work phase move from farmland
+        CardEffect::AfterWorkPhaseMoveFromFarmland { .. } => TriggerPhase::After,
+        // C084 ライ麦飼料 family — After phase of the round-end site
+        // (`EventKind::RoundEnd`); the condition scan keeps it to
+        // non-harvest rounds only.
+        CardEffect::SpecialBreed { .. } => TriggerPhase::After,
+        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
+        // After phase, on the same ClayConstruction site as the
+        // D081/B016/A120 renovation follow-ups.
+        CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
         // C103/E102) fire once per player at the round-start dispatch, which
         // runs in the After phase - same as the chapter-1 round-start cards.
@@ -606,6 +643,9 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            last_used_space: trigger_data.last_used_space.clone(),
+            worker_space_history: trigger_data.worker_space_history.clone(),
+            card_played: trigger_data.card_played.clone(),
         };
 
         // Collect all players for snapshot
@@ -756,8 +796,8 @@ fn resolve_phase_scan(
             // preserved; only the resume position is stamped on top.
             if let EffectResult::Pending(mut pending) = result {
                 let resume_pos = serde_json::json!({
-                    "card": card_id,
-                    "card_index": card_index,
+                                    "card": card_id,
+                                    "card_index": card_index,
                     "effect_index": effect_index,
                     // The phase the pause happened in: the resume must re-run THIS
                     // phase strictly after this position (the remaining effects of
@@ -898,6 +938,28 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// Worker-movement chapter (束32): the last action space each player used.
+    /// Used by C150 オウムブリーダー to find the right neighbor's last used
+    /// space. Populated by the after-worker dispatcher from
+    /// `PublicState::last_used_space`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub last_used_space: std::collections::BTreeMap<usize, Space>,
+    /// Worker-movement chapter (束32): the chronological spaces each player's
+    /// workers were PLACED on this round, in placement order. Used by D093
+    /// 羊調査員 to find which workers can be returned home. Populated by the
+    /// after-worker dispatcher from `PublicState::worker_space_history`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub worker_space_history: std::collections::BTreeMap<usize, Vec<Space>>,
+    /// Worker-movement chapter (束32): the card this action played from hand
+    /// (`Detail::PlayOccupation` / `PlayMinor` and their variants), set by the
+    /// engine on a play action only. C022 籠椅子's on-play recall fires in the
+    /// play action's post-work chain (After phase) rather than inside
+    /// `dispatch_play`'s Before scan, because the play transaction is already
+    /// committed on the caller's working clone there and cannot be resumed.
+    /// `None` on every non-play action and on every dispatch path that is not
+    /// the worker-placement chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_played: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -919,6 +981,19 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            /// Worker-movement chapter (束32): the last action space each player used.
+            /// Used by C150 オウムブリーダー to find the right neighbor's last used
+            /// space. Absent in pre-movement saves.
+            #[serde(default)]
+            last_used_space: std::collections::BTreeMap<usize, Space>,
+            /// Worker-movement chapter (束32): the chronological spaces each player's
+            /// workers were PLACED on this round. Used by D093 羊調査員.
+            #[serde(default)]
+            worker_space_history: std::collections::BTreeMap<usize, Vec<Space>>,
+            /// Worker-movement chapter (束32): the card this action played.
+            /// Absent in pre-movement saves and in every non-play trigger.
+            #[serde(default)]
+            card_played: Option<String>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -938,6 +1013,9 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            last_used_space: h.last_used_space,
+            worker_space_history: h.worker_space_history,
+            card_played: h.card_played,
         })
     }
 }
@@ -1227,6 +1305,10 @@ fn handle_passive(
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+        // A130 ママっ子: the reuse rule is continuous state read live from
+        // the round-scoped placement history by the engine's availability
+        // gates; nothing to accumulate on play.
+        crate::cards::PassiveRule::ReuseSecondPersonSpace => {}
         // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
         // the apply gate.
         crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -1626,6 +1708,112 @@ fn renovation_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerDat
             .is_some_and(|prev| prev.house != player.house)
 }
 
+// B134 名家録の編纂者 (Housebook Master): gain `food` food and `points`
+// bonus points when the just-dispatched ClayConstruction event was the
+// owner's renovation ENDING at the stone house (the wood->clay->stone
+// ladder makes that once per game) and the current round is within
+// `min_round..=max_round`. The condition scan gates the same predicate;
+// this defensive re-check keeps every dispatch path (chosen-trigger
+// execution included) on the printed table. Food goes to the supply; bonus
+// points accumulate in `Player::bonus_points` (not `card_points` — printed
+// points must keep matching played cards exactly, same as B132).
+fn handle_after_renovation_food_and_points_if_round_in_range(
+    ctx: &mut DispatchContext<'_>,
+    min_round: u8,
+    max_round: u8,
+    food: u32,
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.house != crate::model::House::Stone
+        || !(min_round..=max_round).contains(&ctx.round)
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let next_food = ctx
+        .player
+        .supply
+        .get(Good::Food)
+        .checked_add(food)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(Good::Food, next_food);
+    let next_points = ctx
+        .player
+        .bonus_points
+        .checked_add(i32::try_from(points).map_err(|_| "bonus points overflow")?)
+        .ok_or("bonus points overflow")?;
+    ctx.player.bonus_points = next_points;
+    Ok(EffectResult::Resolved)
+}
+
+// True when the clay-construction event was a Fireplace -> Cooking Hearth
+// upgrade: a かまど (Fireplace2/Fireplace3) present in the pre-action
+// snapshot is gone now, and a 調理場 (Hearth4/Hearth5) present now was absent
+// before. `engine::buy_improvement` is the only writer that swaps a fireplace
+// for a hearth (PurchaseMode::Auto / Exchange), so this signature is exactly
+// the printed upgrade. Shared by the trigger condition
+// (`effect_condition_holds`) and the A041 handler so the gate can never
+// disagree with the execution.
+fn fireplace_upgrade_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerData) -> bool {
+    use crate::model::Improvement;
+    let count_fireplaces = |improvements: &[Improvement]| {
+        improvements
+            .iter()
+            .filter(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
+            .count()
+    };
+    let count_hearths = |improvements: &[Improvement]| {
+        improvements
+            .iter()
+            .filter(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
+            .count()
+    };
+    trigger.site == EventKind::ClayConstruction
+        && trigger.previous_player.as_ref().is_some_and(|prev| {
+            // The hearth count grew and the fireplace count shrank by the same
+            // amount: `engine::buy_improvement` removes exactly one fireplace
+            // and adds exactly one hearth in the exchange purchase mode, so
+            // the two deltas match only on a Fireplace -> Cooking Hearth
+            // upgrade. Counting (instead of "any fireplace is gone") keeps the
+            // detection correct for a player who owns several fireplaces and
+            // upgrades only one of them.
+            let fireplace_delta = count_fireplaces(&prev.improvements)
+                .saturating_sub(count_fireplaces(&player.improvements));
+            let hearth_delta = count_hearths(&player.improvements)
+                .saturating_sub(count_hearths(&prev.improvements));
+            fireplace_delta == 1 && hearth_delta == 1
+        })
+}
+
+// A041 キッチンスライサー (Vegetable Slicer): gain `wood` wood and
+// `vegetable` vegetables at the end of each Fireplace -> Cooking Hearth
+// upgrade. The printed gain is fixed and unconditional once the upgrade
+// condition holds, so it applies directly (same shape as the D081
+// renovation gain).
+fn handle_after_fireplace_upgrade_gain(
+    ctx: &mut DispatchContext<'_>,
+    wood: u32,
+    vegetable: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !fireplace_upgrade_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    for (good, amount) in [(Good::Wood, wood), (Good::Vegetable, vegetable)] {
+        let next = p
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // D081 屋根梯子 (Roof Ladder): gain `amount` of `good` (printed card: 1
 // stone) at the end of each renovation. The printed gain is fixed and
 // unconditional once the renovation condition holds, so it applies directly.
@@ -1645,6 +1833,48 @@ fn handle_after_renovation_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// A120 レンガ大工 (Clay Hut Builder): schedule `amount` of `good` on each of
+// the next `rounds` round spaces, once per game, at the end of a renovation
+// that left the house no longer wooden. Written into the owner's public
+// schedule so the shared round-start collector
+// (`handle_start_round_collect_own_round_space`) pays this card's own
+// deliveries and nothing else; rounds past the last one are dropped by the
+// schedule helper.
+fn handle_after_renovation_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    rounds: u8,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // Same gate as the condition scan (defense in depth for the chosen-order
+    // executor): a renovation that left the house non-wooden.
+    if !renovation_qualifies(ctx.player, trigger) || ctx.player.house == House::Wood {
+        return Ok(EffectResult::Resolved);
+    }
+    // Spec frequency once_per_game. The game-wide counter is never cleared
+    // per round, and it is incremented before scheduling so a pause/resume
+    // (the engine stamps the pause into the state hash) cannot re-arm the
+    // card and schedule a second set of rounds.
+    if ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+    let current = ctx.round;
+    for offset in 1..=rounds {
+        ctx.player.schedule_round_space_delivery(
+            current + offset,
+            card_id,
+            crate::model::RoundSpacePayload::Good {
+                good: *good,
+                amount,
+            },
+        );
+    }
     Ok(EffectResult::Resolved)
 }
 

@@ -436,6 +436,18 @@ impl Game {
         } else {
             None
         };
+        // Worker-movement chapter (束32): a card this action played from
+        // hand, carried into the post-work chain so C022 籠椅子's on-play
+        // recall fires as a resumable pause instead of being rejected inside
+        // `dispatch_play`'s Before scan.
+        let card_played: Option<&str> = match &action.detail {
+            Detail::PlayOccupation { card_id }
+            | Detail::PlayOccupationWithRoundSpaces { card_id, .. }
+            | Detail::PlayMinor { card_id }
+            | Detail::PlayMinorWithRoundSpaces { card_id, .. }
+            | Detail::PlayMinorChoice { card_id, .. } => Some(card_id.as_str()),
+            _ => None,
+        };
         let result = crate::card_events::dispatch_after_worker_with_board_context(
             &self.card_set,
             player,
@@ -471,6 +483,10 @@ impl Game {
             Some(previous_accumulations),
             Some(previous_animal_accumulations),
             self.public.workers_placed[player] + 1,
+            &self.public.revealed,
+            &self.public.last_used_space,
+            &self.public.worker_space_history,
+            card_played,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -588,8 +604,25 @@ impl Game {
                 .copied()
                 != Some(self.public.active_player);
         let sleeping_target = sleeping_target.then_some(Space::FamilyGrowthWithRoom);
-        // Already-used spaces this player may still enter this round via A025/A026.
-        for target in [bassinet_target, sleeping_target].into_iter().flatten() {
+        // A130 ママっ子: the space where this player's 2nd person stands, once
+        // per round, enterable by their 3rd+ person.
+        let reuse_target = (!me.second_person_space_reuse_used
+            && self.player_has_passive(
+                self.public.active_player,
+                crate::cards::PassiveRule::ReuseSecondPersonSpace,
+            ))
+        .then(|| {
+            self.public
+                .worker_space_history
+                .get(&self.public.active_player)
+                .and_then(|h| h.get(1).copied())
+        })
+        .flatten();
+        // Already-used spaces this player may still enter this round via A025/A026/A130.
+        for target in [bassinet_target, sleeping_target, reuse_target]
+            .into_iter()
+            .flatten()
+        {
             if !list.contains(&target) {
                 list.push(target);
             }
@@ -617,11 +650,14 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
+            // A130 ママっ子: the owner's own 2nd-person space, once per round.
+            let reuse_allows = Some(s) == reuse_target;
             // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
+                && !reuse_allows
                 && !little_peasant_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
@@ -830,6 +866,73 @@ impl Game {
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+        // Worker-movement chapter (束32): append this placement to the
+        // round-scoped history so the k-th person's space is addressable
+        // (A130 reuses entry 1, C022 recalls entry 0). A relocation rewrites
+        // the entry instead of appending a new one — the moved worker is
+        // still ONE person.
+        self.public
+            .worker_space_history
+            .entry(player)
+            .or_default()
+            .push(space);
+        // Worker-movement chapter (束32): track the last used space for each
+        // player (C150 オウムブリーダー references the right neighbor's last
+        // used space). Persists across rounds.
+        self.public.last_used_space.insert(player, space);
+    }
+
+    /// Worker-movement chapter (束32): move this player's already-placed
+    /// worker from `from` to `to` (A129/B130/B150 "use the other space with
+    /// the same person"). The person is ONE placement, so neither
+    /// `workers_placed` nor the placement history gains an entry: the moved
+    /// worker's history entry is REWRITTEN to `to` so "the space where the
+    /// k-th person is" stays truthful. `from` stays in `used` (the space was
+    /// used this round and cannot be reused by anyone), but loses its
+    /// occupant; `to` is marked used and occupied by the same person.
+    ///
+    /// Callers must have executed `to`'s action separately (the granted
+    /// action resolved through the pending decision); this method only
+    /// performs the occupancy bookkeeping.
+    pub(crate) fn relocate_worker_placement(&mut self, player: usize, from: Space, to: Space) {
+        debug_assert_ne!(from, to, "a relocation must change the space");
+        // Vacate the origin. Entries are removed at zero so the per-space
+        // 1..=2 bound never observes a stale zero.
+        if let Some(count) = self.public.space_occupants.get_mut(&from) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.public.space_occupants.remove(&from);
+                self.public.space_occupant_owner.remove(&from);
+            }
+        }
+        // Occupy the destination exactly like a fresh placement, minus the
+        // worker count and the history append.
+        self.public.used.insert(to);
+        self.public.space_occupant_owner.entry(to).or_insert(player);
+        *self.public.space_occupants.entry(to).or_default() += 1;
+        // Rewrite the moved worker's history entry (the LAST entry that still
+        // points at `from`): the most recent worker on that space is the one
+        // this relocation moved.
+        if let Some(history) = self.public.worker_space_history.get_mut(&player) {
+            if let Some(pos) = history.iter().rposition(|&s| s == from) {
+                history[pos] = to;
+            }
+        }
+    }
+
+    /// Worker-movement chapter (束32): mark `space` as occupied by a person
+    /// who ALSO occupies another space this round (C023 雇用契約: one person
+    /// uses Day Laborer and Lessons). The person is ONE placement, so the
+    /// co-occupied ledger — not a second placement — keeps the placement
+    /// invariant (`occupants - co_occupied == placed`) true.
+    pub(crate) fn commit_co_occupied_space(&mut self, player: usize, space: Space) {
+        self.public.used.insert(space);
+        self.public
+            .space_occupant_owner
+            .entry(space)
+            .or_insert(player);
+        *self.public.space_occupants.entry(space).or_default() += 1;
+        self.public.same_person_co_occupied.insert(space);
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -838,6 +941,14 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        // A130 ママっ子 (Mummy's Boy): once per round, the owner may place a
+        // 3rd-or-later person on the space their 2nd person occupies and
+        // reuse it. Unlike A025/A026 this is an entry into the OWNER's own
+        // already-used space, granted by a played card rather than by a
+        // shared space another player is using alone.
+        if self.card_reuse_second_person_allowed(player, space) {
+            return true;
+        }
         // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
         // Place counts as unoccupied for the owner while they live in a
         // 2-room wooden house — no exactly-one-occupant condition (unlike
@@ -875,6 +986,49 @@ impl Game {
             && Some(space) == self.bassinet_first_shared_space(player)
     }
 
+    /// A130 ママっ子 (Mummy's Boy): true when `player` may place their
+    /// 3rd-or-later person on `space` this round. Conditions (official text
+    /// 各ラウンドに1回、3番目以降の人物を配置する時に2番目の人物がいる
+    /// アクションスペースをもう1度使ってもよい):
+    /// 1. the player holds the card (`PassiveRule::ReuseSecondPersonSpace`),
+    /// 2. the once-per-round ability is unused,
+    /// 3. this placement is their 3rd or later of the round (two workers
+    ///    already placed), and
+    /// 4. `space` is where their 2nd person was placed (history entry 1).
+    ///
+    /// A relocation rewrites the history entry, so a moved 2nd person keeps
+    /// the rule pointing at where it now stands.
+    pub(crate) fn card_reuse_second_person_allowed(&self, player: usize, space: Space) -> bool {
+        let me = &self.public.players[player];
+        if me.second_person_space_reuse_used {
+            return false;
+        }
+        if !self.player_has_passive(player, crate::cards::PassiveRule::ReuseSecondPersonSpace) {
+            return false;
+        }
+        if self.public.workers_placed[player] < 2 {
+            return false;
+        }
+        let Some(history) = self.public.worker_space_history.get(&player) else {
+            return false;
+        };
+        // Entry 1 is the 2nd person's space; entry 0 is the 1st person's.
+        history.get(1) == Some(&space)
+    }
+
+    /// A130 ママっ子 bookkeeping shared by EVERY worker-placement commit site
+    /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`):
+    /// consume the once-per-round reuse when this placement entered the 2nd
+    /// person's space through the card exception. Runs right before
+    /// [`Self::commit_worker_placement`], mirroring
+    /// [`Self::consume_bassinet_share`].
+    pub(crate) fn consume_second_person_reuse(&mut self, player: usize, space: Space) {
+        if !self.card_reuse_second_person_allowed(player, space) {
+            return;
+        }
+        self.public.players[player].second_person_space_reuse_used = true;
+    }
+
     /// B151 小百姓 (Little Peasant): true when `player` owns the card and
     /// lives in a 2-room wooden house — the live condition of the printed
     /// occupancy rule. The Meeting Place exception is checked by the callers.
@@ -896,6 +1050,29 @@ impl Game {
         crate::card_events::dispatch_after_sow(
             &self.card_set,
             player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
+    /// trigger for every player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
+    fn dispatch_round_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_round_end(
+            &self.card_set,
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
@@ -1311,6 +1488,7 @@ impl Game {
         // the shared-entry exception, then run the shared space/worker
         // bookkeeping (chronological-first record, occupants, used set).
         next.consume_bassinet_share(player, action.space);
+        next.consume_second_person_reuse(player, action.space);
         next.commit_worker_placement(player, action.space);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -1500,6 +1678,13 @@ impl Game {
             } else {
                 String::new()
             },
+            // Worker-movement chapter (束32): a granted move-and-use decision
+            // (A129/B130/B150) records its relocation in the context so the
+            // occupancy swap runs at resume, after this action's placement
+            // commits. Absent for every other decision type.
+            relocation: pending.context.get("relocation").and_then(|v| {
+                serde_json::from_value::<(crate::model::Space, crate::model::Space)>(v.clone()).ok()
+            }),
         });
         pending.continuation = crate::pending::Continuation::PostWork {
             player,
@@ -1588,6 +1773,7 @@ impl Game {
         }
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
+        next.consume_second_person_reuse(id, action.space);
         next.commit_worker_placement(id, action.space);
         next.harvest_fields()?;
         if let Some(plans) = feeding {
@@ -2238,6 +2424,13 @@ impl Game {
                 breeding.ok_or("missing breeding decisions")?,
             )?;
         }
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
+        // resolved (workers placed, harvest done). The dispatch fires in
+        // every round; each card's own condition (non-harvest rounds only)
+        // gates whether anything happens.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
+        }
         if self.public.round == 14 {
             self.public.finished = true
         } else {
@@ -2245,7 +2438,7 @@ impl Game {
         }
         Ok(())
     }
-    fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+    pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::PlayMinorRoundSpaceOrder {

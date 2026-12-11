@@ -181,6 +181,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // Worker-movement chapter (束32) — E010 麦わら帽子 (Straw Hat):
+        // minor improvement, cost 1 reed, 0 points. At the end of the work
+        // phases of rounds 3 and 6, if the owner has a person on Farmland,
+        // they may move that person to an unoccupied action space and take
+        // that action, OR gain 1 food instead. Uses the new
+        // AfterWorkPhaseMoveFromFarmland variant. data/bga-card-specs/E010.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E010".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkPhaseMoveFromFarmland {
+                trigger_rounds: vec![3, 6],
+                or_gain_food: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E055 石の堰 (Stone Weir): cost 1 stone, 1 bonus point, prerequisites
         // 2 occupations. Each time the owner uses the Fishing accumulation
         // space with 0/1/2/3 food standing on it, gain an additional 4/3/2/1

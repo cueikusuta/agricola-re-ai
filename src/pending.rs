@@ -107,6 +107,15 @@ pub struct WorkCompletion {
     /// Pre-action state hash for the work event's `before` field when the
     /// game records events; empty string otherwise.
     pub logged_before: String,
+    /// Worker-movement chapter (束32): a granted same-person relocation
+    /// (A129/B130/B150 move-and-use) resolved while this action's placement
+    /// was still uncommitted. `resume_post_work` applies it AFTER the origin
+    /// placement commits: the origin space is vacated and the destination is
+    /// occupied by the SAME person (no second placement). `None` for ordinary
+    /// actions, which also keeps pre-movement saves and the two test-built
+    /// `WorkCompletion` literals compatible through `serde(default)`.
+    #[serde(default)]
+    pub relocation: Option<(crate::model::Space, crate::model::Space)>,
 }
 
 /// What to execute after the decision resolves (Issue #268 typed
@@ -243,6 +252,40 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
+    /// Worker-movement chapter (束32) — A129 放浪者 / B130 汎農 / B150 大規模農家:
+    /// "use the other space with the same person". The paused action already
+    /// used `from`; this decision offers `to` (the pair's other member) with
+    /// the printed cost. The player answers with the destination action (its
+    /// space must be `to`, its detail any legal one) or declines — the printed
+    /// effect is optional. The origin is vacated and the destination occupied
+    /// by the SAME person at resume (`WorkCompletion::relocation`).
+    MoveWorkerUseOtherSpace {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Space the paused action used (the worker to move stands there).
+        from: crate::model::Space,
+        /// Destination space (the trigger pair's other member).
+        to: crate::model::Space,
+        /// Printed move cost (A129: none; B130/B150: 1 food).
+        pay_good: Option<crate::model::Good>,
+        pay_amount: u32,
+    },
+    /// Worker-movement chapter (束32) — C023 雇用契約: one person uses two
+    /// spaces in the listed order. The paused action used `first`; this
+    /// decision grants `second` (Lessons) to the SAME person once both spaces
+    /// were unoccupied at trigger time. The player answers with the
+    /// occupation to play at the second space or declines.
+    UseTwoSpacesOnePerson {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Space the paused action used (first in the printed order).
+        first: crate::model::Space,
+        /// Granted second space (same person).
+        second: crate::model::Space,
+        /// Playable occupations at the second space, computed when the
+        /// decision was created (the Lessons action plays an occupation).
+        playable_occupations: Vec<String>,
+    },
     /// The owner chooses which of their simultaneous reservations resolves.
     RoundSpace {
         round: u8,
@@ -350,6 +393,17 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    /// A129/B130/B150 move-and-use: the destination action with this same
+    /// person (its space must be the decision's `to`, its detail any legal
+    /// one), or `None` to decline the optional effect.
+    MoveWorkerUseOtherSpace {
+        action: Option<crate::engine::Action>,
+    },
+    /// C023 two-spaces-one-person: the occupation to play at the granted
+    /// second space, or `None` to decline.
+    UseTwoSpacesOnePerson {
+        card_id: Option<String>,
+    },
     /// `None` declines the optional action (goods are still collected).
     RoundSpace {
         entry: usize,
@@ -407,6 +461,29 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
+            // Worker-movement chapter (束32) — A129/B130/B150: the optional
+            // move-and-use is DECLINED on the one-shot headless path. Unlike
+            // the A-deck cards above, the destination action's detail (which
+            // room to build, which improvement to buy, where to fence) cannot
+            // be derived without the detail policy, and declining is always
+            // legal, so the headless AI simply never takes the printed move.
+            // The decline travels as a real `pending_resolution` event, so
+            // replay and the re-run hash stay exact.
+            Self::MoveWorkerUseOtherSpace { .. } => {
+                Some(PendingResolution::MoveWorkerUseOtherSpace { action: None })
+            }
+            // Worker-movement chapter (束32) — C023: the granted second space
+            // action plays an occupation; the handler only lists PLAYABLE
+            // occupations, so taking the first is a legal deterministic
+            // default (A023 precedent) and keeps C023 useful in headless play.
+            Self::UseTwoSpacesOnePerson {
+                playable_occupations,
+                ..
+            } => playable_occupations.first().map(|card_id| {
+                PendingResolution::UseTwoSpacesOnePerson {
+                    card_id: Some(card_id.clone()),
+                }
+            }),
             Self::RoundSpace { .. } => Some(PendingResolution::RoundSpace {
                 entry: 0,
                 detail: None,
@@ -490,7 +567,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
-            (PendingKind::Custom { .. }, PendingResolution::Custom { .. }) => Ok(()),
+            (PendingKind::Custom { .. }, PendingResolution::Custom { .. }) => {
+                // Validate specific custom action types
+                Ok(())
+            }
             (
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { .. },
@@ -568,6 +648,33 @@ impl PendingDecision {
                     }
                 }
             }
+            // Worker-movement chapter (束32) — A129/B130/B150: declining is
+            // always legal; a chosen action must target the offered
+            // destination space. Detail legality is enforced by the engine
+            // when the action executes (the resolution applies it on a probe
+            // clone and rejects illegal details atomically).
+            (
+                PendingKind::MoveWorkerUseOtherSpace { to, .. },
+                PendingResolution::MoveWorkerUseOtherSpace { action },
+            ) => match action {
+                None => Ok(()),
+                Some(action) if action.space == *to => Ok(()),
+                Some(_) => Err("chosen action space is not the offered destination".into()),
+            },
+            // Worker-movement chapter (束32) — C023: declining is always legal;
+            // a chosen occupation must be one of the playable ones the
+            // decision offered when it was created.
+            (
+                PendingKind::UseTwoSpacesOnePerson {
+                    playable_occupations,
+                    ..
+                },
+                PendingResolution::UseTwoSpacesOnePerson { card_id },
+            ) => match card_id {
+                None => Ok(()),
+                Some(card_id) if playable_occupations.contains(card_id) => Ok(()),
+                Some(_) => Err("chosen occupation is not playable at the granted space".into()),
+            },
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites },
@@ -1707,6 +1814,7 @@ mod tests {
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
+                    relocation: None,
                 }),
             },
         });
@@ -1797,6 +1905,7 @@ mod tests {
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
+                    relocation: None,
                 }),
             },
         });

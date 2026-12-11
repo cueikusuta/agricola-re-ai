@@ -59,6 +59,9 @@ pub fn dispatch_after_sow(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
     resolve_phase(
         &mut ctx,
@@ -146,6 +149,9 @@ pub fn dispatch_work_phase_start(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            last_used_space: BTreeMap::new(),
+            worker_space_history: BTreeMap::new(),
+            card_played: None,
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -194,6 +200,9 @@ pub fn dispatch_work_phase_end(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -317,6 +326,9 @@ pub fn dispatch_play(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -694,6 +706,14 @@ pub fn dispatch_after_worker(
     // maps; the dispatcher forwards this into `DispatchContext`.
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
 ) -> Result<Transition, String> {
+    // Legacy probe wrapper: it carries no revealed round-card list and no
+    // worker-movement history, so the worker-movement chapter treats
+    // round-card destinations as off-board and sees empty placement history
+    // here. The production path (`Game::apply_with_plans_impl` ->
+    // `dispatch_after_worker_with_previous`) passes the real revealed list
+    // and the real `PublicState` maps.
+    let last_used_space = std::collections::BTreeMap::<usize, Space>::new();
+    let worker_space_history = std::collections::BTreeMap::<usize, Vec<Space>>::new();
     dispatch_after_worker_with_previous(
         card_set,
         player,
@@ -719,6 +739,10 @@ pub fn dispatch_after_worker(
         None,
         None,
         0,
+        &[],
+        &last_used_space,
+        &worker_space_history,
+        None, // card_played: legacy probe path plays no cards
     )
 }
 
@@ -752,6 +776,10 @@ pub fn dispatch_after_worker_with_previous(
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
+    revealed_round_cards: &[crate::model::RoundCard],
+    last_used_space: &std::collections::BTreeMap<usize, Space>,
+    worker_space_history: &std::collections::BTreeMap<usize, Vec<Space>>,
+    card_played: Option<&str>,
 ) -> Result<Transition, String> {
     let player_count = players.len();
     dispatch_after_worker_with_board_context(
@@ -782,6 +810,10 @@ pub fn dispatch_after_worker_with_previous(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        revealed_round_cards,
+        last_used_space,
+        worker_space_history,
+        card_played,
     )
 }
 
@@ -814,6 +846,23 @@ pub fn dispatch_after_worker_with_board_context(
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
+    // This round's revealed round cards, carried into the trigger data so
+    // the worker-movement chapter can tell whether a round-card
+    // destination (GrainUtilization / Fencing / MajorImprovement) is on
+    // the board this round.
+    revealed_round_cards: &[crate::model::RoundCard],
+    // Worker-movement chapter (束32): the last action space each player used.
+    // Used by C150 オウムブリーダー to find the right neighbor's last used
+    // space. Passed from the engine's PublicState.
+    last_used_space: &std::collections::BTreeMap<usize, Space>,
+    // Worker-movement chapter (束32): the chronological spaces each player's
+    // workers were PLACED on this round. Used by D093 羊調査員.
+    worker_space_history: &std::collections::BTreeMap<usize, Vec<Space>>,
+    // Worker-movement chapter (束32): the card this worker action played from
+    // hand, when it played one. Threaded into the trigger so the post-work
+    // chain can fire C022 籠椅子's on-play recall with a resumable pause.
+    // `None` on every non-play action.
+    card_played: Option<&str>,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -826,9 +875,12 @@ pub fn dispatch_after_worker_with_board_context(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
-        revealed_round_cards: Vec::new(),
+        revealed_round_cards: revealed_round_cards.to_vec(),
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
+        last_used_space: last_used_space.clone(),
+        worker_space_history: worker_space_history.clone(),
+        card_played: card_played.map(str::to_string),
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
@@ -927,9 +979,12 @@ pub fn dispatch_after_worker_with_board_context(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
-        revealed_round_cards: Vec::new(),
+        revealed_round_cards: revealed_round_cards.to_vec(),
         c066_take_food_instead: false,
         sow_detail,
+        last_used_space: last_used_space.clone(),
+        worker_space_history: worker_space_history.clone(),
+        card_played: card_played.map(str::to_string),
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -1030,6 +1085,9 @@ pub fn dispatch_start_round(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            last_used_space: BTreeMap::new(),
+            worker_space_history: BTreeMap::new(),
+            card_played: None,
         };
 
         resolve_phase(
@@ -1122,6 +1180,9 @@ pub fn dispatch_after_clay_construction(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -1224,6 +1285,9 @@ pub fn dispatch_harvest_field(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
 
     resolve_phase(
@@ -1316,6 +1380,9 @@ pub fn dispatch_after_harvest_complete(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
 
     resolve_phase(
@@ -1398,6 +1465,9 @@ pub fn dispatch_after_harvest_bake(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -1424,6 +1494,86 @@ pub fn dispatch_after_harvest_bake(
         allow_choose_trigger_order_pause,
     )? {
         return Ok(Transition::Paused(p));
+    }
+    Ok(Transition::Completed)
+}
+
+// Dispatch the round-end trigger (`EventKind::RoundEnd`) for EVERY player
+// once the round is fully resolved (all workers placed, harvest resolved if
+// the round had one) — the "帰宅フェイズ" boundary C084 ライ麦飼料 and the
+// other non-harvest round-end cards trigger on. Fires in every round; each
+// card's own condition (e.g. `round_has_no_harvest`) gates whether it does
+// anything. Matches the work-phase-end dispatcher: unconditional gains
+// only, never a decision this dispatcher cannot represent.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
+pub fn dispatch_round_end(
+    card_set: &CardSet,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::RoundEnd,
+        event_kind: EventKind::RoundEnd,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
+    };
+    // The context borrows several `players` fields at once (`player` plus
+    // the `all_players` snapshot below), so an indexed loop is the only
+    // shape the borrow checker accepts here.
+    #[allow(clippy::needless_range_loop)]
+    for player in 0..players.len() {
+        let mut ctx = DispatchContext {
+            card_set,
+            player: &mut players[player],
+            cards,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            accumulations: None,
+            well_food_schedule: None,
+            start_player: player,
+            animal_accumulations: None,
+            event_budget,
+            card_uses,
+            card_uses_game,
+            card_use_limits,
+            pending,
+            actor: player,
+            card_owner: player,
+            beneficiary: player,
+            pause_permitted: false,
+            previous_accumulations: None,
+            previous_animal_accumulations: None,
+            worker_ordinal: 0,
+        };
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            false, // the round-end chain is not the post-work chain
+        )?;
     }
     Ok(Transition::Completed)
 }

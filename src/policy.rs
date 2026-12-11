@@ -849,15 +849,41 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
+                // A120 レンガ大工: the renovation half of the round-space
+                // placement family. Its scheduled clay arrives once per
+                // round over the coming rounds (and only once per game), so
+                // it is valued like D081's clay-bonus shape: a single
+                // payload of `amount` at the recurring discount.
+                | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
                                 | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                // B134 名家録の編纂者: the printed table pays food + bonus
+                // points (3/2/1 by renovation round); value each unit like
+                // food and halve like the other renovation follow-ups (at
+                // most one stone renovation per game).
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    food,
+                    points,
+                    ..
+                } => {
+                    card_good_value(Good::Food) * i64::from(*food + *points) * horizon / 2
+                }
                 CardEffect::AfterSowGainPerDistinctCrop { amount } => {
                     // Heuristic: ~1.5 distinct crops per sow action on average
                     card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
+                }
+                // C084 ライ麦飼料 family (A084/C084/D167): one newborn
+                // animal per non-harvest round that fires: average animal
+                // value minus the grain paid each time, for the remaining
+                // horizon (same shape as the other recurring-gain arms).
+                CardEffect::SpecialBreed { grain, .. } => {
+                    (card_animal_value(Animal::Boar)
+                        - card_good_value(Good::Grain) * i64::from(*grain))
+                        * horizon
                 }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
@@ -1194,16 +1220,33 @@ fn card_priority(
                                                                                                 // end-of-work-phase gains; value one grant per
                                                                                                 // remaining round at the same conditional
                                                                                                 // half-weight as the E111 conditional arm.
-                                                                                                | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
-                                                                                                                                    gain,
-                                                                                                                                    amount,
-                                                                                                                                    ..
-                                                                                                                                }
-                                                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                                                                                                CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                                                                                                    gain,
+                                                                                                    amount,
+                                                                                                    ..
+                                                                                                }
+                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                                                                                                                // Worker-movement chapter (束32): A129/B130/B150
+                                                                                                                                // and C023 grant an extra space USE, not goods;
+                                                                                                                                // the heuristic has no action-value model for a
+                                                                                                                                // granted use, so these effects contribute 0.
+                                                                                                                                CardEffect::AfterWorkerMoveSameWorkerUseOther { .. }
+                                                                                                                                | CardEffect::AfterWorkerUseTwoSpacesOnePerson { .. }
+                                                                                                                                // B152/C022/C150/D093/D094/D103/D150/E010:
+                                                                                                                                // worker movement/recall/reuse effects with no
+                                                                                                                                // direct resource gain in the heuristic model.
+                                                                                                                                | CardEffect::AfterWorkerMoveToChoiceOfSpaces { .. }
+                                                                                                                                | CardEffect::OnPlayRecallFirstPlacedPerson { .. }
+                                                                                                                                | CardEffect::YourTurnReuseNeighborSpace { .. }
+                                                                                                                                | CardEffect::AfterWorkPhaseReturnPlacedPersonHome { .. }
+                                                                                                                                | CardEffect::AfterRoomConstructionReturnFirstFromMeetingPlace { .. }
+                                                                                                                                | CardEffect::AfterWorkerPlacePersonOnCardForResources { .. }
+                                                                                                                                | CardEffect::OnActionFamilyGrowthReturnFirst { .. }
+                                                                                                                                | CardEffect::AfterWorkPhaseMoveFromFarmland { .. } => 0,
                                 // Round-space placement chapter
                                 // (A019/A044/A047/B020/D043): the scheduled
                                 // goods arrive over the coming rounds, so each
@@ -1258,6 +1301,17 @@ fn card_priority(
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
+                                // A041 キッチンスライサー: 2 wood + 1 vegetable per
+                                // fireplace -> hearth upgrade. The heuristic cannot
+                                // count upgrades, so value one upgrade's bundle at
+                                // the conditional half-weight the sibling
+                                // conditional arms use.
+                                CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                                    (card_good_value(Good::Wood) * i64::from(*wood)
+                                        + card_good_value(Good::Vegetable) * i64::from(*vegetable))
+                                        * horizon
+                                        / 2
+                                }
                                 CardEffect::AfterRenovationInRounds {
                                     rounds,
                                     goods,

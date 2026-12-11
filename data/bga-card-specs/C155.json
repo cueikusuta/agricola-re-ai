@@ -28,6 +28,30 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Appendix p.3-4; defines action space cards (placed on round spaces 1-14) and occupied/unoccupied action space state"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Rules p.2, 6; 14 action space cards for stages 1-6 and shared-board occupied rule"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C155 entry and Occupied glossary; clarifies action space cards mean Round 1-14 action spaces and occupied means one or more persons of any player"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=85053",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "BGA bug report citing BGG thread 2618511; confirms Round 1-14 action space cards only, while noting a suspected BGA bug counting occupation action spaces"
       }
     ]
   },
@@ -38,21 +62,78 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_effect",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Immediately gain 1 grain when played."
+    },
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "played_this_round",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "occupied_action_space_card_count",
+                "round_1_to_14_any_player"
+              ],
+              "snapshot": "before_event"
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "per_round",
+      "snapshot": "before_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At the start of the returning home phase of the round this card was played, gain 1 food per occupied Round 1-14 action space card (occupied by at least one person of any player; basic/extension spaces and occupation/improvement action spaces excluded)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effect: このカードを出したとき、すぐに小麦1を得て、このラウンドの帰宅フェイズの開始時に、占有されているアクションスペースカードと同じ数の食料を得る。 - full effect semantics not yet encoded in established vocabulary"
+      "effects.1.vocabulary: rule semantics are resolved from official sources (Round 1-14 action space cards occupied by any player, counted per card at returning home start of play round), but 'played_this_round' predicate and 'occupied_action_space_card_count' expression are not yet registered in docs/bga-card-effect-vocabulary.md or connected to the #633 returning-home foundation"
     ],
     "test_case_ids": [
-      "C155-normal"
+      "C155-normal",
+      "C155-counts-round-cards-any-player",
+      "C155-no-trigger-next-round"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Official Appendix/Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "このカードを出したとき、すぐに小麦1を得て、このラウンドの帰宅フェイズの開始時に、占有されているアクションスペースカードと同じ数の食料を得る。"
+    "notes": "Rule semantics confirmed (see docs/rule-decisions.md): immediately gain 1 grain; at the start of the returning home phase of the play round only, gain food equal to the number of occupied Round 1-14 action space cards (any player's people, 1 per occupied card, excluding base/extension board spaces and card-based action spaces). Kept needs_resolution only until vocabulary registration and #633 foundation wiring."
   }
 }

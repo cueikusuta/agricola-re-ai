@@ -91,6 +91,10 @@ fn dispatch(
         None,
         None,
         0,
+        &[],                                // revealed round cards: not needed by the probe cards
+        &std::collections::BTreeMap::new(), // last_used_space
+        &std::collections::BTreeMap::new(), // worker_space_history
+        None,                               // card_played: probe plays no cards
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players

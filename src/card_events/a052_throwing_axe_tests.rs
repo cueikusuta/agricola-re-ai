@@ -494,6 +494,9 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        last_used_space: BTreeMap::new(),
+        worker_space_history: BTreeMap::new(),
+        card_played: None,
     };
     resolve_phase(
         &mut ctx,
