@@ -492,6 +492,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // D150 信仰深い配偶者 (Godly Spouse): 4 players. Each time you take a Family
         // Growth action with the 2nd person placed this round, return the 1st
         // person placed home (Meeting Place excluded per BGA bug #193508 fix).
+        // Trailing MinimumPlayers(4) marks a whole-card player-count requirement
+        // (same convention as A134) so band-D projection at 2/3 players still
+        // succeeds while CardSet::validate enforces 4-player eligibility.
         CardDefinition {
             use_limit: None,
             id: "D150".to_owned(),
@@ -499,12 +502,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
                 CardEffect::RecallFirstPersonOnSecondAction {
                     trigger: crate::cards::SecondPersonRecallTrigger::FamilyGrowth,
                     exclude_meeting_place: true,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
