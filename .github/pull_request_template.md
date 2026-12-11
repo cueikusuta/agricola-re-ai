@@ -8,8 +8,8 @@ Closes #<Issue番号>
 - ローカル事前検査:
   - [ ] `cargo fmt --check`
   - [ ] `cargo clippy --all-targets --all-features --locked -- -D warnings`
-  - [ ] 変更対象テスト（`cargo test --lib <target>`）
-- GitHub Actions チェック名・結論・run URL:
+  - [ ] 変更対象テスト（実行コマンド・成功件数を記載。0件は未検証）
+- GitHub Actions 対象HEAD・チェック名・結論・run URL:
   - （PR 作成後に CI 結果を追記）
 
 ## 曖昧なルール・公式典拠（AGENTS.md §2）
