@@ -1141,7 +1141,7 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             id: "B050".into(),
             kind: minor,
             cost: vec![(Good::Wood, 1)],
-            points: 0,
+            points: 1,
             effects: vec![
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MaximumOccupations(3),
@@ -1177,11 +1177,16 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             kind: minor,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::HarvestFieldGain {
-                rule: HarvestFieldRule::MixedFields,
-                good: Good::Food,
-                amount: 3,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::MixedFields,
+                    good: Good::Food,
+                    amount: 3,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
@@ -1516,6 +1521,46 @@ mod round_and_harvest_card_tests {
         start_round_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.food, 1);
     }
+    #[test]
+    fn b050_printed_point_is_one() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 1;
+        let mut hand = vec!["B050".into()];
+        play(
+            &set(),
+            &mut hand,
+            &mut player,
+            "B050",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(player.card_points, 1);
+    }
+
+    #[test]
+    fn b061_requires_three_occupations_before_play() {
+        let mut definitions = set();
+        for i in 1..=3 {
+            definitions.definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("occ{i}"),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let card = definitions.definition("B061").unwrap();
+        let mut player = Player::new(0, 0);
+        player.played_cards.extend(["occ1".into(), "occ2".into()]);
+        assert!(!can_play(&definitions, card, &player, 1, 0));
+        player.played_cards.push("occ3".into());
+        assert!(can_play(&definitions, card, &player, 1, 0));
+    }
+
     #[test]
     fn b061_requires_three_different_field_states() {
         let mut p = Player::new(0, 0);

@@ -314,7 +314,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.stables_committed() > 4
                 || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
@@ -691,7 +691,7 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.stables_committed() > 4
                 || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
