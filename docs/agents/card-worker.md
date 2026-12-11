@@ -11,7 +11,7 @@
 
 ## 2. 変更許可ファイル限定
 レーンBのPRで変更してよいファイルは次に限定する（1目的=1ブランチ=1PR）：
-- `src/cards.rs`（対象カードの `CardDefinition` 定義および単体テスト）
+- `src/cards/band_*.rs` のうち対象カードを収録するファイル（例：A006 は `src/cards/band_a.rs`）。対象カードの `CardDefinition` 定義と単体テストに限る。
 - `tests/` 配下の対象カード用テストファイル（必要な場合のみ）
 - 対象カードの `data/bga-card-specs/{ID}.json`（`review.implementation_status` 等の状態更新が必要な場合のみ）
 - プール数や検証台帳の整合更新が必要な場合の該当ドキュメント／CSV（対象カード分のみ）

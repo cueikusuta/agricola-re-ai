@@ -16,7 +16,7 @@ def test_args(target):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, add_help=False)
     parser.add_argument("target", help="integration test stem or library test filter")
     target = parser.parse_args(argv).target
     if not target.strip() or target.startswith("-") or "/" in target or "\\" in target:

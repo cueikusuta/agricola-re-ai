@@ -31,6 +31,11 @@ class PrePrGateTests(unittest.TestCase):
             "scripts/validate_card_catalog.py",
         ])
 
+    def test_option_is_not_a_successful_gate(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.run_gate("--help", b"")
+        self.assertEqual(raised.exception.code, 2)
+
     def test_library_filter(self):
         status, commands = self.run_gate("mcts::tests", b"running 1 test\ntest result: ok. 1 passed; 0 failed;")
         self.assertEqual(status, 0)
