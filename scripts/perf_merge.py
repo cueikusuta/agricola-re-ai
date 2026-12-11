@@ -17,16 +17,14 @@ perf-count-alloc`. It produces only `scenarios` with allocation fields
 without `--alloc-only` and contains all timing measurements.
 """
 import json
+import math
 import sys
 
-ALLOC_FIELDS_BY_KEY = {
-    "clone_allocations": "clone_allocations",
-    "clone_allocated_bytes": "clone_allocated_bytes",
-    "observation_allocations": "observation_allocations",
-    "observation_allocated_bytes": "observation_allocated_bytes",
-    "sample_game_allocations": "sample_game_allocations",
-    "sample_game_allocated_bytes": "sample_game_allocated_bytes",
-}
+ALLOC_FIELDS = tuple(
+    f"{operation}_{metric}"
+    for operation in ("clone", "observation", "sample_game")
+    for metric in ("allocations", "allocated_bytes")
+)
 
 REQUIRED_SCENARIO_FIELDS = [
     "players",
@@ -47,64 +45,64 @@ REQUIRED_TOP_LEVEL_FIELDS = [
 ]
 
 
-def verify_identity(timing: dict, alloc: dict) -> None:
-    """Verify that timing and allocation reports describe identical conditions.
-    Any mismatch is a hard error (fail-closed)."""
-    # Top-level identity fields
-    for field in REQUIRED_TOP_LEVEL_FIELDS:
-        if timing.get(field) != alloc.get(field):
-            raise ValueError(
-                f"{field} mismatch: timing={timing.get(field)} alloc={alloc.get(field)}"
-            )
+def compare_fields(left, right, fields, context):
+    for key in fields:
+        a, b = left.get(key), right.get(key)
+        if a is None or b is None or a == "" or b == "":
+            raise ValueError(f"{context}: missing {key}")
+        if type(a) is not type(b) or a != b:
+            raise ValueError(f"{context}: {key} mismatch: timing={a} alloc={b}")
 
-    # alloc_instrumented must be true for alloc, false for timing
-    if not alloc.get("alloc_instrumented"):
-        raise ValueError("allocation report claims it is not instrumented")
-    if timing.get("alloc_instrumented"):
-        raise ValueError("timing report claims to be instrumented; it must be the plain build")
 
-    # alloc_only must be true for alloc, false for timing
-    if not alloc.get("alloc_only"):
-        raise ValueError("allocation report must have alloc_only=true")
-    if timing.get("alloc_only"):
-        raise ValueError("timing report must have alloc_only=false")
+def index_scenarios(report, instrumented):
+    role = "allocation" if instrumented else "timing"
+    for flag in ("alloc_only", "alloc_instrumented"):
+        if report.get(flag) is not instrumented:
+            raise ValueError(f"{role} report requires {flag}={instrumented}")
+    rows = report.get("scenarios")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError(f"{role} report requires scenarios")
+    result = {}
+    for row in rows:
+        name = row.get("name")
+        if not isinstance(name, str) or not name.strip() or name in result:
+            raise ValueError(f"{role} report has missing or duplicate scenario name: {name}")
+        result[name] = row
+    return result
 
-    # Scenario name sets must match exactly (bidirectional, no duplicates)
-    timing_names = [s["name"] for s in timing["scenarios"]]
-    alloc_names = [s["name"] for s in alloc["scenarios"]]
 
-    # Check for duplicates within each report
-    if len(timing_names) != len(set(timing_names)):
-        raise ValueError("timing report contains duplicate scenario names")
-    if len(alloc_names) != len(set(alloc_names)):
-        raise ValueError("allocation report contains duplicate scenario names")
+def merge_reports(timing, alloc):
+    """Validate both builds before writing anything. Preserve timing order."""
+    compare_fields(timing, alloc, REQUIRED_TOP_LEVEL_FIELDS, "report")
+    plain = index_scenarios(timing, False)
+    counted = index_scenarios(alloc, True)
+    if plain.keys() != counted.keys():
+        raise ValueError(f"scenario name set mismatch: {sorted(plain.keys() ^ counted.keys())}")
 
-    timing_set = set(timing_names)
-    alloc_set = set(alloc_names)
-    if timing_set != alloc_set:
-        missing = timing_set - alloc_set
-        extra = alloc_set - timing_set
-        raise ValueError(
-            f"scenario name set mismatch: missing in alloc={sorted(missing)} extra in alloc={sorted(extra)}"
-        )
-
-    # Per-scenario identity verification
-    alloc_by_name = {s["name"]: s for s in alloc["scenarios"]}
-    for t_scenario in timing["scenarios"]:
-        name = t_scenario["name"]
-        a_scenario = alloc_by_name[name]
-        for field in REQUIRED_SCENARIO_FIELDS:
-            if t_scenario.get(field) != a_scenario.get(field):
-                raise ValueError(
-                    f"scenario {name}: {field} mismatch: timing={t_scenario.get(field)} alloc={a_scenario.get(field)}"
-                )
-        # Verify position_identity state_hash matches (semantic identity of the measured position)
-        t_pos = t_scenario.get("position_identity", {})
-        a_pos = a_scenario.get("position_identity", {})
-        if t_pos.get("state_hash") != a_pos.get("state_hash"):
-            raise ValueError(
-                f"scenario {name}: position_identity.state_hash mismatch: timing={t_pos.get('state_hash')} alloc={a_pos.get('state_hash')}"
-            )
+    scenarios = []
+    for name, row in plain.items():
+        other = counted[name]
+        compare_fields(row, other, REQUIRED_SCENARIO_FIELDS, name)
+        compare_fields(row["position_identity"], other["position_identity"], ("state_hash",), name)
+        state_hash = row["position_identity"]["state_hash"]
+        if not isinstance(state_hash, str) or not state_hash.strip():
+            raise ValueError(f"{name}: invalid state_hash")
+        merged = row.copy()
+        for field in ALLOC_FIELDS:
+            value = other.get(field)
+            if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name}: invalid or missing {field}")
+            merged[field] = value
+        scenarios.append(merged)
+    return {
+        **timing,
+        "scenarios": scenarios,
+        "alloc_report_environment": alloc["environment"],
+        "alloc_instrumented_fields_from": {
+            "timing_build": "plain (System allocator)",
+            "allocation_build": "perf-count-alloc (counting allocator) with --alloc-only",
+        },
+    }
 
 
 def main() -> int:
@@ -112,42 +110,15 @@ def main() -> int:
         print(f"usage: {sys.argv[0]} timing.json alloc.json merged.json", file=sys.stderr)
         return 2
 
-    with open(sys.argv[1]) as f:
-        timing = json.load(f)
-    with open(sys.argv[2]) as f:
-        alloc = json.load(f)
-
-    # Verify identity before merging (fail-closed)
     try:
-        verify_identity(timing, alloc)
-    except ValueError as e:
-        print(f"identity verification failed: {e}", file=sys.stderr)
+        with open(sys.argv[1], encoding="utf-8") as f:
+            timing = json.load(f)
+        with open(sys.argv[2], encoding="utf-8") as f:
+            alloc = json.load(f)
+        merged = merge_reports(timing, alloc)
+    except (ValueError, KeyError, AttributeError, TypeError, OverflowError) as error:
+        print(f"identity verification failed: {error}", file=sys.stderr)
         return 1
-
-    alloc_scenarios = {s["name"]: s for s in alloc["scenarios"]}
-    merged_scenarios = []
-    for s in timing["scenarios"]:
-        other = alloc_scenarios.get(s["name"])
-        if other is None:
-            print(f"scenario {s['name']} missing from allocation report", file=sys.stderr)
-            return 1
-        merged = dict(s)
-        for field in ALLOC_FIELDS_BY_KEY:
-            if field not in other:
-                print(f"scenario {s['name']} missing field {field} in allocation report", file=sys.stderr)
-                return 1
-            merged[field] = other[field]
-        merged_scenarios.append(merged)
-
-    merged = {
-        **timing,
-        "scenarios": merged_scenarios,
-        "alloc_report_environment": alloc["environment"],
-    }
-    merged["alloc_instrumented_fields_from"] = {
-        "timing_build": "plain (System allocator)",
-        "allocation_build": "perf-count-alloc (counting allocator) with --alloc-only",
-    }
 
     with open(sys.argv[3], "w") as f:
         json.dump(merged, f, indent=2)
