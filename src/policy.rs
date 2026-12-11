@@ -1048,6 +1048,15 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // A095 釣り師: a granted "Major or Minor
+                                // Improvement" action. It is worth an
+                                // improvement the owner still has to pay for,
+                                // so it is valued like the unconditional
+                                // improvement action above (no stone
+                                // requirement) rather than as a free gain.
+                                CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                                    ..
+                                } => horizon * 5,
                                 // C083/C147 (main b876a46/f03d65b): animal gain variants from main.
                                 CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { good, amount, .. } => {
                                     // D065 麦ふるい: conditional on harvesting 2+ grain this

@@ -238,6 +238,29 @@ pub enum PendingKind {
         round: u8,
         entries: Vec<crate::model::RoundSpaceDelivery>,
     },
+    /// A095 釣り師 (Angler): the granted "Major or Minor Improvement" action.
+    /// Unlike [`PendingKind::ImprovementAction`] (A023), which can only offer
+    /// market majors, this decision offers BOTH kinds in one list: majors
+    /// standing in the improvement market and minor improvements sitting in
+    /// the owner's hand (minors are `CardDefinition`s, not market entries).
+    /// `None` (an explicit decline) is a legal answer only when
+    /// `declinable` is set — the spec's `optional: false` action is
+    /// mandatory, but an action with no legal candidate must still resolve
+    /// without pausing (A023 precedent). Appended at the enum tail so
+    /// pre-A095 saves keep loading.
+    MajorOrMinorImprovementAction {
+        /// Source card ID (always `"A095"`).
+        source_card: String,
+        /// Majors from the market and minors from the owner's hand, in offer
+        /// order. The chosen position addresses this list; the entry itself
+        /// names its improvement by stable ID / hand card ID, so a stale
+        /// decision can never play a different improvement.
+        options: Vec<MajorOrMinorOption>,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether an empty answer (decline) is accepted.
+        declinable: bool,
+    },
 }
 
 /// A single gain option.
@@ -264,6 +287,30 @@ pub struct ImprovementOption {
     pub cost: BTreeMap<Good, u32>,
     /// Whether this improvement costs at least 1 stone.
     pub costs_stone: bool,
+}
+
+/// One candidate of a [`PendingKind::MajorOrMinorImprovementAction`] (A095).
+/// A major improvement names the market entry by its STABLE `Improvement::id()`
+/// (never by a market position: the market shrinks as improvements are bought,
+/// so a stored position could name a different card); a minor improvement names
+/// the hand card by ID. The engine re-resolves both against the live state at
+/// resolution time, so a tampered or stale decision is refused instead of
+/// silently playing something else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MajorOrMinorOption {
+    /// A major improvement standing in the market, with the cost the owner
+    /// would pay right now (discounts applied).
+    Major {
+        improvement_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
+    /// A minor improvement in the owner's hand, with the cost the owner would
+    /// pay right now (discounts applied).
+    Minor {
+        card_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
 }
 
 /// A pending decision awaiting resolution.
@@ -317,6 +364,11 @@ pub enum PendingResolution {
     /// A023: chosen improvement index.
     ImprovementAction {
         improvement_index: usize,
+    },
+    /// A095: chosen candidate position in the offered `options` list, or
+    /// `None` to decline (legal only for a declinable decision).
+    MajorOrMinorImprovementAction {
+        option: Option<usize>,
     },
     /// A024: confirmed to take the bake bread action.
     BakeBread {
@@ -382,6 +434,16 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            // A095: the mandatory "Major or Minor Improvement" action grants
+            // one improvement. The handler only ever offers candidates the
+            // owner can actually pay for, so the ONE-SHOT headless path takes
+            // the first candidate (the A023 precedent). A decline is not the
+            // headless default: the printed action is not optional, so a
+            // legal candidate must be taken. An empty list never reaches this
+            // method (the handler resolves it without pausing).
+            Self::MajorOrMinorImprovementAction { .. } => {
+                Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
+            }
             _ => None,
         }
     }
@@ -519,6 +581,27 @@ impl PendingDecision {
                     Ok(())
                 } else {
                     Err("invalid improvement index".into())
+                }
+            }
+            (
+                PendingKind::MajorOrMinorImprovementAction {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // A chosen candidate must be one the decision offered (the
+                // engine maps the position back to the market entry / hand card
+                // it was built from, so the list is never stale by index).
+                // Declining is legal only when the decision says so: A095's
+                // printed action is mandatory, but an action with no legal
+                // candidate resolves without a decision at all.
+                match option {
+                    None if *declinable => Ok(()),
+                    None => Err("this improvement action must be taken, not declined".into()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid major-or-minor improvement index".into()),
                 }
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
