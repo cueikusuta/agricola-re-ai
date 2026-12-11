@@ -1219,6 +1219,8 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            clay_tokens: 0,
+            wood_on_room: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1246,6 +1248,8 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            clay_tokens: 0,
+            wood_on_room: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1284,6 +1288,8 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            clay_tokens: 0,
+            wood_on_room: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {

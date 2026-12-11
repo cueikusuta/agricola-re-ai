@@ -1755,8 +1755,16 @@ mod tests {
             game.apply(action).unwrap();
             let post_candidate = game.clone();
             let mover = pre_candidate.public.active_player;
-            if !post_candidate.public.players[mover].played_cards.is_empty()
-                && check_incremental(&post_candidate, &pre_candidate) == Verdict::Pass
+            let has_zero_point = post_candidate.public.players[mover]
+                .played_cards
+                .iter()
+                .any(|id| {
+                    post_candidate
+                        .card_set
+                        .definition(id)
+                        .is_some_and(|c| c.points == 0)
+                });
+            if has_zero_point && check_incremental(&post_candidate, &pre_candidate) == Verdict::Pass
             {
                 pre = pre_candidate;
                 post = post_candidate;
