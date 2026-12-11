@@ -77,6 +77,14 @@ pub struct PostWorkResume {
     pub space_applied: bool,
 }
 
+/// Public board inputs to worker effects, captured before placement collects goods.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacementSnapshot {
+    pub ordinal: u8,
+    pub accumulations: BTreeMap<crate::model::Space, u32>,
+    pub animal_accumulations: BTreeMap<crate::model::Space, u32>,
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -88,6 +96,8 @@ pub struct WorkCompletion {
     /// Pre-action snapshot of the acting player. The clay-construction
     /// trigger compares against it, so it must survive the pause.
     pub previous_player: Player,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<PlacementSnapshot>,
     /// Explicit feeding plans supplied to the original apply. `None` means
     /// the resumed completion generates plans with the default policy
     /// (`SimpleHarvestDetails`); the policy object itself is not
@@ -117,6 +127,8 @@ pub enum Continuation {
         resume: PostWorkResume,
         completion: Box<WorkCompletion>,
     },
+    /// Continue resolving reservations due at this round's start.
+    RoundSpace,
 }
 
 /// The kind of decision pending.
@@ -232,6 +244,24 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
+    /// The owner chooses which of their simultaneous reservations resolves.
+    RoundSpace {
+        round: u8,
+        entries: Vec<crate::model::RoundSpaceDelivery>,
+    },
+    /// A149 House Artist: choose an ordered sequence of room sites for the
+    /// additional Build Rooms action. `valid_sites` includes cells reachable
+    /// during one sequential action; the resolver re-checks adjacency and
+    /// affordability after every room. An empty sequence declines the
+    /// optional action. `default_sites` is the legal deterministic one-shot
+    /// default recorded when the pending decision is created.
+    BuildRooms {
+        source_card: String,
+        valid_sites: Vec<usize>,
+        default_sites: Vec<usize>,
+        reed_discount_per_room: u32,
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -321,6 +351,17 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    /// `None` declines the optional action (goods are still collected).
+    RoundSpace {
+        entry: usize,
+        detail: Option<crate::engine::Detail>,
+    },
+    /// A149 House Artist: ordered farm-cell indices for rooms built during the
+    /// additional action. Empty declines the optional action; sites are
+    /// revalidated against the evolving farm and resources at resolution time.
+    BuildRooms {
+        sites: Vec<usize>,
+    },
 }
 
 impl PendingKind {
@@ -367,6 +408,13 @@ impl PendingKind {
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
+            Self::RoundSpace { .. } => Some(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: None,
+            }),
+            Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
+                sites: default_sites.clone(),
+            }),
             _ => None,
         }
     }
@@ -395,6 +443,16 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
+            (
+                PendingKind::RoundSpace { entries, .. },
+                PendingResolution::RoundSpace { entry, .. },
+            ) => {
+                if *entry < entries.len() {
+                    Ok(())
+                } else {
+                    Err("invalid reservation index".into())
+                }
+            }
             (PendingKind::ChooseGain { options, .. }, PendingResolution::ChooseGain { chosen }) => {
                 if options.iter().any(|o| o == chosen) {
                     Ok(())
@@ -510,6 +568,25 @@ impl PendingDecision {
                         Err("chosen stable site was not offered by the renovation decision".into())
                     }
                 }
+            }
+            (
+                PendingKind::BuildRooms { valid_sites, .. },
+                PendingResolution::BuildRooms { sites },
+            ) => {
+                // The empty list is the player's optional decline. A nonempty
+                // list must use offered farm cells exactly once each; the
+                // resolver checks sequential adjacency and per-room payment.
+                let mut seen = Vec::with_capacity(sites.len());
+                for &site in sites {
+                    if !valid_sites.contains(&site) {
+                        return Err("chosen room site was not offered by the A149 action".into());
+                    }
+                    if seen.contains(&site) {
+                        return Err("duplicate room site in A149 action".into());
+                    }
+                    seen.push(site);
+                }
+                Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
@@ -975,7 +1052,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &std::collections::BTreeMap::new(),
+            &mut std::collections::BTreeMap::new(),
             &mut budget,
             &mut uses,
             &mut uses_game,
@@ -1009,7 +1086,7 @@ mod tests {
             &mut well,
             1,
             &std::collections::BTreeSet::new(),
-            &std::collections::BTreeMap::new(),
+            &mut std::collections::BTreeMap::new(),
             &mut budget2,
             &mut uses2,
             &mut uses_game2,
@@ -1627,6 +1704,7 @@ mod tests {
                         detail: crate::engine::Detail::None,
                     },
                     previous_player: game.public.players[0].clone(),
+                    placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
@@ -1716,6 +1794,7 @@ mod tests {
                         detail: Detail::None,
                     },
                     previous_player: game.public.players[0].clone(),
+                    placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),

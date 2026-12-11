@@ -292,6 +292,7 @@ fn round_start_trigger_data_structure() {
         room_material: None,
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
+        sow_detail: None,
     };
 
     // These fields are used by the handlers:

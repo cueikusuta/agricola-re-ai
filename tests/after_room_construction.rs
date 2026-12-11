@@ -723,7 +723,7 @@ fn a111_collect_markers_at_round_start() {
     let mut delayed_well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
     let round = 4;
     let used_spaces: BTreeSet<Space> = BTreeSet::new();
-    let accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+    let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
     let mut event_budget = DEFAULT_EVENT_BUDGET;
     let mut card_uses: BTreeMap<String, u32> = BTreeMap::new();
     let mut card_uses_game: BTreeMap<String, u32> = BTreeMap::new();
@@ -741,7 +741,7 @@ fn a111_collect_markers_at_round_start() {
         &mut delayed_well,
         round,
         &used_spaces,
-        &accumulations,
+        &mut accumulations,
         &mut event_budget,
         &mut card_uses,
         &mut card_uses_game,
