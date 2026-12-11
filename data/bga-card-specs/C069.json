@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "anytime",
+      "trigger": "any_time",
       "conditions": [],
       "steps": [
         {
@@ -52,17 +52,20 @@
             "give_amount": 3,
             "receive_good": "vegetable",
             "receive_amount": 1,
-            "same_field": true
+            "same_field": true,
+            "window": "any_time",
+            "frequency": "unlimited",
+            "requires_exactly_three_grain": true
           }
         }
       ],
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At any time, you may exchange 3 grain in one field for 1 vegetable placed in that same field (timing vocabulary flagged)."
+      "notes": "At any time while no PendingDecision is open (V10 anytime free action): replace exactly 3 grain stacked in one field with 1 vegetable in that same field."
     }
   ],
   "post_play": {
@@ -71,16 +74,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.timing: いつでも (at any time) exceeds the established trigger vocabulary; execution windows and replay ordering are not specified (same class as C018/A071/E022)"
+      "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714)",
+      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
     ],
     "test_case_ids": [
       "C069-normal",
-      "C069-not-enough",
-      "C069-timing-pending"
+      "C069-not-enough"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "At any time, you can exchange 3 grain in a field for 1 vegetable in that field."
+    "notes": "Cost: free. Printed points: 0. Any-time free action: replace exactly 3 grain in one field with 1 vegetable in the same field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3020). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-4, Issue #714)."
   }
 }

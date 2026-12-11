@@ -56,10 +56,10 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     },
     {
-      "trigger": "on_use_minor_improvement_space",
+      "trigger": "replace_action",
       "conditions": [],
       "steps": [
         {
@@ -74,11 +74,11 @@
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each time you take the Minor Improvement action, you may take a Bake Bread action instead (substitution mechanic flagged in unresolved)."
+      "notes": "Whenever the owner may take a Minor Improvement action (including actions granted by another card), the owner may take a Bake Bread action instead. The substitution is offered before the improvement/house-redevelopment decision, so skipping the improvement is not a prerequisite."
     }
   ],
   "post_play": {
@@ -87,15 +87,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1.substitution: taking Bake Bread instead of the Minor Improvement action is an action-substitution mechanic with no established formalization (same class as B026 Agrarian Fences)"
+      "effects[1].trigger: 'replace_action' is a new vocabulary term introduced together with the B5 V05 action-substitution foundation; it is not yet in docs/bga-card-effect-vocabulary.md (PR #681 review P1-4/P2-3, Issue #714)",
+      "engine: house redevelopment counts as a Minor Improvement action for this card only if the replacement is offered before the choice (BGA bug #111715); not implemented (PR #681 review P1-6)",
+      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
     ],
     "test_case_ids": [
       "C140-on-play",
-      "C140-substitution-pending"
+      "C140-substitute-bake-bread"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Gain 1 grain on play; each time you get a Minor Improvement action, you can take a Bake Bread action instead."
+    "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715. The substitution foundation and the engine implementation stay open (PR #681 review P1-4/P1-6, Issue #714)."
   }
 }

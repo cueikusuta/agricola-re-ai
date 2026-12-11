@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "anytime",
+      "trigger": "any_time",
       "conditions": [],
       "steps": [
         {
@@ -59,7 +59,10 @@
                 "amount": 1
               }
             ],
-            "notes": "the Build Stables action may be taken without occupying a person, and each stable built this way costs 1 wood plus 1 food"
+            "window": "any_time",
+            "frequency": "unlimited",
+            "max_stables_per_use": 4,
+            "placement_scope": "empty_or_pasture_cell"
           }
         }
       ],
@@ -69,7 +72,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "The owner may take the Build Stables action at any time without placing a person; stables built through this card cost 1 wood and 1 food each. The Japanese page frames it as the per-stable build cost becoming wood 1 plus food 1 when built this way."
+      "notes": "At any time while no PendingDecision is open (V10 anytime free action): take the Build Stables action without placing a person; each stable built this way costs 1 wood and 1 food. 'At any time' also covers the owner's own turn only, not another player's turn."
     }
   ],
   "post_play": {
@@ -78,19 +81,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: いつでも (at any time) exceeds the established trigger vocabulary; execution window, chaining, cancellation and replay hashing are undefined (same class as C069/C018/A071)",
-      "effects[0].steps[0].params: taking the Build Stables action without a person placement, and the per-stable wood 1 + food 1 cost, are outside the established operations (build_stable_alternate_cost covers a single substitute good once per build)"
+      "timing: whether the any-time stable building may interrupt another player's turn and the harvest is undecided; this PR keeps it on the owner's own turn only (PR #681 review P1-3, Issue #714)",
+      "engine: execute_card_free_action is not atomic when the effect is called directly (PR #681 review P2-6)",
+      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
     ],
     "test_case_ids": [
       "C094-anytime-build-one-stable",
       "C094-two-stables-cost",
       "C094-no-person-placed",
-      "C094-insufficient-resources",
-      "C094-timing-pending"
+      "C094-insufficient-resources"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: at any time the owner may perform the Build Stables action without placing a person, and each stable built that way costs 1 wood and 1 food. Classification (docs/all-cards-classification-final.md, PR #377 source): stage outside, single site, anytime stable building (TR-SITE, DEF). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "notes": "Cost: none. Printed points: 0. Any-time free action: Build Stables without a person for 1 wood + 1 food per stable, up to 4 stables, on an empty or pasture cell. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2995). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-5/P2-6, Issue #714)."
   }
 }
