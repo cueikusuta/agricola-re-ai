@@ -2,7 +2,7 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
-use agricola_re_ai::engine::Detail;
+use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
@@ -87,23 +87,28 @@ fn d109_on_play_wood() {
 
 #[test]
 fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
-    // GrainSeeds -> +2 food
+    // GrainUtilization (sow action space) -> +2 food
     {
         let mut s = Scenario::new(2);
-        s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
-        s.must_apply(Space::GrainSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
-    }
-    // VegetableSeeds -> +2 food
-    {
-        let mut s = Scenario::new(2);
-        s.reveal_round_card(RoundCard::VegetableSeeds)
+        s.reveal_round_card(RoundCard::GrainUtilization)
             .place_played_card(0, "D109")
-            .set_good(0, Good::Food, 0);
-        s.must_apply(Space::VegetableSeeds, Detail::None);
+            .set_good(0, Good::Food, 0)
+            .set_good(0, Good::Grain, 1)
+            .set_field(0, 2, None);
+        s.must_apply(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        );
         assert_eq!(s.good(0, Good::Food), 2);
     }
-    // Cultivation -> +2 food
+    // Cultivation (plow/sow action space) -> +2 food
     {
         let mut s = Scenario::new(2);
         s.reveal_round_card(RoundCard::Cultivation)
@@ -117,6 +122,22 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
             },
         );
         assert_eq!(s.good(0, Good::Food), 2);
+    }
+    // GrainSeeds (take-only, no sow action; PR #1057) -> 0 food
+    {
+        let mut s = Scenario::new(2);
+        s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
+        s.must_apply(Space::GrainSeeds, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 0);
+    }
+    // VegetableSeeds (take-only, no sow action; PR #1057) -> 0 food
+    {
+        let mut s = Scenario::new(2);
+        s.reveal_round_card(RoundCard::VegetableSeeds)
+            .place_played_card(0, "D109")
+            .set_good(0, Good::Food, 0);
+        s.must_apply(Space::VegetableSeeds, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
     // Non-sow space (Forest) -> 0 food
     {
