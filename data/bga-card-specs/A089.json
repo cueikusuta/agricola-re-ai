@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Appendix p.2 (Well); markers are only placed on existing remaining round spaces up to round 14"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Rules p.6; game consists of 14 rounds (round spaces 1-14)"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A089 entry; confirms current+3/+6/+9 round spaces and that round-start stables are not built on your turn"
       }
     ]
   },
@@ -53,7 +71,9 @@
               9
             ],
             "relative_to": "current_play_round",
-            "kind": "place_on_round_spaces"
+            "kind": "place_on_round_spaces",
+            "max_round": 14,
+            "overflow": "ignore"
           }
         }
       ],
@@ -63,7 +83,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "One stable marker is placed on each round space current+3/+6/+9."
+      "notes": "One stable marker is placed on each existing round space among current+3/+6/+9 (rounds beyond 14 are ignored per Official Appendix p.2 and Rules p.6)."
     },
     {
       "trigger": "round_start",
@@ -99,18 +119,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "round_space_marker_when_current_round_plus_offset_exceeds_14"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A089-normal",
       "A089-not-triggered",
       "A089-boundary"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_by": "Official Appendix/Rules + Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Rounds current+3/+6/+9 receive stable markers; those round starts allow one cost-free stable each. Unresolved: computed round beyond 14 at late play."
+    "notes": "Rounds current+3/+6/+9 receive stable markers; computed rounds exceeding 14 are ignored (no round space exists beyond 14 per Official Rules p.6 & Appendix p.2). Round-start stables are not built on the player's turn (Compendium v4.1). See docs/rule-decisions.md."
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B149 entry: if at least 3 stables in supply, remove 3 stables and build a 2-space pasture for 2 wood."
       }
     ]
   },
@@ -40,7 +46,14 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [],
+      "conditions": [
+        {
+          "predicate": "stable_in_supply_at_least",
+          "params": {
+            "n": 3
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "other",
@@ -82,7 +95,9 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B149-normal"],
+    "test_case_ids": [
+      "B149-normal"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",

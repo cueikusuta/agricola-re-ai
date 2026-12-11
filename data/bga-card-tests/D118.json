@@ -12,9 +12,10 @@
         "play": "D118"
       },
       "expected": {
-        "card_wood": 6
+        "card_wood": 5,
+        "wood_delta": 1
       },
-      "notes": "On play, stack 6 wood on card"
+      "notes": "On play, stack 6 wood on card and immediately take 1 wood (including this card), leaving 5 wood on card."
     },
     {
       "id": "D118-play-occupation-take-wood",

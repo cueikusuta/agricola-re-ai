@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-23",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C117 entry; effect semantics confirmed"
       }
     ]
   },
@@ -72,7 +78,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: 直交隣接（orthogonally adjacent）の定義・盤面モデルへのマッピング要確認"
+      "effects.0.conditions: orthogonal adjacency predicate between board action spaces (including expansion board edges per Appendix p.4) is not in docs/bga-card-effect-vocabulary.md (definition resolved in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C117-normal",

@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3257",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A168 entry: sheep/wild boar/cattle for 0/1/2 food."
       }
     ]
   },
@@ -77,7 +83,7 @@
                 "lessons_animal",
                 {
                   "sheep": "sheep",
-                  "pig": "wild_boar",
+                  "wild_boar": "wild_boar",
                   "cattle": "cattle"
                 }
               ]
@@ -105,7 +111,7 @@
       "A168-cattle"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Lessons use: may additionally buy 1 sheep/wild boar/cattle for 0/1/2 food."
   }
