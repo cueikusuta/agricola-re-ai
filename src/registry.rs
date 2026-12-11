@@ -474,6 +474,7 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                crate::cards::CardEffect::BeforeBakeBread { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                     EventKind::WorkerPlaced
@@ -916,6 +917,13 @@ impl CardRegistryBuilder {
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // E063/E064 before_bake_bread exchange: bound by the
+                        // larger of give/receive amounts.
+                        crate::cards::CardEffect::BeforeBakeBread {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

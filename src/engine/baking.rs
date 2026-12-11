@@ -15,6 +15,23 @@ pub(super) fn can_bake(p: &Player) -> bool {
         })
 }
 
+/// If the player has an active "before bake bread" exchange (E063 鉄窯 /
+/// E064 簡易窯) in play, return the food produced per grain baked. The card's
+/// rate replaces the normal bake bread conversion while the card is in play.
+pub(super) fn before_bake_bread_rate(card_set: &crate::cards::CardSet, p: &Player) -> Option<u32> {
+    for card_id in &p.played_cards {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::BeforeBakeBread { receive_amount, .. } = effect {
+                return Some(*receive_amount);
+            }
+        }
+    }
+    None
+}
+
 /// Execute an explicit allocation. A fireplace/hearth can bake any number of grain;
 /// each oven has a per-baking-action cap and cannot be used twice.
 pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {

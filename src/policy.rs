@@ -740,6 +740,7 @@ fn card_priority(
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::BeforeBakeBread { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart

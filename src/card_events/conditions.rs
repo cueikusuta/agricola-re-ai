@@ -159,6 +159,9 @@ pub(super) fn effect_condition_holds(
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
+        // E063/E064 before_bake_bread is applied directly by the engine's bake
+        // path (execute_work), never via the generic phase scan.
+        CardEffect::BeforeBakeBread { .. } => false,
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,

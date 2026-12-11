@@ -412,6 +412,17 @@ pub enum CardEffect {
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
+    /// E063 鉄窯 (Iron Oven) / E064 簡易窯 (Simple Oven): before the bake bread
+    /// conversion resolves, exchange `give_amount` of `give` for `receive_amount`
+    /// of `receive` at the card's rate (1 grain -> 6 food / 3 food), replacing
+    /// the normal bake bread conversion while the card is in play.
+    /// Automatic (no player decision): applied every bake, decision_owner: none.
+    BeforeBakeBread {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
     /// A109 小商人 (Small Trader): when an improvement is played from hand
     /// via a Major or Minor Improvement action, gain `amount` of `good`.
     /// Fired from the play dispatcher's after-play scan for improvements;
@@ -1500,6 +1511,7 @@ impl CardEffect {
                 "after_worker_space_improvement_action"
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
+            CardEffect::BeforeBakeBread { .. } => "before_bake_bread",
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -2338,6 +2350,11 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        CardEffect::BeforeBakeBread {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()

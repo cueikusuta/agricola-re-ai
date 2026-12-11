@@ -34,6 +34,10 @@ pub(super) fn resolve_effect(
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
             EffectResult::Resolved
         }
+        // E063/E064 before_bake_bread exchange is applied directly by the
+        // engine's bake path (execute_work), so the generic phase scan /
+        // chosen-order execution never needs to resolve it.
+        CardEffect::BeforeBakeBread { .. } => EffectResult::Resolved,
         #[cfg(test)]
         CardEffect::PendingProbe { options } => {
             handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
