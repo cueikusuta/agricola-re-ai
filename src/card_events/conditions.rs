@@ -180,6 +180,60 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+            min_round,
+            max_round,
+            ..
+        } => {
+            renovation_qualifies(player, trigger)
+                && player.house == crate::model::House::Stone
+                && (*min_round..=*max_round).contains(&round)
+        }
+        // A120 レンガ大工: same renovation gate plus house no longer wooden.
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
+        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade.
+        CardEffect::AfterFireplaceUpgradeGain { .. } => {
+            fireplace_upgrade_qualifies(player, trigger)
+        }
+        // t_8614b22b chapter: A020 unconditional at play time; B033/E155
+        // resolve at CardPlayed; A054 gates to non-harvest round-end.
+        CardEffect::OnPlayPlowUpToFields { .. } => true,
+        CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::OnPlayGainIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        CardEffect::RoundEndPayFoodOrBegging { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        // t_c25d2ed5: worker-path gates on own use of named space;
+        // build-path gates on built-count delta vs pre-action snapshot.
+        CardEffect::AfterWorkerPlaceOnRoundSpaces { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterBuildPlaceOnRoundSpaces { kind, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && match kind {
+                    crate::cards::BuildTriggerKind::Stable => trigger
+                        .previous_player
+                        .as_ref()
+                        .is_some_and(|prev| player.occupied_stables() > prev.occupied_stables()),
+                    crate::cards::BuildTriggerKind::MajorImprovement => trigger
+                        .previous_player
+                        .as_ref()
+                        .is_some_and(|prev| player.improvements.len() > prev.improvements.len()),
+                }
+        }
+        // C084 ライ麦飼料 family: end of each round WITHOUT a harvest.
+        CardEffect::SpecialBreed { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         CardEffect::AfterRenovationInRounds { rounds, house, .. } => {
             renovation_qualifies(player, trigger)
                 && rounds.matches(round)

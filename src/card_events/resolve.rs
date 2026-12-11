@@ -777,6 +777,83 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        CardEffect::AfterRenovationPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        } => handle_after_renovation_place_on_round_spaces(
+            ctx,
+            card_id,
+            good,
+            *amount,
+            *rounds,
+            trigger_data,
+        )?,
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+            min_round,
+            max_round,
+            food,
+            points,
+        } => handle_after_renovation_food_and_points_if_round_in_range(
+            ctx,
+            *min_round,
+            *max_round,
+            *food,
+            *points,
+            trigger_data,
+        )?,
+        // C084 ライ麦飼料 family (A084/C084/D167): round-end breed.
+        CardEffect::SpecialBreed {
+            grain,
+            allow_field_grain,
+        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade gain.
+        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+            handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
+        }
+        // t_8614b22b chapter (A020/A054/B033/E155).
+        CardEffect::OnPlayPlowUpToFields { fields, adjacent } => {
+            handle_on_play_plow_up_to_fields(ctx, *fields, *adjacent)?
+        }
+        CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+            handle_on_play_gain_points_per_remaining_round(ctx, *points_per_round, round_now)?
+        }
+        CardEffect::OnPlayGainIfRoundAtMost { good, amount, .. } => {
+            handle_on_play_gain(ctx, player, good, *amount)?
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
+            handle_on_play_gain_animal(ctx, animal, *amount)?
+        }
+        CardEffect::RoundEndPayFoodOrBegging { amount } => {
+            handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
+        }
+        // t_c25d2ed5: trigger-based round-space placement.
+        CardEffect::AfterWorkerPlaceOnRoundSpaces {
+            space,
+            rounds,
+            payloads,
+        } => handle_after_worker_place_on_round_spaces(
+            ctx,
+            card_id,
+            space,
+            *rounds,
+            payloads,
+            trigger_data,
+        )?,
+        CardEffect::AfterBuildPlaceOnRoundSpaces {
+            kind,
+            good,
+            amount,
+            rounds,
+        } => handle_after_build_place_on_round_spaces(
+            ctx,
+            card_id,
+            kind,
+            good,
+            *amount,
+            *rounds,
+            trigger_data,
+        )?,
         // Round-start / preparation-phase cards (B070/B110/A096/B116/
         // B089/C103/E102) and the work-phase-start card (A076).
         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {

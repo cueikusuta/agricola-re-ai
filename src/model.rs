@@ -415,7 +415,9 @@ pub struct Player {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoundSpacePayload {
-    /// Animals the owner acquires when that round starts (B041 Hauberg).
+    /// Animals the owner acquires when that round starts (B041 Hauberg /
+    /// D147 罠づくり). Amount 0 is never scheduled (same zero-size rule
+    /// as goods).
     Animal { animal: Animal, amount: u32 },
     /// Goods the owner collects when that round starts (A044 池の小屋 /
     /// A047 格子垣 / D043 ウサギ小屋).
@@ -586,6 +588,9 @@ impl Player {
                 }
                 self.supply.pay(good, amount)?;
             }
+            RoundSpacePayload::Animal { amount: 0, .. } => {
+                return Err("zero-sized reservation".into());
+            }
             RoundSpacePayload::Stable if self.stables_committed() >= 4 => {
                 return Err("no stable in supply".into());
             }
@@ -655,7 +660,9 @@ impl Player {
                 | (RoundSpacePayload::Room, RoundSpaceAction::BuildRoom { .. })
                 | (RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { .. })
                 | (
-                    RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
+                    RoundSpacePayload::Good { .. }
+                        | RoundSpacePayload::Animal { .. }
+                        | RoundSpacePayload::Marker,
                     RoundSpaceAction::ChooseAction { .. }
                 )
         );

@@ -176,6 +176,12 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
+                // B033 / D050 / E155: continuous restrictions consulted live by
+                // the engine's legality gates (renovation, rounds 12-14 space
+                // use, family growth); nothing to accumulate on play.
+                crate::cards::PassiveRule::NoRenovation => {}
+                crate::cards::PassiveRule::BlockedRounds12to14 => {}
+                crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
             },
             _ => {}
         }

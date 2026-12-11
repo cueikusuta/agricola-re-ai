@@ -441,6 +441,41 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D147 罠づくり (Trap Builder): occupation, no cost, 0 points.
+        // Each time the owner uses the Day Laborer action space, place
+        // 1 food, 1 food and 1 boar on the next 3 round spaces in that
+        // order and gain each one when its round starts (the boar lands
+        // via the shared auto_animal_plan placement). Spec:
+        // data/bga-card-specs/D147.json (interpretation settled against
+        // Compendium v4.1; the placement rides the same
+        // round_space_deliveries queue, with the new Animal payload the
+        // V09 foundation records).
+        card(
+            "D147",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterWorkerPlaceOnRoundSpaces {
+                    space: Space::DayLaborer,
+                    rounds: 3,
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Animal {
+                            animal: crate::model::Animal::Boar,
+                            amount: 1,
+                        },
+                    ],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
     ]
 }
 
