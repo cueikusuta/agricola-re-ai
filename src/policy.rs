@@ -738,7 +738,17 @@ fn card_priority(
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
-                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 0,
+                                | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                // t_45273004: conditional before/after-worker
+                                // gains are not simulated by the projection
+                                // (the round-card condition needs game state
+                                // the value projection does not model).
+                                | CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
+                                | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+                                | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                                | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerChoiceGain { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,

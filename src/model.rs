@@ -2800,7 +2800,7 @@ impl Game {
                         used_spaces: used_spaces.clone(),
                         site: crate::registry::EventKind::WorkerPlaced,
                         event_kind: crate::registry::EventKind::WorkerPlaced,
-                        revealed_round_cards: Vec::new(),
+                        revealed_round_cards: next.public.revealed.clone(),
                         c066_take_food_instead: false,
                         sow_detail,
                     };

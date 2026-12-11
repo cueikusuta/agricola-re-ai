@@ -1102,6 +1102,62 @@ pub enum CardEffect {
         space: Space,
         reed_discount_per_room: u32,
     },
+    /// 効果は「アクションスペースカード」の使用を対象とするものだけを対象とし、
+    /// 「ラウンドスペースそのもの」の判定は持たない。
+    ///
+    /// A124 石材研磨師 / A126 熟練職人 / A124-style "before" triggers: the
+    /// owner's action targets one of the round cards revealed in `rounds`
+    /// (the 2016 stage structure fixes which rounds reveal which stage, so
+    /// "round 5-7 card" is exactly the set of spaces the stage-2 stack can
+    /// place). The gain lands BEFORE the action is executed, so it may pay
+    /// for the action itself.
+    BeforeWorkerGainIfRevealedInRounds {
+        rounds: Vec<u8>,
+        good: Good,
+        amount: u32,
+    },
+    /// B112 サイロ番 (Silokeeper): the used space is the round card that was
+    /// revealed immediately before the most recent completed harvest. Harvests
+    /// end rounds 4/7/9/11/13/14, so the trigger card is the one revealed in
+    /// rounds 4/7/9/11/13 (never round 14, whose harvest is the last one and
+    /// completes no earlier harvest). No completed harvest means no trigger.
+    AfterWorkerGainIfPreHarvestRevealedCard {
+        good: Good,
+        amount: u32,
+    },
+    /// C160 先行騎手 / B120 掃除屋: the used space is the most recently
+    /// revealed round card (the one on the newest occupied round space).
+    /// The gain lands BEFORE the action is executed.
+    BeforeWorkerGainIfMostRecentRoundCard {
+        good: Good,
+        amount: u32,
+    },
+    /// E105 開拓者 (Pioneer): before using the most recently revealed round
+    /// card, gain 1 building material of choice (wood/clay/reed/stone) and
+    /// `bonus_amount` of `bonus_good`. The choice is the owner's decision:
+    /// it pauses as a `PendingKind::ChooseGain` decision before the work
+    /// action is executed; the fixed bonus is granted together with the
+    /// pause so a declined/omitted resolution still owes the food.
+    BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+        options: Vec<ChoiceGainOption>,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
+    /// After-worker variant of the round-set trigger (D055 新しい市場:
+    /// rounds 8-11; B056 小川's round-1 component; D144 水辺の労働者:
+    /// round 4).
+    AfterWorkerGainIfRevealedInRounds {
+        rounds: Vec<u8>,
+        good: Good,
+        amount: u32,
+    },
+    /// B156 倉庫番 (Storehouse Keeper): after using `space`, the owner gains
+    /// one of `options` (brick 1 or grain 1). Mandatory choice: paused as a
+    /// `PendingKind::ChooseGain` decision the acting player resolves.
+    AfterWorkerChoiceGain {
+        space: Space,
+        options: Vec<ChoiceGainOption>,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1466,6 +1522,22 @@ impl CardEffect {
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
             CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::BeforeWorkerGainIfRevealedInRounds { .. } => {
+                "before_worker_gain_if_revealed_in_rounds"
+            }
+            CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => {
+                "after_worker_gain_if_pre_harvest_revealed_card"
+            }
+            CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. } => {
+                "before_worker_gain_if_most_recent_round_card"
+            }
+            CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
+                "before_worker_choice_and_gain_if_most_recent_round_card"
+            }
+            CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => {
+                "after_worker_gain_if_revealed_in_rounds"
+            }
+            CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
         }
     }
 }
@@ -1938,6 +2010,10 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                        // Choice-based single grants: option lists are bounded,
+                        // report the printed single unit for the sanity check.
+                        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                        | CardEffect::AfterWorkerChoiceGain { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -1963,6 +2039,12 @@ impl CardSet {
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
+                        }
+                        CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                        | CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
+                        | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
+                        | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => {
+                            *amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
                         CardEffect::AfterWorkerSpaceBuildRooms {

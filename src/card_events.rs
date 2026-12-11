@@ -35,6 +35,12 @@ pub enum TriggerPhase {
     After,
     // Effects that interrupt and require a player decision (PendingDecision).
     Interrupt,
+    /// Effects that trigger BEFORE the worker's action is executed (the
+    /// "その前に得る" family, e.g. A124/A126/B120/C160/E105). Scanned by
+    /// [`dispatch_before_worker`] only, so the on-play Before scan is
+    /// unaffected; the phase exists so `resolve_phase` can be reused
+    /// without mixing in on-play `Before` effects.
+    BeforeWorker,
 }
 
 // Mapping from CardEffect variant to its TriggerPhase.
@@ -92,8 +98,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainPerMatchingImprovement { .. } => TriggerPhase::Before,
         // Passive effects are continuous — model as Before (no choices)
         CardEffect::Passive { .. } => TriggerPhase::Before,
+        // Before-worker triggers — BeforeWorker phase (scanned by dispatch_before_worker)
+        CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+        | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+        | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
+            TriggerPhase::BeforeWorker
+        }
         // Worker completion triggers — After phase
         CardEffect::AfterWorkerGain { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
@@ -852,6 +867,41 @@ fn resolve_phase_scan(
                 }
                 CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
                     handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
+                }
+                CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                    rounds,
+                    good,
+                    amount,
+                } => handle_before_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+                CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good, amount } => {
+                    handle_before_worker_gain_if_most_recent(ctx, good, *amount, trigger_data)?
+                }
+                CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+                    options,
+                    bonus_good,
+                    bonus_amount,
+                } => handle_before_worker_choice_and_gain_if_most_recent(
+                    ctx,
+                    options,
+                    bonus_good,
+                    *bonus_amount,
+                    trigger_data,
+                )?,
+                CardEffect::AfterWorkerGainIfRevealedInRounds {
+                    rounds,
+                    good,
+                    amount,
+                } => handle_after_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+                CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { good, amount } => {
+                    handle_after_worker_gain_if_pre_harvest_revealed(
+                        ctx,
+                        good,
+                        *amount,
+                        trigger_data,
+                    )?
+                }
+                CardEffect::AfterWorkerChoiceGain { space, options } => {
+                    handle_after_worker_choice_gain(ctx, space, options, trigger_data)?
                 }
                 CardEffect::AfterWorkerGain {
                     space,
@@ -1737,6 +1787,53 @@ fn a068_fence_count_reaches_round(trigger: &PhaseTriggerData, player: &Player, r
     }
 }
 
+// Round-card (Stage) reveal bookkeeping shared by the before/after-worker
+// round-card predicates. `revealed[i]` is the card revealed in round `i + 1`.
+fn space_is_revealed_in(trigger: &PhaseTriggerData, space: Space, rounds: &[u8]) -> bool {
+    rounds.iter().any(|&round| {
+        round >= 1
+            && trigger
+                .revealed_round_cards
+                .get((round - 1) as usize)
+                .is_some_and(|card| Space::from(*card) == space)
+    })
+}
+
+fn used_space_is_revealed_in(trigger: &PhaseTriggerData, rounds: &[u8]) -> bool {
+    match trigger.space {
+        Some(space) => space_is_revealed_in(trigger, space, rounds),
+        None => false,
+    }
+}
+
+fn used_space_is_most_recent_round_card(trigger: &PhaseTriggerData) -> bool {
+    match (trigger.space, trigger.revealed_round_cards.last()) {
+        (Some(space), Some(latest)) => space == Space::from(*latest),
+        _ => false,
+    }
+}
+
+/// B112 サイロ番: the card revealed immediately before the most recent
+/// completed harvest. Harvests end rounds 4/7/9/11/13/14, so the trigger card
+/// is revealed in rounds 4/7/9/11/13 (round 14 is the final harvest and is
+/// never "completed" while the game is still running). `round` is the round
+/// the action is played in; no completed harvest (round <= 4) means no
+/// trigger.
+fn pre_harvest_revealed_round(round: u8) -> Option<u8> {
+    crate::model::HARVEST_ROUNDS
+        .iter()
+        .rev()
+        .find(|&&h| h < round)
+        .copied()
+}
+
+fn used_space_is_pre_harvest_revealed_card(trigger: &PhaseTriggerData, round: u8) -> bool {
+    match (trigger.space, pre_harvest_revealed_round(round)) {
+        (Some(space), Some(h)) => space_is_revealed_in(trigger, space, &[h]),
+        _ => false,
+    }
+}
+
 // Check if an effect's trigger condition holds, without consuming budget or card uses.
 // This is the "condition evaluation first" pass (EventTrigger integration / Issue #270).
 // Only effects whose condition holds proceed to budget/use consumption and execution.
@@ -1751,6 +1848,21 @@ fn effect_condition_holds(
 ) -> bool {
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::BeforeWorkerGainIfRevealedInRounds { rounds, .. }
+        | CardEffect::AfterWorkerGainIfRevealedInRounds { rounds, .. } => {
+            trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds)
+        }
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && used_space_is_pre_harvest_revealed_card(trigger, round)
+        }
+        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+        | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger)
+        }
+        CardEffect::AfterWorkerChoiceGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerGainIfUsed {
@@ -2376,6 +2488,36 @@ pub fn execute_chosen_triggers(
             } => handle_on_play_gain_each_with_at_least(ctx, player, goods, *threshold, *amount)?,
             CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
                 handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
+            }
+            CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                rounds,
+                good,
+                amount,
+            } => handle_before_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+            CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good, amount } => {
+                handle_before_worker_gain_if_most_recent(ctx, good, *amount, trigger_data)?
+            }
+            CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+                options,
+                bonus_good,
+                bonus_amount,
+            } => handle_before_worker_choice_and_gain_if_most_recent(
+                ctx,
+                options,
+                bonus_good,
+                *bonus_amount,
+                trigger_data,
+            )?,
+            CardEffect::AfterWorkerGainIfRevealedInRounds {
+                rounds,
+                good,
+                amount,
+            } => handle_after_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+            CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { good, amount } => {
+                handle_after_worker_gain_if_pre_harvest_revealed(ctx, good, *amount, trigger_data)?
+            }
+            CardEffect::AfterWorkerChoiceGain { space, options } => {
+                handle_after_worker_choice_gain(ctx, space, options, trigger_data)?
             }
             CardEffect::AfterWorkerGain {
                 space,
@@ -3601,6 +3743,134 @@ fn handle_after_worker_gain(
         p.supply.set(*good, next);
     }
     Ok(EffectResult::Resolved)
+}
+
+// Unconditional gain shared by the round-card-conditional handlers below.
+// The caller decides WHEN it fires; this only moves the goods.
+fn gain_good(ctx: &mut DispatchContext<'_>, good: &Good, amount: u32) -> Result<(), String> {
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(())
+}
+
+fn handle_before_worker_gain_if_reveal(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    rounds: &[u8],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds) {
+        gain_good(ctx, good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_before_worker_gain_if_most_recent(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger) {
+        gain_good(ctx, good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_before_worker_choice_and_gain_if_most_recent(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::cards::ChoiceGainOption],
+    bonus_good: &Good,
+    bonus_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || !used_space_is_most_recent_round_card(trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    // The fixed bonus rides along with the choice, granted up-front; the
+    // chosen building material is granted when the player resolves the
+    // decision (before the work action executes).
+    gain_good(ctx, bonus_good, bonus_amount)?;
+    let kind = crate::pending::PendingKind::ChooseGain {
+        source_card: "E105".to_string(),
+        options: options
+            .iter()
+            .map(|o| crate::pending::GainOption {
+                good: o.good,
+                amount: o.amount,
+            })
+            .collect(),
+    };
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.actor,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "E105" }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+fn handle_after_worker_gain_if_reveal(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    rounds: &[u8],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds) {
+        gain_good(ctx, good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_after_worker_gain_if_pre_harvest_revealed(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced
+        && used_space_is_pre_harvest_revealed_card(trigger, ctx.round)
+    {
+        gain_good(ctx, good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_after_worker_choice_gain(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    options: &[crate::cards::ChoiceGainOption],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::ChooseGain {
+        source_card: "B156".to_string(),
+        options: options
+            .iter()
+            .map(|o| crate::pending::GainOption {
+                good: o.good,
+                amount: o.amount,
+            })
+            .collect(),
+    };
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.actor,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "B156" }),
+    );
+    Ok(EffectResult::Pending(decision))
 }
 
 fn handle_after_worker_gain_if_used(
@@ -7365,6 +7635,7 @@ pub fn dispatch_after_worker(
         None,
         None,
         0,
+        Vec::new(),
     )
 }
 
@@ -7413,6 +7684,11 @@ pub fn dispatch_after_worker_with_previous(
     // tier). 0 means the dispatch path does not know the ordinal, and
     // ordinal effects grant nothing rather than guessing.
     worker_ordinal: u8,
+    // t_45273004: `revealed[i]` is the round card revealed in round i+1,
+    // threaded from `public.revealed` so the round-card identity
+    // predicates (B112 pre-harvest card, D144 round-4 card) compare the
+    // real shuffle instead of an empty list.
+    revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -7425,7 +7701,7 @@ pub fn dispatch_after_worker_with_previous(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
-        revealed_round_cards: Vec::new(),
+        revealed_round_cards,
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
     };
