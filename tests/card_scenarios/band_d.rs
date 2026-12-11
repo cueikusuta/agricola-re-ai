@@ -87,21 +87,23 @@ fn d109_on_play_wood() {
 
 #[test]
 fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
-    // GrainSeeds -> +2 food
+    // GrainSeeds is take-only (no sow action) -> no food (main #1057
+    // aligned D109 firing to spaces that HAVE the sow action; contract
+    // cases D109-grain-seeds-no-food / D109-vegetable-seeds-no-food).
     {
         let mut s = Scenario::new(2);
         s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
         s.must_apply(Space::GrainSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
-    // VegetableSeeds -> +2 food
+    // VegetableSeeds is take-only (no sow action) -> no food
     {
         let mut s = Scenario::new(2);
         s.reveal_round_card(RoundCard::VegetableSeeds)
             .place_played_card(0, "D109")
             .set_good(0, Good::Food, 0);
         s.must_apply(Space::VegetableSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
+        assert_eq!(s.good(0, Good::Food), 0);
     }
     // Cultivation -> +2 food
     {
