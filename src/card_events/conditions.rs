@@ -104,7 +104,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
-        CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
+            trigger.site == EventKind::Harvest
+        }
         CardEffect::StartRoundGain { house, rooms, .. } => {
             trigger.site == EventKind::RoundStart && {
                 let house_ok = house.is_none_or(|h| player.house == h);

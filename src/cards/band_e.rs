@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Good, Space};
+use crate::model::{Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -16,6 +16,27 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E061: two grain fields are required only when playing the card.
+        CardDefinition {
+            use_limit: None,
+            id: "E061".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 2,
+                    },
+                },
+                CardEffect::HarvestStartGain {
+                    good: Good::Food,
+                    amount: 4,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),
@@ -335,6 +356,53 @@ mod verified_band_e_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn e061_requires_two_grain_fields_and_is_absent_from_two_player_preset() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E061").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Clay, 2), (Good::Stone, 2)]);
+        assert_eq!(card.points, 1);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::HarvestStartGain {
+                good: Good::Food,
+                amount: 4
+            }
+        )));
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        p.supply.stone = 2;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(!can_play(&set, card, &p, 1, 0));
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 1, 0));
+        // A stone-covered empty field does not count as a grain field.
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].field_stones = 1;
+        assert!(!can_play(&set, card, &p, 1, 0));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("E061").is_none(),
+            "E061 must stay out of the A/B two-player preset"
+        );
     }
 
     #[test]

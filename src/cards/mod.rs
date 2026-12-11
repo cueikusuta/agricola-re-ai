@@ -282,6 +282,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Unconditional resource gain at the start of each harvest (E061).
+    HarvestStartGain {
+        good: Good,
+        amount: u32,
+    },
     /// C083 若牛 (Early Cattle): on play, gain `amount` of `animal` (cattle).
     /// The player must provide an AnimalPlan for placement.
     OnPlayGainAnimal {
@@ -1493,6 +1498,7 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
+            CardEffect::HarvestStartGain { .. } => "harvest_start_gain",
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
             CardEffect::AfterWorkerSpacePlowFields { .. } => "after_worker_space_plow_fields",
             CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => "after_worker_space_family_growth",
@@ -2248,7 +2254,8 @@ impl CardSet {
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
-                        | CardEffect::HarvestStartGainIfFields { amount, .. } => *amount,
+                        | CardEffect::HarvestStartGainIfFields { amount, .. }
+                        | CardEffect::HarvestStartGain { amount, .. } => *amount,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount,
                             ..
@@ -2965,7 +2972,6 @@ pub fn can_play(
                     .iter()
                     .filter(|cell| {
                         matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
-                            || cell.field_stones > 0
                     })
                     .count()
                     >= usize::from(*number)
@@ -3912,7 +3918,7 @@ mod card_prerequisite_tests {
     }
 
     #[test]
-    fn minimum_crop_fields_counts_stone_fields_as_cultivated() {
+    fn minimum_crop_fields_does_not_count_stone_fields_as_grain() {
         let (set, card) = prerequisite_card(CardRequirement::MinimumCropFields {
             crop: Crop::Grain,
             number: 2,
@@ -3925,13 +3931,13 @@ mod card_prerequisite_tests {
         };
         // 1 枚だけでは足りない
         assert!(!can_play(&set, &card, &p, 1, 0));
-        // 石を置かれた空き畑も栽培中とみなされ、要件を満たす
+        // A cultivated stone field is not a grain field.
         p.farm[1].tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
         p.farm[1].field_stones = 1;
-        assert!(can_play(&set, &card, &p, 1, 0));
+        assert!(!can_play(&set, &card, &p, 1, 0));
     }
 
     #[test]

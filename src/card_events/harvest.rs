@@ -1,7 +1,21 @@
 use super::*;
 
-// D061: at harvest start, if the card owner has at least `threshold`
-// fields sown with `crop`, gain `amount` of `good`.
+// E061: unconditional gain at the start of each harvest.
+pub(super) fn handle_harvest_start_gain(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let supply = &mut ctx.player.supply;
+    let next = supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// D061: gain only with enough fields sown with the specified crop.
 pub(super) fn handle_harvest_start_gain_if_fields(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
