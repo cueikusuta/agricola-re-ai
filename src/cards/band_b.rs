@@ -698,6 +698,80 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B130 汎農 (Full Peasant): after using Grain Utilization or Fencing while
+        // the other is unoccupied, pay 1 food to move the same person and use the
+        // other space (max once per turn, Compendium v4.1 ERRATA). 3+ players.
+        CardDefinition {
+            use_limit: None,
+            id: "B130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerSpaceJump {
+                    trigger_spaces: vec![Space::GrainUtilization, Space::Fencing],
+                    target_spaces: vec![],
+                    symmetric_pair: true,
+                    even_occupied: false,
+                    food_cost: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B150 大規模農家 (Large-Scale Farmer): after using Farm Expansion or Major
+        // Improvement while the other is unoccupied, pay 1 food to move the same
+        // person and use the other space (max once per turn, Compendium v4.1 ERRATA).
+        // 4 players.
+        CardDefinition {
+            use_limit: None,
+            id: "B150".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpaceJump {
+                    trigger_spaces: vec![Space::FarmExpansion, Space::MajorImprovement],
+                    target_spaces: vec![],
+                    symmetric_pair: true,
+                    even_occupied: false,
+                    food_cost: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B152 駆け出し画家 (Junior Artist): after using Day Laborer, pay 1 food to
+        // move the same person to an unoccupied Traveling Players or Lessons space.
+        // 4 players.
+        CardDefinition {
+            use_limit: None,
+            id: "B152".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpaceJump {
+                    trigger_spaces: vec![Space::DayLaborer],
+                    target_spaces: vec![
+                        Space::TravelingPlayers,
+                        Space::Lessons,
+                        Space::ExtraLessons,
+                    ],
+                    symmetric_pair: false,
+                    even_occupied: false,
+                    food_cost: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

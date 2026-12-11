@@ -824,5 +824,11 @@ pub(super) fn resolve_effect(
             *require_good,
             *require_amount,
         )?,
+        CardEffect::AfterWorkerSpaceJump { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => EffectResult::Resolved,
     })
 }

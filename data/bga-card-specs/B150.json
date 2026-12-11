@@ -75,12 +75,12 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_round",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "After using Farm Expansion or Major Improvement, if the other is empty: pay food 1 to move the same worker and use that space. Once per round max."
+      "notes": "After using Farm Expansion or Major Improvement while the other is unoccupied: pay 1 food to move the same worker and use the other space. Max once per turn (Compendium v4.1 ERRATA)."
     }
   ],
   "post_play": {
@@ -89,10 +89,13 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B150-normal", "B150-not-triggered"],
+    "test_case_ids": [
+      "B150-normal",
+      "B150-not-triggered"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Farm Expansion/Major Improvement used: pay food 1 to use the other empty space with same worker. Once per round max. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "notes": "Farm Expansion/Major Improvement used: pay 1 food to use the other unoccupied space with the same worker (max once per turn per Compendium v4.1 ERRATA; person ends on second space)."
   }
 }

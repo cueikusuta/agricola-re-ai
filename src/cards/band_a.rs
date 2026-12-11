@@ -729,6 +729,48 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A129 放浪者 (Swagman): after using Farm Expansion or Grain Seeds, may
+        // immediately use the other space with the same person (even if occupied),
+        // at most once per turn (Compendium v4.1 ERRATA). 3+ players.
+        CardDefinition {
+            use_limit: None,
+            id: "A129".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerSpaceJump {
+                    trigger_spaces: vec![Space::FarmExpansion, Space::GrainSeeds],
+                    target_spaces: vec![],
+                    symmetric_pair: true,
+                    even_occupied: true,
+                    food_cost: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A130 ママっ子 (Mummy's Boy): once per round, when placing a 3rd+ person,
+        // may place it on the action space occupied by your 2nd person and reuse it.
+        // 3+ players.
+        CardDefinition {
+            use_limit: None,
+            id: "A130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ReuseSecondPersonSpace,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

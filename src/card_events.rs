@@ -84,6 +84,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        // Post-commit worker movement/recall/card-placement effects are executed
+        // by the engine's post-commit / work-phase-end hooks after space/worker
+        // bookkeeping, not inside the pre-commit card_events dispatcher.
+        CardEffect::AfterWorkerSpaceJump { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -334,6 +343,7 @@ pub struct DispatchContext<'a> {
 
 // Result of resolving a single effect.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum EffectResult {
     // Effect resolved normally.
     Resolved,
@@ -1263,6 +1273,9 @@ fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        crate::cards::PassiveRule::ReuseSecondPersonSpace
+        | crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons
+        | crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
     }
     Ok(EffectResult::Resolved)
 }

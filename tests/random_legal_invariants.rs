@@ -51,6 +51,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::Renovate { .. } => "Renovate",
         Detail::RenovateDetailed { .. } => "RenovateDetailed",
         Detail::Animals(_) => "Animals",
+        Detail::DualDayLaborerLessons { .. } => "DualDayLaborerLessons",
     }
 }
 

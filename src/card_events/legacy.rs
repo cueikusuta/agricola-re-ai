@@ -176,6 +176,9 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
+                crate::cards::PassiveRule::ReuseSecondPersonSpace
+                | crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons
+                | crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
             },
             _ => {}
         }
