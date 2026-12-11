@@ -53,7 +53,7 @@
 | `move_card` | `from`, `to` |
 | `modify_capacity` | `scope`, `animal`, `animal_capacity`, `any_type`, `ignore_stables` |
 | `discount_cost` | `good`, `amount`, `scope`, `segment_cap` |
-| `grant_action` | `action`, `must_pay_cost`, `without_room` など |
+| `grant_action` | `action`, `must_pay_cost`, `without_room` など。`reed_discount_per_room` は A149 の追加「Build Rooms」アクション内で、建てる各部屋の葦コストから減らす量。 |
 | `exchange` | `give`, `receive` |
 | `other` | `kind` で下記の特殊操作を識別 |
 
@@ -62,7 +62,7 @@
 | kind | 用途 |
 |---|---|
 | `choice` | `options` から1つを選ぶ。選択者は `decision_owner` |
-| `substitute_cost` | `material_from` / `material_to` / `scope`。支払い材料の置換権限。任意で `granularity`（例: `per_fence_segment`）、`mixed_payment_allowed`、`owner_choice` を付し、置換の単位・混合可否・所有者の選択可否を明示する（A016 で使用） |
+| `substitute_cost` | `material_from` / `material_to` / `scope`。支払い材料の置換権限 |
 | `ignore_occupation` | `space`, `occupied_by_others`, `except_space`。占有されていても使える権限 |
 | `forbid_renovation` | 以後の改築を禁止する継続効果 |
 | `build_improvement` | `options`（カード名配列）, `cost`。指定コストで大進歩を建設 |
@@ -77,7 +77,7 @@
 | `gain_each_with_at_least` | `goods`, `threshold`, `amount`。所持数が閾値以上の品物を各1つ得る |
 | `add_good_to_single_good_fields` | `amount`, `same_type`。品物がちょうど1つの畑へ同種を追加 |
 | `forbid_house_animals` | 家に家畜を収容できなくする継続効果 |
-| `allow_major_via_minor` | `improvements`（配列または `"any"`）。「小さい進歩」アクションでも大進歩を建設できる。Rust 側は `PassiveRule::AllowMajorViaMinor`（D026/E024）と、家具製作所だけに絞った `PassiveRule::JoineryViaMinor`（E091） |
+| `allow_major_via_minor` | `improvements`（配列または `"any"`）。「小さい進歩」アクションでも大進歩を建設できる |
 | `discard_field_grain` | `wood_per_grain`。1つの畑の小麦を捨てて木材に交換 |
 | `take_from_accumulations` | `count`, `distinct_types`。累積スペースから建築資材を取る |
 | `free_outer_edge_fences` | 農場外周の柵を無料にする継続効果 |
@@ -88,8 +88,7 @@
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
-| `forbid_round_spaces` | `rounds`。指定ラウンドのアクションスペースをゲーム終了まで使用禁止にする継続効果。スペースはそのラウンドのカードが公開されて初めて存在するため、公開後に出てくる（D050 で使用）|
-| `forbid_family_growth` | `until_round`, `unless`。`until_round` を含むラウンドまで所有者の家族の増員を禁止する継続効果。`unless: all_other_players_grew_family` で、他のプレイヤー全員が既に増員済みなら禁止が解ける（E155 で使用）|
+| `pick_random_from_hand` | `pool`, `sample_size`, `then`。手札から `pool` のカードを `sample_size` 枚無作為に引く。`then` は後続指示（`play_free`＝無料でプレイ / `play_for_2_food_or_pass_left`＝飯2でプレイ、払えなければ左隣の手札へ渡す）。A003/B003 で使用。決定主体は `decision_owner: "random"`。|
 
 ## 数量式（`amount` / `points` に入る式木）
 
@@ -149,7 +148,7 @@
 | `resource_greater_than` | `good`, `than` | ストックの `good` が `than` より多い |
 | `unused_farmyard_spaces_at_least` | `n` | 未使用の農場スペースが `n` 以上 |
 | `animal_count_less` | `animal`, `n` | 家畜数が `n` 未満 |
-| `round_in` | `values` | 現在のラウンドが `values` のいずれか |
+| `round_in` | `values` | 現在のラウンドが `values`（1〜14）のいずれか。共通基盤として `RoundFilter`・`CardRequirement::RoundIn` および `CardEffect::{AfterRenovationInRounds, OnPlayGainInRounds, StartRoundGainInRounds, AfterWorkerGainInRounds}` で再利用可能（適用例: B134 名家録の編纂者。B051 はオープンPR #775 と重複するため本基盤適用から除外、A126 は実カード本文がラウンドスペース 1〜4 参照のため別仕様扱い） |
 | `has_empty_room` | — | 家に空き部屋がある |
 | `stone_rooms_exceed_people` | — | 石の部屋数 > 人物数 |
 | `goods_in_fields_before_final_harvest_at_least` | `n` | 最後の収穫前に畑上にあった品物が `n` 以上 |
@@ -167,9 +166,6 @@
 | `lessons_used_by_fewer_players` | — | 「授業」スペースを使ったプレイヤー数が他のスペースより少ない |
 | `has_stone_house` | — | 所有者が石の家に住んでいる |
 | `goods_on_upcoming_round_spaces` | — | 開始前のラウンドスペースのいずれかに所有者が受け取る品物がある |
-| `round_at_most` | `max` | 現在ラウンドが `max` 以下。「ラウンドN以前に出す」形式のプレイ窗口（A020/D050 で使用） |
-| `max_cards_in_play_any_player` | `max_cards` | いずれかのプレイヤー（所有者を含む）の前に出しているカード（プレイ済みの職業・小進歩＋購入済みメジャー改良。`improvement_count_in_front` と同じ数え方）が `max_cards` 枚以下であること。`max_cards`+1 枚に達したプレイヤーがいると出せない（C032 で使用） |
-| `unplayed_rounds_exceed_unused_farmyard_spaces` | — | 完了していない残りラウンド数（14-現在ラウンド）が未使用の農場スペース数より多い。同数では出せず、最終ラウンドにも出せない（D037 で使用） |
 
 ## 発動頻度・持続・状態参照
 
@@ -306,78 +302,42 @@
 
 ### エンジン実装状態（Rust）
 - 語彙マッピング（`CardEffect::StartRound*`）と `round_start` トリガーの dispatch 配線は7枚分完了。`verified_round_start_cards()` から既定レジストリへ登録済み。
+- 第2章（ch07）: `EventKind::WorkPhaseStart`（`dispatch_work_phase_start`）を新設し、`WorkPhaseStartOptionalExchange`（A076）、`StartRoundGainIfStoneStock`（B110）、`StartRoundGainIfStoneSpaceRevealed`（A096）、`StartRoundGainIfReedBedReceivedReed`（B116）、`StartRoundBuyCropsIfHarvestRound`（B070）、`StartRoundBuildStableIfStoneHouse`（B089）、`StartRoundChooseExchange`（C103）、`StartRoundBuyGoodForFamilyFood`（E102）を追加。`verified_round_start_phase_cards()` から既定レジストリへ登録済み。詳細な発火タイミング対応・任意選択の固定ポリシー・対象外 7 枚の理由は `docs/round-start-phase-chapter.md`。
 - **B106** は条件充足時に無条件で獲得できる唯一のカードとして実適用。エンジンの `accumulations` はベースアクションスペースも含むため、revealed ラウンドカードのスペースのみを検査する。解釈注記（第三者のWiki記載を基にするが「開始前」の読みに替代案あり）は実装PRに記録し、人間確認を待つ。
 - **A090 / A151 / A152 / B097 / B135 / C064** は dormant（発火しない）。round start で生成する PendingDecision には解決窓がなく（`GameState::start_round` は dispatch の Transition を破棄し、次ラウンド境界で pending をエラーにする）、複数所有者が共有 pending を上書きし合う。プレイヤー決定チャネル（耕す畑の位置・手札カードの選択・与える家畜・grain 消費の可否）を導入するまで適用しない。
 
-## Issue #580: アクションスペース使用時トリガー（追加/代替アクション）の語彙
+## 2026-12-02追補：ラウンド開始時効果カードの現行 main 棚卸し
 
-Effect operations (all `trigger: after_worker_space` on `EventKind::WorkerPlaced`, fired by
-`dispatch_after_worker` unless noted):
+`data/bga-card-specs/` で `trigger: "round_start"` を持つカードは、main `6650320` 時点で **46枚**である
+（2026-11-22 追補の7枚時点から、C074 / C077 / C079 / C103 / C111 / C118 / E102 / E111 / E119 / E120 が追加）。
+分類の全表は [`bga-card-round-start-inventory.md`](bga-card-round-start-inventory.md) に置いた。
+本節は語彙の観点だけを記す。
 
-- `after_worker_space_sow` — `AfterWorkerSpaceSow { spaces, gain_grain }`:
-  追加の「種をまく」アクション（SowAction pending；`gain_grain` は事前獲得小麦、D112）。
-- `after_worker_space_build_rooms` — `AfterWorkerSpaceBuildRooms { spaces, reed_discount_per_room }`:
-  追加の「部屋の建設」アクション（BuildRoomsAction pending、A149 の葦1安/部屋）。
-- `after_worker_space_build_room_or_renovate` — `AfterWorkerSpaceBuildRoomOrRenovate { spaces }`:
-  「部屋建設または改築」の選択（BuildRoomOrRenovate pending、B087）。
-- `after_worker_space_renovate_discount` — `AfterWorkerSpaceRenovateDiscount { spaces, discount_amount }`:
-  資材支払いを割り引いた「改築」（RenovateDiscount pending、B128）。
-- `after_worker_space_play_occupation` — `AfterWorkerSpacePlayOccupation { spaces, food_cost,
-  require_lessons_occupied, only_last_person }`: 定額食料での職業1枚出し
-  （PlayOccupationAction pending、C028/D028/C131/E131）。
-- `after_worker_space_build_fences` — `AfterWorkerSpaceBuildFences { spaces, free_fences,
-  max_gained_wood }`: 追加の「柵の建設」アクション（BuildFencesAction pending、
-  C015/B026/B015。`free_fences` は無料柵数、`max_gained_wood` は獲得木材限定上限）。
-- 拡張パラメータ: `AfterWorkerSpacePlowFields { food_cost, first_person_only, once_per_game }`
-  （C020/C090/C091/D090 の有料/1人目限定/1回限定耕作）、
-  `AfterWorkerSpaceBakeBread { any_accumulation }`（C025 の任意累積スペース）、
-  `AfterWorkerSpaceImprovementAction { cost_discount, minor_card_ids, max_food_gain }`
-  （E130 の任意資材1安、B131/A095/E141 の手札小進歩/大小進歩選択、A095 の漁食料2以下条件）。
+### 「定義あり」と「稼働」を混同しない
+- 前節の「7枚分完了」は**語彙マッピングと dispatch 配線**の完了であり、効果の解決完了ではない。
+  同節が書くとおり A090 / A151 / A152 / B097 / B135 / C064 の6枚は dormant で、`effect_condition_holds` が
+  `false` を返す。**この6枚を「実装済み」に数えない。**
+- 逆に、`StartRoundGainIfFamilyAndRooms` / `StartRoundGainIfLessonsOccupants` /
+  `StartRoundGainIfAccumulationGrew` / `StartRoundGainIfAccumulationAtLeast` /
+  `StartRoundGainIfNoHarvestAndAnimals` / `StartRoundGainIfNoMinorPlayed` は
+  `trigger.site == EventKind::RoundStart` だけで発火し、条件は handler 側で判定する。
+  こちらは**稼働**である（B106 と同じ設計）。
+- 前節の `B106` の記述は「条件充足時に無条件で獲得できる唯一のカード」だが、現行 main では
+  `StartRoundGainIfFamilyAndRooms` 等の6 variant も同じ性質（プレイヤー決定を要さない）を持つ。
+  「唯一」は 2026-11-22 時点の記述であり、現在は当てはまらない。
 
-Predicates: `first_person_of_round`（actor == start_player、C091）、`only_last_person`
-（その配置がラウンド定員を満たす、E131・エンジン計算）、`require_lessons_occupied`
-（授業スペースがそのラウンドに使用済み、C131）、`max_food_gain`（直前のスペース使用で得た
-資材量の上限、A095）。
-## 2026-12-08追補：D帯 3+/4+人専用カード6枚（D133/D144/D155/D160/D163/D166/D168）と未実装2枚（D129/D165）
+### ラウンドスペース予約（`place_on_round_spaces`）の現状
+- 語彙 `OnPlayPlaceOnRoundSpaces` / `StartRoundCollectOwnRoundSpace` と、
+  公開台帳 `Player::round_space_deliveries` は main にある。
+- 対応しているのは **on_play から置く経路だけ**である。`after_stables_built` /
+  `after_room_construction` / `after_renovation` から置く経路は無く、対応する `EventKind` も無い（29e7f2f 時点）。
+- `rounds` は基準リビジョン 6650320 では `RoundSpaceTargets` が `Offsets(Vec<u8>)` と `PerFenceBuilt` のみで `"remaining_even"` / `"remaining_odd"` の解決は未実装だった。**現行 main（29e7f2f）では `Absolute` / `ConstructionMaterialsInStock` / `ChooseOffsets` / `ChooseConsecutive` / `ChooseFutureOdd` / `NextOdd` が追加され8種に拡張**されている。これにより B096 の `next_2_odd`（`NextOdd { count: 2 }`）は解消し、B093 / B096 の `grant_action`（`Sow` / `Fence` / `MinorImprovement`）も `RoundSpaceGrantedAction` で表現可能になっている。C074 / C079 の `remaining_even` / `remaining_odd` は依然未対応である。
+- 回収側は「そのカードが置いた配送だけを取る」実装で、`round_space_has_placed_good` を条件にした
+  variant は無い。C074 / C077 / C079 / B125 の round_start 側は、`StartRoundCollectOwnRoundSpace` と
+  同じ「置いた本人の分だけ取る」意味論で表現できる見込みが高い（判定は実装 Issue 側で行う）。
 
-本節はカード仕様JSONと Rust 実装の対応を記録する。**本節の存在は「未実装2枚が実装済み」を意味しない**。
-
-### 新しい `CardEffect` バリアント
-| variant | フィールド | 意味・参照時点 |
-|---|---|---|
-| `AfterWorkerGainAnySpace` | `spaces: Vec<Space>, good, amount` | 所有者が `spaces` のいずれかを使用するたび `amount` を得る。1 効果で複数スペースを列挙できる（`AfterWorkerGain` は 1 スペース固定）。D144。 |
-| `AfterWorkerGainIfSpaceRevealedInRound` | `revealed_in_round: u8, good, amount` | 所有者が「`revealed_in_round` ラウンド目に公開されたラウンドカードのアクションスペース」を使用するたび `amount` を得る。`PublicState::revealed[n-1]` を読む（公開情報のみ）。ラウンド番号ではなくスペース名指しなので、後のラウンドで再利用しても発火する。D144。 |
-| `AfterOtherPlayerFirstPersonFamilyGrowthGain` | `good, amount` | **他プレイヤー**がそのラウンド最初の人物で子を産むアクションを行ったとき、カード所有者が `amount` を得る。any-player スキャンが解決し、`workers_placed[actor] == 0` を配置コミット前に読む。D160。 |
-| `AfterOtherPlayerStoneConstructionGain` | `good, amount` | **他プレイヤー**が石の家へ改築するか石の部屋を建てたとき、所有者が `amount` を得る（影響アクション毎に1回、部屋数比例ではない）。行動前 `Player` スナップショットと現在値の差で判定。D163。 |
-| `AfterStableBuildGainAnimal` | `min_stables_built: u32, animal` | 1 アクションで厩を `min_stables_built` 棟以上建てたとき `animal` 1 を得る。行動前スナップショットとの `occupied_stables()` 差分で判定。D166（2棟→牛）。 |
-| `AfterStableOrdinalGainAnimal` | `stable_ordinal: u32, animal` | 自分の `stable_ordinal` 棟目の厩を建てたとき `animal` 1 を得る。1 アクションで複数棟建てれば跨いだ順位すべてが発火（同時建設の累積）、カードプレイ前の厩は遡及しない。D168（2/3/4棟目→牛/猪/羊）。 |
-
-### 新しい `PhaseTriggerData` 実行時フィールド（いずれも `#[serde(skip)]`）
-| field | 意味 |
-|---|---|
-| `actor_workers_placed: Option<u8>` | 配置コミット前の当該プレイヤーのラウンド内配置順（`0` = そのラウンド最初の人物）。D160 が読む。 |
-| `house_after: Option<House>` | 行動完了後の家の材質。D163 が読む。 |
-| `rooms_after: Option<u32>` | 行動完了後の部屋数。D163 が読む。 |
-| `revealed_round_cards: Vec<RoundCard>` | 公開済みラウンドカード列（`PublicState::revealed` のコピー）。D144 が読む。 |
-
-これらは実行時のみの情報で、シリアライズされないため既存セーブ・コンテンツハッシュは不変。供給できない呼び出し経路（ラウンド開始・収穫・旧API）では `None` / 空のままとし、**推測せずに不発**にする。
-
-### 新しい `FeedingPlan` フィールド
-| field | 意味 |
-|---|---|
-| `d155_wood: bool` | 収穫の食料供給フェイズで木材1→食料1+小麦1 の交換を行う（D155 黒檀細工職人）。 |
-| `d133_brew: bool` | 収穫の食料供給フェイズで木材1+小麦1→ボーナス1点+食料2 の交換を行う（D133 ビール露店経営者）。点は `Player::bonus_points` に入れる（`card_points` は印刷点のみ）。 |
-
-どちらも `#[serde(default)]` のため、これらフィールドを持たない過去の記録プランは「辞退」として復号される。食料供給フェイズは全カード交換が計画駆動（A062/C055/C059/C063/D062/D084 と同じ形）なので、新しいトリガーは追加していない。
-
-### レジストリ/カタログ配置
-- 3+/4+人専用の6枚は `verified_band_d_high_count_cards(players)` で供給し、**3人未満では空**を返す。`MinimumPlayers(4)` だけを持つカードは 2–3人で効果が空に投影され `CardSet::projected_for_players` に死カードとして拒否されるため、`verified_multiplayer_passive_cards` と同じ「人数ゲート付きビルダー」方式にした。2人プリセット・既存コンテンツハッシュは不変。
-- `CardRegistry` の `effect_kind` 索引と `amount` 検査、`policy::card_priority` の全網羅マッチにも6バリアントを配線済み。
-
-### 未実装（`needs_resolution` のまま）
-| カード | 確認済みの印刷文 | 不足している機構 |
-|---|---|---|
-| D129 材木の名手 | 収穫のたび木材5以上なら、木材を5枚になるまで捨て、通常コストを支払って「厩の建設」か「木の部屋の建設」を行える（任意）。 | 収穫フェーズに所有者決定の窓が無く（`start_round` は持ち越し pending を拒否）、`HarvestFeedingOptionalExchange` は休眠のままでは完全な「アクション」を再開できない。加えて Build Stable / Build Wood Room の選択と通常コスト支払いを再開する `PendingKind`、および「N枚まで捨てる」プリミティブが未定義。 |
-| D165 猪追い | 家畜の累積スペースを使用するたび、そのスペースの左右いずれか（JA wiki は上下）に隣接するアクションスペースを占有していれば猪1を追加で得る。 | 盤面座標が存在しない。`Space` は行/列を持たない列挙で、`src/`・`data/` にレイアウト表も無いため「左右隣接」を決定できない。所有者の占有判定側は `PublicState::space_occupant_owner` で既に可能。 |
-
-両カードとも仕様 JSON は `review.status=needs_resolution` を維持し、`unresolved_fields` に不足機構を列挙している（推測実装は行っていない）。
+### カード上在庫（A081 型）は別語彙
+- PR #505 が追加する `AfterWorkerStackOnCard` / `StartRoundReleaseCardGoods` は、
+  カード上に品物を積んで後で受け取る型の語彙であり、上記の予約配置とは別機構である。
+- この型は Issue #595（カード上カウンター蓄積・補充・消費 21枚）が共通基盤として扱う。
+  単独カードの語彙追加ではなく、同 Issue のバッチに合わせる。

@@ -68,22 +68,25 @@ pub fn score(p: &Player) -> Score {
     );
     c.insert(
         "boar".into(),
-        // C148 泥だらけの入居者: boars kept ON the card count in the boar
-        // scoring category (spec note), so they are added here.
-        at_least(
-            p.animal_count(Animal::Boar) + p.card_animal_count(Animal::Boar),
-            &[1, 3, 5, 7],
-        ),
+        at_least(p.animal_count(Animal::Boar), &[1, 3, 5, 7]),
     );
     c.insert(
         "cattle".into(),
         at_least(p.animal_count(Animal::Cattle), &[1, 2, 4, 6]),
     );
+    // B038 建設予定地 (Future Building Site): while the card is in play and
+    // every other farm space is used, the unused spaces adjacent to the house
+    // count as used (they do not count against the unused-space penalty).
     c.insert(
         "unused".into(),
         -(p.farm
             .iter()
-            .filter(|x| matches!(x.tile, Tile::Empty) && !x.stable)
+            .enumerate()
+            .filter(|(i, x)| {
+                matches!(x.tile, Tile::Empty)
+                    && !x.stable
+                    && !crate::cards::future_site_score_exempt(p, *i)
+            })
             .count() as i32),
     );
     c.insert(

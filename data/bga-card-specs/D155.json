@@ -37,56 +37,21 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "on_harvest_feeding",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "exchange",
-          "target": "owner",
-          "params": {
-            "give": [
-              {
-                "good": "wood",
-                "amount": 1
-              }
-            ],
-            "receive": [
-              {
-                "good": "food",
-                "amount": 1
-              },
-              {
-                "good": "grain",
-                "amount": 1
-              }
-            ]
-          },
-          "notes": "Exactly 1 wood; all three goods must be available together (indivisible exchange)."
-        }
-      ],
-      "optional": true,
-      "frequency": "per_harvest",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "収穫のたび、このカードを使ってちょうど木材1を食料1小麦1に換えられる。Implemented plan-driven: FeedingPlan::d155_wood selects the exchange in harvest::feed, so the optional choice is recorded in the harvest plan and replays exactly."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects"
+    ],
     "test_case_ids": [
       "D155-harvest-exchange"
     ],
-    "checked_by": "Rust implementation audit (D-band high-count PR)",
-    "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
-    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only. 「収穫のたび、このカードを使ってちょうど木材1を食料1小麦1に換えられる」 (agricola.cloudfree.jp ?p=2766; the Unofficial Compendium has the same wording in English). Optional, at most one exchange per harvest, no points. Implemented through the feeding-plan field FeedingPlan::d155_wood rather than a new dispatcher trigger because the harvest feeding phase is plan-driven for every other feeding-card exchange (A062/C055/C059/C063/D062/D084). Tests: the exchange itself, declining, and opting in without wood."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
+    "implementation_status": "not_started",
+    "notes": "Per-harvest conversion of 1 wood -> 1 food + 1 grain. Optional, once per harvest. Exact timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }

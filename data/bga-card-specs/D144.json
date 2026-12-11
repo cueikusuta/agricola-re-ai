@@ -43,13 +43,9 @@
       "trigger": "on_action_use",
       "conditions": [
         {
-          "predicate": "action_space_used_by_owner_in",
+          "predicate": "action_space_name_in",
           "params": {
-            "spaces": [
-              "fishing",
-              "reed_bank",
-              "day_laborer"
-            ]
+            "names": ["fishing", "reed_bank", "day_laborer"]
           }
         }
       ],
@@ -60,8 +56,7 @@
           "params": {
             "good": "reed",
             "amount": 1
-          },
-          "notes": "Printed 「葦1を得る」; the gain is from the general supply."
+          }
         }
       ],
       "optional": false,
@@ -70,15 +65,15 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "漁 / 葦原 / 日雇い労働者のいずれかを使用するたび、葦1を得る。Implemented as CardEffect::AfterWorkerGainAnySpace (space list + good + amount)."
+      "notes": "When using Fishing, Reed Bank, or Day Laborer action spaces, gain 1 additional reed."
     },
     {
       "trigger": "on_action_use",
       "conditions": [
         {
-          "predicate": "space_is_round_card_of_round",
+          "predicate": "round_number",
           "params": {
-            "round": 4
+            "number": 4
           }
         }
       ],
@@ -89,25 +84,28 @@
           "params": {
             "good": "reed",
             "amount": 1
-          },
-          "notes": "The space opened by the round-4 card, gained again on every later use."
+          }
         }
       ],
       "optional": false,
-      "frequency": "per_use",
+      "frequency": "once_per_game",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "4ラウンド目のアクションスペースを使用するたび、葦1を得る。Implemented as CardEffect::AfterWorkerGainIfSpaceRevealedInRound{revealed_in_round: 4}, which reads PublicState::revealed[3]. `frequency` is per_use, not once_per_game: the card names the space, not the round, so reusing it in round 7 still pays."
+      "notes": "When using any action space revealed in Round 4, gain 1 reed."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].conditions: action_space_name_in predicate needs formalization",
+      "effects[1].conditions: round_number predicate needs formalization and how it interacts with 'newly revealed in round 4' action spaces",
+      "effects[1].trigger: whether this triggers on ANY action in round 4 or only on the newly revealed round 4 action spaces"
+    ],
     "test_case_ids": [
       "D144-fishing-gain-reed",
       "D144-reed-bank-gain-reed",
@@ -115,9 +113,9 @@
       "D144-round4-action-gain-reed",
       "D144-other-action-no-gain"
     ],
-    "checked_by": "Rust implementation audit (D-band high-count PR)",
-    "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
-    "notes": "Cost 0, no prerequisite, 0 VP, 3+ players (Consul Dirigens deck-D eligibility rule). Printed text resolves to two independent per-use reed gains: the three named accumulation-ish spaces (漁/葦原/日雇い労働者) and whichever action space the round-4 round card opened. The exact space is read from public state, so no board geometry is needed. Implemented in src/cards/band_d.rs verified_band_d_high_count_cards(); scenario tests in tests/d_high_count_occupations.rs cover each named space, the round-4 space, a stage-4 space that is NOT the round-4 card, an unlisted space, and the actor-only branch."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
+    "implementation_status": "not_started",
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Fishing/Reed Bank/Day Laborer, gain 1 reed. Also when using any Round 4 action space, gain 1 reed. Effect formalization needs resolution."
   }
 }

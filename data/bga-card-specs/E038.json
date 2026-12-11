@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th. | Issue #595 engine: Implemented via AddGoodsToCard(WorkerSpaces[fishing], wood up to 2 from owner stock) + ScoreBonusRule::WoodOnCardExceptPositions([1,4,7,10]) in end-game scoring."
+    "implementation_status": "not_started",
+    "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th."
   }
 }
