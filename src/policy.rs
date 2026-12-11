@@ -320,7 +320,7 @@ fn card_play_detail(
         }
     }
     let mut supply = player.supply.clone();
-    for (good, amount) in crate::cards::card_costs(card, player, fee) {
+    for (good, amount) in crate::cards::card_costs(card, player, fee)? {
         supply.pay(good, amount).ok()?;
     }
     let mut selected = None;
