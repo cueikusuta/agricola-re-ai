@@ -44,7 +44,15 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "1 羊"
+    "alternative_cost_notes": "1 羊",
+    "cost_expr": {
+      "type": "item",
+      "item": {
+        "kind": "animal",
+        "animal": "sheep",
+        "amount": 1
+      }
+    }
   },
   "effects": [
     {
@@ -73,10 +81,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: the wiki shows only the alternative cost (1 sheep); the base resource cost is not stated"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E021-occupied",
       "E021-other-space"
@@ -84,6 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "All Wish for Children action spaces can be used even when occupied by another player's person."
+    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
   }
 }

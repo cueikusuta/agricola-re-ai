@@ -99,7 +99,9 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "effects[0].steps[0].params.give: the cap on the number of converted materials (equal to the family size and shared across wood/clay/reed/stone) cannot be expressed by the exchange operation's fixed give list; A036 caps a single good only, so the shared-cap semantics need an engine decision",
-      "effects[0].steps[0].params.receive: the food amount depends on which material types are converted (2 food per wood/clay, 3 per reed/stone), so one fixed receive list cannot express the per-type rates; C055 splits rates into separate one-per-harvest exchanges, which would break the shared family-size cap, so a custom rate-table expression is used as a placeholder"
+      "effects[0].steps[0].params.receive: the food amount depends on which material types are converted (2 food per wood/clay, 3 per reed/stone), so one fixed receive list cannot express the per-type rates; C055 splits rates into separate one-per-harvest exchanges, which would break the shared family-size cap, so a custom rate-table expression is used as a placeholder",
+      "V04 player choice: the owner-selected material/rate combination must be carried through the action detail and the same plan validated for payment; this non-Rust-only replacement does not include that engine contract",
+      "bga.eligibility: E-deck eligibility for 2/3/4 players remains unknown; the cited BGA pages do not establish player-count eligibility"
     ],
     "test_case_ids": [
       "E106-convert-mixed-materials",
@@ -109,6 +111,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
     "implementation_status": "not_started",
-    "notes": "On play, may immediately turn up to family-size building resources into food: wood/clay to 2 food each, reed/stone to 3 food each. Stays in played area."
+    "notes": "On play, may immediately turn up to family-size building resources into food: wood/clay to 2 food each, reed/stone to 3 food each. Stays in played area. Player-count eligibility and the shared-cap, player-selected exchange plan remain unresolved; this non-Rust-only replacement includes no Rust engine or executable tests."
   }
 }
