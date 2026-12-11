@@ -368,6 +368,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
+                | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
+                | crate::cards::CardEffect::FreePlayRoundOneLaborStart
+                | crate::cards::CardEffect::OpenAirFarmer
 | crate::cards::CardEffect::OnPlayExchange { .. }
                                 // B-deck on-play chapter 1
                                 | crate::cards::CardEffect::OnPlayBuildPasture { .. }
@@ -573,6 +576,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerBonusPoints { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
@@ -660,6 +664,9 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
+                        | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
+                        | crate::cards::CardEffect::FreePlayRoundOneLaborStart
+                        | crate::cards::CardEffect::OpenAirFarmer
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
@@ -832,7 +839,8 @@ impl CardRegistryBuilder {
                             ..
                         } => 1,
                         crate::cards::CardEffect::AfterSowGain { amount, .. }
-                        | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount } => {
+                        | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount }
+                        | crate::cards::CardEffect::AfterWorkerBonusPoints { amount, .. } => {
                             *amount
                         }
                         // A019/A044/A047/B020/D043: the payoff is per placed

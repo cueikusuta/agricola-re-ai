@@ -2379,9 +2379,9 @@ pub fn verified_passive_cards() -> Vec<CardDefinition> {
 mod passive_cards_tests {
     use super::super::*;
     fn activate(id: &str, p: &mut Player) {
-        let set = CardSet {
-            definitions: verified_passive_cards(),
-        };
+        let mut definitions = verified_passive_cards();
+        definitions.extend(new_mechanism_card_definitions(2));
+        let set = CardSet { definitions };
         let mut hand = vec![id.into()];
         let kind = set.definition(id).unwrap().kind;
         play(&set, &mut hand, p, id, kind, 1, 0).unwrap();
@@ -2438,6 +2438,140 @@ mod passive_cards_tests {
         p.supply.wood = 1;
         activate("B013", &mut p);
         assert_eq!(p.wooden_room_cost, Some(2));
+    }
+
+    #[test]
+    fn new_mechanism_passives_set_their_engine_flags() {
+        let cases = [
+            ("B030", "palisade_perimeter_fences"),
+            ("B038", "future_building_site"),
+            ("C016", "free_field_fences_once"),
+            ("E016", "free_outer_edge_fences"),
+            ("E033", "must_have_empty_stable_pasture"),
+        ];
+        for (card, field) in cases {
+            let mut p = Player::new(0, 0);
+            p.supply.wood = 5;
+            p.supply.reed = 5;
+            p.supply.food = 5;
+            activate(card, &mut p);
+            let set = match field {
+                "palisade_perimeter_fences" => p.palisade_perimeter_fences,
+                "future_building_site" => p.future_building_site,
+                "free_field_fences_once" => p.free_field_fences_once,
+                "timber_shingle_maker" => p.timber_shingle_maker,
+                "free_outer_edge_fences" => p.free_outer_edge_fences,
+                "must_have_empty_stable_pasture" => p.must_have_empty_stable_pasture,
+                _ => unreachable!(),
+            };
+            assert!(set, "{card} passive must set its engine flag");
+        }
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 5;
+        activate("E036", &mut p);
+        assert_eq!(
+            p.must_have_empty_pasture, 1,
+            "E036 requires one empty pasture"
+        );
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 5;
+        let mut definitions = verified_passive_cards();
+        definitions.extend(new_mechanism_card_definitions(4));
+        let set = CardSet { definitions };
+        play(
+            &set,
+            &mut vec!["C132".into()],
+            &mut p,
+            "C132",
+            CardKind::Occupation,
+            1,
+            0,
+        )
+        .unwrap();
+        assert!(
+            p.timber_shingle_maker,
+            "C132 passive sets its flag (4p pool)"
+        );
+    }
+
+    #[test]
+    fn b100_scores_later_cumulative_space_cards_only() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["B100".into(), "C051".into(), "A099".into()];
+        assert_eq!(end_game_bonus(&set, &p), 1, "C051 carries the text tag");
+        p.played_cards = vec!["C051".into(), "B100".into(), "C154".into()];
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            1,
+            "cards played before B100 do not count"
+        );
+        p.played_cards = vec!["B100".into(), "C154".into(), "C156".into()];
+        assert_eq!(end_game_bonus(&set, &p), 2);
+    }
+
+    #[test]
+    fn c035_scores_minus_one_per_hand_card() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["C035".into()];
+        p.hand_size = 4;
+        assert_eq!(end_game_bonus(&set, &p), -4);
+    }
+
+    #[test]
+    fn d036_scores_three_only_within_the_sheep_limit() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(2),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["D036".into()];
+        p.sheep_gained_excluding_breeding = 2;
+        assert_eq!(end_game_bonus(&set, &p), 3);
+        p.sheep_gained_excluding_breeding = 3;
+        assert_eq!(end_game_bonus(&set, &p), 0, "three sheep forfeits it");
+        p.sheep_gained_excluding_breeding = 1;
+        p.sheep_converted_to_food = true;
+        assert_eq!(end_game_bonus(&set, &p), 0, "cooking sheep forfeits it");
+    }
+
+    #[test]
+    fn b030_and_c132_score_from_their_tracked_state() {
+        let set = CardSet {
+            definitions: new_mechanism_card_definitions(3),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["B030".into()];
+        p.perimeter_fence_wood_substitutions = 3;
+        assert_eq!(end_game_bonus(&set, &p), 3);
+        let mut p = Player::new(0, 0);
+        p.played_cards = vec!["C132".into()];
+        p.house = House::Stone;
+        p.farm[1].tile = Tile::Room;
+        p.farm[1].wood_on_room = 1;
+        assert_eq!(
+            end_game_bonus(&set, &p),
+            1,
+            "one stone-house room with wood scores 1"
+        );
+        p.house = House::Clay;
+        assert_eq!(end_game_bonus(&set, &p), 0, "clay house scores nothing");
+    }
+
+    #[test]
+    fn perimeter_edge_geometry_covers_the_board_border() {
+        // 3x5 board: 10 border segments (5 top + 5 bottom + 3 left + 3 right).
+        assert_eq!(crate::model::perimeter_edges().len(), 16);
+        assert!(crate::model::is_perimeter_edge((0, 1)));
+        assert!(crate::model::is_perimeter_edge((18, 19)));
+        assert!(crate::model::is_perimeter_edge((6, 12)));
+        assert!(crate::model::is_perimeter_edge((11, 17)));
+        // An interior edge (shared by cells 0 and 1) is not perimeter.
+        assert!(!crate::model::is_perimeter_edge((1, 7)));
     }
     #[test]
     fn a088_fence_discount_three() {
@@ -2803,9 +2937,11 @@ mod simple_occupation_tests {
         // A025/A026 (minors) + A085/A087 (occupations) join via
         // verified_passive_cards (PR #472): 51 -> 55 total (occupations
         // 19 -> 21, minors 32 -> 34).
-        assert_eq!(total, 55);
-        assert_eq!(occ, 21);
-        assert_eq!(minor, 34);
+        // PR #671 (t_5d2f85c5): A040/B030/B038 (minors +3) + B100 (occupation +1):
+        // 55 -> 59 total (occupations 21 -> 22, minors 34 -> 37).
+        assert_eq!(total, 59);
+        assert_eq!(occ, 22);
+        assert_eq!(minor, 37);
         assert!(verified_basic_card_set(3).is_err());
     }
 }
