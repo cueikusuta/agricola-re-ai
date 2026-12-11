@@ -778,19 +778,25 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone in supply, cost 1 food.
+        // D004 Cross-Cut Wood (横挽きの木材): requires 3 occupations, costs 1 food,
+        // and gains a wood for each stone in supply.
         CardDefinition {
             use_limit: None,
             id: "D004".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Food, 1)],
             points: 0,
-            effects: vec![CardEffect::OnPlayGainPerStored {
-                stored: Good::Stone,
-                divisor: 1,
-                good: Good::Wood,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayGainPerStored {
+                    stored: Good::Stone,
+                    divisor: 1,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -935,24 +941,73 @@ mod verified_immediate_resource_tests {
         assert_eq!(player, old);
     }
 
+    fn d004_setup() -> (CardSet, Player) {
+        let mut definitions = verified_immediate_resource_cards();
+        let mut player = Player::new(0, 0);
+        for index in 1..=3 {
+            let id = format!("occ{index}");
+            player.played_cards.push(id.clone());
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id,
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        (CardSet { definitions }, player)
+    }
+
     #[test]
     fn d004_on_play_gains_wood_per_stone() {
-        let mut player = Player::new(0, 0);
+        let (set, mut player) = d004_setup();
+        let mut hand = vec!["D004".to_owned()];
         player.supply.food = 1;
         player.supply.stone = 3;
-        play_card("D004", &mut player).unwrap();
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "D004",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
         assert_eq!(player.supply.wood, 3);
         assert_eq!(player.supply.food, 0);
         assert_eq!(player.supply.stone, 3);
-        assert_eq!(player.played_cards, vec!["D004"]);
+        assert_eq!(player.played_cards.last().map(String::as_str), Some("D004"));
+    }
+
+    #[test]
+    fn d004_requires_three_occupations() {
+        let (set, mut player) = d004_setup();
+        let card = set.definition("D004").unwrap();
+        player.supply.food = 1;
+        assert!(can_play(&set, card, &player, 1, 0));
+        player.played_cards.pop();
+        assert!(!can_play(&set, card, &player, 1, 0));
     }
 
     #[test]
     fn d004_cannot_play_without_food() {
-        let mut player = Player::new(0, 0);
+        let (set, mut player) = d004_setup();
+        let mut hand = vec!["D004".to_owned()];
         player.supply.stone = 2;
         let old = player.clone();
-        assert!(play_card("D004", &mut player).is_err());
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut player,
+            "D004",
+            CardKind::MinorImprovement,
+            1,
+            0
+        )
+        .is_err());
         assert_eq!(player, old);
     }
 }

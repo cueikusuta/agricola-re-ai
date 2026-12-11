@@ -1703,6 +1703,8 @@ pub enum CardRequirement {
     /// no C006 stone planted on them (`field_stones == 0`; a stone field
     /// counts as sown, not empty, per spec `empty_field_count`).
     MinimumEmptyFields(u8),
+    /// D005 requires at least this many sown fields.
+    MinimumSownFields(u8),
     /// E001 簡易納屋 (Pole Barns): at least `fences` fence segments built on
     /// the farm (2016 Lookout caps a farm at 15, so the printed card asks for
     /// all 15). Read from the player's fence set.
@@ -2680,6 +2682,9 @@ pub fn can_play(
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
+            CardRequirement::MinimumSownFields(min) => {
+                sown_field_count(player) >= usize::from(*min)
+            }
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no
             // crop and no C006 stone (a stone field counts as sown).
             CardRequirement::MinimumEmptyFields(min) => {

@@ -44,7 +44,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
         ),
         // D105 彫刻家 (Sculptor): no cost; each use of a clay accumulation
-        // space grants 1 food, each use of a stone accumulation space grants
+        // space (Clay Pit or Hollow) grants 1 food, each use of a stone accumulation space grants
         // 1 grain.
         card(
             "D105",
@@ -52,6 +52,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             vec![],
             vec![
                 gain(Space::ClayPit, Good::Food, 1),
+                gain(Space::Hollow, Good::Food, 1),
                 gain(Space::WesternQuarry, Good::Grain, 1),
                 gain(Space::EasternQuarry, Good::Grain, 1),
             ],
@@ -73,16 +74,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
-        // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
+        // D005 畑の粘土 (Clay from Fields): requires a sown field; on play gain 1 clay per sown field.
         card(
             "D005",
             CardKind::MinorImprovement,
             vec![(Good::Food, 1)],
-            vec![CardEffect::OnPlayGainPerCount {
-                count_kind: CountKind::SownFields,
-                good: Good::Clay,
-                amount: 1,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(1),
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::SownFields,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
         ),
         // D032 木のくまで (Wood Rake): cost 1 wood; at scoring, +2 points if at least
         // 7 goods stood in fields before the final harvest.
@@ -467,7 +473,7 @@ mod verified_band_d_tests {
             "D105",
             &[
                 Space::ClayPit,
-                Space::ClayPit,
+                Space::Hollow,
                 Space::WesternQuarry,
                 Space::EasternQuarry,
                 Space::Forest,
