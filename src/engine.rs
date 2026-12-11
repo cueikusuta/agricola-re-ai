@@ -1,4 +1,27 @@
 //! Transactional rule application. Detail policies live outside this module.
+mod construction;
+use construction::*;
+pub(crate) use construction::{
+    build_free_stable, build_room_with_reed_discount, build_stable_with_wood,
+    can_build_room_with_reed_discount, default_room_build_sites, free_stable_site_candidates,
+    renovation_target, room_build_candidates, stable_site_available, take_clay_from_cells,
+};
+mod fencing;
+use fencing::*;
+pub(crate) use fencing::{
+    build_free_single_cell_pasture, build_specified_pasture, free_single_cell_pasture_candidates,
+};
+pub use fencing::{
+    general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
+};
+mod baking;
+pub(crate) use baking::bake_bread_max;
+use baking::*;
+mod animals;
+pub use animals::place_animals;
+pub(crate) use animals::rearrange_animals;
+use animals::*;
+
 use crate::breeding::BreedingPlan;
 use crate::card_events::dispatch_play;
 use crate::card_zones::{play_from_hand, CardMoveCtx};
@@ -15,6 +38,9 @@ pub struct Plant {
     pub cell: usize,
     pub crop: Crop,
 }
+
+#[cfg(test)]
+mod future_round_reservation_tests;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnimalPlan {
     pub animal: Animal,
@@ -63,8 +89,33 @@ pub enum Detail {
     PlayOccupation {
         card_id: String,
     },
+    /// Play an occupation and choose its future round spaces at play time.
+    PlayOccupationWithRoundSpaces {
+        card_id: String,
+        rounds: Vec<u8>,
+    },
     PlayMinor {
         card_id: String,
+    },
+    /// Play a minor improvement and choose its future round spaces.
+    PlayMinorWithRoundSpaces {
+        card_id: String,
+        rounds: Vec<u8>,
+    },
+    /// Play a minor improvement that chooses the first good in an alternating
+    /// future-round sequence (B041 Hauberg).
+    PlayMinorRoundSpaceOrder {
+        card_id: String,
+        first_payload: crate::model::RoundSpacePayload,
+    },
+    /// Play a minor improvement whose on-play effect offers a choice
+    /// (`OnPlayChoiceGain`, e.g. C007 刈り鋏): `option` is the index into the
+    /// card's option list. Kept as a separate detail so plain `PlayMinor`
+    /// keeps applying the first option for legacy callers and validation can
+    // fail closed on out-of-range choices.
+    PlayMinorChoice {
+        card_id: String,
+        option: usize,
     },
     GrowWithMinor {
         card_id: String,
@@ -234,101 +285,12 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
 fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
     used.iter().any(|s| s.additional_for(players))
 }
-fn room_material(p: &Player) -> Good {
-    match p.house {
-        House::Wood => Good::Wood,
-        House::Clay => Good::Clay,
-        House::Stone => Good::Stone,
-    }
-}
-fn next_house(h: House) -> Option<(House, Good)> {
-    match h {
-        House::Wood => Some((House::Clay, Good::Clay)),
-        House::Clay => Some((House::Stone, Good::Stone)),
-        House::Stone => None,
-    }
-}
-fn can_renovate(p: &Player) -> bool {
-    next_house(p.house)
-        .map(|(_, g)| {
-            let cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
-                p.stone_cost_discount
-            } else {
-                0
-            });
-            p.supply.reed >= 1 && p.supply.get(g) >= cost
-        })
-        .unwrap_or(false)
-}
-fn available_room(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && neighbors(i)
-                .iter()
-                .any(|&j| matches!(p.farm[j].tile, Tile::Room))
-    })
-}
-fn available_field(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
-                || neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
-    })
-}
-fn room_build_cost(p: &Player) -> u32 {
-    let normal = p.room_material_cost.unwrap_or(5);
-    if p.house == House::Wood {
-        normal.min(p.wooden_room_cost.unwrap_or(5))
-    } else if p.house == House::Stone {
-        normal.saturating_sub(p.stone_cost_discount)
-    } else {
-        normal
-    }
-}
-/// A stable does not occupy a room/field tile. A fenced pasture is still
-/// a legal site (2016 Lookout revised rulebook, p. 8).
-/// This predicate checks the site and stable supply, but not wood payment.
-pub(crate) fn stable_site_available(p: &Player, i: usize) -> bool {
-    i < FARM_CELLS
-        && p.occupied_stables() < 4
-        && !p.farm[i].stable
-        && matches!(p.farm[i].tile, Tile::Empty | Tile::Pasture { .. })
-}
-fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
-        && p.supply.get(room_material(p)) >= room_build_cost(p)
-        && available_room(p))
-        || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
-}
-fn can_fence(p: &Player) -> bool {
-    single_cell_pasture(p).is_some()
-        || split_candidate(p).is_some()
-        || split_occupied_candidate(p).is_some()
-        || general_split_candidate(p).is_some()
-}
+
 fn can_sow(p: &Player) -> bool {
     p.farm
         .iter()
         .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
         && (p.supply.grain > 0 || p.supply.vegetable > 0)
-}
-fn can_bake(p: &Player) -> bool {
-    p.supply.grain > 0
-        && p.improvements.iter().any(|i| {
-            matches!(
-                i,
-                Improvement::Fireplace2
-                    | Improvement::Fireplace3
-                    | Improvement::Hearth4
-                    | Improvement::Hearth5
-                    | Improvement::ClayOven
-                    | Improvement::StoneOven
-            )
-        })
 }
 fn can_buy(p: &Player, market: &[Improvement]) -> bool {
     market.iter().any(|&i| {
@@ -392,6 +354,14 @@ impl Game {
         action: &Action,
         previous: &Player,
         allow_pause: bool,
+        // t_128d1f02: PRE-action public accumulation snapshots, taken by
+        // the caller on the pre-action `self` clone (this method runs on
+        // the post-action `next` copy). Accumulation spaces pay out
+        // everything they hold, so a space's pre-count equals the amount
+        // the action took from it and the tier cards can compare against
+        // it without a per-action goods ledger.
+        previous_accumulations: &std::collections::BTreeMap<Space, u32>,
+        previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
@@ -441,6 +411,7 @@ impl Game {
             &self.public.used,
             &mut self.event_budget,
             &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
             &self.card_use_limits,
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
@@ -453,21 +424,53 @@ impl Game {
         }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
-        let result = crate::card_events::dispatch_after_worker(
+        let sow_detail = if matches!(
+            action.space,
+            Space::GrainSeeds
+                | Space::VegetableSeeds
+                | Space::GrainUtilization
+                | Space::Cultivation
+                | Space::Farmland
+        ) {
+            Some(action.detail.clone())
+        } else {
+            None
+        };
+        let result = crate::card_events::dispatch_after_worker_with_board_context(
             &self.card_set,
             player,
             action.space,
+            sow_detail,
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
+            self.public.start_player,
             &self.public.used,
+            &self.public.used_by_player,
+            self.config.players,
+            self.config.additional_action_space_enabled,
+            &mut self.public.accumulations,
+            &self.public.animal_accumulations,
             &mut self.event_budget,
             &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
             &self.card_use_limits,
             &mut self.pending,
             allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            &mut self.public.well_food_schedule,
+            Some(previous.clone()),
+            // t_128d1f02 pre-placement snapshots: the caller passes the
+            // PRE-action public accumulations (this method runs on the
+            // post-action clone), so the accumulation-count tier cards
+            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
+            // standing before the action took it. The worker ordinal is the
+            // just-placed worker's position among this player's workers this
+            // round. This dispatch precedes `commit_worker_placement`.
+            Some(previous_accumulations),
+            Some(previous_animal_accumulations),
+            self.public.workers_placed[player] + 1,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -548,10 +551,78 @@ impl Game {
             .count();
         let can_minor = own_cards.iter().any(|c| {
             c.kind == crate::cards::CardKind::MinorImprovement
-                && crate::cards::can_play(&self.card_set, c, me, 0)
+                && crate::cards::can_play(&self.card_set, c, me, self.public.round, 0)
         });
+        // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
+        let has_bassinet = self.player_has_passive(
+            self.public.active_player,
+            crate::cards::PassiveRule::BassinetFirstOccupied,
+        );
+        // A025 Bassinet: at most one space per round — the first
+        // non-accumulating space used CHRONOLOGICALLY this work phase, while
+        // it is occupied by exactly one person. The owner may enter that space
+        // even though it is already used.
+        let bassinet_target = if has_bassinet && !me.bassinet_first_occupied_used {
+            self.bassinet_first_shared_space(self.public.active_player)
+        } else {
+            None
+        };
+        // A026 Sleeping Corner: the "Wish for Children" space —
+        // FamilyGrowthWithRoom (Basic Wish for Children, room required) only.
+        // "Urgent Wish for Children" / ModestFamilyGrowth is a different action
+        // space and is not covered by 「子供がほしい」. The single occupant must
+        // be ANOTHER player (occupied_by_others: true) — re-entering a space
+        // the owner's own worker occupies is the base rule's double use.
+        let sleeping_target = me.has_sleeping_corner
+            && self
+                .public
+                .space_occupants
+                .get(&Space::FamilyGrowthWithRoom)
+                .copied()
+                .unwrap_or(0)
+                == 1
+            && self
+                .public
+                .space_occupant_owner
+                .get(&Space::FamilyGrowthWithRoom)
+                .copied()
+                != Some(self.public.active_player);
+        let sleeping_target = sleeping_target.then_some(Space::FamilyGrowthWithRoom);
+        // Already-used spaces this player may still enter this round via A025/A026.
+        for target in [bassinet_target, sleeping_target].into_iter().flatten() {
+            if !list.contains(&target) {
+                list.push(target);
+            }
+        }
+        // B151 小百姓: every USED space except the Meeting Place is enterable
+        // while the owner lives in a 2-room wooden house — add them back so
+        // the AI candidates see them (the apply gate accepts them through
+        // `passive_shared_space_allowed`).
+        let little_peasant_open = self.little_peasant_active(self.public.active_player);
+        if little_peasant_open {
+            for s in self.space_pool() {
+                if s != Space::MeetingPlace
+                    && self.public.used.contains(&s)
+                    && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                    && !list.contains(&s)
+                {
+                    list.push(s);
+                }
+            }
+        }
         list.retain(|&s| {
-            if self.public.used.contains(&s)
+            let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
+            let is_accumulating = s.accumulation_for(players).is_some();
+            // A025 Bassinet: only the first qualifying space is enterable.
+            let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
+            // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
+            let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
+            // B151 小百姓: any used space except the Meeting Place.
+            let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
+            if (self.public.used.contains(&s)
+                && !bassinet_allows
+                && !sleeping_corner_allows
+                && !little_peasant_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -566,7 +637,13 @@ impl Game {
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
-                        && crate::cards::can_play(&self.card_set, c, me, u32::from(occupations > 0))
+                        && crate::cards::can_play(
+                            &self.card_set,
+                            c,
+                            me,
+                            self.public.round,
+                            u32::from(occupations > 0),
+                        )
                 }),
                 Space::ExtraLessons => {
                     let fee = if players == 3 || occupations >= 2 {
@@ -576,17 +653,24 @@ impl Game {
                     };
                     own_cards.iter().any(|c| {
                         c.kind == crate::cards::CardKind::Occupation
-                            && crate::cards::can_play(&self.card_set, c, me, fee)
+                            && crate::cards::can_play(&self.card_set, c, me, self.public.round, fee)
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
-                    me.family < 5 && me.rooms() + usize::from(me.extra_housing) > me.family as usize
+                    me.family < 5
+                        && me.rooms()
+                            + usize::from(me.extra_housing)
+                            + usize::from(me.homekeeper_extra_capacity())
+                            > me.family as usize
                 }
                 Space::FamilyGrowthNoRoom => me.family < 5,
                 Space::ModestFamilyGrowth => {
                     self.public.round >= 5
                         && me.family < 5
-                        && me.rooms() + usize::from(me.extra_housing) > me.family as usize
+                        && me.rooms()
+                            + usize::from(me.extra_housing)
+                            + usize::from(me.homekeeper_extra_capacity())
+                            > me.family as usize
                 }
                 Space::Cultivation => available_field(me) || can_sow(me),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => can_renovate(me),
@@ -595,6 +679,260 @@ impl Game {
         });
         list
     }
+
+    /// A025 Bassinet: the single space this player may enter this round —
+    /// the first non-accumulating space used CHRONOLOGICALLY in the work
+    /// phase (recorded in [`PublicState::first_non_accum_space_used`]), while
+    /// it is occupied by exactly one person. Returns `None` when the player
+    /// has no Bassinet, already used the ability this round, no
+    /// non-accumulating space has been used yet, or that space no longer
+    /// holds exactly one person (a later-used space can never qualify: only
+    /// the first one is covered).
+    fn bassinet_first_shared_space(&self, player: usize) -> Option<Space> {
+        let me = &self.public.players[player];
+        let has_bassinet = me.played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|c| {
+                c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::BassinetFirstOccupied
+                        }
+                    )
+                })
+            })
+        });
+        if !has_bassinet || me.bassinet_first_occupied_used {
+            return None;
+        }
+        let first = self.public.first_non_accum_space_used?;
+        // Defensive: the recorder only stores non-accumulating spaces, but a
+        // hand-built state (or an old save migrated by `serde(default)`) must
+        // never turn an accumulating space into a share target.
+        if first.accumulation_for(self.config.players).is_some() {
+            return None;
+        }
+        // The occupant must be ANOTHER player: the Bassinet covers a space
+        // "occupied by exactly one other player"; the owner's own first
+        // placement can never qualify (official text: 他のプレイヤーが1人で
+        // 使っている場合).
+        if self
+            .public
+            .space_occupant_owner
+            .get(&first)
+            .copied()
+            .is_some_and(|owner| owner == player)
+        {
+            return None;
+        }
+        let occupied = self
+            .public
+            .space_occupants
+            .get(&first)
+            .copied()
+            .unwrap_or(0);
+        (occupied == 1).then_some(first)
+    }
+
+    /// Whether `player` holds a played card granting `rule` (A025 Bassinet).
+    fn player_has_passive(&self, player: usize, rule: crate::cards::PassiveRule) -> bool {
+        self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|c| {
+                c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        crate::cards::CardEffect::Passive { rule: r } if *r == rule
+                    )
+                })
+            })
+        })
+    }
+
+    /// A025 Bassinet bookkeeping shared by EVERY worker-placement commit site
+    /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`): if
+    /// this placement enters an already-used space through the Bassinet
+    /// exception, consume the once-per-round ability. Must run BEFORE
+    // [`Self::commit_worker_placement`] increments the occupant count — the
+    /// exception requires exactly one occupant BEFORE the sharer arrives.
+    pub(crate) fn consume_bassinet_share(&mut self, player: usize, space: Space) {
+        if self.public.players[player].bassinet_first_occupied_used {
+            return;
+        }
+        if !self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied) {
+            return;
+        }
+        let occupied = self
+            .public
+            .space_occupants
+            .get(&space)
+            .copied()
+            .unwrap_or(0);
+        if occupied != 1 || space.accumulation_for(self.config.players).is_some() {
+            return;
+        }
+        if Some(space) != self.bassinet_first_shared_space(player) {
+            return;
+        }
+        self.public.players[player].bassinet_first_occupied_used = true;
+    }
+
+    /// Space/worker bookkeeping shared by every worker-placement commit site
+    /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`) so the
+    /// round's chronological first-non-accumulating-space record (A025), the
+    /// occupant count (A025/A026) and the used set can never drift between
+    /// paths.
+    pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
+        if self.public.first_non_accum_space_used.is_none()
+            && space.accumulation_for(self.config.players).is_none()
+        {
+            self.public.first_non_accum_space_used = Some(space);
+        }
+        self.public.used.insert(space);
+        if self.public.used_by_player.len() <= player {
+            self.public
+                .used_by_player
+                .resize_with(player + 1, BTreeSet::new);
+        }
+        self.public.used_by_player[player].insert(space);
+        // A161 checks whether THIS card owner, rather than any opponent, has
+        // already used a same-good accumulation space in the current work
+        // phase. Keep the history only while that effect is relevant so
+        // cardless/other-card state hashes remain byte-identical. On the
+        // placement where A161 is first played, seed the history from the
+        // already-recorded first owners before adding this current space.
+        let tracks_work_phase_spaces = self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
+                    )
+                })
+            })
+        });
+        if tracks_work_phase_spaces {
+            let prior_spaces = self
+                .public
+                .space_occupant_owner
+                .iter()
+                .filter_map(|(used_space, owner)| (*owner == player).then_some(*used_space))
+                .collect::<Vec<_>>();
+            let player_state = &mut self.public.players[player];
+            player_state.work_phase_used_spaces.extend(prior_spaces);
+            player_state.work_phase_used_spaces.insert(space);
+        }
+        // First-occupant identity (A025/A026): the sharer must be a different
+        // player, so record WHO placed first. Kept when later placements land
+        // (`or_insert`), cleared with the counts at round start.
+        self.public
+            .space_occupant_owner
+            .entry(space)
+            .or_insert(player);
+        *self.public.space_occupants.entry(space).or_default() += 1;
+        self.public.workers_placed[player] += 1;
+    }
+
+    /// Whether `player` may place on an already-used `space` via A025 Bassinet
+    /// (first non-accumulating single-occupant space, once per round) or A026
+    /// Sleeping Corner (the Wish-for-Children space with one occupant).
+    /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
+    /// entry point agrees.
+    pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
+        // Place counts as unoccupied for the owner while they live in a
+        // 2-room wooden house — no exactly-one-occupant condition (unlike
+        // A025/A026 below). The additional-space mutual-exclusion rule stays
+        // engine-level data and is enforced separately by every caller, so
+        // it is not part of this gate.
+        if space != Space::MeetingPlace && self.little_peasant_active(player) {
+            return true;
+        }
+        let me = &self.public.players[player];
+        let occupied = self
+            .public
+            .space_occupants
+            .get(&space)
+            .copied()
+            .unwrap_or(0);
+        if occupied != 1 {
+            return false;
+        }
+        // The single occupant must be a DIFFERENT player: both official texts
+        // cover a space "another player is using alone" (A025: 他のプレイヤー
+        // が1人で使っている最初の累積でないアクションスペース, A026: 他のプレイ
+        // ヤーの労働者がいる), and the base rule (2016 Lookout p.8) already
+        // forbids using one space twice in a work phase. A re-entry by the
+        // first occupant themselves is therefore never a share.
+        if self.public.space_occupant_owner.get(&space).copied() == Some(player) {
+            return false;
+        }
+        if me.has_sleeping_corner && space == Space::FamilyGrowthWithRoom {
+            return true;
+        }
+        self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)
+            && !me.bassinet_first_occupied_used
+            && space.accumulation_for(self.config.players).is_none()
+            && Some(space) == self.bassinet_first_shared_space(player)
+    }
+
+    /// B151 小百姓 (Little Peasant): true when `player` owns the card and
+    /// lives in a 2-room wooden house — the live condition of the printed
+    /// occupancy rule. The Meeting Place exception is checked by the callers.
+    fn little_peasant_active(&self, player: usize) -> bool {
+        let me = &self.public.players[player];
+        me.house == House::Wood
+            && me.rooms() == 2
+            && self.player_has_passive(
+                player,
+                crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace,
+            )
+    }
+
+    /// B054 肥料運搬車 (Tumbrel): dispatch the after-sow trigger for the
+    /// player who just resolved a Sow (`card_events::dispatch_after_sow`).
+    /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
+    /// after `engine::sow` succeeded with at least one planting.
+    fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
+        crate::card_events::dispatch_after_sow(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
+    /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
+    /// for every player (`card_events::dispatch_work_phase_end`). Called by
+    /// `next_worker_or_round` once the round's quota is filled, before the
+    /// harvest begins.
+    fn dispatch_work_phase_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_work_phase_end(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
     /// One-shot transactional apply that CANNOT represent a card-effect
     /// interrupt.
     ///
@@ -609,6 +947,15 @@ impl Game {
             return Err("pending decision must be resolved before new action".into());
         }
         self.apply_with_harvest_policy(action, &SimpleHarvestDetails)
+    }
+
+    /// Apply a worker action while exposing card and round-start decisions to
+    /// the caller. Resolve a returned pause with `resolve_pending_and_resume`.
+    pub fn apply_with_decisions(&mut self, action: Action) -> Result<Transition> {
+        if self.pending.is_some() {
+            return Err("pending decision must be resolved before new action".into());
+        }
+        self.apply_with_plans(action, None, None, &SimpleHarvestDetails)
     }
     /// One-shot apply with an explicit harvest policy. Same interrupt contract
     /// as [`Self::apply`]: a pause is rejected with a precise `Err` and no
@@ -689,7 +1036,14 @@ impl Game {
             hand.iter()
                 .filter(|id| {
                     self.card_set.definition(id).is_some_and(|card| {
-                        card.kind == kind && crate::cards::can_play(&self.card_set, card, me, fee)
+                        card.kind == kind
+                            && crate::cards::can_play(
+                                &self.card_set,
+                                card,
+                                me,
+                                self.public.round,
+                                fee,
+                            )
                     })
                 })
                 .cloned()
@@ -860,7 +1214,9 @@ impl Game {
         allow_pause: bool,
     ) -> std::result::Result<Transition, String> {
         let player = self.public.active_player;
-        if !self.available_spaces().contains(&action.space) {
+        if !self.available_spaces().contains(&action.space)
+            && !self.passive_shared_space_allowed(player, action.space)
+        {
             return Err(format!("illegal space {:?}", action.space));
         }
         let mut next = self.clone();
@@ -879,123 +1235,83 @@ impl Game {
             &action,
             &self.public.players[player],
             allow_pause,
+            &self.public.accumulations,
+            &self.public.animal_accumulations,
         )?;
         match card_transition {
             Transition::Completed => {}
-            Transition::Paused(_) if !allow_pause => {
-                // R2-P0-2: `apply`/`apply_with_harvest_policy` cannot represent a
-                // paused state. Reject BEFORE committing `next`, so the game is
-                // byte-for-byte unchanged and the caller gets a precise reason
-                // instead of a later opaque "illegal space" refusal.
-                return Err(
-                    "action paused on a pending decision; apply cannot represent an \
-                     interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
-                        .into(),
-                );
-            }
-            Transition::Paused(mut pending) => {
-                // P0-1: Commit the mid-action state (worker action + partial card effects applied)
-                // so resume does not lose mid-action modifications.
-                // P1-3 FIX: Capture previous_player BEFORE committing state, so ClayConstruction
-                // trigger sees the pre-action player state (without the new improvement).
-                let previous_player = self.public.players[player].clone();
-                *self = next;
-                // Stamp the decision with engine-level metadata (Issue #268):
-                // - decision ID
-                // - state_hash_before (state hash before the action started)
-                // - increment next_decision_id
-                // - continuation position for resume
-                let decision_id = self.next_decision_id;
-                self.next_decision_id += 1;
-                pending.id = decision_id;
-                pending.state_hash_before = self.state_hash();
-                // Build continuation from the pause context (card index, effect index)
-                // and the work completion data needed to finish the action.
-                let after = pending
-                    .context
-                    .get("card_index")
-                    .and_then(|v| v.as_u64())
-                    .and_then(|ci| {
-                        pending
-                            .context
-                            .get("effect_index")
-                            .and_then(|v| v.as_u64())
-                            .map(|ei| crate::pending::ChainPosition {
-                                card_index: ci as usize,
-                                effect_index: ei as usize,
-                            })
-                    })
-                    .unwrap_or(crate::pending::ChainPosition {
-                        card_index: 0,
-                        effect_index: 0,
-                    });
-                // P1-3: Pass the actual ChainStep from apply_post_work_card_effects through the pause path
-                let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
-                // The phase the pause occurred in: a #270 ChooseTriggerOrder
-                // pause records the phase it collected the simultaneous
-                // triggers in ("After") in its context; the classic #268
-                // Interrupt pause has none, so it defaults to Interrupt.
-                let pause_phase = pending
-                    .context
-                    .get("phase")
-                    .and_then(|v| v.as_str())
-                    .map(|s| match s {
-                        "After" => crate::card_events::TriggerPhase::After,
-                        _ => crate::card_events::TriggerPhase::Interrupt,
-                    })
-                    .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
-                let resume = crate::pending::PostWorkResume {
-                    step,
-                    phase: pause_phase,
-                    after,
-                    // First segment of the logical action: the space/worker
-                    // bookkeeping has NOT been applied yet (it happens at
-                    // completion in `resume_post_work`).
-                    space_applied: false,
+            Transition::Paused(pending) if !allow_pause => {
+                // R2-P0-2 / PR #392 headless contract: `apply` /
+                // `apply_with_harvest_policy` cannot represent a paused state.
+                // A decision with a deterministic, legal default (the A-deck
+                // after_worker_space cards, whose handlers only offer legal
+                // options) is instead committed and resolved with that default
+                // inside this same transaction — so the AI, headless runners
+                // and batch simulations never stall on it. The default travels
+                // as a real `pending_resolution` event, so replay and the
+                // re-run hash stay exact. Every other decision keeps the
+                // precise Err below: `next` is NOT committed, so the game is
+                // byte-for-byte unchanged.
+                let Some(default) = pending.kind.default_resolution() else {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an \
+                         interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
                 };
-                let completion = Box::new(crate::pending::WorkCompletion {
-                    action: action.clone(),
-                    previous_player,
-                    harvest_plans: forced.clone(),
-                    breeding_plans: forced_breeding.clone(),
-                    logged_before: if record {
-                        before.clone()
-                    } else {
-                        String::new()
-                    },
-                });
-                pending.continuation = crate::pending::Continuation::PostWork {
+                self.commit_pause_decision(
+                    next,
+                    pending,
                     player,
-                    resume,
-                    completion,
-                };
-                // Commit the stamped decision to self so it survives.
-                self.pending = Some((*pending).clone());
-                // Record the work event NOW, with `after` = the paused state.
-                // The mid-action state is committed (P0-1), so the event log must
-                // be able to reproduce it; the resolution event (logged by
-                // `resolve_pending_and_resume`) then chains to the final state.
-                if record {
-                    let payload = serde_json::to_value(RecordedAction::Work {
-                        player,
-                        action: action.clone(),
-                        harvest_plans: forced.clone(),
-                        breeding_plans: forced_breeding.clone(),
-                    })
-                    .map_err(|e| e.to_string())?;
-                    self.log.events.push(Event {
-                        player: Some(player),
-                        kind: "work".into(),
-                        payload,
-                        before: before.clone(),
-                        after: self.state_hash(),
-                    });
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    pause_step,
+                    before,
+                    record,
+                )?;
+                // Resolve the default and run its continuation. The resumed
+                // chain may pause again on another default-resolvable decision
+                // (two A-deck cards in play at once); keep resolving those so
+                // the one-shot contract still completes, but refuse a decision
+                // that genuinely needs a player rather than guessing.
+                let mut transition = self.resolve_pending_and_resume(default)?;
+                for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                    let Transition::Paused(ref second) = transition else {
+                        return Ok(transition);
+                    };
+                    let Some(next_default) = second.kind.default_resolution() else {
+                        return Err(
+                            "action paused on a pending decision; apply cannot represent an \
+                             interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                .into(),
+                        );
+                    };
+                    transition = self.resolve_pending_and_resume(next_default)?;
                 }
-                return Ok(Transition::Paused(pending));
+                return Err("headless default resolution did not converge".into());
+            }
+            Transition::Paused(pending) => {
+                let transition = self.commit_pause_decision(
+                    next,
+                    pending,
+                    player,
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    pause_step,
+                    before,
+                    record,
+                )?;
+                return Ok(transition);
             }
         }
-        next.public.used.insert(action.space);
-        next.public.workers_placed[player] += 1;
+        // A025 Bassinet: consume the once-per-round ability when this
+        // placement enters the round's first non-accumulating space through
+        // the shared-entry exception, then run the shared space/worker
+        // bookkeeping (chronological-first record, occupants, used set).
+        next.consume_bassinet_share(player, action.space);
+        next.commit_worker_placement(player, action.space);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         if !will_harvest && (forced.is_some() || forced_breeding.is_some()) {
@@ -1043,7 +1359,7 @@ impl Game {
             None
         };
         next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
-        crate::validation::validate_incremental_or_full(&next, self)?;
+        crate::validation::check_incremental_or_full(&next, self)?;
         if record {
             let after = next.state_hash();
             next.log.events.push(Event {
@@ -1060,8 +1376,159 @@ impl Game {
                 after,
             });
         }
+        let transition = next
+            .pending
+            .as_ref()
+            .map(|p| Transition::Paused(Box::new(p.clone())))
+            .unwrap_or(Transition::Completed);
+        if !allow_pause && matches!(transition, Transition::Paused(_)) {
+            let original = self.clone();
+            *self = next;
+            let mut current = transition;
+            for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                let Transition::Paused(ref pending) = current else {
+                    return Ok(current);
+                };
+                let Some(default) = pending.kind.default_resolution() else {
+                    *self = original;
+                    return Err("round-start decision requires a player choice".into());
+                };
+                current = match self.resolve_pending_and_resume(default) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        *self = original;
+                        return Err(error);
+                    }
+                };
+            }
+            *self = original;
+            return Err("round-start decisions did not converge".into());
+        }
         *self = next;
-        Ok(Transition::Completed)
+        Ok(transition)
+    }
+
+    /// Commit the mid-action state of a paused card-effect decision and stamp
+    /// the engine-level metadata (Issue #268): the decision id, the
+    /// pre-decision `state_hash_before`, the typed post-work continuation, and
+    /// the paused `work` event (whose `after` is the paused hash). Shared by
+    /// the pause path (`apply_with_plans`, full interrupt contract) and the
+    /// PR #392 headless path (one-shot `apply`, which then resolves a
+    /// deterministic default) so the two cannot drift apart.
+    #[allow(clippy::too_many_arguments)]
+    fn commit_pause_decision(
+        &mut self,
+        next: Game,
+        mut pending: Box<crate::pending::PendingDecision>,
+        player: usize,
+        action: &Action,
+        forced: &Option<Vec<FeedingPlan>>,
+        forced_breeding: &Option<Vec<BreedingPlan>>,
+        pause_step: Option<crate::pending::ChainStep>,
+        before: String,
+        record: bool,
+    ) -> Result<Transition> {
+        // P1-3 FIX (origin/main): capture the pre-action player BEFORE the
+        // commit, so the ClayConstruction trigger on resume sees the player
+        // without the improvement this action bought.
+        let previous_player = self.public.players[player].clone();
+        let placement = crate::pending::PlacementSnapshot {
+            ordinal: self.public.workers_placed[player] + 1,
+            accumulations: self.public.accumulations.clone(),
+            animal_accumulations: self.public.animal_accumulations.clone(),
+        };
+        // P0-1: commit the mid-action state (worker action + partial card
+        // effects applied) so resume does not lose mid-action modifications.
+        *self = next;
+        let decision_id = self.next_decision_id;
+        self.next_decision_id += 1;
+        pending.id = decision_id;
+        pending.state_hash_before = self.state_hash();
+        // Build continuation from the pause context (card index, effect index)
+        // and the work completion data needed to finish the action.
+        let after = pending
+            .context
+            .get("card_index")
+            .and_then(|v| v.as_u64())
+            .and_then(|ci| {
+                pending
+                    .context
+                    .get("effect_index")
+                    .and_then(|v| v.as_u64())
+                    .map(|ei| crate::pending::ChainPosition {
+                        card_index: ci as usize,
+                        effect_index: ei as usize,
+                    })
+            })
+            .unwrap_or(crate::pending::ChainPosition {
+                card_index: 0,
+                effect_index: 0,
+            });
+        // P1-3: pass the actual ChainStep from apply_post_work_card_effects
+        // through the pause path.
+        let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
+        // The phase the pause occurred in: a #270 ChooseTriggerOrder pause
+        // records the phase it collected the simultaneous triggers in ("After")
+        // in its context; the classic #268 Interrupt pause has none, so it
+        // defaults to Interrupt.
+        let pause_phase = pending
+            .context
+            .get("phase")
+            .and_then(|v| v.as_str())
+            .map(|s| match s {
+                "After" => crate::card_events::TriggerPhase::After,
+                _ => crate::card_events::TriggerPhase::Interrupt,
+            })
+            .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
+        let resume = crate::pending::PostWorkResume {
+            step,
+            phase: pause_phase,
+            after,
+            // First segment of the logical action: the space/worker
+            // bookkeeping has NOT been applied yet (it happens at
+            // completion in `resume_post_work`).
+            space_applied: false,
+        };
+        let completion = Box::new(crate::pending::WorkCompletion {
+            action: action.clone(),
+            previous_player,
+            placement: Some(placement),
+            harvest_plans: forced.clone(),
+            breeding_plans: forced_breeding.clone(),
+            logged_before: if record {
+                before.clone()
+            } else {
+                String::new()
+            },
+        });
+        pending.continuation = crate::pending::Continuation::PostWork {
+            player,
+            resume,
+            completion,
+        };
+        // Commit the stamped decision to self so it survives.
+        self.pending = Some((*pending).clone());
+        // Record the work event NOW, with `after` = the paused state.
+        // The mid-action state is committed (P0-1), so the event log must
+        // be able to reproduce it; the resolution event (logged by
+        // `resolve_pending_and_resume`) then chains to the final state.
+        if record {
+            let payload = serde_json::to_value(RecordedAction::Work {
+                player,
+                action: action.clone(),
+                harvest_plans: forced.clone(),
+                breeding_plans: forced_breeding.clone(),
+            })
+            .map_err(|e| e.to_string())?;
+            self.log.events.push(Event {
+                player: Some(player),
+                kind: "work".into(),
+                payload,
+                before,
+                after: self.state_hash(),
+            });
+        }
+        Ok(Transition::Paused(pending))
     }
     /// Does the current placement finish a round that includes a harvest?
     /// The UI uses this to pause before the harvest choices are committed.
@@ -1082,19 +1549,46 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
-        if !self.will_harvest_after_work() || !self.available_spaces().contains(&action.space) {
+        let id = self.public.active_player;
+        if !self.will_harvest_after_work()
+            || (!self.available_spaces().contains(&action.space)
+                && !self.passive_shared_space_allowed(id, action.space))
+        {
             return Err("not a legal last placement before harvest".into());
         }
         let mut next = self.clone();
         let id = next.public.active_player;
         next.execute_work(id, action)?;
-        let (transition, _) =
-            next.apply_post_work_card_effects(id, action, &self.public.players[id], false)?;
-        if let Transition::Paused(_) = transition {
-            return Err("preview cannot handle paused decision".into());
+        let (transition, _) = next.apply_post_work_card_effects(
+            id,
+            action,
+            &self.public.players[id],
+            false,
+            &self.public.accumulations,
+            &self.public.animal_accumulations,
+        )?;
+        // PR #392 headless contract inside the read-only preview: a decision
+        // with a deterministic, legal default (the A-deck after_worker_space
+        // cards) is resolved with that default on the discarded clone, so the
+        // UI preview stays usable for games that play those cards. A decision
+        // that genuinely needs a player choice keeps the precise error: the
+        // preview never guesses a player's choice. The pending hash is stamped
+        // here because the preview commits nothing — the same stamp
+        // `commit_pause_decision` writes on the committed path.
+        let mut transition = transition;
+        while let Transition::Paused(ref pending) = transition {
+            let Some(resolution) = pending.kind.default_resolution() else {
+                return Err("preview cannot handle paused decision".into());
+            };
+            let hash = next.state_hash();
+            if let Some(pending) = next.pending.as_mut() {
+                pending.state_hash_before = hash;
+            }
+            transition = next.resolve_pending_and_resume(resolution)?;
         }
-        next.public.used.insert(action.space);
-        next.public.workers_placed[id] += 1;
+        // A025 Bassinet: same shared logic as in apply_with_plans_impl.
+        next.consume_bassinet_share(id, action.space);
+        next.commit_worker_placement(id, action.space);
         next.harvest_fields()?;
         if let Some(plans) = feeding {
             next.feed_after_fields(plans)?;
@@ -1128,7 +1622,7 @@ impl Game {
         // Same per-action budget reset as apply_with_plans.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
         next.execute_free(player, &free)?;
-        crate::validation::validate_free_action_or_full(&next, self, player)?;
+        crate::validation::check_free_action_or_full(&next, self, player)?;
         if record {
             let after = next.state_hash();
             next.log.events.push(Event {
@@ -1307,6 +1801,24 @@ impl Game {
                     if pending.id != decision_id {
                         return Err("replay pending decision ID mismatch".into());
                     }
+                    if let (
+                        crate::pending::PendingKind::RoundSpace { round, entries },
+                        crate::pending::PendingResolution::RoundSpace { entry, .. },
+                    ) = (&pending.kind, &resolution)
+                    {
+                        let delivery = entries
+                            .get(*entry)
+                            .ok_or("invalid replay reservation index")?;
+                        let expected = serde_json::json!({ "round": round, "delivery": delivery });
+                        if event
+                            .payload
+                            .get("PendingResolution")
+                            .and_then(|v| v.get("round_space"))
+                            != Some(&expected)
+                        {
+                            return Err("replay reservation metadata mismatch".into());
+                        }
+                    }
                 }
                 // During replay, resolve the pending decision AND run its continuation
                 // (if any) to match the original game's resume behavior.
@@ -1458,7 +1970,7 @@ impl Game {
     }
 }
 /// This is the single implementation shared by `next_worker_or_round`
-/// and the validation layer (`validate_incremental`/`validate_free_action`).
+/// and the validation layer (`check_incremental`/`check_free_action`).
 /// Returns the index of the next player who has not placed all their workers,
 /// or `n` (player count) if all players have placed their quota (round should advance).
 pub fn expected_active_player(
@@ -1478,6 +1990,226 @@ pub fn expected_active_player(
 }
 
 impl Game {
+    /// Resolve one already-removed reservation. The caller snapshots the game,
+    /// so a rejected choice rolls back the removal and any resource changes.
+    pub(crate) fn execute_round_space_delivery(
+        &mut self,
+        player: usize,
+        delivery: crate::model::RoundSpaceDelivery,
+        detail: Option<&Detail>,
+    ) -> Result<()> {
+        use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+        let action = delivery.action.ok_or("reservation has no action")?;
+        if let RoundSpaceAction::BuildRoom {
+            required_house: Some(house),
+        } = &action
+        {
+            if self.public.players[player].house != *house {
+                return if detail.is_none() {
+                    Ok(())
+                } else {
+                    Err("reservation condition not met".into())
+                };
+            }
+        }
+        match delivery.payload {
+            RoundSpacePayload::Good { good, amount } => {
+                let supply = &mut self.public.players[player].supply;
+                let total = supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                supply.set(good, total);
+            }
+            RoundSpacePayload::Animal { animal, amount } => {
+                let plan = crate::card_events::auto_animal_plan(
+                    &self.public.players[player],
+                    animal,
+                    amount,
+                );
+                place_animals(&mut self.public.players[player], &plan, amount)?;
+            }
+            _ => {}
+        }
+        let Some(detail) = detail else { return Ok(()) };
+        match (&action, detail) {
+            (RoundSpaceAction::BuildStable, Detail::Build { rooms, stables })
+                if rooms.is_empty() && stables.len() == 1 =>
+            {
+                build_stable_with_wood(&mut self.public.players[player], stables[0], 0)
+            }
+            (RoundSpaceAction::BuildRoom { .. }, Detail::Build { rooms, stables })
+                if rooms.len() == 1 && stables.is_empty() =>
+            {
+                let p = &mut self.public.players[player];
+                let i = rooms[0];
+                if i >= FARM_CELLS
+                    || !matches!(p.farm[i].tile, Tile::Empty)
+                    || p.farm[i].stable
+                    || !neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Room))
+                {
+                    return Err("room location illegal".into());
+                }
+                p.farm[i].tile = Tile::Room;
+                Ok(())
+            }
+            (RoundSpaceAction::Plow { food_cost }, Detail::Plow { cell }) => {
+                let p = &mut self.public.players[player];
+                p.supply.pay(Good::Food, *food_cost)?;
+                plow(p, *cell)
+            }
+            (RoundSpaceAction::ChooseAction { options }, detail) => {
+                let (required, space) = match detail {
+                    Detail::Sow { bake: 0, .. } => {
+                        (RoundSpaceGrantedAction::Sow, Space::GrainUtilization)
+                    }
+                    Detail::SowDetailed { baking, .. } if baking.is_empty() => {
+                        (RoundSpaceGrantedAction::Sow, Space::GrainUtilization)
+                    }
+                    Detail::Fence { .. } | Detail::FenceDetailed { .. } => {
+                        (RoundSpaceGrantedAction::Fence, Space::Fencing)
+                    }
+                    Detail::PlayMinor { .. }
+                    | Detail::PlayMinorChoice { .. }
+                    | Detail::PlayMinorWithRoundSpaces { .. } => (
+                        RoundSpaceGrantedAction::MinorImprovement,
+                        Space::MajorImprovement,
+                    ),
+                    Detail::PlayOccupationWithRoundSpaces { card_id, rounds }
+                        if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
+                    {
+                        let temporary = selected_round_space_card_set(
+                            &self.card_set,
+                            card_id,
+                            self.public.round,
+                            rounds,
+                        )?;
+                        let original =
+                            std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                        let nested = crate::model::RoundSpaceDelivery {
+                            card_id: delivery.card_id.clone(),
+                            payload: RoundSpacePayload::Marker,
+                            action: Some(action.clone()),
+                        };
+                        let result = self.execute_round_space_delivery(
+                            player,
+                            nested,
+                            Some(&Detail::PlayOccupation {
+                                card_id: card_id.clone(),
+                            }),
+                        );
+                        self.card_set = original;
+                        return result;
+                    }
+                    Detail::PlayOccupation { card_id }
+                        if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
+                    {
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[player],
+                            &mut self.public.players[player],
+                            card_id,
+                            crate::cards::CardKind::Occupation,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        play_from_hand(&mut ctx, player, card_id)?;
+                        dispatch_play(
+                            &self.card_set,
+                            player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            false,
+                        )?;
+                        return Ok(());
+                    }
+                    _ => return Err("detail does not match a granted action".into()),
+                };
+                if !options.contains(&required) {
+                    return Err("action not granted by reservation".into());
+                }
+                if required == RoundSpaceGrantedAction::Sow {
+                    self.dispatch_granted_sow_effects(player, detail, true)?;
+                }
+                self.execute_work(
+                    player,
+                    &Action {
+                        space,
+                        detail: detail.clone(),
+                    },
+                )?;
+                if required == RoundSpaceGrantedAction::Sow {
+                    self.dispatch_granted_sow_effects(player, detail, false)?;
+                }
+                Ok(())
+            }
+            _ => Err("detail does not match reservation".into()),
+        }
+    }
+
+    fn dispatch_granted_sow_effects(
+        &mut self,
+        player: usize,
+        detail: &Detail,
+        before: bool,
+    ) -> Result<()> {
+        // Legacy effects share WorkerPlaced dispatch. Filter to the applicable
+        // sow timing so no worker-space effect fires for a worker-free action.
+        let mut sow_cards = (*self.card_set).clone();
+        for card in &mut sow_cards.definitions {
+            card.effects.retain(|effect| {
+                if before {
+                    matches!(effect, crate::cards::CardEffect::AfterSowGain { .. })
+                } else {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
+                    )
+                }
+            });
+        }
+        crate::card_events::dispatch_after_worker(
+            &sow_cards,
+            player,
+            Space::GrainUtilization,
+            Some(detail.clone()),
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            self.public.start_player,
+            &self.public.used,
+            &mut self.public.accumulations,
+            &self.public.animal_accumulations,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+            &mut self.public.well_food_schedule,
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn next_worker_or_round(
         &mut self,
         feeding: Option<&[FeedingPlan]>,
@@ -1492,6 +2224,13 @@ impl Game {
         if next < n {
             self.public.active_player = next;
             return Ok(());
+        }
+        // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
+        // player placed their quota — and the printed trigger resolves
+        // BEFORE the harvest starts. `public.used` still holds this round's
+        // occupied spaces for B160's all-spaces-occupied condition.
+        if self.card_set.enabled() {
+            self.dispatch_work_phase_end()?;
         }
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
@@ -1509,6 +2248,62 @@ impl Game {
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
+        if let Detail::PlayMinorRoundSpaceOrder {
+            card_id,
+            first_payload,
+        } = detail
+        {
+            if !matches!(space, Space::MeetingPlace | Space::MajorImprovement) {
+                return Err("round-space order choice is not valid at this action".into());
+            }
+            let temporary =
+                selected_round_space_order_card_set(&self.card_set, card_id, *first_payload)?;
+            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let result = self.execute_work(
+                id,
+                &Action {
+                    space,
+                    detail: Detail::PlayMinor {
+                        card_id: card_id.clone(),
+                    },
+                },
+            );
+            self.card_set = original;
+            return result;
+        }
+        if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }
+        | Detail::PlayOccupationWithRoundSpaces { card_id, rounds } = detail
+        {
+            let ordinary = match detail {
+                Detail::PlayMinorWithRoundSpaces { .. }
+                    if matches!(space, Space::MeetingPlace | Space::MajorImprovement) =>
+                {
+                    Detail::PlayMinor {
+                        card_id: card_id.clone(),
+                    }
+                }
+                Detail::PlayOccupationWithRoundSpaces { .. }
+                    if matches!(space, Space::Lessons | Space::ExtraLessons) =>
+                {
+                    Detail::PlayOccupation {
+                        card_id: card_id.clone(),
+                    }
+                }
+                _ => return Err("round-space card selection is not valid at this action".into()),
+            };
+            let temporary =
+                selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
+            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let result = self.execute_work(
+                id,
+                &Action {
+                    space,
+                    detail: ordinary,
+                },
+            );
+            self.card_set = original;
+            return result;
+        }
         let p = &mut self.public.players[id];
         match space {
             Space::Forest
@@ -1536,6 +2331,28 @@ impl Game {
                 match detail {
                     Detail::None => {}
                     Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                        // Fail closed (same rule as the MajorImprovement arm).
+                        if let Some(card) = self.card_set.definition(card_id) {
+                            let choice_effects = card
+                                .effects
+                                .iter()
+                                .filter(|e| {
+                                    matches!(
+                                        e,
+                                        crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                            | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                                ..
+                                            }
+                                    )
+                                })
+                                .count();
+                            if choice_effects > 0 {
+                                return Err(
+                                    "card requires a choice: use PlayMinorChoice with the chosen option"
+                                        .into(),
+                                );
+                            }
+                        }
                         // Validate and pay costs
                         crate::cards::play_validate_pay(
                             &self.card_set,
@@ -1543,6 +2360,7 @@ impl Game {
                             &mut self.public.players[id],
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
                             0,
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
@@ -1553,6 +2371,7 @@ impl Game {
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
+                        // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
                         dispatch_play(
                             &self.card_set,
                             id,
@@ -1568,12 +2387,136 @@ impl Game {
                             &mut self.public.card_uses,
                             &self.card_use_limits,
                             &mut self.pending,
+                            true, // is_improvement_action
                         )?;
-                        // Update card points
+                        // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
+                        // the card to the left neighbor's hand.
+                        {
+                            let num_players = self.public.players.len();
+                            let mut ctx = CardMoveCtx {
+                                cards: &mut self.cards,
+                                players: &mut self.public.players,
+                                improvement_market: &mut self.public.improvement_market,
+                            };
+                            crate::card_zones::handle_post_play_destination(
+                                &mut ctx,
+                                &self.card_set,
+                                id,
+                                card_id,
+                                num_players,
+                            )
+                            .map_err(|e| e.to_string())?;
+                        }
+                    }
+                    Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
+                        // Same chain as the MajorImprovement arm: option
+                        // index is action data (validated against the card's
+                        // OnPlayChoiceGain option list), applied after the
+                        // dispatcher's Before scan.
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                        crate::cards::update_card_points_on_play(
+                        let choice_options: Vec<crate::cards::ChoiceGainOption> = card
+                            .effects
+                            .iter()
+                            .find_map(|e| match e {
+                                crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                                    Some(options.clone())
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or_default();
+                        if choice_options.is_empty() {
+                            return Err("card does not offer an on-play choice".into());
+                        }
+                        if *option >= choice_options.len() {
+                            return Err("on-play choice index out of range".into());
+                        }
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[id],
                             &mut self.public.players[id],
-                            card.points,
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        play_from_hand(&mut ctx, id, card_id)?;
+                        dispatch_play(
+                            &self.card_set,
+                            id,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            false,
+                        )?;
+                        // Points were applied centrally by dispatch_play; do not
+                        // apply them a second time on this choice-play path.
+                        {
+                            let num_players = self.public.players.len();
+                            let mut ctx = CardMoveCtx {
+                                cards: &mut self.cards,
+                                players: &mut self.public.players,
+                                improvement_market: &mut self.public.improvement_market,
+                            };
+                            crate::card_zones::handle_post_play_destination(
+                                &mut ctx,
+                                &self.card_set,
+                                id,
+                                card_id,
+                                num_players,
+                            )
+                            .map_err(|e| e.to_string())?;
+                        }
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[id],
+                            &choice_options,
+                            *option,
+                        )?;
+                    }
+                    Detail::Buy {
+                        improvement,
+                        instant_bake,
+                    } => {
+                        // D026 / E024 passive: a played AllowMajorViaMinor card
+                        // lets the owner build a major improvement with a Minor
+                        // Improvement (MeetingPlace) action. Queried from played
+                        // card definitions — no new Player state, and
+                        // buy_improvement's normal cost/market/exchange rules
+                        // are unchanged.
+                        if !major_improvement_allowed_via_minor(
+                            &self.card_set,
+                            &p.played_cards,
+                            *improvement,
+                        ) {
+                            return Err(format!(
+                                "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
+                            ));
+                        }
+                        buy_improvement(
+                            p,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            self.public.round,
+                            *improvement,
+                            PurchaseArgs {
+                                instant_bake: *instant_bake,
+                                allocation: None,
+                                mode: PurchaseMode::Auto,
+                            },
                         )?;
                     }
                     _ => return Err("invalid starting-player details".into()),
@@ -1612,6 +2555,7 @@ impl Game {
                     &mut self.public.players[id],
                     card_id,
                     crate::cards::CardKind::Occupation,
+                    self.public.round,
                     fee,
                 )?;
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
@@ -1622,6 +2566,7 @@ impl Game {
                 };
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
+                // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
                 dispatch_play(
                     &self.card_set,
                     id,
@@ -1637,12 +2582,7 @@ impl Game {
                     &mut self.public.card_uses,
                     &self.card_use_limits,
                     &mut self.pending,
-                )?;
-                // Update card points
-                let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                crate::cards::update_card_points_on_play(
-                    &mut self.public.players[id],
-                    card.points,
+                    false, // is_improvement_action
                 )?;
             }
             Space::DayLaborer => {
@@ -1724,6 +2664,7 @@ impl Game {
                         &mut self.public.players[id],
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
+                        self.public.round,
                         0,
                     )?;
                     // Move card from hand to played
@@ -1734,6 +2675,7 @@ impl Game {
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
+                    // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
                     dispatch_play(
                         &self.card_set,
                         id,
@@ -1749,13 +2691,27 @@ impl Game {
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
+                        false, // is_improvement_action
                     )?;
-                    // Update card points
-                    let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                    crate::cards::update_card_points_on_play(
-                        &mut self.public.players[id],
-                        card.points,
-                    )?;
+                    // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
+                    // destination rule applies when the minor is played via
+                    // family growth.
+                    {
+                        let num_players = self.public.players.len();
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &self.card_set,
+                            id,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -1770,15 +2726,26 @@ impl Game {
                     if plantings.is_empty() && *bake == 0 {
                         return Err("must sow or bake".into());
                     }
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
                     bake_bread(p, *bake)?;
+                    // B054 肥料運搬車: the after-sow trigger fires once the
+                    // sow resolved (official timing: after each Sow). An
+                    // action that only baked never sowed and never fires it.
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 }
                 Detail::SowDetailed { plantings, baking } => {
                     if plantings.is_empty() && baking.is_empty() {
                         return Err("must sow or bake".into());
                     }
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
                     bake_allocated(p, baking)?;
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 }
                 _ => return Err("sow/bake details required".into()),
             },
@@ -1794,7 +2761,13 @@ impl Game {
                     if let Some(i) = cell {
                         plow(p, *i)?
                     };
+                    let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    // Cultivation's plow half is not a sow; the trigger needs
+                    // at least one planting.
+                    if sowed {
+                        self.dispatch_after_sow(id)?;
+                    }
                 } else {
                     return Err("cultivation details required".into());
                 }
@@ -1802,6 +2775,30 @@ impl Game {
             Space::MajorImprovement => match detail {
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                    // Fail closed: choice-requiring OnPlayChoiceGain cards
+                    // (C007 刈り鋏) must be played through PlayMinorChoice so
+                    // the chosen option is action data, never auto-resolved.
+                    if let Some(card) = self.card_set.definition(card_id) {
+                        let choice_effects = card
+                            .effects
+                            .iter()
+                            .filter(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
+                                            ..
+                                        }
+                                )
+                            })
+                            .count();
+                        if choice_effects > 0 {
+                            return Err(
+                                "card requires a choice: use PlayMinorChoice with the chosen option"
+                                    .into(),
+                            );
+                        }
+                    }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
                     crate::cards::play_validate_pay(
                         &self.card_set,
@@ -1809,6 +2806,85 @@ impl Game {
                         &mut self.public.players[id],
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
+                        self.public.round,
+                        0,
+                    )?;
+                    // Move card from hand to played
+                    let mut ctx = CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    play_from_hand(&mut ctx, id, card_id)?;
+                    // Dispatch Replace/Before phases
+                    // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
+                    dispatch_play(
+                        &self.card_set,
+                        id,
+                        card_id,
+                        0,
+                        &mut self.cards,
+                        &mut self.public.players,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        self.public.round,
+                        &self.public.used,
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                        &mut self.pending,
+                        true, // is_improvement_action
+                    )?;
+                    // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
+                    // card to the left neighbor's hand after the play resolves.
+                    {
+                        let num_players = self.public.players.len();
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &self.card_set,
+                            id,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
+                }
+                Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
+                    // Choice-requiring cards (C007 刈り鋏): validate the option
+                    // index against the card's OnPlayChoiceGain options first,
+                    // then run the same play chain; the chosen option is
+                    // applied after the dispatcher's Before scan (which is a
+                    // no-op for OnPlayChoiceGain).
+                    let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                    let choice_options: Vec<crate::cards::ChoiceGainOption> = card
+                        .effects
+                        .iter()
+                        .find_map(|e| match e {
+                            crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                                Some(options.clone())
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    if choice_options.is_empty() {
+                        return Err("card does not offer an on-play choice".into());
+                    }
+                    if *option >= choice_options.len() {
+                        return Err("on-play choice index out of range".into());
+                    }
+                    // Validate and pay costs
+                    crate::cards::play_validate_pay(
+                        &self.card_set,
+                        &mut self.cards.hands[id],
+                        &mut self.public.players[id],
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        self.public.round,
                         0,
                     )?;
                     // Move card from hand to played
@@ -1834,13 +2910,31 @@ impl Game {
                         &mut self.public.card_uses,
                         &self.card_use_limits,
                         &mut self.pending,
+                        false,
                     )?;
-                    // Update card points
-                    let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                    crate::cards::update_card_points_on_play(
+                    // Apply the chosen on-play gain option (C007).
+                    crate::cards::apply_choice_gain(
                         &mut self.public.players[id],
-                        card.points,
+                        &choice_options,
+                        *option,
                     )?;
+                    // Post-play pass (C006/C007 `PostPlayPassLeft`).
+                    {
+                        let num_players = self.public.players.len();
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &self.card_set,
+                            id,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())?;
+                    }
                 }
                 Detail::Buy {
                     improvement,
@@ -2022,6 +3116,10 @@ impl Game {
                         self.public.animal_accumulations.remove(&space).unwrap_or(0)
                     };
                     place_animals(p, plan, quantity)?;
+                    // A153/B154: market/accumulation acquisition completed —
+                    // the spec trigger `after_animal_acquisition` evaluates
+                    // after every acquisition route.
+                    crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p)?;
                 } else {
                     return Err("animal placement required".into());
                 }
@@ -2078,6 +3176,11 @@ impl Game {
                 let worth = cook_value(p, *animal).ok_or("no cooking improvement")?;
                 take_animals(p, *animal, source, *quantity)?;
                 p.supply.food += quantity * worth;
+                if *animal == Animal::Sheep {
+                    // D036 品種登録 (Breed Registry): converting sheep to food
+                    // forfeits its bonus.
+                    p.sheep_converted_to_food = true;
+                }
             }
             FreeAction::DiscardAnimal {
                 animal,
@@ -2100,6 +3203,87 @@ impl Game {
         Ok(())
     }
 }
+fn selected_round_space_card_set(
+    card_set: &crate::cards::CardSet,
+    card_id: &str,
+    current: u8,
+    rounds: &[u8],
+) -> Result<crate::cards::CardSet> {
+    use crate::cards::{CardEffect, RoundSpaceTargets};
+    let mut temporary = card_set.clone();
+    let card = temporary
+        .definitions
+        .iter_mut()
+        .find(|card| card.id == card_id)
+        .ok_or("unknown selected card")?;
+    let mut selections = 0;
+    for effect in &mut card.effects {
+        if let CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } = effect {
+            if matches!(
+                targets,
+                RoundSpaceTargets::ChooseOffsets { .. }
+                    | RoundSpaceTargets::ChooseConsecutive { .. }
+                    | RoundSpaceTargets::ChooseFutureOdd { .. }
+            ) {
+                targets.validate_selection(current, rounds)?;
+                *targets = RoundSpaceTargets::Absolute(rounds.to_vec());
+                selections += 1;
+            }
+        }
+    }
+    if selections != 1 {
+        return Err("card must have exactly one round-space selection".into());
+    }
+    Ok(temporary)
+}
+
+fn selected_round_space_order_card_set(
+    card_set: &crate::cards::CardSet,
+    card_id: &str,
+    first_payload: crate::model::RoundSpacePayload,
+) -> Result<crate::cards::CardSet> {
+    use crate::cards::CardEffect;
+
+    let mut temporary = card_set.clone();
+    let card = temporary
+        .definitions
+        .iter_mut()
+        .find(|card| card.id == card_id)
+        .ok_or("unknown selected card")?;
+    let mut selections = 0;
+    for effect in &mut card.effects {
+        if let CardEffect::OnPlayPlaceAlternatingPayloads {
+            rounds,
+            first,
+            second,
+        } = effect
+        {
+            if first_payload != *first && first_payload != *second {
+                return Err("selected round-space payload is not an option".into());
+            }
+            let (start, alternate) = if first_payload == *first {
+                (*first, *second)
+            } else {
+                (*second, *first)
+            };
+            let payloads = (0..*rounds)
+                .map(|index| if index % 2 == 0 { start } else { alternate })
+                .collect();
+            *effect = CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::Offsets((1..=*rounds).collect()),
+                payloads,
+                action: None,
+                from_supply: false,
+            };
+            selections += 1;
+        }
+    }
+    if selections != 1 {
+        return Err("card must have exactly one alternating round-space choice".into());
+    }
+    Ok(temporary)
+}
+
 fn require_none(d: &Detail) -> Result<()> {
     if !matches!(d, Detail::None) {
         Err("unexpected detail".into())
@@ -2108,68 +3292,92 @@ fn require_none(d: &Detail) -> Result<()> {
     }
 }
 fn plow(p: &mut Player, i: usize) -> Result<()> {
+    plow_at(p, i, true)
+}
+
+/// Place one field tile on cell `i`. `adjacent` keeps the Farmland
+/// action's adjacency rule (a new field must touch an existing one once the
+/// player has any); `false` allows a detached field, which C017 新しい畑
+/// (Newly-Plowed Field) prints ("it need not be adjacent to another field").
+fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
         return Err("field needs empty tile".into());
     }
-    if p.fields() > 0
+    if adjacent
+        && p.fields() > 0
         && !neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
     {
         return Err("field must touch existing field".into());
     }
+    if crate::cards::future_site_locked(p, i) {
+        return Err("future building site locks this space".into());
+    }
     p.farm[i].tile = Tile::Field {
         crop: None,
         remaining: 0,
     };
+    take_clay_from_cells(p, &[i]);
     Ok(())
 }
-fn build_room(p: &mut Player, i: usize) -> Result<()> {
-    if i >= FARM_CELLS
-        || !matches!(p.farm[i].tile, Tile::Empty)
-        || p.farm[i].stable
-        || !neighbors(i)
-            .iter()
-            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
-    {
-        return Err("room location illegal".into());
+
+/// Deterministic on-play field placement for `CardEffect::OnPlayPlowField`
+/// (A002 移動耕作 / B068 マメ畑 / C017 新しい畑). Cells are scanned in index
+/// order and the first legal one is used: empty, no stable, and — unless
+/// `adjacent` is false — adjacent to an existing field whenever the
+/// player already has one (the same placement vocabulary the Farmland action
+/// uses). `vegetable_only` records the placed field in
+/// `Player::vegetable_only_fields` (B068 マメ畑: the card becomes a field
+/// where only vegetables can be planted). The play executor cannot represent
+/// a play-time pause (the same constraint `auto_animal_plan` works around),
+/// so the cell choice is derived from the board instead of asked for; if no
+/// legal cell remains before all `fields` are placed, the whole operation
+/// fails with `Err("no empty cell available for plowing")`: fields already
+/// placed stand (partial placement — the caller owns transaction/rollback,
+/// and the play path aborts the play on error).
+/// Returns the number of fields actually placed (equals `fields` on `Ok`).
+pub fn auto_plow_fields(
+    p: &mut Player,
+    fields: u32,
+    adjacent: bool,
+    vegetable_only: bool,
+) -> Result<u32> {
+    let mut placed = 0;
+    for _ in 0..fields {
+        let Some(cell) = (0..FARM_CELLS).find(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && (!adjacent
+                    || p.fields() == 0
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        }) else {
+            return Err("no empty cell available for plowing".into());
+        };
+        plow_at(p, cell, adjacent)?;
+        if vegetable_only {
+            p.vegetable_only_fields.insert(cell);
+        }
+        placed += 1;
     }
-    let material = room_material(p);
-    let room_cost = room_build_cost(p);
-    p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
-    p.farm[i].tile = Tile::Room;
-    Ok(())
+    Ok(placed)
 }
-fn build_stable(p: &mut Player, i: usize) -> Result<()> {
-    if !stable_site_available(p, i) {
-        return Err("stable location illegal".into());
-    }
-    p.supply.pay(Good::Wood, 2)?;
-    p.farm[i].stable = true;
-    Ok(())
-}
+
 fn grow(p: &mut Player, room_only: bool) -> Result<()> {
-    if p.family >= 5 || room_only && p.rooms() + usize::from(p.extra_housing) <= p.family as usize {
+    if p.family >= 5
+        || room_only
+            && p.rooms() + usize::from(p.extra_housing) + usize::from(p.homekeeper_extra_capacity())
+                <= p.family as usize
+    {
         return Err("family growth not permitted".into());
     }
     p.family += 1;
     p.newborns += 1;
     Ok(())
 }
-fn renovate(p: &mut Player) -> Result<()> {
-    let (new, g) = next_house(p.house).ok_or("stone is final house")?;
-    let cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
-        p.stone_cost_discount
-    } else {
-        0
-    });
-    p.supply.pay(g, cost)?;
-    p.supply.pay(Good::Reed, 1)?;
-    p.house = new;
-    Ok(())
-}
-fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
+pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     for a in assignments {
         if a.cell >= FARM_CELLS
@@ -2184,6 +3392,12 @@ fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
         {
             return Err("invalid empty field".into());
         }
+        // B068 マメ畑 (Beanfield): the field the card becomes accepts only
+        // vegetables, so grain is rejected here — the same choke point the
+        // GrainUtilization / Cultivation sow actions go through.
+        if a.crop == Crop::Grain && p.vegetable_only_fields.contains(&a.cell) {
+            return Err("only vegetables may be planted on this field".into());
+        }
         let good = match a.crop {
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
@@ -2196,80 +3410,45 @@ fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     }
     Ok(())
 }
-/// Execute an explicit allocation. A fireplace/hearth can bake any number of grain;
-/// each oven has a per-baking-action cap and cannot be used twice.
-fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
-    let mut used = BTreeSet::new();
-    let mut total = 0u32;
-    let mut food = 0u32;
-    for entry in allocation {
-        if entry.grain == 0
-            || !used.insert(entry.improvement)
-            || !p.improvements.contains(&entry.improvement)
-        {
-            return Err("invalid baking improvement or repeated use".into());
-        }
-        let (cap, rate) = match entry.improvement {
-            Improvement::Fireplace2 | Improvement::Fireplace3 => (u32::MAX, 2),
-            Improvement::Hearth4 | Improvement::Hearth5 => (u32::MAX, 3),
-            Improvement::ClayOven => (1, 5),
-            Improvement::StoneOven => (2, 4),
-            _ => return Err("improvement cannot bake".into()),
-        };
-        if entry.grain > cap {
-            return Err("oven baking cap exceeded".into());
-        }
-        total = total
-            .checked_add(entry.grain)
-            .ok_or("grain count overflow")?;
-        food = food
-            .checked_add(entry.grain.checked_mul(rate).ok_or("food count overflow")?)
-            .ok_or("food count overflow")?;
-    }
-    p.supply.pay(Good::Grain, total)?;
-    p.supply.gain(Good::Food, food);
-    Ok(())
-}
-/// Compatibility for scalar baking parameters: a deterministic choice of
-/// oven use followed by a cooking card, never used by the new detail policy.
-fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
-    if amount == 0 {
-        return Ok(());
-    }
-    let mut left = amount;
-    let mut allocation = Vec::new();
-    for (improvement, capacity) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)] {
-        if p.improvements.contains(&improvement) && left > 0 {
-            let grain = left.min(capacity);
-            left -= grain;
-            allocation.push(BakeAllocation { improvement, grain });
-        }
-    }
-    if left > 0 {
-        let card = p
-            .improvements
-            .iter()
-            .copied()
-            .find(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-            .or_else(|| {
-                p.improvements
-                    .iter()
-                    .copied()
-                    .find(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-            })
-            .ok_or("bake amount exceeds oven capacities")?;
-        allocation.push(BakeAllocation {
-            improvement: card,
-            grain: left,
-        });
-    }
-    bake_allocated(p, &allocation)
-}
+
 struct PurchaseArgs<'a> {
     instant_bake: u32,
     allocation: Option<&'a [BakeAllocation]>,
     mode: PurchaseMode,
 }
+/// D026 / E024 passive: may a played card let the owner build `improvement`
+/// with a Minor Improvement (MeetingPlace) action? Queried from played card
+/// definitions only — no persistent Player state.
+/// D026 (`joinery_and_well_only = true`): Joinery and Well only.
+/// E024 (`joinery_and_well_only = false`): any major improvement.
+fn major_improvement_allowed_via_minor(
+    card_set: &crate::cards::CardSet,
+    played_cards: &[String],
+    improvement: Improvement,
+) -> bool {
+    played_cards.iter().any(|card_id| {
+        card_set.definition(card_id).is_some_and(|card| {
+            card.effects.iter().any(|e| {
+                if let crate::cards::CardEffect::Passive {
+                    rule:
+                        crate::cards::PassiveRule::AllowMajorViaMinor {
+                            joinery_and_well_only,
+                        },
+                } = e
+                {
+                    if *joinery_and_well_only {
+                        matches!(improvement, Improvement::Joinery | Improvement::Well)
+                    } else {
+                        true
+                    }
+                } else {
+                    false
+                }
+            })
+        })
+    })
+}
+
 fn buy_improvement(
     p: &mut Player,
     market: &mut Vec<Improvement>,
@@ -2340,2334 +3519,56 @@ fn buy_improvement(
     }
     Ok(())
 }
-/// Canonical fence segments, 6x4 lattice vertices. 5x3 cell grid.
-fn border(i: usize) -> [(u8, u8); 4] {
-    let x = (i % 5) as u8;
-    let y = (i / 5) as u8;
-    let pts = [
-        y * 6 + x,
-        y * 6 + x + 1,
-        (y + 1) * 6 + x,
-        (y + 1) * 6 + x + 1,
-    ];
-    [
-        (pts[0], pts[1]),
-        (pts[2], pts[3]),
-        (pts[0], pts[2]),
-        (pts[1], pts[3]),
-    ]
-}
-fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
-    let mut edges = BTreeSet::new();
-    for &cell in cells {
-        for edge in border(cell) {
-            if !edges.insert(edge) {
-                edges.remove(&edge);
-            }
-        }
-    }
-    edges
-}
-/// Fence segments implied by the changed regions plus every unchanged pasture,
-/// matching `build_pastures`. Rejects disconnected/out-of-bounds/overlapping
-/// regions and any construction that would demolish fencing.
-fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
-    let mut edges = BTreeSet::new();
-    let mut affected = BTreeSet::new();
-    let mut covered = BTreeSet::new();
-    for region in regions {
-        if region.is_empty() || region.iter().any(|&i| i >= FARM_CELLS) || !connected(region) {
-            return None;
-        }
-        for &i in region {
-            if !covered.insert(i) {
-                return None;
-            }
-            if let Tile::Pasture { id } = p.farm[i].tile {
-                affected.insert(id);
-            }
-        }
-        edges.extend(boundary(region));
-    }
-    for old in &p.pastures {
-        if affected.contains(&old.id) && old.cells.iter().any(|cell| !covered.contains(cell)) {
-            return None;
-        }
-    }
-    for pasture in p.pastures.iter().filter(|q| !affected.contains(&q.id)) {
-        edges.extend(boundary(&pasture.cells));
-    }
-    if edges.len() > 15 || !p.fences.is_subset(&edges) {
-        return None;
-    }
-    Some(edges)
-}
-
-/// A priced fencing proposal, or `None` if it is unaffordable or over the
-/// 15-segment limit.
-fn fence_proposal(
-    p: &Player,
-    budget: u32,
-    regions: Vec<Vec<usize>>,
-    occupancy: Option<Vec<PastureOccupancy>>,
-    kind: &str,
-) -> Option<crate::hints::FenceProposal> {
-    let edges = fence_edges(p, &regions)?;
-    let cost = edges.difference(&p.fences).count() as u32;
-    if cost == 0 || cost > budget || p.fences.len() + cost as usize > 15 {
-        return None;
-    }
-    Some(crate::hints::FenceProposal {
-        pastures: regions,
-        occupancy,
-        cost_wood: cost,
-        kind: kind.into(),
-    })
-}
-
-/// Legal one-cell pasture option used by the default detail policy.
-/// Check fresh fence cost, the 15 fence limit, and adjacency.
-pub fn single_cell_pasture(p: &Player) -> Option<usize> {
-    (0..FARM_CELLS).find(|&i| {
-        if !matches!(p.farm[i].tile, Tile::Empty) {
-            return false;
-        }
-        if !p.pastures.is_empty()
-            && !neighbors(i)
-                .iter()
-                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
-        {
-            return false;
-        }
-        let edges = boundary(&[i]);
-        let extra = edges.difference(&p.fences).count();
-        extra <= (p.supply.wood.saturating_add(p.free_fence_wood)) as usize
-            && p.fences.len() + extra <= 15
-    })
-}
-fn connected(cells: &[usize]) -> bool {
-    if cells.is_empty() {
-        return false;
-    }
-    let set: BTreeSet<_> = cells.iter().copied().collect();
-    let mut found = BTreeSet::new();
-    let mut q = VecDeque::from([cells[0]]);
-    while let Some(i) = q.pop_front() {
-        if found.insert(i) {
-            for j in neighbors(i) {
-                if set.contains(&j) {
-                    q.push_back(j)
-                }
-            }
-        }
-    }
-    found.len() == set.len()
-}
-/// A fencing action supplies the *complete new regions* of every affected
-/// pasture, not merely the newly fenced cells. Existing fence segments cannot
-/// be removed. A split with animals requires explicit occupancy decisions.
-fn build_pastures(
-    p: &mut Player,
-    regions: &[Vec<usize>],
-    occupancy: Option<&[PastureOccupancy]>,
-) -> Result<()> {
-    if regions.is_empty() {
-        return Err("must add or split a pasture".into());
-    }
-    if let Some(values) = occupancy {
-        if values.len() != regions.len() {
-            return Err("one occupancy per changed pasture required".into());
-        }
-    }
-    let previous_animals = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
-    let mut visited = BTreeSet::new();
-    let mut affected = BTreeSet::new();
-    for region in regions {
-        if region.is_empty() || region.iter().any(|&i| i >= FARM_CELLS) || !connected(region) {
-            return Err("invalid/disconnected pasture region".into());
-        }
-        for &i in region {
-            if !visited.insert(i) {
-                return Err("overlapping proposed pastures".into());
-            }
-            match p.farm[i].tile {
-                Tile::Empty => {}
-                Tile::Pasture { id } => {
-                    affected.insert(id);
-                }
-                _ => return Err("room or field cannot be fenced".into()),
-            }
-        }
-    }
-    // Cover all cells of a modified pasture. In particular, a subset of an
-    // existing occupied pasture cannot simply be deleted.
-    for original in &p.pastures {
-        if affected.contains(&original.id) && original.cells.iter().any(|c| !visited.contains(c)) {
-            return Err("changed pasture must account for every old cell".into());
-        }
-    }
-    // Every newly proposed region must connect to an existing pasture, or
-    // (if there are none) to the other regions built in this single action.
-    let existing: BTreeSet<_> = p
-        .pastures
-        .iter()
-        .flat_map(|q| q.cells.iter().copied())
-        .collect();
-    if !existing.is_empty() {
-        let mut connected_regions = regions
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.iter().any(|i| existing.contains(i)))
-            .map(|(i, _)| i)
-            .collect::<BTreeSet<_>>();
-        loop {
-            let old_len = connected_regions.len();
-            for (idx, region) in regions.iter().enumerate() {
-                if !connected_regions.contains(&idx)
-                    && region.iter().any(|i| {
-                        neighbors(*i).into_iter().any(|adj| {
-                            existing.contains(&adj)
-                                || regions.iter().enumerate().any(|(j, r)| {
-                                    connected_regions.contains(&j) && r.contains(&adj)
-                                })
-                        })
-                    })
-                {
-                    connected_regions.insert(idx);
-                }
-            }
-            if connected_regions.len() == old_len {
-                break;
-            }
-        }
-        if connected_regions.len() != regions.len() {
-            return Err("new pasture is not adjacent to existing pasture".into());
-        }
-    } else if regions.len() > 1 {
-        let mut connected_regions = BTreeSet::from([0usize]);
-        loop {
-            let n = connected_regions.len();
-            for (idx, r) in regions.iter().enumerate() {
-                if !connected_regions.contains(&idx)
-                    && r.iter().any(|i| {
-                        neighbors(*i).into_iter().any(|adj| {
-                            regions
-                                .iter()
-                                .enumerate()
-                                .any(|(j, v)| connected_regions.contains(&j) && v.contains(&adj))
-                        })
-                    })
-                {
-                    connected_regions.insert(idx);
-                }
-            }
-            if n == connected_regions.len() {
-                break;
-            }
-        }
-        if connected_regions.len() != regions.len() {
-            return Err("new pastures must be adjacent".into());
-        }
-    }
-    let unchanged = p
-        .pastures
-        .iter()
-        .filter(|q| !affected.contains(&q.id))
-        .cloned()
-        .collect::<Vec<_>>();
-    let mut edges = BTreeSet::new();
-    for region in &unchanged {
-        edges.extend(boundary(&region.cells));
-    }
-    for region in regions {
-        edges.extend(boundary(region));
-    }
-    if !p.fences.is_subset(&edges) {
-        return Err("fences cannot be demolished".into());
-    }
-    let cost = edges.difference(&p.fences).count();
-    if cost == 0 {
-        return Err("fencing must place at least one new fence".into());
-    }
-    if edges.len() > 15 {
-        return Err("fence limit 15".into());
-    }
-    p.supply
-        .pay(Good::Wood, (cost as u32).saturating_sub(p.free_fence_wood))?;
-    let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
-    let mut assigned_ids = BTreeSet::new();
-    let mut updated = Vec::new();
-    for (ix, region) in regions.iter().enumerate() {
-        let old_ids = region
-            .iter()
-            .filter_map(|&i| match p.farm[i].tile {
-                Tile::Pasture { id } => Some(id),
-                _ => None,
-            })
-            .collect::<BTreeSet<_>>();
-        let id = if old_ids.len() == 1
-            && !assigned_ids.contains(old_ids.iter().next().expect("one id"))
-        {
-            *old_ids.iter().next().expect("one id")
-        } else {
-            let new_id = next_id;
-            next_id = next_id.checked_add(1).ok_or("pasture id overflow")?;
-            new_id
-        };
-        assigned_ids.insert(id);
-        let mut animal = None;
-        let mut quantity = 0;
-        if let Some(values) = occupancy {
-            animal = values[ix].animal;
-            quantity = values[ix].quantity;
-            if (quantity == 0) != animal.is_none() {
-                return Err("occupancy species/count mismatch".into());
-            }
-        } else {
-            // Automatic relocation is allowed only if the old animal-holding
-            // pasture is assigned in its entirety to a unique destination.
-            for old in &p.pastures {
-                if old.quantity == 0 || !old.cells.iter().any(|i| region.contains(i)) {
-                    continue;
-                }
-                if !old.cells.iter().all(|i| region.contains(i)) {
-                    return Err("split with animals needs explicit allocation".into());
-                }
-                if animal.is_some() && animal != old.animal {
-                    return Err("species conflict in pasture".into());
-                }
-                animal = old.animal;
-                quantity += old.quantity;
-            }
-            for &i in region {
-                if let Some(species) = p.farm[i].stable_animal {
-                    if animal.is_some() && animal != Some(species) {
-                        return Err("stable animal species conflict".into());
-                    }
-                    animal = Some(species);
-                    quantity += 1;
-                }
-            }
-        }
-        updated.push(Pasture {
-            id,
-            cells: region.clone(),
-            animal,
-            quantity,
-        });
-    }
-    for pasture in &updated {
-        for &i in &pasture.cells {
-            p.farm[i].tile = Tile::Pasture { id: pasture.id };
-            p.farm[i].stable_animal = None;
-        }
-    }
-    p.pastures = unchanged.into_iter().chain(updated).collect();
-    p.fences = edges;
-    for pasture in &p.pastures {
-        if pasture.quantity > p.pasture_capacity(pasture) {
-            return Err("overfull pasture after fencing".into());
-        }
-    }
-    let afterward = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
-    if afterward != previous_animals {
-        return Err("fencing must conserve existing animals".into());
-    }
-    Ok(())
-}
-
-/// A deterministic candidate for an *empty* pasture split. An occupied
-/// pasture can also be split, but must provide a detailed animal allocation.
-pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
-    if p.fences.len() >= 15 {
-        return None;
-    }
-    for pasture in &p.pastures {
-        if pasture.cells.len() < 2 || pasture.quantity > 0 {
-            continue;
-        }
-        for &one in &pasture.cells {
-            let rest = pasture
-                .cells
-                .iter()
-                .copied()
-                .filter(|&i| i != one)
-                .collect::<Vec<_>>();
-            if !connected(&rest) {
-                continue;
-            }
-            let cost = boundary(&[one])
-                .union(&boundary(&rest))
-                .filter(|e| !p.fences.contains(e))
-                .count();
-            if cost <= (p.supply.wood.saturating_add(p.free_fence_wood)) as usize
-                && p.fences.len() + cost <= 15
-            {
-                return Some(vec![rest, vec![one]]);
-            }
-        }
-    }
-    None
-}
-/// An occupied pasture may legally be divided by an internal fence.
-/// Supply an explicit, capacity-safe distribution of its existing animals.
-/// Exhaustive but bounded fallback for a pasture whose valid split is not
-/// obtained by isolating a single cell (e.g. two 2x2 components joined at one edge).
-/// Called only when the cheaper, common-case candidates fail.
-pub fn general_split_candidate(
-    player: &Player,
-) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    if player.fences.len() >= 15 || player.supply.wood == 0 && player.free_fence_wood == 0 {
-        return None;
-    }
-    for pasture in &player.pastures {
-        let count = pasture.cells.len();
-        if count < 2 {
-            continue;
-        }
-        for mask in 1..((1usize << count) - 1) {
-            // One orientation per unordered partition.
-            if mask & 1 == 0 {
-                continue;
-            }
-            let (first, second): (Vec<_>, Vec<_>) = pasture
-                .cells
-                .iter()
-                .copied()
-                .enumerate()
-                .partition::<Vec<_>, _>(|&(i, _)| mask & (1usize << i) != 0);
-            let first = first.into_iter().map(|(_, cell)| cell).collect::<Vec<_>>();
-            let second = second.into_iter().map(|(_, cell)| cell).collect::<Vec<_>>();
-            if first.is_empty() || second.is_empty() || !connected(&first) || !connected(&second) {
-                continue;
-            }
-            let mut edges = boundary(&first);
-            edges.extend(boundary(&second));
-            let added = edges.difference(&player.fences).count();
-            if player.fences.len() + added > 15
-                || added > (player.supply.wood.saturating_add(player.free_fence_wood)) as usize
-            {
-                continue;
-            }
-            let first_capacity = player.pasture_capacity(&Pasture {
-                id: pasture.id,
-                cells: first.clone(),
-                animal: pasture.animal,
-                quantity: 0,
-            });
-            let second_capacity = player.pasture_capacity(&Pasture {
-                id: pasture.id,
-                cells: second.clone(),
-                animal: pasture.animal,
-                quantity: 0,
-            });
-            let a = pasture.quantity.min(first_capacity);
-            let b = pasture.quantity - a;
-            if b > second_capacity {
-                continue;
-            }
-            let allocations = [a, b]
-                .into_iter()
-                .map(|quantity| PastureOccupancy {
-                    animal: if quantity == 0 { None } else { pasture.animal },
-                    quantity,
-                })
-                .collect();
-            return Some((vec![first, second], allocations));
-        }
-    }
-    None
-}
-
-pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    if p.fences.len() >= 15 {
-        return None;
-    }
-    for pasture in &p.pastures {
-        if pasture.cells.len() < 2 || pasture.quantity == 0 {
-            continue;
-        }
-        let species = pasture.animal?;
-        for &isolated in &pasture.cells {
-            let rest = pasture
-                .cells
-                .iter()
-                .copied()
-                .filter(|&cell| cell != isolated)
-                .collect::<Vec<_>>();
-            if !connected(&rest) {
-                continue;
-            }
-            let new_edges = boundary(&[isolated])
-                .union(&boundary(&rest))
-                .copied()
-                .collect::<BTreeSet<_>>();
-            let additional = new_edges.difference(&p.fences).count();
-            if p.fences.len() + additional > 15
-                || additional > (p.supply.wood.saturating_add(p.free_fence_wood)) as usize
-            {
-                continue;
-            }
-            let remaining_area = Pasture {
-                id: pasture.id,
-                cells: rest.clone(),
-                animal: Some(species),
-                quantity: 0,
-            };
-            let single_area = Pasture {
-                id: pasture.id,
-                cells: vec![isolated],
-                animal: Some(species),
-                quantity: 0,
-            };
-            let capacity_rest = p.pasture_capacity(&remaining_area);
-            let capacity_single = p.pasture_capacity(&single_area);
-            let amount_rest = pasture.quantity.min(capacity_rest);
-            let amount_single = pasture.quantity - amount_rest;
-            if amount_single > capacity_single {
-                continue;
-            }
-            let occupancy = [amount_rest, amount_single]
-                .into_iter()
-                .map(|quantity| PastureOccupancy {
-                    animal: if quantity == 0 { None } else { Some(species) },
-                    quantity,
-                })
-                .collect::<Vec<_>>();
-            return Some((vec![rest, vec![isolated]], occupancy));
-        }
-    }
-    None
-}
-
-fn cook_value(p: &Player, animal: Animal) -> Option<u32> {
-    if p.improvements
-        .iter()
-        .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-    {
-        Some(match animal {
-            Animal::Sheep => 2,
-            Animal::Boar => 3,
-            Animal::Cattle => 4,
-        })
-    } else if p
-        .improvements
-        .iter()
-        .any(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-    {
-        Some(match animal {
-            Animal::Sheep => 2,
-            Animal::Boar => 2,
-            Animal::Cattle => 3,
-        })
-    } else {
-        None
-    }
-}
-fn take_animals(
-    p: &mut Player,
-    animal: Animal,
-    location: &AnimalLocation,
-    count: u32,
-) -> Result<()> {
-    match location {
-        AnimalLocation::Pet => {
-            if count != 1 || p.pet != Some(animal) {
-                return Err("pet mismatch".into());
-            }
-            p.pet = None;
-        }
-        AnimalLocation::Stable(i) => {
-            if count != 1 || *i >= FARM_CELLS || p.farm[*i].stable_animal != Some(animal) {
-                return Err("stable animal mismatch".into());
-            }
-            p.farm[*i].stable_animal = None;
-        }
-        AnimalLocation::Pasture(id) => {
-            let pasture = p
-                .pastures
-                .iter_mut()
-                .find(|x| x.id == *id)
-                .ok_or("pasture absent")?;
-            if pasture.animal != Some(animal) || pasture.quantity < count {
-                return Err("pasture animal mismatch".into());
-            }
-            pasture.quantity -= count;
-            if pasture.quantity == 0 {
-                pasture.animal = None
-            }
-        }
-    }
-    Ok(())
-}
-pub fn place_animals(p: &mut Player, plan: &AnimalPlan, n: u32) -> Result<()> {
-    let assigned: u32 = plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-        + plan.to_stables.len() as u32
-        + u32::from(plan.pet)
-        + plan.cook
-        + plan.discard;
-    if assigned != n {
-        return Err("animal quantity mismatch".into());
-    }
-    if plan.cook > 0 && cook_value(p, plan.animal).is_none() {
-        return Err("cannot cook without improvement".into());
-    }
-    let mut seen = BTreeSet::new();
-    for (id, n) in &plan.to_pastures {
-        if *n == 0 || !seen.insert(*id) {
-            return Err("repeated/zero pasture assignment".into());
-        }
-        let past = p
-            .pastures
-            .iter_mut()
-            .find(|x| x.id == *id)
-            .ok_or("unknown pasture id")?;
-        if past.animal.is_some() && past.animal != Some(plan.animal) {
-            return Err("mixed pasture species".into());
-        }
-        past.animal = Some(plan.animal);
-        past.quantity += n;
-    }
-    for i in &plan.to_stables {
-        if *i >= FARM_CELLS
-            || !seen.insert(200 + *i as u8)
-            || !p.farm[*i].stable
-            || !matches!(p.farm[*i].tile, Tile::Empty)
-            || p.farm[*i].stable_animal.is_some()
-        {
-            return Err("invalid stable assignment".into());
-        }
-        p.farm[*i].stable_animal = Some(plan.animal)
-    }
-    if plan.pet {
-        if p.pet.is_some() {
-            return Err("pet already occupied".into());
-        }
-        p.pet = Some(plan.animal)
-    }
-    for past in &p.pastures {
-        if past.quantity > p.pasture_capacity(past) {
-            return Err("pasture overflow".into());
-        }
-    }
-    if plan.cook > 0 {
-        p.supply.food += plan.cook * cook_value(p, plan.animal).expect("checked above")
-    }
-    Ok(())
-}
-pub(crate) fn rearrange_animals(
-    p: &mut Player,
-    pasture: &[(u8, Option<Animal>, u32)],
-    stables: &[(usize, Animal)],
-    pet: Option<Animal>,
-) -> Result<()> {
-    let before = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
-    if pasture.len() != p.pastures.len()
-        || pasture
-            .iter()
-            .map(|(id, _, _)| *id)
-            .collect::<BTreeSet<_>>()
-            .len()
-            != pasture.len()
-    {
-        return Err("must name each pasture exactly once".into());
-    }
-    for old in &mut p.pastures {
-        let (_, kind, n) = pasture
-            .iter()
-            .find(|(id, _, _)| *id == old.id)
-            .ok_or("missing pasture id")?;
-        if (*n > 0) != kind.is_some() {
-            return Err("invalid pasture species/count".into());
-        }
-        old.animal = *kind;
-        old.quantity = *n;
-    }
-    for c in &mut p.farm {
-        c.stable_animal = None;
-    }
-    let mut used = BTreeSet::new();
-    for (i, kind) in stables {
-        if *i >= FARM_CELLS
-            || !used.insert(*i)
-            || !p.farm[*i].stable
-            || !matches!(p.farm[*i].tile, Tile::Empty)
-        {
-            return Err("bad unfenced stable".into());
-        }
-        p.farm[*i].stable_animal = Some(*kind);
-    }
-    p.pet = pet;
-    let after = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
-    if before != after {
-        return Err("rearrange must conserve animals".into());
-    }
-    if p.pastures
-        .iter()
-        .any(|q| q.quantity > p.pasture_capacity(q))
-    {
-        return Err("pasture overflow".into());
-    }
-    Ok(())
-}
 
 #[cfg(test)]
-mod advanced_fencing_and_baking_tests {
-    use super::*;
-
-    #[test]
-    fn fence_split_adds_internal_segment_without_removing_outer_fences() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
-        let original = player.fences.clone();
-        assert_eq!(original.len(), 6);
-        assert!(split_candidate(&player).is_some());
-        build_pastures(&mut player, &[vec![13], vec![14]], None).unwrap();
-        assert_eq!(player.pastures.len(), 2);
-        assert_eq!(player.fences.len(), 7);
-        assert!(original.is_subset(&player.fences));
-        assert_eq!(player.supply.wood, 13);
-    }
-
-    #[test]
-    fn occupied_pasture_split_requires_explicit_conserving_allocation() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
-        player.pastures[0].animal = Some(Animal::Sheep);
-        player.pastures[0].quantity = 3;
-        assert!(build_pastures(&mut player, &[vec![13], vec![14]], None).is_err());
-        build_pastures(
-            &mut player,
-            &[vec![13], vec![14]],
-            Some(&[
-                PastureOccupancy {
-                    animal: Some(Animal::Sheep),
-                    quantity: 2,
-                },
-                PastureOccupancy {
-                    animal: Some(Animal::Sheep),
-                    quantity: 1,
-                },
-            ]),
-        )
-        .unwrap();
-        assert_eq!(player.animal_count(Animal::Sheep), 3);
-        assert_eq!(player.fences.len(), 7);
-    }
-
-    #[test]
-    fn removing_old_fence_during_pasture_extension_is_illegal() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
-        assert!(build_pastures(&mut player, &[vec![12, 13, 14]], None).is_err());
-        // Adjacent new pastures *without* removing fences remain legal.
-        build_pastures(&mut player, &[vec![12]], None).unwrap();
-        assert_eq!(player.pastures.len(), 2);
-    }
-
-    #[test]
-    fn baking_allocations_reject_duplicate_or_over_cap_ovens() {
-        let mut player = Player::new(0, 0);
-        player.improvements = [
-            Improvement::ClayOven,
-            Improvement::StoneOven,
-            Improvement::Hearth4,
-        ]
-        .to_vec();
-        player.supply.grain = 6;
-        assert!(bake_allocated(
-            &mut player,
-            &[BakeAllocation {
-                improvement: Improvement::ClayOven,
-                grain: 2
-            }]
-        )
-        .is_err());
-        assert!(bake_allocated(
-            &mut player,
-            &[
-                BakeAllocation {
-                    improvement: Improvement::ClayOven,
-                    grain: 1
-                },
-                BakeAllocation {
-                    improvement: Improvement::ClayOven,
-                    grain: 1
-                },
-            ]
-        )
-        .is_err());
-        assert_eq!(player.supply.grain, 6);
-        bake_allocated(
-            &mut player,
-            &[
-                BakeAllocation {
-                    improvement: Improvement::ClayOven,
-                    grain: 1,
-                },
-                BakeAllocation {
-                    improvement: Improvement::StoneOven,
-                    grain: 2,
-                },
-                BakeAllocation {
-                    improvement: Improvement::Hearth4,
-                    grain: 3,
-                },
-            ],
-        )
-        .unwrap();
-        assert_eq!(player.supply.grain, 0);
-        assert_eq!(player.supply.food, 22);
-    }
-}
+mod advanced_fencing_and_baking_tests;
 
 #[cfg(test)]
-mod stable_building_rule_tests {
-    use super::*;
-
-    #[test]
-    fn farm_expansion_can_build_stable_in_existing_pasture() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![14]], None).unwrap();
-        player.pastures[0].animal = Some(Animal::Sheep);
-        player.pastures[0].quantity = 2;
-        let pasture_id = player.pastures[0].id;
-        let wood_before = player.supply.wood;
-
-        assert!(stable_site_available(&player, 14));
-        assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
-        build_stable(&mut player, 14).unwrap();
-        assert_eq!(player.supply.wood, wood_before - 2);
-        assert_eq!(player.occupied_stables(), 1);
-        assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);
-        assert_eq!(player.animal_count(Animal::Sheep), 2);
-        assert_eq!(player.farm[14].tile, Tile::Pasture { id: pasture_id });
-
-        let after = player.clone();
-        assert!(!stable_site_available(&player, 14));
-        assert!(build_stable(&mut player, 14).is_err());
-        assert_eq!(player, after);
-    }
-
-    #[test]
-    fn two_pasture_stables_double_capacity_twice_and_survive_split() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
-        assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);
-        build_stable(&mut player, 13).unwrap();
-        assert_eq!(player.pasture_capacity(&player.pastures[0]), 8);
-        build_stable(&mut player, 14).unwrap();
-        assert_eq!(player.pasture_capacity(&player.pastures[0]), 16);
-        player.pastures[0].animal = Some(Animal::Sheep);
-        player.pastures[0].quantity = 6;
-
-        build_pastures(
-            &mut player,
-            &[vec![13], vec![14]],
-            Some(&[
-                PastureOccupancy {
-                    animal: Some(Animal::Sheep),
-                    quantity: 3,
-                },
-                PastureOccupancy {
-                    animal: Some(Animal::Sheep),
-                    quantity: 3,
-                },
-            ]),
-        )
-        .unwrap();
-
-        assert_eq!(player.animal_count(Animal::Sheep), 6);
-        assert_eq!(player.pastures.len(), 2);
-        for pasture in &player.pastures {
-            assert_eq!(player.pasture_capacity(pasture), 4);
-            assert_eq!(pasture.quantity, 3);
-            assert!(player.farm[pasture.cells[0]].stable);
-        }
-    }
-
-    #[test]
-    fn stable_site_rejects_room_field_and_out_of_bounds() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        player.farm[14].tile = Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
-        for i in [0, 14, FARM_CELLS] {
-            assert!(!stable_site_available(&player, i));
-            let before = player.clone();
-            assert!(build_stable(&mut player, i).is_err());
-            assert_eq!(player, before);
-        }
-    }
-
-    #[test]
-    fn pasture_stable_is_legal_through_action_validation_and_hints() {
-        let mut game = Game::new(Config::default());
-        let active = game.public.active_player;
-        game.public.players[active].supply.wood = 20;
-        build_pastures(&mut game.public.players[active], &[vec![14]], None).unwrap();
-        game.public.players[active].supply.wood = 2;
-        let action = Action {
-            space: Space::FarmExpansion,
-            detail: Detail::Build {
-                rooms: vec![],
-                stables: vec![14],
-            },
-        };
-
-        assert!(game.available_spaces().contains(&Space::FarmExpansion));
-        assert!(game
-            .detail_hints(Space::FarmExpansion)
-            .stable_cells
-            .contains(&14));
-        game.validate_action(&action).unwrap();
-        game.apply(action).unwrap();
-        let player = &game.public.players[active];
-        assert_eq!(player.supply.wood, 0);
-        assert!(player.farm[14].stable);
-        assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);
-    }
-
-    #[test]
-    fn previously_built_unfenced_stable_can_later_be_fenced() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        build_stable(&mut player, 14).unwrap();
-        assert_eq!(player.occupied_stables(), 1);
-        build_pastures(&mut player, &[vec![14]], None).unwrap();
-        assert!(player.farm[14].stable);
-        assert!(matches!(player.farm[14].tile, Tile::Pasture { .. }));
-        assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);
-    }
-
-    #[test]
-    fn existing_stable_does_not_count_as_empty_room_or_field_site() {
-        let mut player = Player::new(0, 0);
-        player.supply.wood = 20;
-        player.supply.reed = 10;
-        build_stable(&mut player, 14).unwrap();
-        assert!(build_room(&mut player, 14).is_err());
-        assert!(plow(&mut player, 14).is_err());
-    }
-}
+mod stable_building_rule_tests;
 
 #[cfg(test)]
-mod m6_passive_engine_tests {
-    use super::*;
-    use crate::cards::{play, verified_passive_cards, CardSet};
-    fn activate(id: &str, p: &mut Player) {
-        let set = CardSet {
-            definitions: verified_passive_cards(),
-        };
-        let mut hand = vec![id.into()];
-        play(&set, &mut hand, p, id, set.definition(id).unwrap().kind, 0).unwrap();
-    }
-    #[test]
-    fn a012_capacity_with_stable() {
-        let mut p = Player::new(0, 0);
-        p.supply.clay = 1;
-        activate("A012", &mut p);
-        p.farm[2].stable = true;
-        let pasture = Pasture {
-            id: 0,
-            cells: vec![2, 3],
-            animal: None,
-            quantity: 0,
-        };
-        assert_eq!(p.pasture_capacity(&pasture), 10);
-    }
-    #[test]
-    fn a075_discount_wood_in_major_cost() {
-        let mut p = Player::new(0, 0);
-        p.supply.stone = 2;
-        activate("A075", &mut p);
-        assert!(major_cost(&p, Improvement::Well).contains(&(Good::Wood, 0)));
-    }
-    #[test]
-    fn b013_wooden_rooms_only() {
-        let mut p = Player::new(0, 0);
-        p.supply.stone = 1;
-        p.supply.wood = 20;
-        p.supply.reed = 4;
-        activate("B013", &mut p);
-        assert_eq!(room_build_cost(&p), 2);
-        let old = p.supply.wood;
-        build_room(&mut p, 1).unwrap();
-        assert_eq!(p.supply.wood, old - 2);
-        p.house = House::Clay;
-        assert_eq!(room_build_cost(&p), 5);
-    }
-    #[test]
-    fn a088_fence_discount_per_action() {
-        let mut p = Player::new(0, 0);
-        activate("A088", &mut p);
-        p.supply.wood = 1;
-        assert!(single_cell_pasture(&p).is_some());
-        build_pastures(&mut p, &[vec![14]], None).unwrap();
-        assert_eq!(p.supply.wood, 0);
-    }
-    #[test]
-    fn b095_stone_cost_tracks_new_rooms() {
-        let mut p = Player::new(0, 0);
-        activate("B095", &mut p);
-        p.farm[1].tile = Tile::Room;
-        p.farm[6].tile = Tile::Room;
-        assert!(major_cost(&p, Improvement::Well).contains(&(Good::Stone, 1)));
-    }
-    #[test]
-    fn b126_clay_room_cost_three() {
-        let mut p = Player::new(0, 0);
-        activate("B126", &mut p);
-        p.house = House::Clay;
-        p.supply.clay = 5;
-        p.supply.reed = 2;
-        assert_eq!(room_build_cost(&p), 3);
-        build_room(&mut p, 1).unwrap();
-        assert_eq!(p.supply.clay, 2);
-    }
-}
+mod m6_passive_engine_tests;
+
+/// Boundary tests for the B013/B126 room-cost ruling (2026-11-20 static
+/// review #386/#387, implementation-side card): both cards are a FIXED
+/// REPLACEMENT of the room material count — B013 makes wooden rooms cost
+/// exactly 2 wood + 2 reeds, B126 makes a room cost exactly 3 of the current
+/// house material + 2 reeds — never a discount of the base value. The tests
+/// pin the payment at two different base room costs (2 wood / 3 wood), the
+/// clay-room exclusion for B013, the payer (owner's own supply), the card
+/// destination (played area, passive persists) and the firing point (from
+/// play onward, not before).
+#[cfg(test)]
+mod b013_b126_room_cost_replacement_tests;
 
 #[cfg(test)]
-mod m6_extra_passive_engine_tests {
-    use super::*;
-    use crate::cards::{
-        play, verified_extra_simple_cards, verified_multiplayer_passive_cards, CardKind, CardSet,
-    };
-    #[test]
-    fn b010_enables_family_growth_without_physical_room() {
-        let set = CardSet {
-            definitions: verified_extra_simple_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.supply.wood = 3;
-        p.supply.food = 3;
-        assert!(grow(&mut p.clone(), true).is_err());
-        play(
-            &set,
-            &mut vec!["B010".into()],
-            &mut p,
-            "B010",
-            CardKind::MinorImprovement,
-            0,
-        )
-        .unwrap();
-        grow(&mut p, true).unwrap();
-        assert_eq!(p.family, 3);
-        assert_eq!(p.rooms(), 2);
-    }
-    #[test]
-    fn a143_discount_on_major_and_renovation() {
-        let set = CardSet {
-            definitions: verified_multiplayer_passive_cards(3),
-        };
-        let mut p = Player::new(0, 0);
-        play(
-            &set,
-            &mut vec!["A143".into()],
-            &mut p,
-            "A143",
-            CardKind::Occupation,
-            0,
-        )
-        .unwrap();
-        assert!(major_cost(&p, Improvement::Well).contains(&(Good::Stone, 2)));
-        p.house = House::Clay;
-        p.supply.reed = 1;
-        p.supply.stone = 1;
-        assert!(can_renovate(&p));
-        renovate(&mut p).unwrap();
-        assert_eq!(p.house, House::Stone);
-    }
-}
+mod m6_extra_passive_engine_tests;
 
 #[cfg(test)]
-mod grow_with_minor_regression_tests {
-    use super::*;
-    use crate::cards::{play, verified_basic_card_set, CardKind};
-    use crate::model::{Config, RoundCard, Space};
-
-    fn setup_game_with_fgwr() -> (Game, usize) {
-        let set = verified_basic_card_set(2).unwrap();
-        let mut game = Game::with_cards(Config::default(), set).unwrap();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-        game.public.round = 1;
-        game.public.players[0].farm[1].tile = Tile::Room;
-        (game, 0)
-    }
-
-    fn setup_game_with_modest() -> (Game, usize) {
-        let set = verified_basic_card_set(2).unwrap();
-        let mut game = Game::with_cards(
-            Config {
-                players: 2,
-                seed: 123,
-                additional_action_space_enabled: true,
-            },
-            set,
-        )
-        .unwrap();
-        game.public.round = 1;
-        game.public.players[0].farm[1].tile = Tile::Room;
-        (game, 0)
-    }
-
-    fn add_b010_to_hand(game: &mut Game) {
-        game.cards.hands[0].push("B010".to_string());
-        game.cards.undealt.retain(|id| id != "B010");
-    }
-
-    fn give_b010_resources(player: &mut Player) {
-        player.supply.wood = 3;
-        player.supply.food = 3;
-    }
-
-    #[test]
-    fn grow_with_minor_family_grows_and_card_plays() {
-        let (mut game, pid) = setup_game_with_fgwr();
-        add_b010_to_hand(&mut game);
-        give_b010_resources(&mut game.public.players[pid]);
-        let initial_family = game.public.players[pid].family;
-        let initial_newborns = game.public.players[pid].newborns;
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(result.is_ok(), "apply should succeed: {:?}", result);
-        assert_eq!(
-            game.public.players[pid].family,
-            initial_family + 1,
-            "family should grow 2 to 3"
-        );
-        assert_eq!(
-            game.public.players[pid].newborns,
-            initial_newborns + 1,
-            "newborns should increase"
-        );
-        assert!(
-            game.public.players[pid]
-                .played_cards
-                .contains(&"B010".to_string()),
-            "B010 should be played"
-        );
-    }
-
-    #[test]
-    fn grow_with_minor_err_no_room() {
-        let set = verified_basic_card_set(2).unwrap();
-        let mut game = Game::with_cards(Config::default(), set).unwrap();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-        game.public.round = 1;
-        add_b010_to_hand(&mut game);
-        give_b010_resources(&mut game.public.players[0]);
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(result.is_err(), "should fail with no room: {:?}", result);
-        assert_eq!(result.unwrap_err(), "family growth not permitted");
-        assert!(
-            !game.public.used.contains(&Space::FamilyGrowthWithRoom),
-            "worker not consumed on Err"
-        );
-    }
-
-    #[test]
-    fn grow_with_minor_err_family_five() {
-        let (mut game, pid) = setup_game_with_fgwr();
-        game.public.players[pid].family = 5;
-        add_b010_to_hand(&mut game);
-        give_b010_resources(&mut game.public.players[pid]);
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(result.is_err(), "should fail at family 5: {:?}", result);
-        assert_eq!(result.unwrap_err(), "family growth not permitted");
-        assert!(!game.public.used.contains(&Space::FamilyGrowthWithRoom));
-    }
-
-    #[test]
-    fn grow_with_minor_err_card_set_disabled() {
-        let mut game = Game::new(Config::default());
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-        game.public.round = 1;
-        game.public.players[0].farm[1].tile = Tile::Room;
-        game.cards.hands[0].push("B010".to_string());
-        give_b010_resources(&mut game.public.players[0]);
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(
-            result.is_err(),
-            "should fail with disabled card set: {:?}",
-            result
-        );
-        assert_eq!(
-            result.unwrap_err(),
-            "card set not enabled for GrowWithMinor"
-        );
-        assert!(!game.public.used.contains(&Space::FamilyGrowthWithRoom));
-    }
-
-    #[test]
-    fn grow_with_minor_err_unknown_card() {
-        let (mut game, pid) = setup_game_with_fgwr();
-        give_b010_resources(&mut game.public.players[pid]);
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "NONEXISTENT".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(
-            result.is_err(),
-            "should fail with unknown card: {:?}",
-            result
-        );
-        assert!(!game.public.used.contains(&Space::FamilyGrowthWithRoom));
-    }
-
-    #[test]
-    fn grow_with_minor_err_validate_action_matches() {
-        let set = verified_basic_card_set(2).unwrap();
-        let mut game = Game::with_cards(Config::default(), set).unwrap();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-        game.public.round = 1;
-        add_b010_to_hand(&mut game);
-        give_b010_resources(&mut game.public.players[0]);
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.validate_action(&action);
-        assert!(
-            result.is_err(),
-            "validate_action should also reject no-room case"
-        );
-        assert_eq!(result.unwrap_err(), "family growth not permitted");
-    }
-
-    #[test]
-    fn grow_with_minor_b010_order_card_played_same_action_no_room() {
-        let set = verified_basic_card_set(2).unwrap();
-        let mut game = Game::with_cards(Config::default(), set).unwrap();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-        game.public.round = 1;
-        add_b010_to_hand(&mut game);
-        give_b010_resources(&mut game.public.players[0]);
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(
-            result.is_err(),
-            "B010 played same action should not provide room: {:?}",
-            result
-        );
-        assert_eq!(result.unwrap_err(), "family growth not permitted");
-        assert!(!game.public.used.contains(&Space::FamilyGrowthWithRoom));
-    }
-
-    #[test]
-    fn grow_with_minor_b010_order_preplayed_allows_growth() {
-        // (c) PREVIOUSLY played B010 DOES provide room (existing behavior preserved)
-        // Use verified_basic_card_set which has the full 14 cards per player (7 occupations + 7 minors)
-        // Find a seed where B010 is in player 0's hand
-        let set = verified_basic_card_set(2).unwrap();
-        let mut game = None;
-        for seed in 1..1000 {
-            let config = Config {
-                players: 2,
-                seed,
-                additional_action_space_enabled: false,
-            };
-            let g = Game::with_cards(config, set.clone()).unwrap();
-            if g.cards.hands[0].contains(&"B010".to_string()) {
-                game = Some(g);
-                break;
-            }
-        }
-        let mut game = game.expect("failed to find seed with B010 in player 0 hand");
-        game.public.active_player = 0;
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-        game.public.round = 1;
-        // Give player 0 resources to play B010 (wood3, food3)
-        game.public.players[0].supply.wood = 3;
-        game.public.players[0].supply.food = 3;
-        // Pre-play B010 using the play function directly on the player
-        // play() will validate and remove the card from the hand
-        let mut hand = game.cards.hands[0].clone();
-        play(
-            &set,
-            &mut hand,
-            &mut game.public.players[0],
-            "B010",
-            CardKind::MinorImprovement,
-            0,
-        )
-        .unwrap();
-        game.cards.hands[0] = hand;
-        game.public.players[0].supply.wood = 3;
-        game.public.players[0].supply.food = 3;
-        // Now use a DIFFERENT minor (A063) for GrowWithMinor
-        // A063 is in verified_extra_simple_cards which is part of verified_basic_card_set
-        // Add A063 to hand if not already there
-        if !game.cards.hands[0].contains(&"A063".to_string()) {
-            if let Some(idx) = game.cards.undealt.iter().position(|id| id == "A063") {
-                game.cards.hands[0].push(game.cards.undealt.remove(idx));
-            } else {
-                game.cards.hands[0].push("A063".to_string());
-            }
-        }
-        game.public.players[0].supply.stone = 2; // A063 costs wood2 stone2
-
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::GrowWithMinor {
-                card_id: "A063".into(),
-            },
-        };
-        let result = game.apply(action);
-
-        assert!(
-            result.is_ok(),
-            "pre-played B010 should allow growth: {:?}",
-            result
-        );
-        assert_eq!(game.public.players[0].family, 3, "family should grow to 3");
-        assert_eq!(game.public.players[0].newborns, 1);
-        assert!(game.public.players[0]
-            .played_cards
-            .contains(&"A063".to_string()));
-    }
-
-    #[test]
-    fn modest_family_growth_round_gate_still_works() {
-        let (mut game, pid) = setup_game_with_modest();
-        game.public.round = 4;
-        add_b010_to_hand(&mut game);
-        give_b010_resources(&mut game.public.players[pid]);
-        let action = Action {
-            space: Space::ModestFamilyGrowth,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(
-            result.is_err(),
-            "ModestFamilyGrowth before round 5 should fail: {:?}",
-            result
-        );
-        assert_eq!(
-            result.unwrap_err(),
-            "modest family growth is only available from round 5"
-        );
-        assert!(!game.public.used.contains(&Space::ModestFamilyGrowth));
-    }
-
-    #[test]
-    fn modest_family_growth_round_5_works() {
-        let (mut game, pid) = setup_game_with_modest();
-        game.public.round = 5;
-        add_b010_to_hand(&mut game);
-        give_b010_resources(&mut game.public.players[pid]);
-        let action = Action {
-            space: Space::ModestFamilyGrowth,
-            detail: Detail::GrowWithMinor {
-                card_id: "B010".into(),
-            },
-        };
-        let result = game.apply(action);
-        assert!(
-            result.is_ok(),
-            "ModestFamilyGrowth at round 5 should succeed: {:?}",
-            result
-        );
-        assert_eq!(game.public.players[pid].family, 3);
-        assert!(game.public.players[pid]
-            .played_cards
-            .contains(&"B010".to_string()));
-    }
-
-    #[test]
-    fn detail_none_still_works() {
-        let (mut game, pid) = setup_game_with_fgwr();
-        let action = Action {
-            space: Space::FamilyGrowthWithRoom,
-            detail: Detail::None,
-        };
-        let result = game.apply(action);
-        assert!(
-            result.is_ok(),
-            "Detail::None should still work: {:?}",
-            result
-        );
-        assert_eq!(game.public.players[pid].family, 3);
-        assert_eq!(game.public.players[pid].newborns, 1);
-        assert!(
-            game.public.players[pid].played_cards.is_empty(),
-            "no card should be played"
-        );
-    }
-
-    #[test]
-    fn family_growth_no_room_unaffected() {
-        let set = verified_basic_card_set(2).unwrap();
-        let mut game = Game::with_cards(Config::default(), set).unwrap();
-        game.public.revealed.push(RoundCard::FamilyGrowthNoRoom);
-        game.public.round = 1;
-        let action = Action {
-            space: Space::FamilyGrowthNoRoom,
-            detail: Detail::None,
-        };
-        let result = game.apply(action);
-        assert!(
-            result.is_ok(),
-            "FamilyGrowthNoRoom should work: {:?}",
-            result
-        );
-        assert_eq!(game.public.players[0].family, 3);
-        assert_eq!(game.public.players[0].newborns, 1);
-    }
-}
+mod grow_with_minor_regression_tests;
 #[cfg(test)]
-mod m6_bake_detection_tests {
-    use super::*;
-    #[test]
-    fn detects_only_real_bake_bread_choices() {
-        assert!(!is_bake_bread_detail(&Detail::None));
-        assert!(!is_bake_bread_detail(&Detail::Sow {
-            plantings: vec![],
-            bake: 0
-        }));
-        assert!(is_bake_bread_detail(&Detail::Sow {
-            plantings: vec![],
-            bake: 1
-        }));
-        assert!(is_bake_bread_detail(&Detail::SowDetailed {
-            plantings: vec![],
-            baking: vec![BakeAllocation {
-                improvement: Improvement::ClayOven,
-                grain: 1
-            }],
-        }));
-        assert!(!is_bake_bread_detail(&Detail::BuyDetailed {
-            improvement: Improvement::ClayOven,
-            instant_baking: vec![],
-        }));
-    }
-}
+mod m6_bake_detection_tests;
 
 #[cfg(test)]
-mod audit_p2_1_exhaustive_tests {
-    use super::*;
-    use crate::cards::{CardKind, CardSet};
-    use crate::harvest::SimpleHarvestDetails;
-    use crate::model::{Animal, Config, Crop, Game, Improvement, Space, Tile};
-    use crate::registry::build_default_registry;
-
-    /// Test that every card in the default registry can be resolved and driven
-    /// through the production paths: apply_with_plans, start_round, harvest_fields.
-    #[test]
-    fn all_registry_cards_driven_through_production_paths() {
-        let registry = build_default_registry().expect("default registry builds");
-        let full_card_set = registry.to_card_set();
-        // Filter to only cards eligible for 2 players (remove cards with MinimumPlayers > 2)
-        let two_player_definitions: Vec<_> = full_card_set
-                        .definitions
-                        .iter()
-                        .filter(|c| {
-                            !c.effects.iter().any(|e| {
-                                matches!(e, crate::cards::CardEffect::Prerequisite { rule: crate::cards::CardRequirement::MinimumPlayers(min) } if *min > 2)
-                            })
-                        })
-                        .cloned()
-                        .collect();
-        let two_player_card_set = CardSet {
-            definitions: two_player_definitions,
-        };
-        let mut cards_tested = 0;
-        let mut skipped_count = 0;
-
-        for registered_card in registry.iter() {
-            let card_id = &registered_card.external_id;
-            let card_def = registered_card.to_card_definition();
-
-            // Fixture: card must be resolvable from registry
-            let resolved = registry.get_by_external(card_id);
-            assert!(
-                resolved.is_some(),
-                "card {card_id} must be resolvable from registry"
-            );
-
-            // Skip cards not eligible for 2 players
-            if card_def.effects.iter().any(|e| {
-                                        matches!(e, crate::cards::CardEffect::Prerequisite { rule: crate::cards::CardRequirement::MinimumPlayers(min) } if *min > 2)
-                                    }) {
-                                        skipped_count += 1;
-                                        continue;
-                                    }
-
-            // Create a game with the 2-player eligible card set (passes validation)
-            let mut game = match Game::with_cards(Config::default(), two_player_card_set.clone()) {
-                Ok(g) => g,
-                Err(e) => {
-                    println!("Card {card_id} game creation failed: {e}");
-                    skipped_count += 1;
-                    continue;
-                }
-            };
-
-            // Ensure the test card is in player 0's hand
-            let test_player = 0;
-            let card_in_hand = game.cards.hands[test_player].iter().any(|id| id == card_id);
-            if !card_in_hand {
-                // Manually add to hand if not dealt (tests need the card under test available)
-                game.cards.hands[test_player].push(card_id.clone());
-            }
-
-            // Verify fixture: card is now in hand
-            assert!(
-                game.cards.hands[test_player].iter().any(|id| id == card_id),
-                "fixture must contain the card under test: {card_id}"
-            );
-
-            cards_tested += 1;
-
-            // Test 1: If it's an Occupation or Minor Improvement, try to play it via apply_with_plans
-            if matches!(
-                card_def.kind,
-                CardKind::Occupation | CardKind::MinorImprovement
-            ) {
-                // Give player enough resources to play most cards
-                game.public.players[test_player].supply.food = 10;
-                game.public.players[test_player].supply.wood = 10;
-                game.public.players[test_player].supply.clay = 10;
-                game.public.players[test_player].supply.reed = 10;
-                game.public.players[test_player].supply.stone = 10;
-                game.public.players[test_player].supply.grain = 10;
-                game.public.players[test_player].supply.vegetable = 10;
-
-                let action = if matches!(card_def.kind, CardKind::Occupation) {
-                    Action {
-                        space: Space::Lessons,
-                        detail: Detail::PlayOccupation {
-                            card_id: card_id.clone(),
-                        },
-                    }
-                } else {
-                    Action {
-                        space: Space::MeetingPlace,
-                        detail: Detail::PlayMinor {
-                            card_id: card_id.clone(),
-                        },
-                    }
-                };
-
-                // Try to validate and apply - some cards may have prerequisites not met
-                let validate_result = game.validate_action(&action);
-                if validate_result.is_ok() {
-                    let apply_result =
-                        game.apply_with_plans(action, None, None, &SimpleHarvestDetails);
-                    if apply_result.is_ok() {}
-                }
-            }
-
-            // Test 2: Drive start_round (tests StartRoundGain effects)
-            // Advance to a round where start_round effects trigger
-            // First resolve any pending decision from card play
-            if game.pending.is_some() {
-                // For test purposes, just clear the pending decision
-                game.pending = None;
-            }
-            game.public.round = 1;
-            game.start_round().expect("start_round must succeed");
-
-            // Test 3: Drive harvest_fields (tests HarvestFieldGain effects)
-            // Play the card first if it's a passive/harvest card
-            if matches!(
-                card_def.kind,
-                CardKind::Occupation | CardKind::MinorImprovement
-            ) {
-                // Try to play the card first
-                let play_action = if matches!(card_def.kind, CardKind::Occupation) {
-                    Action {
-                        space: Space::Lessons,
-                        detail: Detail::PlayOccupation {
-                            card_id: card_id.clone(),
-                        },
-                    }
-                } else {
-                    Action {
-                        space: Space::MeetingPlace,
-                        detail: Detail::PlayMinor {
-                            card_id: card_id.clone(),
-                        },
-                    }
-                };
-                let _ = game.apply_with_plans(play_action, None, None, &SimpleHarvestDetails);
-            }
-
-            // Set up for harvest (round 4 is a harvest round)
-            if game.pending.is_some() {
-                game.pending = None;
-            }
-            game.public.round = 4;
-            game.public.players[test_player].supply.food = 10;
-            // Add a field with crop for harvest field effects
-            if let Tile::Field { crop, remaining } =
-                &mut game.public.players[test_player].farm[0].tile
-            {
-                *crop = Some(Crop::Grain);
-                *remaining = 1;
-            }
-            game.harvest_fields().expect("harvest_fields must succeed");
-        }
-
-        println!(
-            "Exhaustive test: cards_tested={cards_tested}, skipped={skipped_count}, total={}",
-            registry.len()
-        );
-        assert!(
-            cards_tested > 0,
-            "at least some cards must be driven through production paths"
-        );
-        assert_eq!(
-            cards_tested + skipped_count,
-            registry.len(),
-            "all cards accounted for"
-        );
-    }
-
-    /// Test per-space discrimination: trigger spaces grant effects, non-trigger spaces don't.
-    #[test]
-    fn per_space_discrimination_after_worker() {
-        let registry = build_default_registry().expect("default registry builds");
-
-        // Find a card with AfterWorkerGain on Forest
-        let forest_card = registry.iter().find(|c| {
-                c.effects.iter().any(|e| {
-                    matches!(e, crate::cards::CardEffect::AfterWorkerGain { space, .. } if *space == Space::Forest)
-                })
-            });
-
-        if let Some(card) = forest_card {
-            let card_def = card.to_card_definition();
-            let card_set = CardSet {
-                definitions: vec![card_def.clone()],
-            };
-
-            if card_set.validate(2).is_ok() {
-                let mut game = Game::with_cards(Config::default(), card_set).expect("game created");
-                let test_player = 0;
-
-                // Ensure card is in hand and play it
-                game.cards.hands[test_player].push(card_def.id.clone());
-                game.public.players[test_player].supply.food = 10;
-                game.public.players[test_player].supply.wood = 10;
-
-                let play_action = Action {
-                    space: Space::Lessons,
-                    detail: Detail::PlayOccupation {
-                        card_id: card_def.id.clone(),
-                    },
-                };
-                let _ = game.apply_with_plans(play_action, None, None, &SimpleHarvestDetails);
-
-                // Record wood before Forest action
-                let wood_before = game.public.players[test_player].supply.wood;
-
-                // Trigger on Forest (should grant wood)
-                let forest_action = Action {
-                    space: Space::Forest,
-                    detail: Detail::None,
-                };
-                let _ = game.apply_with_plans(forest_action, None, None, &SimpleHarvestDetails);
-
-                let wood_after_forest = game.public.players[test_player].supply.wood;
-                assert!(
-                    wood_after_forest > wood_before,
-                    "Forest (trigger space) must grant AfterWorkerGain effect"
-                );
-
-                // Record wood before non-trigger space
-                let wood_before_clay = game.public.players[test_player].supply.wood;
-
-                // Trigger on ClayPit (non-trigger space for Forest card)
-                let clay_action = Action {
-                    space: Space::ClayPit,
-                    detail: Detail::None,
-                };
-                let _ = game.apply_with_plans(clay_action, None, None, &SimpleHarvestDetails);
-
-                let wood_after_clay = game.public.players[test_player].supply.wood;
-                assert_eq!(
-                    wood_after_clay, wood_before_clay,
-                    "ClayPit (non-trigger space) must NOT grant Forest AfterWorkerGain effect"
-                );
-            }
-        }
-    }
-
-    /// Test all 18 Detail enum variants for invariants.
-    /// For each variant, verify pre/post conditions that must hold.
-    #[test]
-    fn detail_variants_invariants() {
-        let mut game = Game::new(Config::default());
-        let player = game.public.active_player;
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Helper to snapshot player state
-        fn snapshot_player(p: &crate::model::Player) -> PlayerSnapshot {
-            PlayerSnapshot {
-                food: p.supply.food,
-                wood: p.supply.wood,
-                clay: p.supply.clay,
-                reed: p.supply.reed,
-                stone: p.supply.stone,
-                grain: p.supply.grain,
-                vegetable: p.supply.vegetable,
-                family: p.family,
-                rooms: p.rooms(),
-                pastures: p.pastures.len(),
-                fields: p
-                    .farm
-                    .iter()
-                    .filter(|c| matches!(c.tile, Tile::Field { .. }))
-                    .count(),
-            }
-        }
-
-        struct PlayerSnapshot {
-            food: u32,
-            wood: u32,
-            clay: u32,
-            reed: u32,
-            stone: u32,
-            grain: u32,
-            vegetable: u32,
-            family: u8,
-            rooms: usize,
-            pastures: usize,
-            fields: usize,
-        }
-
-        impl PlayerSnapshot {
-            fn diff(&self, other: &PlayerSnapshot) -> Vec<String> {
-                let mut changes = Vec::new();
-                macro_rules! check {
-                    ($field:ident, $name:expr) => {
-                        if self.$field != other.$field {
-                            changes.push(format!("{}: {} -> {}", $name, self.$field, other.$field));
-                        }
-                    };
-                }
-                check!(food, "food");
-                check!(wood, "wood");
-                check!(clay, "clay");
-                check!(reed, "reed");
-                check!(stone, "stone");
-                check!(grain, "grain");
-                check!(vegetable, "vegetable");
-                check!(family, "family");
-                check!(rooms, "rooms");
-                check!(pastures, "pastures");
-                check!(fields, "fields");
-                changes
-            }
-        }
-
-        // Test Detail::None - should be valid for spaces that don't require details
-        let before = snapshot_player(&game.public.players[player]);
-        let action = Action {
-            space: Space::MeetingPlace,
-            detail: Detail::None,
-        };
-        if game.validate_action(&action).is_ok() {
-            let _ = game.apply(action);
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        // MeetingPlace should only change food and start_player
-        let changes = before.diff(&after);
-        assert!(
-            changes.iter().any(|c| c.starts_with("food:")),
-            "MeetingPlace must change food"
-        );
-        // Reset for next test
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::MarketChoice - ResourceMarket (requires additional tile)
-        let mut game_rm = Game::new(Config {
-            players: 2,
-            seed: 1,
-            additional_action_space_enabled: true,
-        });
-        let player_rm = game_rm.public.active_player;
-        game_rm.public.players[player_rm].supply.food = 10;
-        game_rm.public.players[player_rm].supply.wood = 10;
-        game_rm.public.players[player_rm].supply.clay = 10;
-        game_rm.public.players[player_rm].supply.reed = 10;
-        game_rm.public.players[player_rm].supply.stone = 10;
-        let before = snapshot_player(&game_rm.public.players[player_rm]);
-        // For 2 players, ResourceMarket uses Detail::None
-        let action = Action {
-            space: Space::ResourceMarket,
-            detail: Detail::None,
-        };
-        let validate_result = game_rm.validate_action(&action);
-        if validate_result.is_err() {
-            println!("ResourceMarket validate failed: {:?}", validate_result);
-        }
-        if validate_result.is_ok() {
-            let apply_result = game_rm.apply(action);
-            if apply_result.is_err() {
-                println!("ResourceMarket apply failed: {:?}", apply_result);
-            }
-        }
-        let after = snapshot_player(&game_rm.public.players[player_rm]);
-        let changes = before.diff(&after);
-        assert!(
-            changes.iter().any(|c| c.starts_with("stone:")),
-            "ResourceMarket must change stone"
-        );
-        assert!(
-            changes.iter().any(|c| c.starts_with("food:")),
-            "ResourceMarket must change food"
-        );
-        // Reset for next test
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Plow - Farmland space
-        let before = snapshot_player(&game.public.players[player]);
-        let action = Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: 1 }, // Cell 0 is a Room, use cell 1
-        };
-        let validate_result = game.validate_action(&action);
-        if validate_result.is_err() {
-            println!(
-                "Plow validate failed: {:?}, active_player={}",
-                validate_result, game.public.active_player
-            );
-        }
-        if validate_result.is_ok() {
-            let apply_result = game.apply(action);
-            if apply_result.is_err() {
-                println!("Plow apply failed: {:?}", apply_result);
-            }
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        let changes = before.diff(&after);
-        assert!(
-            changes.iter().any(|c| c.starts_with("fields:")),
-            "Plow must change fields count"
-        );
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Build - FarmExpansion space
-        let before = snapshot_player(&game.public.players[player]);
-        let action = Action {
-            space: Space::FarmExpansion,
-            detail: Detail::Build {
-                rooms: vec![1],
-                stables: vec![],
-            }, // Cell 1 adjacent to Room at cell 0
-        };
-        let validate_result = game.validate_action(&action);
-        if validate_result.is_err() {
-            println!("Build validate failed: {:?}", validate_result);
-        }
-        if validate_result.is_ok() {
-            let apply_result = game.apply(action);
-            if apply_result.is_err() {
-                println!("Build apply failed: {:?}", apply_result);
-            }
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        let changes = before.diff(&after);
-        assert!(
-            changes
-                .iter()
-                .any(|c| c.starts_with("rooms:") || c.starts_with("wood:")),
-            "Build must change rooms or wood"
-        );
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Fence - Fencing space (requires Fencing to be revealed)
-        let before = snapshot_player(&game.public.players[player]);
-        // Manually reveal Fencing for this test
-        game.public.revealed.push(crate::model::RoundCard::Fencing);
-        let action = Action {
-            space: Space::Fencing,
-            detail: Detail::Fence {
-                pastures: vec![vec![2, 3]],
-            }, // Cells 2,3 are Empty
-        };
-        let validate_result = game.validate_action(&action);
-        if validate_result.is_err() {
-            println!("Fence validate failed: {:?}", validate_result);
-        }
-        if validate_result.is_ok() {
-            let apply_result = game.apply(action);
-            if apply_result.is_err() {
-                println!("Fence apply failed: {:?}", apply_result);
-            }
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        let changes = before.diff(&after);
-        assert!(
-            changes
-                .iter()
-                .any(|c| c.starts_with("pastures:") || c.starts_with("wood:")),
-            "Fence must change pastures or wood"
-        );
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Sow - GrainUtilization space
-        // Need a plowed field first
-        let plow_action = Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: 1 },
-        }; // Cell 0 is a Room
-        let _ = game.apply(plow_action);
-        let before = snapshot_player(&game.public.players[player]);
-        let action = Action {
-            space: Space::GrainUtilization,
-            detail: Detail::Sow {
-                plantings: vec![],
-                bake: 0,
-            },
-        };
-        if game.validate_action(&action).is_ok() {
-            let _ = game.apply(action);
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        let _changes = before.diff(&after);
-        // Sow with empty plantings and no bake is essentially a no-op but valid
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Cultivate (requires Cultivation to be revealed)
-        let before = snapshot_player(&game.public.players[player]);
-        // Manually reveal Cultivation for this test
-        game.public
-            .revealed
-            .push(crate::model::RoundCard::Cultivation);
-        let action = Action {
-            space: Space::Cultivation,
-            detail: Detail::Cultivate {
-                plow: Some(1),
-                plantings: vec![],
-            }, // Cell 0 is a Room
-        };
-        let validate_result = game.validate_action(&action);
-        if validate_result.is_err() {
-            println!("Cultivate validate failed: {:?}", validate_result);
-        }
-        if validate_result.is_ok() {
-            let apply_result = game.apply(action);
-            if apply_result.is_err() {
-                println!("Cultivate apply failed: {:?}", apply_result);
-            }
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        let changes = before.diff(&after);
-        assert!(
-            changes.iter().any(|c| c.starts_with("fields:")),
-            "Cultivate must change fields"
-        );
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Buy - MajorImprovement (Fireplace2) (requires MajorImprovement to be revealed)
-        let before = snapshot_player(&game.public.players[player]);
-        // Manually reveal MajorImprovement for this test
-        game.public
-            .revealed
-            .push(crate::model::RoundCard::MajorImprovement);
-        let action = Action {
-            space: Space::MajorImprovement,
-            detail: Detail::Buy {
-                improvement: Improvement::Fireplace2,
-                instant_bake: 0,
-            },
-        };
-        let validate_result = game.validate_action(&action);
-        if validate_result.is_err() {
-            println!("Buy validate failed: {:?}", validate_result);
-        }
-        if validate_result.is_ok() {
-            let apply_result = game.apply(action);
-            if apply_result.is_err() {
-                println!("Buy apply failed: {:?}", apply_result);
-            }
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        let changes = before.diff(&after);
-        assert!(
-            changes.iter().any(|c| c.starts_with("clay:")),
-            "Buy Fireplace2 must change clay"
-        );
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Renovate - HouseRedevelopment space (requires HouseRedevelopment to be revealed)
-        let before = snapshot_player(&game.public.players[player]);
-        // Manually reveal HouseRedevelopment for this test
-        game.public
-            .revealed
-            .push(crate::model::RoundCard::HouseRedevelopment);
-        let action = Action {
-            space: Space::HouseRedevelopment,
-            detail: Detail::Renovate {
-                bonus_improvement: None,
-                instant_bake: 0,
-                pastures: vec![],
-            },
-        };
-        let validate_result = game.validate_action(&action);
-        if validate_result.is_err() {
-            println!("Renovate validate failed: {:?}", validate_result);
-        }
-        if validate_result.is_ok() {
-            let apply_result = game.apply(action);
-            if apply_result.is_err() {
-                println!("Renovate apply failed: {:?}", apply_result);
-            }
-        }
-        let after = snapshot_player(&game.public.players[player]);
-        let changes = before.diff(&after);
-        assert!(
-            changes.iter().any(|c| c.starts_with("rooms:")
-                || c.starts_with("clay:")
-                || c.starts_with("reed:")
-                || c.starts_with("stone:")),
-            "Renovate must change resources or rooms"
-        );
-        game = Game::new(Config::default());
-        game.public.players[player].supply.food = 10;
-        game.public.players[player].supply.wood = 10;
-        game.public.players[player].supply.clay = 10;
-        game.public.players[player].supply.reed = 10;
-        game.public.players[player].supply.stone = 10;
-
-        // Test Detail::Animals - AnimalMarket (requires additional tile)
-        let mut game_add = Game::new(Config {
-            players: 2,
-            seed: 1,
-            additional_action_space_enabled: true,
-        });
-        let player = game_add.public.active_player;
-        game_add.public.players[player].supply.food = 10;
-        game_add.public.players[player].supply.wood = 10;
-        let before = snapshot_player(&game_add.public.players[player]);
-        let action = Action {
-            space: Space::AnimalMarket,
-            detail: Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 1)),
-        };
-        if game_add.validate_action(&action).is_ok() {
-            let _ = game_add.apply(action);
-        }
-        let after = snapshot_player(&game_add.public.players[player]);
-        let changes = before.diff(&after);
-        assert!(
-            changes.iter().any(|c| c.starts_with("food:")),
-            "AnimalMarket must change food"
-        );
-    }
-
-    /// Test that the 4 main passive branches (M6 mutation targets) produce
-    /// observable effects through the production play path. Each passive rule
-    /// is applied via a real card play (Game::apply_with_plans), not a direct
-    /// handler call, so disabling the handler in card_events.rs must fail this
-    /// test.
-    #[test]
-    fn m6_passive_branches_produce_observable_effects_via_production_path() {
-        let registry = build_default_registry().expect("default registry builds");
-        let full_card_set = registry.to_card_set();
-        let two_player_definitions: Vec<_> = full_card_set
-            .definitions
-            .iter()
-            .filter(|c| {
-                !c.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        crate::cards::CardEffect::Prerequisite {
-                            rule: crate::cards::CardRequirement::MinimumPlayers(min)
-                        } if *min > 2
-                    )
-                })
-            })
-            .cloned()
-            .collect();
-        let card_set = CardSet {
-            definitions: two_player_definitions,
-        };
-
-        // (card id, what must change when the card is played through the production path)
-        type PassiveFieldReader = fn(&Player) -> i32;
-        let cases: Vec<(&str, PassiveFieldReader, &str)> = vec![
-            (
-                "A012",
-                |p| p.pasture_capacity_bonus as i32,
-                "pasture_capacity_bonus",
-            ),
-            ("A088", |p| p.free_fence_wood as i32, "free_fence_wood"),
-            (
-                "A075",
-                |p| p.improvement_wood_discount as i32,
-                "improvement_wood_discount",
-            ),
-            (
-                "B013",
-                |p| p.wooden_room_cost.map_or(-1, |v| v as i32),
-                "wooden_room_cost",
-            ),
-        ];
-
-        for (card_id, read_field, field_name) in cases {
-            let def = match card_set.definition(card_id) {
-                Some(d) => d.clone(),
-                None => {
-                    println!("{card_id} not in two-player set; skipped");
-                    continue;
-                }
-            };
-            let mut game =
-                Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
-            let p = 0;
-            game.cards.hands[p].push(card_id.to_string());
-            game.public.players[p].supply.food = 20;
-            game.public.players[p].supply.wood = 20;
-            game.public.players[p].supply.clay = 20;
-            game.public.players[p].supply.reed = 20;
-            game.public.players[p].supply.stone = 20;
-
-            let before_value = read_field(&game.public.players[p]);
-            // Occupations play through Lessons; minors through MeetingPlace.
-            let action = match def.kind {
-                crate::cards::CardKind::Occupation => Action {
-                    space: Space::Lessons,
-                    detail: Detail::PlayOccupation {
-                        card_id: card_id.to_string(),
-                    },
-                },
-                crate::cards::CardKind::MinorImprovement => Action {
-                    space: Space::MeetingPlace,
-                    detail: Detail::PlayMinor {
-                        card_id: card_id.to_string(),
-                    },
-                },
-            };
-            game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
-                .expect("passive card must be playable through the production path");
-            let after_value = read_field(&game.public.players[p]);
-            assert!(
-                before_value != after_value,
-                "M6 mutation would kill this: playing {card_id} through the production \
-                 path must change PlayerState.{field_name} (before={before_value}, after={after_value})"
-            );
-        }
-    }
-
-    /// Test that the OnPlay handler families (M2 mutation targets) produce
-    /// observable gains through the production play path. Each OnPlay variant
-    /// is exercised via a real card play (Game::apply_with_plans), so making
-    /// the dispatcher handler a no-op must fail this test.
-    #[test]
-    fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
-        let registry = build_default_registry().expect("default registry builds");
-        let full_card_set = registry.to_card_set();
-        let two_player_definitions: Vec<_> = full_card_set
-            .definitions
-            .iter()
-            .filter(|c| {
-                !c.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        crate::cards::CardEffect::Prerequisite {
-                            rule: crate::cards::CardRequirement::MinimumPlayers(min)
-                        } if *min > 2
-                    )
-                })
-            })
-            .cloned()
-            .collect();
-        let card_set = CardSet {
-            definitions: two_player_definitions,
-        };
-
-        // (card, before-setup, expected gain assertion on the supply after the play)
-        // A077 OnPlayGain 1 clay (minor, cost 1 wood)
-        // E007 OnPlayGain 4 food (minor, cost 1 grain)
-        // A121 OnPlayGain 1 clay (occupation, no cost)
-        // A005 OnPlayGainPerStored clay per 2 clay (minor, cost 1 food)
-        // A125 OnPlayGainIfHouse clay/2 rooms (occupation, no cost)
-        // A117 OnPlayGainPerImprovementPlayed (occupation, no cost)
-        struct Case {
-            card: &'static str,
-            setup: fn(&mut Player),
-            expect: fn(&Player) -> bool,
-            describe: &'static str,
-        }
-        let cases: Vec<Case> = vec![
-            Case {
-                card: "A077",
-                setup: |p| p.supply.wood = 20,
-                expect: |p| p.supply.clay >= 1,
-                describe: "A077 OnPlayGain must grant 1 clay",
-            },
-            Case {
-                card: "E007",
-                setup: |p| p.supply.grain = 20,
-                expect: |p| p.supply.food >= 4,
-                describe: "E007 OnPlayGain must grant 4 food",
-            },
-            Case {
-                card: "A121",
-                setup: |_| {},
-                expect: |p| p.supply.clay >= 1,
-                describe: "A121 OnPlayGain must grant 1 clay",
-            },
-            Case {
-                card: "A005",
-                setup: |p| {
-                    p.supply.food = 20;
-                    p.supply.clay = 6; // 6/2 = 3 clay gain
-                },
-                expect: |p| p.supply.clay >= 6 + 3 - 1, // gain 3, pay 1 food, clay unchanged by cost
-                describe: "A005 OnPlayGainPerStored must grant clay per 2 stored",
-            },
-            Case {
-                card: "A125",
-                setup: |p| {
-                    p.house = House::Clay;
-                },
-                expect: |p| p.supply.clay >= 3,
-                describe: "A125 OnPlayGainIfHouse must grant clay in a 2-room clay house",
-            },
-            Case {
-                card: "A117",
-                setup: |p| p.improvements.push(Improvement::Well),
-                expect: |p| p.supply.wood >= 1,
-                describe: "A117 OnPlayGainPerImprovementPlayed must grant wood per improvement",
-            },
-        ];
-
-        for case in cases {
-            let def = match card_set.definition(case.card) {
-                Some(d) => d.clone(),
-                None => {
-                    println!("{} not in two-player set; skipped", case.card);
-                    continue;
-                }
-            };
-            let mut game =
-                Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
-            let p = 0;
-            game.cards.hands[p].push(case.card.to_string());
-            game.public.players[p].supply.food = 20;
-            game.public.players[p].supply.wood = 20;
-            game.public.players[p].supply.clay = 20;
-            game.public.players[p].supply.reed = 20;
-            game.public.players[p].supply.stone = 20;
-            (case.setup)(&mut game.public.players[p]);
-
-            let action = match def.kind {
-                crate::cards::CardKind::Occupation => Action {
-                    space: Space::Lessons,
-                    detail: Detail::PlayOccupation {
-                        card_id: case.card.to_string(),
-                    },
-                },
-                crate::cards::CardKind::MinorImprovement => Action {
-                    space: Space::MeetingPlace,
-                    detail: Detail::PlayMinor {
-                        card_id: case.card.to_string(),
-                    },
-                },
-            };
-            game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
-                .expect("on-play card must be playable through the production path");
-            assert!(
-                (case.expect)(&game.public.players[p]),
-                "M2 mutation would kill this: {} (got {:?})",
-                case.describe,
-                game.public.players[p].supply
-            );
-        }
-    }
-}
+mod audit_p2_1_exhaustive_tests;
 
 #[cfg(test)]
 mod p1_tests {
     include!("p1_tests.rs");
 }
+
+#[cfg(test)]
+mod renovation_followup_tests {
+    include!("renovation_followup_tests.rs");
+}
+
+/// 2026-11-20 static review boundary tests (#386/#387 triage, implementation
+/// card 3/4): B095 (Master Bricklayer). The official text discounts the stone
+/// cost of MAJOR improvements by the number of rooms built FROM the initial
+/// house, so the initial 2-room wooden house never counts. Boundaries 0/1/3
+/// built rooms must move the Well's stone cost 3 -> 2 -> 0 (saturated); the
+/// discount must not apply without the card, must not leak into renovations,
+/// and a real purchase must pay the discounted stone from the owner's own
+/// supply while the improvement lands in the owner's improvements.
+#[cfg(test)]
+mod b095_major_stone_discount_boundary_tests;
