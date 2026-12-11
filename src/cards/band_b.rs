@@ -698,6 +698,21 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B067 手押し台車 (Hand Truck): cost 1 wood, 0 VP.
+        // Before each Bake Bread action, gain 1 grain for each of your family
+        // members currently occupying an accumulation space.
+        CardDefinition {
+            id: "B067".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::BeforeBakeGainPerAccumulationWorker {
+                good: Good::Grain,
+                amount: 1,
+            }],
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

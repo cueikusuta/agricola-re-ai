@@ -189,6 +189,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => TriggerPhase::After,
+        CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+        | CardEffect::BeforeBakeOptionalExchange { .. } => TriggerPhase::Before,
         CardEffect::AfterSowGain { .. } => TriggerPhase::After,
         CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
         // End game scoring — After phase
@@ -1812,6 +1814,113 @@ fn handle_gain_if_no_minor_played(
 
 // Legacy compatibility functions (kept for equivalence testing).
 // These are the original implementations from cards.rs, renamed with _legacy suffix.
+/// Apply `CardEffect::BeforeBakeGainPerAccumulationWorker` effects for `player`
+/// immediately before a Bake Bread action executes (e.g. B067 手押し台車).
+pub fn apply_before_bake_gains(
+    card_set: &CardSet,
+    player: &mut Player,
+    workers_on_accumulation_spaces: u32,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if !card_set.enabled() || workers_on_accumulation_spaces == 0 {
+        return Ok(());
+    }
+    let played = player.played_cards.clone();
+    for card_id in &played {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::BeforeBakeGainPerAccumulationWorker { good, amount } = effect {
+                if *amount == 0 {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                player
+                    .supply
+                    .gain(*good, *amount * workers_on_accumulation_spaces);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Dispatch one optional pre-work decision step (e.g. D066 陶磁器 `before_bake_bread`)
+/// before `execute_work` runs. Returns `Ok(Some((decision, next_stage, next_owner)))`
+/// when a player choice is required, or `Ok(None)` when no pre-work offers remain.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_before_work_step(
+    card_set: &CardSet,
+    actor: usize,
+    action: &crate::engine::Action,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    stage: crate::pending::BeforeWorkStage,
+    _start_owner: usize,
+) -> Result<Option<(PendingDecision, crate::pending::BeforeWorkStage, usize)>, String> {
+    if !card_set.enabled() {
+        return Ok(None);
+    }
+    if matches!(
+        stage,
+        crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
+    ) && crate::engine::is_bake_bread_detail(&action.detail)
+    {
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::BeforeBakeOptionalExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                } = effect
+                {
+                    if players[actor].supply.get(*pay_good) < *pay_amount {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                    let auto_take =
+                        *gain_good == crate::model::Good::Grain && players[actor].supply.grain == 0;
+                    let decision = PendingDecision::new(
+                        0,
+                        actor,
+                        crate::pending::PendingKind::BeforeWorkerExchange {
+                            source_card: card_id.clone(),
+                            pay_good: *pay_good,
+                            pay_amount: *pay_amount,
+                            gain_good: *gain_good,
+                            gain_amount: *gain_amount,
+                            auto_take,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "actor_bake",
+                        }),
+                    );
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::OtherPlayers,
+                        0,
+                    )));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 pub mod legacy;
 

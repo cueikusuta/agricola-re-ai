@@ -348,7 +348,7 @@ impl Game {
     /// encounters a pause it cannot represent. When `allow_pause` is true
     /// (`apply_with_plans`), pauses are enabled and propagated to the engine
     /// for the full resume contract.
-    fn apply_post_work_card_effects(
+    pub(crate) fn apply_post_work_card_effects(
         &mut self,
         player: usize,
         action: &Action,
@@ -631,7 +631,11 @@ impl Game {
                 Space::Farmland => available_field(me),
                 Space::FarmExpansion => can_build(me),
                 Space::Fencing => can_fence(me),
-                Space::GrainUtilization => can_sow(me) || can_bake(me),
+                Space::GrainUtilization => {
+                    can_sow(me)
+                        || can_bake(me)
+                        || self.can_unlock_bake_before_work(self.public.active_player)
+                }
                 Space::MajorImprovement => {
                     can_buy(me, &self.public.improvement_market) || can_minor
                 }
@@ -1229,6 +1233,66 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        if let Some((pending, next_stage, next_owner)) =
+            crate::card_events::dispatch_before_work_step(
+                &next.card_set,
+                player,
+                &action,
+                &next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+                crate::pending::BeforeWorkStage::Actor,
+                0,
+            )?
+        {
+            if !allow_pause {
+                let Some(default) = pending.kind.default_resolution() else {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an                          interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
+                };
+                self.commit_before_work_pause_decision(
+                    next,
+                    Box::new(pending),
+                    player,
+                    next_stage,
+                    next_owner,
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    before,
+                    record,
+                )?;
+                let mut transition = self.resolve_pending_and_resume(default)?;
+                for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                    let Transition::Paused(ref second) = transition else {
+                        return Ok(transition);
+                    };
+                    let Some(next_default) = second.kind.default_resolution() else {
+                        return Err(
+                            "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                .into(),
+                        );
+                    };
+                    transition = self.resolve_pending_and_resume(next_default)?;
+                }
+                return Err("default pending resolution exceeded event budget".into());
+            }
+            return self.commit_before_work_pause_decision(
+                next,
+                Box::new(pending),
+                player,
+                next_stage,
+                next_owner,
+                &action,
+                &forced,
+                &forced_breeding,
+                before,
+                record,
+            );
+        }
         next.execute_work(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
@@ -1415,6 +1479,127 @@ impl Game {
     /// the pause path (`apply_with_plans`, full interrupt contract) and the
     /// PR #392 headless path (one-shot `apply`, which then resolves a
     /// deterministic default) so the two cannot drift apart.
+    /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,
+    /// D066 陶磁器) that can supply grain before baking AND the player owns a
+    /// baking improvement, unlocking `Space::GrainUtilization` even with 0 grain.
+    fn can_unlock_bake_before_work(&self, player: usize) -> bool {
+        if !self.card_set.enabled() {
+            return false;
+        }
+        let me = &self.public.players[player];
+        let has_bake_imp = me.improvements.iter().any(|i| {
+            matches!(
+                i,
+                Improvement::Fireplace2
+                    | Improvement::Fireplace3
+                    | Improvement::Hearth4
+                    | Improvement::Hearth5
+                    | Improvement::ClayOven
+                    | Improvement::StoneOven
+            )
+        });
+        if !has_bake_imp {
+            return false;
+        }
+        let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        me.played_cards.iter().any(|cid| {
+            self.card_set.definition(cid).is_some_and(|def| {
+                def.effects.iter().any(|eff| match eff {
+                    crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                        good,
+                        amount,
+                    } => *good == Good::Grain && *amount > 0 && accum_workers > 0,
+                    crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => {
+                        *gain_good == Good::Grain
+                            && *gain_amount > 0
+                            && me.supply.get(*pay_good) >= *pay_amount
+                    }
+                    _ => false,
+                })
+            })
+        })
+    }
+
+    /// Apply mandatory `before_bake_bread` effects (e.g. B067 手押し台車) for
+    /// `player` immediately before a Bake Bread action executes.
+    fn apply_before_bake_gains_for(&mut self, player: usize) -> Result<()> {
+        let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        crate::card_events::apply_before_bake_gains(
+            &self.card_set,
+            &mut self.public.players[player],
+            accum_workers,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+        )
+    }
+
+    /// Commit a pre-work pause (e.g. D066 陶磁器) BEFORE `execute_work` has run.
+    /// Stores `Continuation::BeforeWork` and logs the `"work"` event so replay
+    /// and save/load match `commit_pause_decision`.
+    #[allow(clippy::too_many_arguments)]
+    fn commit_before_work_pause_decision(
+        &mut self,
+        next: Game,
+        mut pending: Box<crate::pending::PendingDecision>,
+        player: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
+        action: &Action,
+        forced: &Option<Vec<FeedingPlan>>,
+        forced_breeding: &Option<Vec<BreedingPlan>>,
+        before: String,
+        record: bool,
+    ) -> Result<Transition> {
+        let previous_player = self.public.players[player].clone();
+        *self = next;
+        let decision_id = self.next_decision_id;
+        self.next_decision_id += 1;
+        pending.id = decision_id;
+        pending.state_hash_before = self.state_hash();
+        let completion = Box::new(crate::pending::WorkCompletion {
+            action: action.clone(),
+            previous_player,
+            placement: None,
+            harvest_plans: forced.clone(),
+            breeding_plans: forced_breeding.clone(),
+            logged_before: if record {
+                before.clone()
+            } else {
+                String::new()
+            },
+        });
+        pending.continuation = crate::pending::Continuation::BeforeWork {
+            player,
+            stage,
+            next_owner,
+            completion,
+        };
+        self.pending = Some((*pending).clone());
+        if record {
+            let payload = serde_json::to_value(RecordedAction::Work {
+                player,
+                action: action.clone(),
+                harvest_plans: forced.clone(),
+                breeding_plans: forced_breeding.clone(),
+            })
+            .map_err(|e| e.to_string())?;
+            self.log.events.push(Event {
+                player: Some(player),
+                kind: "work".into(),
+                payload,
+                before,
+                after: self.state_hash(),
+            });
+        }
+        Ok(Transition::Paused(pending))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn commit_pause_decision(
         &mut self,
@@ -2245,7 +2430,7 @@ impl Game {
         }
         Ok(())
     }
-    fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+    pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::PlayMinorRoundSpaceOrder {
@@ -2505,6 +2690,10 @@ impl Game {
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
                             ));
                         }
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
@@ -2727,8 +2916,11 @@ impl Game {
                         return Err("must sow or bake".into());
                     }
                     let sowed = !plantings.is_empty();
-                    sow(p, plantings)?;
-                    bake_bread(p, *bake)?;
+                    sow(&mut self.public.players[id], plantings)?;
+                    if *bake > 0 {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
+                    bake_bread(&mut self.public.players[id], *bake)?;
                     // B054 肥料運搬車: the after-sow trigger fires once the
                     // sow resolved (official timing: after each Sow). An
                     // action that only baked never sowed and never fires it.
@@ -2741,8 +2933,11 @@ impl Game {
                         return Err("must sow or bake".into());
                     }
                     let sowed = !plantings.is_empty();
-                    sow(p, plantings)?;
-                    bake_allocated(p, baking)?;
+                    sow(&mut self.public.players[id], plantings)?;
+                    if !baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
+                    bake_allocated(&mut self.public.players[id], baking)?;
                     if sowed {
                         self.dispatch_after_sow(id)?;
                     }
@@ -2940,6 +3135,9 @@ impl Game {
                     improvement,
                     instant_bake,
                 } => {
+                    if *instant_bake > 0 {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         p,
@@ -2959,6 +3157,9 @@ impl Game {
                     improvement,
                     instant_baking,
                 } => {
+                    if !instant_baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         p,
@@ -2979,6 +3180,9 @@ impl Game {
                     instant_baking,
                     mode,
                 } => {
+                    if !instant_baking.is_empty() {
+                        self.apply_before_bake_gains_for(id)?;
+                    }
                     let p = &mut self.public.players[id];
                     buy_improvement(
                         p,
@@ -3007,6 +3211,10 @@ impl Game {
                     }
                     renovate(p)?;
                     if let Some(i) = bonus_improvement {
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,
@@ -3036,6 +3244,10 @@ impl Game {
                     }
                     renovate(p)?;
                     if let Some(improvement) = bonus_improvement {
+                        if !instant_baking.is_empty() {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
                         buy_improvement(
                             p,
                             &mut self.public.improvement_market,

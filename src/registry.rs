@@ -206,6 +206,9 @@ pub enum EventKind {
     /// `end_of_work_phase`). Appended at the enum tail for the same serde
     /// stability reason as `AfterSow`.
     WorkPhaseEnd,
+    /// Immediately before the acting player executes a Bake Bread action. Site
+    /// for `before_bake_bread` effects. Appended at the enum tail.
+    BeforeBakeBread,
 }
 
 impl EventKind {
@@ -222,6 +225,7 @@ impl EventKind {
             EventKind::AfterSow,
             EventKind::WorkPhaseEnd,
             EventKind::WorkPhaseStart,
+            EventKind::BeforeBakeBread,
         ]
     }
 }
@@ -572,6 +576,10 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
+                crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+                | crate::cards::CardEffect::BeforeBakeOptionalExchange { .. } => {
+                    EventKind::BeforeBakeBread
+                }
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
@@ -745,6 +753,14 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                            amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
                         crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }

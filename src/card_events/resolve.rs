@@ -376,6 +376,10 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        // before_bake_bread foundation effects are dispatched directly by
+        // `apply_before_bake_gains` and `dispatch_before_work_step`.
+        CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+        | CardEffect::BeforeBakeOptionalExchange { .. } => EffectResult::Resolved,
         CardEffect::AfterSowGain { good, amount } => {
             handle_after_sow_gain(ctx, player, good, *amount, trigger_data)?
         }

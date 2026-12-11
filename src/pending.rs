@@ -56,6 +56,19 @@ pub enum ChainStep {
     AfterWorker,
 }
 
+/// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
+/// will run next after the current pre-work pending decision resolves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BeforeWorkStage {
+    /// Acting player's own space-based pre-work triggers.
+    Actor,
+    /// Acting player's own `before_bake_bread` optional triggers (e.g., D066 陶磁器).
+    ActorBake,
+    /// Other players' pre-work triggers, scanned in seat order starting from `next_owner`.
+    OtherPlayers,
+}
+
 /// Where the post-work chain paused: which dispatcher step, which phase
 /// inside that step, and the effect position to resume strictly after.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,6 +141,15 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume a work action that paused BEFORE `execute_work` (e.g. D066 陶磁器).
+    /// Once remaining pre-work offers finish, `execute_work` and the full
+    /// post-work chain run.
+    BeforeWork {
+        player: usize,
+        stage: BeforeWorkStage,
+        next_owner: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -248,6 +270,20 @@ pub enum PendingKind {
         round: u8,
         entries: Vec<crate::model::RoundSpaceDelivery>,
     },
+    /// Immediately before executing a work/bake action, the actor may pay
+    /// `pay_amount` of `pay_good` to gain `gain_amount` of `gain_good`
+    /// (e.g., D066 陶磁器).
+    BeforeWorkerExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        /// Headless one-shot `apply` default: true only when the actor needs
+        /// the bought grain to execute Grain Utilization with 0 grain in hand.
+        #[serde(default)]
+        auto_take: bool,
+    },
     /// A149 House Artist: choose an ordered sequence of room sites for the
     /// additional Build Rooms action. `valid_sites` includes cells reachable
     /// during one sequential action; the resolver re-checks adjacency and
@@ -355,6 +391,11 @@ pub enum PendingResolution {
         entry: usize,
         detail: Option<crate::engine::Detail>,
     },
+    /// Resolution for `BeforeWorkerExchange`: whether to perform the exchange
+    /// before the action executes.
+    BeforeWorkerExchange {
+        take: bool,
+    },
     /// A149 House Artist: ordered farm-cell indices for rooms built during the
     /// additional action. Empty declines the optional action; sites are
     /// revalidated against the evolving farm and resources at resolution time.
@@ -411,6 +452,9 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            Self::BeforeWorkerExchange { auto_take, .. } => {
+                Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
@@ -442,6 +486,10 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
+            (
+                PendingKind::BeforeWorkerExchange { .. },
+                PendingResolution::BeforeWorkerExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::RoundSpace { entries, .. },
                 PendingResolution::RoundSpace { entry, .. },
