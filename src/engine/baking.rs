@@ -1,0 +1,153 @@
+use super::*;
+
+pub(super) fn can_bake(p: &Player) -> bool {
+    p.supply.grain > 0
+        && p.improvements.iter().any(|i| {
+            matches!(
+                i,
+                Improvement::Fireplace2
+                    | Improvement::Fireplace3
+                    | Improvement::Hearth4
+                    | Improvement::Hearth5
+                    | Improvement::ClayOven
+                    | Improvement::StoneOven
+            )
+        })
+}
+
+/// If the player has an active "before bake bread" exchange (E063 鉄窯 /
+/// E064 簡易窯) in play, return the food produced per grain baked. The card's
+/// rate replaces the normal bake bread conversion while the card is in play.
+pub(super) fn before_bake_bread_rate(card_set: &crate::cards::CardSet, p: &Player) -> Option<u32> {
+    for card_id in &p.played_cards {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::BeforeBakeBread { receive_amount, .. } = effect {
+                return Some(*receive_amount);
+            }
+        }
+    }
+    None
+}
+
+/// Execute an explicit allocation. A fireplace/hearth can bake any number of grain;
+/// each oven has a per-baking-action cap and cannot be used twice.
+pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
+    let mut used = BTreeSet::new();
+    let mut total = 0u32;
+    let mut food = 0u32;
+    for entry in allocation {
+        if entry.grain == 0
+            || !used.insert(entry.improvement)
+            || !p.improvements.contains(&entry.improvement)
+        {
+            return Err("invalid baking improvement or repeated use".into());
+        }
+        let (cap, rate) = match entry.improvement {
+            Improvement::Fireplace2 | Improvement::Fireplace3 => (u32::MAX, 2),
+            Improvement::Hearth4 | Improvement::Hearth5 => (u32::MAX, 3),
+            Improvement::ClayOven => (1, 5),
+            Improvement::StoneOven => (2, 4),
+            _ => return Err("improvement cannot bake".into()),
+        };
+        if entry.grain > cap {
+            return Err("oven baking cap exceeded".into());
+        }
+        total = total
+            .checked_add(entry.grain)
+            .ok_or("grain count overflow")?;
+        food = food
+            .checked_add(entry.grain.checked_mul(rate).ok_or("food count overflow")?)
+            .ok_or("food count overflow")?;
+    }
+    p.supply.pay(Good::Grain, total)?;
+    p.supply.gain(Good::Food, food);
+    Ok(())
+}
+
+/// Compatibility for scalar baking parameters: a deterministic choice of
+/// oven use followed by a cooking card, never used by the new detail policy.
+pub(super) fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let mut left = amount;
+    let mut allocation = Vec::new();
+    for (improvement, capacity) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)] {
+        if p.improvements.contains(&improvement) && left > 0 {
+            let grain = left.min(capacity);
+            left -= grain;
+            allocation.push(BakeAllocation { improvement, grain });
+        }
+    }
+    if left > 0 {
+        let card = p
+            .improvements
+            .iter()
+            .copied()
+            .find(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
+            .or_else(|| {
+                p.improvements
+                    .iter()
+                    .copied()
+                    .find(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
+            })
+            .ok_or("bake amount exceeds oven capacities")?;
+        allocation.push(BakeAllocation {
+            improvement: card,
+            grain: left,
+        });
+    }
+    bake_allocated(p, &allocation)
+}
+
+/// Bake as much grain as the player's improvements allow, using the same
+/// canonical capacity/rate table as [`bake_allocated`] (ovens first, then the
+/// best hearth/fireplace) and the same deterministic order as the legacy
+/// [`bake_bread`]. Returns `(grain baked, food produced)`.
+///
+/// This is the engine's single implementation of "take the Bake Bread
+/// action with everything you have": the A024 Threshing Board granted action
+/// resolves through it, so the granted action and the space action can never
+/// disagree about rates or oven capacities.
+pub(crate) fn bake_bread_max(p: &mut Player) -> Result<(u32, u32)> {
+    if p.supply.grain == 0 {
+        return Err("no grain to bake".into());
+    }
+    let mut left = p.supply.grain;
+    let mut allocation = Vec::new();
+    for (improvement, capacity) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)] {
+        if p.improvements.contains(&improvement) && left > 0 {
+            let grain = left.min(capacity);
+            left -= grain;
+            allocation.push(BakeAllocation { improvement, grain });
+        }
+    }
+    if left > 0 {
+        let card = p
+            .improvements
+            .iter()
+            .copied()
+            .find(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
+            .or_else(|| {
+                p.improvements
+                    .iter()
+                    .copied()
+                    .find(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
+            })
+            .ok_or("no baking improvement available")?;
+        allocation.push(BakeAllocation {
+            improvement: card,
+            grain: left,
+        });
+    }
+    let grain_baked = allocation.iter().map(|a| a.grain).sum();
+    // Food is measured from the canonical `bake_allocated` rates rather than
+    // re-deriving them, so the two can never drift apart.
+    let food_before = p.supply.get(Good::Food);
+    bake_allocated(p, &allocation)?;
+    let food_baked = p.supply.get(Good::Food) - food_before;
+    Ok((grain_baked, food_baked))
+}
