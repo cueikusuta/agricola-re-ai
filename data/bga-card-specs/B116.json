@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "in_progress",
-    "notes": "Verified against BGA wiki card page. On play: 1 wood. Each time empty Reed Bed cumulative space gets reed: 1 wood."
+    "implementation_status": "implemented",
+    "notes": "Verified against BGA wiki card page. On play: 1 wood. Each time empty Reed Bed cumulative space gets reed: 1 wood. (Implemented: on-play wood 1 + Reed-Bank-received-reed wood 1 (StartRoundGainIfReedBedReceivedReed). tests/ch07_round_start_phase_cards.rs)"
   }
 }

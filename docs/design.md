@@ -38,6 +38,14 @@
 - 公式カード原文・画像は収録せず、実装済みカードの定義のみを扱う。
 
 ### M6：A/Bカード効果と人間の手動詳細操作（2026-11-05決定）
+
+実装を追うときは次の順に参照する。
+
+1. [engine.rs](../src/engine.rs) がゲームの操作と状態遷移を管理する。[engine/](../src/engine/) には建設・改築（construction）、柵と牧場（fencing）、動物配置（animals）、パン焼き（baking）の処理がある。
+2. [dispatch.rs](../src/card_events/dispatch.rs) がイベントごとの処理を開始し、[card_events.rs](../src/card_events.rs) が順序・使用上限・中断と再開を管理する。発火条件は [conditions.rs](../src/card_events/conditions.rs) にある。
+3. 通常の走査と順序選択後の実行は [resolve.rs](../src/card_events/resolve.rs) の同じ分岐を通る。経路固有の処理は `ResolutionRoute` で区別する。個々の効果は [card_events/](../src/card_events/) の on_play、worker、round、harvest と親モジュールにある。legacy はテスト専用。
+4. [cards/mod.rs](../src/cards/mod.rs) の予測処理と実行処理の双方が同じ資源計算を使う場合は、A006 の `gain_per_matching_improvement` と[両経路の比較テスト](../tests/a006_storage_barn.rs)を参照する。
+
 - Revised 2016の基本パックA/Bの96枚を即時／常時／終了時得点／複雑に分類する。同じイベント・フックで処理できる単純カードをパターン単位でIssue化し、カードごとの効果テストを付ける。
 - 2人戦の実装済みカードだけで7職業＋7小改善を両者に配れるモードを用意し、未実装カードは混ぜない。3〜4人用の完備したカードプールは定義数が足りるまで提供しない。
 - 人間による柵、畑、種まき、家畜配置、部屋、改築、改善購入、職業・小改善、任意食料変換、収穫の給餌・工房・繁殖の詳細入力を追加する。人間の詳細をSimpleDetailsで強制的に自動生成しない。CPU用のSimpleDetailsは維持する。

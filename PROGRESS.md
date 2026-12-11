@@ -34,6 +34,7 @@
 - Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py --report /tmp/catalog-report.json`）はいずれも errors 0 を確認。
 - 次の作業: 本章のコミットを push し、PR を作成する（マージしない）。
 
+
 # 作業の現在地 — Freebuff on_play 獲得カード実装
 
 ## 依頼と範囲
@@ -176,3 +177,31 @@ E056 E060 E065 E124 E125 E155 E157 E165 E167
 | E157 | 使用権利人 | effects.0.amount: the count source for 'all occupations in play by any player, excluding this card' is not established (nearest: own-only 'occupation' count; B099 uses 'own_occupations_after_this_card')<br>effects.0.conditions: 'first occupation' expressed as occupation_count n=0 evaluated before this card enters play; the predicate has precedent in prerequisites but its use as an effect condition with timing 'before this card' is not established | https://agricola.cloudfree.jp/?p=2596<br>https://agricola.cloudfree.jp/cardlist_en/ |
 | E165 | 熟練猟師 | effects.1.conditions: using improvement_played_from_hand with kind=major follows E018's pattern (kind=minor) and B103's precedent for 'kind: major' in declined_improvement; however 'builds a major improvement' via the Major Improvement action may not fully map to 'played from hand', so the condition may need a dedicated predicate 'improvement_is_major' | https://agricola.cloudfree.jp/?p=2588<br>https://agricola.cloudfree.jp/cardlist_en/ |
 | E167 | 酪農家 | effects.0.steps[0]: 'each player chooses' — the decision belongs to each affected player (decision_owner affected_player has no usage precedent; E009-style choices are made by the owner)<br>effects.0: the resolution order of the players' independent choices and whether they are simultaneous or sequential needs definition | https://agricola.cloudfree.jp/?p=2586<br>https://agricola.cloudfree.jp/cardlist_en/ |
+
+
+## DeepAI — 実装×仕様JSON 突合監査（ブランチ `research/deepai-impl-spec-audit`）
+
+対象 `origin/main` = `89c38ab`。main にマージ済みの実装カード **77枚**（A29/B21/C10/D8/E9）を
+`registry::build_default_registry()` から同定し、仕様JSON・実装・テスト契約を突き合わせる。
+
+- 監査方針・対象同定手順・判定基準・全77枚のサマリ・横断所見・人間チェックリスト:
+  `docs/impl-spec-audit.md`
+- 章ごとの結果: `result-deepai-impl-spec-audit.md`（区切りごとに追記）
+- 章ブランチ（すべて基底 `research/deepai-impl-spec-audit` から分岐）:
+  - 第1章 A帯: `research/deepai-impl-spec-audit-A`
+  - 第2章 B帯: `research/deepai-impl-spec-audit-B`
+  - 第3章 C帯: `research/deepai-impl-spec-audit-C`
+  - 第4章 D帯: `research/deepai-impl-spec-audit-D`
+  - 第5章 E帯: `research/deepai-impl-spec-audit-E`
+
+### 現在地
+
+- [x] 基底: 監査方針・対象同定（77枚）・全体サマリ・横断所見・質問チェックリスト
+- [ ] 第1章 A帯（29枚）
+- [x] 第2章 B帯（21枚）: B050（印刷点1）・B061（前提 職業3）を修正（PR作成）
+- [ ] 第3章 C帯（10枚）
+- [ ] 第4章 D帯（8枚）
+- [ ] 第5章 E帯（9枚）
+
+再開するときは、この「現在地」と `result-deepai-impl-spec-audit.md` の末尾の章から続ける。
+
