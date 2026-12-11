@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C136 entry; effect semantics confirmed"
       }
     ]
   },
@@ -157,7 +151,10 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1: global end-scoring award (+3 pts to each player tied for highest single-pasture capacity) lacks all-players max-comparison target/predicate (rule semantics confirmed in docs/rule-decisions.md)"
+      "effects: exact calculation of 'rounds remaining' at time of play",
+      "effects: whether wood gains are 2/3/4 for 3+/6+/9+ rounds remaining",
+      "effects: exact definition of 'animal capacity' (pastures + stables + other?)",
+      "effects: tie-breaking for highest capacity"
     ],
     "test_case_ids": [
       "C136-normal",
@@ -165,9 +162,9 @@
       "C136-late-play",
       "C136-scoring-highest-capacity"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: single-tier wood 2/3/4 for 3/6/9 complete rounds left; at scoring each player tied for a pasture of highest capacity gets 3 pts. Kept needs_resolution due to global comparison vocabulary gap."
+    "notes": "On play: gain wood based on rounds remaining (2/3/4 for 3+/6+/9+ rounds). At scoring: player(s) with highest animal capacity gain 3 bonus points. Not available in 2-player games."
   }
 }

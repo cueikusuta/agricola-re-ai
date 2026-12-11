@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -101,7 +95,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時の所有大進歩枚数1/2/3/4以上に応じた単一段階報酬テーブル（tiered_gain_by_count: 2/3/4/5葦）が語彙に未定義"
+      "effects[0].steps: conditional gain based on major improvement count needs formal parameterization - single step with conditional amount or multiple mutually exclusive steps",
+      "effects[0].steps: whether major improvements counting includes those just played this action"
     ],
     "test_case_ids": [
       "D145-0-mi-0-reed",
@@ -113,6 +108,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に所有している大進歩が1/2/3/4枚以上で、それぞれ葦2/3/4/5を単一段階で得る。残課題は段階報酬テーブル語彙不足のみ。"
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: On play, gain reed based on major improvements: 1 MI=2, 2 MI=3, 3 MI=4, 4 MI=5 reed. Effect formalization needs resolution."
   }
 }

@@ -181,40 +181,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E063 鉄窯 (Iron Oven): cost 3 stone, 2 points. While in play, the
-        // owner's Bake Bread action converts grain at 1 grain -> 6 food
-        // (before_bake_bread exchange, replaces the normal conversion).
-        CardDefinition {
-            use_limit: None,
-            id: "E063".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Stone, 3)],
-            points: 2,
-            effects: vec![CardEffect::BeforeBakeBread {
-                give: Good::Grain,
-                give_amount: 1,
-                receive: Good::Food,
-                receive_amount: 6,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E064 簡易窯 (Simple Oven): cost 2 clay, 1 point. While in play, the
-        // owner's Bake Bread action converts grain at 1 grain -> 3 food
-        // (before_bake_bread exchange, replaces the normal conversion).
-        CardDefinition {
-            use_limit: None,
-            id: "E064".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 2)],
-            points: 1,
-            effects: vec![CardEffect::BeforeBakeBread {
-                give: Good::Grain,
-                give_amount: 1,
-                receive: Good::Food,
-                receive_amount: 3,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // E055 石の堰 (Stone Weir): cost 1 stone, 1 bonus point, prerequisites
         // 2 occupations. Each time the owner uses the Fishing accumulation
         // space with 0/1/2/3 food standing on it, gain an additional 4/3/2/1
@@ -262,6 +228,40 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 1,
                 cap: 4,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E063 鉄窯 (Iron Oven): cost 3 stone, 2 points. While in play, the
+        // owner's Bake Bread action converts grain at 1 grain -> 6 food
+        // (before_bake_bread exchange, replaces the normal conversion).
+        CardDefinition {
+            use_limit: None,
+            id: "E063".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 3)],
+            points: 2,
+            effects: vec![CardEffect::BeforeBakeBread {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 6,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E064 簡易窯 (Simple Oven): cost 2 clay, 1 point. While in play, the
+        // owner's Bake Bread action converts grain at 1 grain -> 3 food
+        // (before_bake_bread exchange, replaces the normal conversion).
+        CardDefinition {
+            use_limit: None,
+            id: "E064".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2)],
+            points: 1,
+            effects: vec![CardEffect::BeforeBakeBread {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 3,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

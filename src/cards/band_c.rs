@@ -1,7 +1,7 @@
 //! C-deck band card definitions.
 use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
-    CountKind, FeedingExchangeOption, HarvestFieldRule,
+    CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -34,23 +34,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
-        // C048 農園 (Farmstead): cost 0, minor improvement, 0 points.
-        // Prerequisite: 1+ occupation played. After each action that uses at
-        // least one unused farmyard space, gain 1 food.
-        card(
-            "C048",
-            minor,
-            vec![],
-            vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumOccupations(1),
-                },
-                CardEffect::AfterWorkerSpaceGainIfUnusedUsed {
-                    good: Good::Food,
-                    amount: 1,
-                },
-            ],
-        ),
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
@@ -190,30 +173,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // C084 ライ麦飼料 (Perennial Rye): minor improvement, cost 1 food,
-        // prerequisite 2 occupations, 0 points. At the end of each round
-        // WITHOUT a harvest, the owner may pay 1 grain (from the supply —
-        // unlike A084 穀物飼料 the field grain cannot be used) to breed
-        // exactly one eligible species (1 offspring). This is not a breeding
-        // phase. The engine resolves the printed "may" greedily: it fires
-        // whenever the owner can pay and has at least one breedable species
-        // (>=2 animals and room for one more); species are picked in the
-        // fixed order sheep -> boar -> cattle. The card text lives in
-        // data/bga-card-specs/C084.json.
-        card(
-            "C084",
-            minor,
-            vec![(Good::Food, 1)],
-            vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumOccupations(2),
-                },
-                CardEffect::SpecialBreed {
-                    grain: 1,
-                    allow_field_grain: false,
-                },
-            ],
-        ),
         // C147 牛の飼育士 (Cowherd): occupation, 0 points, each time owner uses CattleMarket gain 1 cattle.
         card(
             "C147",
@@ -285,24 +244,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         },
         // C059 シュナップス蒸留所 (Schnapps Distillery): cost 2 stone and 1
         // vegetable, 2 printed points; in each feeding phase the owner may
-        // cook 1 vegetable into 5 food (BGA spec C059). The end-game scoring
-        // half (1 point at 5 vegetables, 2 at 6) is not yet wired to the
-        // runtime scorer and is tracked as follow-up work.
+        // cook 1 vegetable into 5 food (BGA spec C059). At end scoring, 1
+        // bonus point for the 5th vegetable and 1 more for the 6th
+        // (VegetablesFifthSixth; BGA spec C059 end_scoring threshold_table).
         CardDefinition {
             use_limit: None,
             id: "C059".to_owned(),
             kind: minor,
             cost: vec![(Good::Stone, 2), (Good::Vegetable, 1)],
             points: 2,
-            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                options: vec![FeedingExchangeOption {
-                    give: vec![(Good::Vegetable, 1)],
-                    take_field_grain: false,
-                    receive_food: 5,
-                    receive_points: 0,
-                    receive_animal: false,
-                }],
-            }],
+            effects: vec![
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        take_field_grain: false,
+                        receive_food: 5,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::VegetablesFifthSixth,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C063 クラフトビール醸造所 (Craft Brewery): cost 2 wood and 1 clay;
@@ -391,19 +355,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C008 植物性肥料 (Plant Fertilizer): free, 0 points; on play every
-        // field holding exactly one good immediately gets one more good of the
-        // same type, then the card is passed to the left neighbor's hand
-        // (PostPlayPassLeft, same encoding as C006/C007).
-        card(
-            "C008",
-            minor,
-            vec![],
-            vec![
-                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
-                CardEffect::PostPlayPassLeft,
-            ],
-        ),
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward
         // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
@@ -431,7 +382,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         },
     ]
 }
-
 #[cfg(test)]
 mod verified_band_c_tests {
     use super::super::*;
@@ -1076,138 +1026,6 @@ mod verified_band_c_tests {
         assert!(result.is_err(), "C017 should fail with >3 fields");
     }
 
-    #[test]
-    fn c008_adds_one_good_to_each_single_good_field() {
-        let set = set();
-        let mut p = Player::new(0, 0);
-        // C008-normal setup: a grain field holding exactly one good, a
-        // vegetable field holding exactly one good, a fallow field and a
-        // two-goods grain field.
-        p.farm[1].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 1,
-        };
-        p.farm[2].tile = Tile::Field {
-            crop: Some(Crop::Vegetable),
-            remaining: 1,
-        };
-        p.farm[3].tile = Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
-        p.farm[4].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 2,
-        };
-        let mut hand = vec!["C008".to_string()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "C008",
-            CardKind::MinorImprovement,
-            0,
-            0,
-        )
-        .unwrap();
-        // One-goods fields grew to two of their OWN crop.
-        assert_eq!(p.farm[1].tile, field(Some(Crop::Grain), 2));
-        assert_eq!(p.farm[2].tile, field(Some(Crop::Vegetable), 2));
-        // Fallow and multi-goods fields are untouched.
-        assert_eq!(p.farm[3].tile, field(None, 0));
-        assert_eq!(p.farm[4].tile, field(Some(Crop::Grain), 2));
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.vegetable, 0);
-    }
-
-    /// Boundary (C008-zero): a farm with no single-good field is a legal play
-    /// that fertilizes nothing (no cost, no failure).
-    #[test]
-    fn c008_zero_single_good_fields_is_a_legal_no_op() {
-        let set = set();
-        let mut p = Player::new(0, 0);
-        p.farm[1].tile = field(None, 0);
-        p.farm[2].tile = field(Some(Crop::Grain), 3);
-        let mut hand = vec!["C008".to_string()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "C008",
-            CardKind::MinorImprovement,
-            0,
-            0,
-        )
-        .unwrap();
-        assert_eq!(p.farm[1].tile, field(None, 0));
-        assert_eq!(p.farm[2].tile, field(Some(Crop::Grain), 3));
-    }
-
-    #[test]
-    fn c008_definition_costs_nothing_and_prints_pass_left() {
-        let set = set();
-        let card = set.definition("C008").unwrap();
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-        assert_eq!(
-            card.effects,
-            vec![
-                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
-                CardEffect::PostPlayPassLeft,
-            ]
-        );
-        assert!(crate::card_zones::card_passes_left(card));
-        let preset = verified_basic_card_set(2).unwrap();
-        assert!(preset.definition("C008").is_none());
-    }
-
-    /// C008-pass-left: on the production path the card leaves the owner's
-    /// played area for the left neighbor's hand (two players: seat 1).
-    #[test]
-    fn c008_production_path_fertilizes_and_passes_left() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, Space};
-
-        let set = CardSet {
-            definitions: production_definitions(),
-        };
-        let mut game = Game::with_cards_and_hands(
-            Config {
-                seed: 7, // round 1 reveals the Major Improvement space
-                ..Config::default()
-            },
-            set,
-            production_hands("C008"),
-        )
-        .unwrap();
-        {
-            let p = &mut game.public.players[0];
-            p.farm[1].tile = field(Some(Crop::Grain), 1);
-            p.farm[2].tile = field(Some(Crop::Vegetable), 1);
-        }
-        let action = Action {
-            space: Space::MajorImprovement,
-            detail: Detail::PlayMinor {
-                card_id: "C008".into(),
-            },
-        };
-        game.validate_action(&action).unwrap();
-        game.apply(action).unwrap();
-
-        let owner = &game.public.players[0];
-        assert_eq!(owner.farm[1].tile, field(Some(Crop::Grain), 2));
-        assert_eq!(owner.farm[2].tile, field(Some(Crop::Vegetable), 2));
-        assert!(
-            !owner.played_cards.iter().any(|c| c == "C008"),
-            "C008 must not stay in front of the owner"
-        );
-        assert!(
-            game.cards.hands[1].iter().any(|c| c == "C008"),
-            "C008 must be in the left neighbor's hand"
-        );
-    }
-
     /// Pad the verified band-C pool up to the validated deck size (7 cards
     /// of each kind per player) with inert dummy definitions so the contract
     /// cases can drive the production `Game::apply` path.
@@ -1294,18 +1112,12 @@ mod verified_band_c_tests {
         // being hard-coded: main keeps adding band-C cards (C083/C147), which
         // shrinks the pool the top-up in `production_definitions` generates.
         let mut minors0: Vec<String> = vec![focus.to_string()];
+        let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
-        // Split the real band-C minors across the two seats: seat 0 already
-        // holds the focus card, so it takes up to six more and seat 1 takes
-        // up to seven. Each seat holds at most seven cards, so now that the
-        // band-C pool exceeds 14, any real band-C minor beyond the deal stays
-        // out of both starting hands (dealt deterministically in definition
-        // order; main keeps adding band-C cards such as C058/C048).
-        let take_minors = band_minors.len().saturating_sub(1).saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(take_minors));
-        let mut minors1: Vec<String> = minors.take(7).collect();
+        minors0.extend(minors.by_ref().take(4));
+        minors1.extend(minors);
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
@@ -1764,5 +1576,32 @@ mod verified_band_c_tests {
             },
         };
         assert!(game.apply(action).is_err());
+    }
+
+    /// C059 end-game scoring: the 5th vegetable scores 1 point and the 6th
+    /// another (1 at 5+, 2 at 6+); fewer than 5 scores nothing.
+    #[test]
+    fn c059_end_game_scores_fifth_and_sixth_vegetable() {
+        let set = set();
+        let score_with_veg = |vegetables: u32| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C059".into());
+            p.supply.vegetable = vegetables;
+            end_game_bonus(&set, &p)
+        };
+        assert_eq!(score_with_veg(0), 0);
+        assert_eq!(score_with_veg(4), 0, "4 vegetables: no bonus");
+        assert_eq!(score_with_veg(5), 1, "5th vegetable: 1 point");
+        assert_eq!(score_with_veg(6), 2, "6th vegetable: 2 points total");
+        assert_eq!(score_with_veg(9), 2, "extra vegetables add nothing");
+    }
+
+    /// C059 has no end-game bonus when it is not in the played area.
+    #[test]
+    fn c059_end_game_requires_owned_card() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.supply.vegetable = 6;
+        assert_eq!(end_game_bonus(&set, &p), 0);
     }
 }

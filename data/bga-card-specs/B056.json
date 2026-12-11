@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B056 entry; 'four action spaces above Fishing' refers to Round 1 space, Forest, Clay Pit, and Reed Bank on the standard main board"
       }
     ]
   },
@@ -77,7 +71,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use one of the four action spaces above Fishing on the main board (Round 1 action space card, Forest, Clay Pit, Reed Bank), gain 1 additional food."
+      "notes": "Each time you use one of the four action spaces above the Fishing accumulation space, gain 1 additional food."
     }
   ],
   "post_play": {
@@ -86,15 +80,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: identifying the dynamically shuffled Round 1 action space card by board position (alongside forest, clay_pit, reed_bank) has no established vocabulary (4-space set resolved in docs/rule-decisions.md)"
+      "play.prerequisites: 'worker_on_space fishing' means a family member is currently on the Fishing space; modeled using precedent E029 'worker_on_space day_laborer'",
+      "effects.0.conditions: the four action spaces above Fishing are not named by the wiki; the BGA board layout has 3-6 spaces above Fishing depending on player count; the exact four-space set is unresolved"
     ],
     "test_case_ids": [
       "B056-prereq-ok",
       "B056-prereq-fail"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Four spaces above Fishing confirmed on standard 1-4p board: Round 1 action space card, Forest, Clay Pit, and Reed Bank. Kept needs_resolution because dynamic Round 1 board-position reference lacks vocabulary."
+    "notes": "Free cost; prereq a family member on Fishing. Each use of one of the four action spaces above Fishing grants +1 food. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

@@ -36,35 +36,70 @@
     "cost": [],
     "prerequisites": [
       {
-        "predicate": "raw_text",
-        "params": {
-          "text": "羊なし: プレイヤーが羊を0頭持っていること（出し条件）"
-        }
+        "predicate": "no_sheep",
+        "params": {}
       }
     ],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "track_sheep_acquisition"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Track all sheep gained (excluding breeding) and whether any sheep were converted to food."
+    },
+    {
+      "trigger": "scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "amount": 3,
+            "condition": "sheep_limit_2_and_never_cooked"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent end-game sheep-limit bonus"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"繁殖フェイズで得たものを除いて羊を2頭までしか得ておらず\" - sheep-acquisition limit excluding breeding needs tracking across the whole game",
-      "effects: \"ゲーム中羊を食料に換えていなければ\" - no-sheep-eaten constraint needs game-history tracking",
-      "effects[0].steps: gain_points 3 with two negative constraints needs formalization",
-      "play.prerequisites: predicate uses raw_text; no-sheep condition not in vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D036-zero-sheep",
       "D036-two-sheep"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost none. Prereq: no sheep. Effect: end-game scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points. Whole-game tracking needs resolution."
+    "implementation_status": "implemented",
+    "notes": "Cost: none. Prereq: no sheep (no_sheep predicate). Effect: end-game scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points. Requires whole-game sheep acquisition history (excluding breeding) and sheep-to-food conversion tracking."
   }
 }

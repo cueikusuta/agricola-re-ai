@@ -30,12 +30,6 @@
         "checked_on": "2026-11-24",
         "page_version": null,
         "note": "English list page cross-check"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C036 entry: Immediately after each time you use a clay accumulation space, exchange 1 clay for 1 bonus point and place the clay on the space."
       }
     ]
   },
@@ -49,10 +43,11 @@
     ],
     "prerequisites": [
       {
-        "predicate": "occupation_count",
+        "predicate": "occupations_played_count",
         "params": {
-          "n": 1
-        }
+          "count": 1
+        },
+        "negate": false
       }
     ],
     "printed_points": 0,
@@ -60,36 +55,20 @@
   },
   "effects": [
     {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "spaces": [
-              "clay_pit",
-              "hollow"
-            ]
-          }
-        }
-      ],
+      "trigger": "after_brick_accumulation_used",
+      "conditions": [],
       "steps": [
         {
           "operation": "exchange",
           "target": "owner",
           "params": {
-            "give": [
-              {
-                "good": "clay",
-                "amount": 1
-              }
-            ],
-            "receive": [
-              {
-                "good": "points",
-                "amount": 1
-              }
-            ],
-            "return_to": "accumulation_space"
+            "give": {
+              "brick": 1
+            },
+            "receive": {
+              "points": 1,
+              "brick_accumulation": 1
+            }
           }
         }
       ],
@@ -99,7 +78,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "After using a clay accumulation space, may exchange 1 clay for 1 bonus point; the clay is placed on the accumulation space."
+      "notes": "After using brick accumulation space, may exchange 1 brick for 1 bonus point. The brick is placed on the accumulation space."
     }
   ],
   "post_play": {
@@ -114,7 +93,7 @@
       "C036-legal-play"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-24",
     "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3053"
   }

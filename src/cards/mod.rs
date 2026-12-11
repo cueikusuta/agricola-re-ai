@@ -22,7 +22,6 @@ mod band_b;
 mod band_c;
 mod band_d;
 mod band_e;
-mod play_constraint;
 mod presets;
 
 pub use after_worker_space::*;
@@ -31,7 +30,6 @@ pub use band_b::*;
 pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
-pub use play_constraint::*;
 pub use presets::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -705,6 +703,21 @@ pub enum CardEffect {
         threshold: u32,
         amount: u32,
     },
+    /// A006 納屋 (Storage Barn): on play, gain 1 of the good paired with
+    /// each paired major improvement the owner already owns — the printed
+    /// 「大きい進歩の井戸、家具製作所、製陶所、カゴ製作所のいずれかがあれば、
+    /// すぐに石材、木材、レンガ、葦の対応する1つをそれぞれ得る」 is the
+    /// spec's `gain_matching_improvement` pair list (Well→stone,
+    /// Joinery→wood, Pottery→clay, Basketmaker's Workshop→reed). Judged
+    /// against the owner's built majors (`Player::improvements`) at play
+    /// time: every owned pair grants exactly 1 of its good, unowned pairs
+    /// and other improvements (fireplaces, ovens) grant nothing. Mandatory
+    /// (spec `optional: false`), so no choice/decline branch exists.
+    /// Mirrored by `apply_on_play_effects` and the play dispatcher's
+    /// Before scan. Spec: data/bga-card-specs/A006.json.
+    OnPlayGainPerMatchingImprovement {
+        pairs: Vec<(Improvement, Good)>,
+    },
     /// D054 マスの池 (Trout Pool): at each round start, if the `space`
     /// accumulation holds at least `min`, gain `amount` of `good` from the
     /// general supply. Unlike A049 営巣地 (`StartRoundGainIfAccumulationGrew`)
@@ -834,6 +847,24 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
+    /// A040 陶工の中庭 (Potter's Yard): place 1 clay on every unused farm
+    /// space. The clay is taken (into the owner's supply) when the space is
+    /// used; see `engine::take_clay_from_cells`.
+    PlaceClayOnUnusedFarmyard,
+    /// E096 長老 (Elder): this occupation may be played at the start of round
+    /// 1's labour phase without placing a person. It has no other effect, so
+    /// the handler is a marker only (the free-play timing itself is not yet
+    /// expressible in the engine's action vocabulary).
+    FreePlayRoundOneLaborStart,
+    /// E033 ビーバーの巣 (Beaver Colony), second half: +1 bonus point each
+    /// time the owner gains reeds from an action space.
+    AfterWorkerBonusPoints {
+        space: Option<Space>,
+        amount: u32,
+    },
+    /// B149 屋外飼育人 (Open Air Farmer): remove 3 stables from the farm, pay
+    /// 2 wood, and build one pasture covering exactly 2 farm spaces.
+    OpenAirFarmer,
     /// D007 三つ又の矛 (Trident): on play, gain `amount` of `good` when the
     /// current round is exactly `round`. Four effects express the printed
     /// round/food table (3/6/9/12 -> 3/4/5/6); the play-time condition scan
@@ -988,17 +1019,6 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// C008 植物性肥料 (Plant Fertilizer): on play, every one of the owner's
-    /// fields holding exactly one good immediately gets one more good of the
-    /// SAME type (BGA spec `add_good_to_single_good_fields`, `same_type:
-    /// true`). The owner's own farm is the only state the effect reads, so
-    /// the hand-less `apply_on_play_effects` projection applies it exactly
-    /// like the play dispatcher's Before phase. Appended at the enum tail so
-    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
-    /// stay byte-identical.
-    OnPlayAddGoodToSingleGoodFields {
-        amount: u32,
-    },
     /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
     /// round spaces and record them on the owner
@@ -1031,8 +1051,9 @@ pub enum CardEffect {
     },
     /// Round-start half of [`CardEffect::OnPlayPlaceOnRoundSpaces`]: at each
     /// round start, collect everything THIS card placed on the current
-    /// round's space. Goods go to the owner's supply (spec: 得る); a field
-    /// tile is plowed with the engine's deterministic placement policy
+    /// round's space. Goods go to the owner's supply, animals use the
+    /// deterministic animal-placement policy, and a field tile is plowed with
+    /// the engine's deterministic placement policy
     /// (`Player::plow_field`, the same first-legal-cell rule
     /// `engine::auto_plow_fields` documents) and a farm with no legal cell
     /// keeps the printed "may" by simply plowing nothing.
@@ -1047,141 +1068,200 @@ pub enum CardEffect {
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
-    /// A120 レンガ大工 (Clay Hut Builder): once per game, at the end of a
-    /// renovation that leaves the house no longer wooden (the spec's
-    /// `after_renovation` trigger with the negated `house_is: wood`
-    /// condition), place `amount` of `good` on each of the next `rounds`
-    /// round spaces and collect it when each of those rounds starts.
-    ///
-    /// This is the renovation-triggered placement half of the same
-    /// `place_on_round_spaces` mechanism `OnPlayPlaceOnRoundSpaces` drives
-    /// from a card play: both write the owner's public schedule
-    /// ([`crate::model::Player::round_space_deliveries`]) and both are paid
-    /// out by [`CardEffect::StartRoundCollectOwnRoundSpace`], so the two
-    /// cards never consume each other's markers. The engine drops rounds
-    /// past the last one (14), so a late renovation simply schedules fewer
-    /// rounds. Appended at the enum tail so existing serde variants,
-    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
-    AfterRenovationPlaceOnRoundSpaces {
+    /// B041 ハウベルグ (Hauberg): on play, the owner chooses which payload
+    /// starts a four-round alternating sequence. The engine converts this
+    /// choice metadata into `OnPlayPlaceOnRoundSpaces` before dispatch. The
+    /// corresponding action detail is `PlayMinorRoundSpaceOrder`; the card
+    /// remains a single definition. Appended to keep existing serialized
+    /// effect variants stable.
+    OnPlayPlaceAlternatingPayloads {
+        rounds: u8,
+        first: RoundSpacePayload,
+        second: RoundSpacePayload,
+    },
+    /// A161 菜園の世話人: after the owner uses an accumulation space, gain
+    /// `amount` of `good` if an earlier-used accumulation space in this work
+    /// phase carries the same kind of goods. The generic relation is evaluated
+    /// against `Space::accumulation()` rather than enumerating board spaces.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` remain stable.
+    AfterWorkerGainIfSameGoodAccumulationUsed {
         good: Good,
         amount: u32,
-        rounds: u8,
     },
-    /// C084 ライ麦飼料 (Perennial Rye) family (A084 穀物飼料 / D167 family):
-    /// at the end of each round WITHOUT a harvest, the owner may pay `grain`
-    /// grain to breed exactly one eligible species (1 offspring). This is
-    /// NOT a breeding phase: nothing here reads or triggers breeding-phase
-    /// logic, and each call breeds at most one species. Eligibility mirrors
-    /// the normal breeding conditions (>=2 animals of the species plus room
-    /// for one more). With `allow_field_grain` (A084 only) the grain may be
-    /// taken from grain standing in the fields; C084 pays from the supply
-    /// only. D167 pays no grain at all (`grain` = 0).
-    ///
-    /// Fired by the round-end dispatcher (`EventKind::RoundEnd`) with the
-    /// `round_has_no_harvest` gate inside the condition scan. Appended at
-    /// the enum tail so existing serde variants, saved-game bytes and
-    /// `CardSet::content_hash` stay byte-identical.
-    SpecialBreed {
-        grain: u32,
-        allow_field_grain: bool,
+    /// Reusable `after_renovation` + `predicate: round_in` (+ optional
+    /// `house_is` and `once_per_game`) effect (e.g., B134 名家録の編纂者 /
+    /// Housebook Master). Fires when the owner completes a renovation in a
+    /// round matching `rounds` (and into `house` if specified), granting
+    /// `goods` and/or `points` (`Player::bonus_points`).
+    AfterRenovationInRounds {
+        rounds: RoundFilter,
+        house: Option<House>,
+        goods: Vec<(Good, u32)>,
+        points: u32,
+        once_per_game: bool,
     },
-    /// A041 キッチンスライサー (Vegetable Slicer): each time the owner
-    /// upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
-    /// (Hearth4/Hearth5), immediately gain `wood` wood and `vegetable`
-    /// vegetables (printed card: 2 wood + 1 vegetable). Not retroactive:
-    /// the gain fires only on the upgrade event, never for a hearth
-    /// already owned when this card is played. Fired from the existing
-    /// clay-construction After scan (`EventKind::ClayConstruction`); the
-    /// handler detects the upgrade by comparing the pre-action player
-    /// snapshot's improvements with the post-action set (a fireplace
-    /// present before and gone now, a hearth present now and absent
-    /// before), so no new event kind or event field is added. Appended at
-    /// the enum tail so existing serde variants, saved-game bytes and
-    /// `CardSet::content_hash` stay byte-identical.
-    AfterFireplaceUpgradeGain {
-        wood: u32,
-        vegetable: u32,
-    },
-    /// B134 名家録の編纂者 (Housebook Master): after the owner's renovation
-    /// ends at the stone house (the wood -> clay -> stone ladder makes that
-    /// at most once per game), gain `food` food and `points` bonus points
-    /// when the current round is within `min_round..=max_round`. The printed
-    /// table (rounds 1-11 -> 3 food + 3 points, round 12 -> 2/2, round 13 ->
-    /// 1/1, later rounds nothing) is expressed as three effects of this
-    /// variant whose round ranges partition the round axis, so exactly one
-    /// row resolves per renovation. Fired from the same ClayConstruction
-    /// After scan as [`CardEffect::AfterRenovationGain`]; the stone-house
-    /// gate and the round range are judged in the condition scan and
-    /// re-checked in the handler. Appended at the enum tail so existing
-    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
-    /// byte-identical.
-    AfterRenovationGainFoodAndPointsIfRoundInRange {
-        min_round: u8,
-        max_round: u8,
-        food: u32,
+    /// Reusable `on_play` + `predicate: round_in` effect: when played in a
+    /// round matching `rounds`, immediately grants `goods` and/or `points`.
+    OnPlayGainInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
         points: u32,
     },
-    /// A020 畝立て鋤 (Double-Turn Plow): on play, plow UP TO `fields`
-    /// fields, stopping when no legal cell remains (「畑2つまで耕せる」 —
-    /// a farm with fewer legal cells still plays the card, unlike
-    /// [`CardEffect::OnPlayPlowField`]'s exact placement). Adjacency
-    /// mirrors the Farmland action. Appended at the enum tail so existing
-    /// variants' serde bytes and content hashes stay identical.
-    OnPlayPlowUpToFields {
-        fields: u32,
-        adjacent: bool,
+    /// Reusable `round_start` + `predicate: round_in` effect: at the start of
+    /// each round matching `rounds`, grants `goods` and/or `points`.
+    StartRoundGainInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
     },
-    /// A054 信用貸し (Credit): at the end of each round WITHOUT a harvest,
-    /// pay `amount` food or take one begging marker when the stock cannot
-    /// cover it. Fired by the round-end dispatcher (`EventKind::RoundEnd`),
-    /// the same site as [`CardEffect::SpecialBreed`].
-    RoundEndPayFoodOrBegging {
-        amount: u32,
+    /// Reusable `after_worker_space` + `predicate: round_in` effect: after
+    /// using one of `spaces` (or any space if `spaces` is empty) in a round
+    /// matching `rounds`, grants `goods` and/or `points`.
+    AfterWorkerGainInRounds {
+        spaces: Vec<Space>,
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+        points: u32,
     },
-    /// B033 暖炉 (Mantlepiece): on play, gain `points_per_round` bonus
-    /// points per round that has not started yet (`14 - round`: the
-    /// current round is already running). Points accumulate in
-    /// `Player::bonus_points` (B132 precedent) and count at final scoring.
-    OnPlayGainPointsPerRemainingRound {
-        points_per_round: u32,
+    /// A149 House Artist: after the owner uses `space`, grant a Build Rooms
+    /// action that reduces the reed cost by `reed_discount_per_room` per room.
+    /// Appended to preserve the serialized order of existing effects.
+    AfterWorkerSpaceBuildRooms {
+        space: Space,
+        reed_discount_per_room: u32,
     },
-    /// E155 空想家 (Visionary), goods half: on play, gain `amount` of
-    /// `good` only when the current round is at most `max_round`
-    /// (「ラウンド4かその前に出したならば」). The round-window sibling of
-    /// [`CardEffect::OnPlayGainIfRound`].
-    OnPlayGainIfRoundAtMost {
-        max_round: u8,
-        good: Good,
-        amount: u32,
-    },
-    /// E155 空想家 (Visionary), animal half: on play, gain `amount` of
-    /// `animal` only when the current round is at most `max_round`.
-    /// Placement is derived like [`CardEffect::OnPlayGainAnimal`]
-    /// (overflow discarded, so the play never fails for lack of space).
-    OnPlayGainAnimalIfRoundAtMost {
-        max_round: u8,
-        animal: Animal,
-        amount: u32,
-    },
-    /// A073 農業用肥料: after the owner uses an action space and `n` or more
-    /// unused farmyard spaces became used in that same action, grant an extra
-    /// "sow" action to the owner's granted-action store. The granted action is
-    /// executed later through a free action (not a PendingDecision), so the
-    /// post-work chain never pauses on it. Granted only when `can_sow` holds
-    /// (an empty field and grain/vegetable in supply). Appended at the enum
-    /// tail so existing serde variants, saved-game bytes and
+    /// B070 新規購入 (New Purchase): before each round that ends with a
+    /// harvest starts, the owner may buy crops with food, at most 1 unit per
+    /// kind (printed: 2 food -> 1 grain, 4 food -> 1 vegetable). The offers
+    /// are carried as a list so the printed table stays a definition fact;
+    /// the round-start dispatch already knows the (new) round number, so the
+    /// "round has a harvest" gate is judged inside the handler. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
-    AfterWorkerSpaceGrantSow {
-        n: usize,
+    StartRoundBuyCropsIfHarvestRound {
+        offers: Vec<StartRoundPurchaseOffer>,
     },
-    /// C048 農園: after the owner uses an action space and at least one unused
-    /// farmyard space became used, gain `amount` of `good`. Fires once per such
-    /// action. Appended at the enum tail so existing serde variants,
-    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
-    AfterWorkerSpaceGainIfUnusedUsed {
+    /// B110 路面舗装工 (Pavior): each preparation-phase end (the engine's
+    /// round-start dispatch runs right after the accumulation refill, which
+    /// is the end of the preparation phase), if the owner holds at least 1
+    /// stone in stock, gain `amount` of `good` (printed: 1 food). In round
+    /// 14 the printed card grants `round14_amount` of `round14_good`
+    /// (1 vegetable) instead. Appended at the enum tail.
+    StartRoundGainIfStoneStock {
+        good: Good,
+        amount: u32,
+        round14_good: Good,
+        round14_amount: u32,
+    },
+    /// A096 受注生産職人 (Task Artisan): on play gain `amount` of `good`
+    /// (printed: 1 wood) plus one Minor Improvement action, and again each
+    /// time a NEW stone accumulation space (Western/Eastern Quarry round
+    /// card) is revealed in a preparation phase. The preparation half is
+    /// handled at the round-start dispatch: the space appears with the round
+    /// card revealed this round, so the handler reads
+    /// `PhaseTriggerData::revealed_round_cards`. Appended at the enum tail.
+    StartRoundGainIfStoneSpaceRevealed {
         good: Good,
         amount: u32,
     },
+    /// B116 岸辺の林業者 (Shoreforester): on play gain `amount` of `good`
+    /// (printed: 1 wood), and again each time the empty Reed Bank
+    /// accumulation space receives reeds in the preparation phase. The
+    /// engine refills every accumulation space once per round at `start_round`
+    /// before the dispatch, so "the standing count equals the per-round
+    /// refill" is exactly "the space was empty and received its goods this
+    /// round" (same reading as A049 営巣地's grew-this-round condition).
+    StartRoundGainIfReedBedReceivedReed {
+        good: Good,
+        amount: u32,
+    },
+    /// B089 馬手 (Groom): once the owner lives in a stone house, at the
+    /// start of each round they may build exactly 1 stable for `wood_cost`
+    /// wood. The round-start dispatch has no player-decision channel
+    /// (`Game::start_round` discards the dispatch Transition and rejects a
+    /// carried decision), so — like B009 むち / A001 雨除け — the engine
+    /// applies the printed build deterministically when the owner can pay
+    /// and a legal site exists, and does nothing otherwise. Appended at the
+    /// enum tail.
+    StartRoundBuildStableIfStoneHouse {
+        wood_cost: u32,
+    },
+    /// C103 青果商 (Green Grocer): at the start of each round the owner may
+    /// carry out exactly ONE of the printed exchanges (cattle/vegetable 1:1,
+    /// 2 sheep/1 vegetable, 2 food/1 grain — all in both directions). An
+    /// option is only available while the owner holds the goods it gives.
+    /// The round-start point has no player-decision channel, so the engine
+    /// resolves the first affordable option in printed order (a fixed engine
+    /// policy, same family as B009 むち); declining is represented by "no
+    /// option is affordable". Appended at the enum tail.
+    StartRoundChooseExchange {
+        options: Vec<StartRoundExchangeOption>,
+    },
+    /// E102 獲得者 (Acquirer): at the start of each round the owner may pay
+    /// food equal to their family size to buy 1 good of their choice from
+    /// the general supply (options in printed order; food is NOT on the
+    /// card's list). The purchase only happens while the supply holds that
+    /// much food, and a chosen animal must still fit on the farm. PR #490's
+    /// E102 fix is honored: an unaffordable payment spends nothing. The
+    /// round-start point has no player-decision channel, so the engine buys
+    /// the first printed option that is affordable and placeable (a fixed
+    /// engine policy, same family as B009 むち). Appended at the enum tail.
+    StartRoundBuyGoodForFamilyFood {
+        options: Vec<Good>,
+    },
+    /// A076 わら粘土 (Cob): at the start of each WORK phase (a distinct
+    /// later point than the round-start dispatch: the work phase begins once
+    /// the preparation phase is over and before the first worker is placed),
+    /// while the owner holds at least `require_amount` of `require_good`
+    /// (printed: 1 clay), they may exchange `give_amount` of `give` (1
+    /// grain) for the printed `receive` goods (2 clay + 1 food). Optional,
+    /// and the new work-phase-start dispatch has no player-decision channel
+    /// either, so the engine exchanges deterministically when the exchange
+    /// is possible (fixed engine policy, B009 むち family). Appended at the
+    /// enum tail.
+    WorkPhaseStartOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Vec<(Good, u32)>,
+        require_good: Good,
+        require_amount: u32,
+    },
+}
+
+/// Reusable predicate for `predicate: round_in` — checks whether the current
+/// round (`1..=14`) belongs to an explicit allowlist of rounds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundFilter {
+    pub rounds: Vec<u8>,
+}
+
+impl RoundFilter {
+    pub fn new(rounds: Vec<u8>) -> Self {
+        Self { rounds }
+    }
+
+    pub fn range(from: u8, to: u8) -> Self {
+        Self {
+            rounds: (from..=to).collect(),
+        }
+    }
+
+    pub fn matches(&self, round: u8) -> bool {
+        self.rounds.contains(&round)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.rounds.is_empty() {
+            return Err("round_in filter must not be empty".to_owned());
+        }
+        for &r in &self.rounds {
+            if !(1..=14).contains(&r) {
+                return Err(format!("round_in value {r} out of valid range 1..=14"));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
@@ -1290,6 +1370,37 @@ impl RoundSpaceTargets {
     }
 }
 
+/// One printed purchase offer of B070 新規購入 (New Purchase): pay
+/// `cost_food` food from the owner's stock to gain `gain_amount` of
+/// `gain_good`, at most once per harvest round (`max_per_type: 1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartRoundPurchaseOffer {
+    pub cost_food: u32,
+    pub gain_good: Good,
+    pub gain_amount: u32,
+}
+
+/// One printed exchange option of C103 青果商 (Green Grocer).
+///
+/// The animal half of the printed card is carried here too (cattle<->vegetable
+/// 1:1, 2 sheep<->1 vegetable, both directions) so the definition describes
+/// the printed card, but the round-start dispatch cannot carry the animal
+/// placement plan those exchanges need: the handler only resolves options
+/// whose goods are involved and skips an animal option (a recorded
+/// limitation rather than a guessed placement).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartRoundExchangeOption {
+    /// Goods the owner pays from their own supply.
+    pub give: Vec<(Good, u32)>,
+    /// Animals the owner pays from their own farm.
+    pub give_animals: Vec<(Animal, u32)>,
+    /// Goods the owner receives.
+    pub receive: Vec<(Good, u32)>,
+    /// Animals the owner receives (needs a placement plan the round-start
+    /// channel cannot carry).
+    pub receive_animals: Vec<(Animal, u32)>,
+}
+
 /// Resource type for on-play exchange effects. Can represent goods, animals, or points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1335,8 +1446,15 @@ impl CardEffect {
                 "harvest_field_points_if_farmyard_full"
             }
             CardEffect::AfterWorkerGainIfUsed { .. } => "after_worker_gain_if_used",
+            CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+                "after_worker_gain_if_same_good_accumulation_used"
+            }
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
+            CardEffect::AfterRenovationInRounds { .. } => "after_renovation_in_rounds",
+            CardEffect::OnPlayGainInRounds { .. } => "on_play_gain_in_rounds",
+            CardEffect::StartRoundGainInRounds { .. } => "start_round_gain_in_rounds",
+            CardEffect::AfterWorkerGainInRounds { .. } => "after_worker_gain_in_rounds",
             CardEffect::AfterHarvestBakeGain { .. } => "after_harvest_bake_gain",
             CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                 "start_round_gain_if_food_at_least_round"
@@ -1375,6 +1493,9 @@ impl CardEffect {
 
             CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
             CardEffect::OnPlayGainEachWithAtLeast { .. } => "on_play_gain_each_with_at_least",
+            CardEffect::OnPlayGainPerMatchingImprovement { .. } => {
+                "on_play_gain_per_matching_improvement"
+            }
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
@@ -1391,10 +1512,6 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
             CardEffect::BeforeBakeBread { .. } => "before_bake_bread",
-            CardEffect::AfterWorkerSpaceGrantSow { .. } => "after_worker_space_grant_sow",
-            CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
-                "after_worker_space_gain_if_unused_used"
-            }
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -1465,14 +1582,15 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationGain { .. } => "after_renovation_gain",
             CardEffect::AfterRenovationBuildStable { .. } => "after_renovation_build_stable",
-            CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
-                "after_renovation_gain_food_and_points_if_round_in_range"
-            }
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::PlaceClayOnUnusedFarmyard => "place_clay_on_unused_farmyard",
+            CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
+            CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
+            CardEffect::OpenAirFarmer => "open_air_farmer",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
@@ -1502,25 +1620,32 @@ impl CardEffect {
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
-            CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => {
-                "on_play_add_good_to_single_good_fields"
-            }
             // Round-space placement chapter (A019/A044/A047/B020/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
+            CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
+                "on_play_place_alternating_payloads"
+            }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
-            CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
-                "after_renovation_place_on_round_spaces"
+            CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
+                "start_round_buy_crops_if_harvest_round"
             }
-            CardEffect::SpecialBreed { .. } => "special_breed",
-            CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
-            CardEffect::OnPlayPlowUpToFields { .. } => "on_play_plow_up_to_fields",
-            CardEffect::RoundEndPayFoodOrBegging { .. } => "round_end_pay_food_or_begging",
-            CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
-                "on_play_gain_points_per_remaining_round"
+            CardEffect::StartRoundGainIfStoneStock { .. } => "start_round_gain_if_stone_stock",
+            CardEffect::StartRoundGainIfStoneSpaceRevealed { .. } => {
+                "start_round_gain_if_stone_space_revealed"
             }
-            CardEffect::OnPlayGainIfRoundAtMost { .. } => "on_play_gain_if_round_at_most",
-            CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
-                "on_play_gain_animal_if_round_at_most"
+            CardEffect::StartRoundGainIfReedBedReceivedReed { .. } => {
+                "start_round_gain_if_reed_bed_received_reed"
+            }
+            CardEffect::StartRoundBuildStableIfStoneHouse { .. } => {
+                "start_round_build_stable_if_stone_house"
+            }
+            CardEffect::StartRoundChooseExchange { .. } => "start_round_choose_exchange",
+            CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
+                "start_round_buy_good_for_family_food"
+            }
+            CardEffect::WorkPhaseStartOptionalExchange { .. } => {
+                "work_phase_start_optional_exchange"
             }
         }
     }
@@ -1618,16 +1743,34 @@ pub enum PassiveRule {
     MajorStoneDiscountByRooms,
     StoneDiscount(u32),
     HousingSpace(u8),
-    /// A016 踏み粘土 (Rammed Clay): while played, the owner may pay the
-    /// fence-building wood cost in clay instead (printed: "clay may replace
-    /// wood when building fences"). Stamped onto `Player` at play time by the
-    /// same passive paths as [`PassiveRule::FenceWoodDiscount`]; the engine,
-    /// evaluation and fence detail policies read the flag and apply the
-    /// substitution only to the NEW fence segments of one action, never to
-    /// existing fences, and never deducting from both wood and
-    /// clay. Appended at the enum tail so existing serde variants and
-    /// saved-game bytes are unchanged.
-    FenceMaterialSubstitution,
+    /// B038 建設予定地 (Future Building Site): unused farm spaces adjacent to
+    /// the house are locked until every other farm space is used.
+    FutureBuildingSite,
+    /// B030 棒杭柵 (Wood Palisades): perimeter fence spots accept 2 wood from
+    /// stock per fence (each is worth 1 bonus point).
+    PalisadePerimeterFences,
+    /// E016 茨の垣根 (Briar Hedge): fences on the farm perimeter cost no wood.
+    FreeOuterEdgeFences,
+    /// C016 畑の柵 (Field Fences): the next fencing action builds fences
+    /// adjacent to field tiles for free (one-shot).
+    FreeFieldFencesOnce,
+    /// C132 こけら葺き職人 (Timber Shingle Maker): wood may be placed on rooms
+    /// when renovating to a stone house.
+    TimberShingleMaker,
+    /// E033 ビーバーの巣 (Beaver Colony): one pasture with a stable must stay
+    /// empty of animals until game end.
+    DisableOneStablePasture,
+    /// E036 ハーブ園 (Herbal Garden): at least one pasture must stay empty of
+    /// animals until game end.
+    RequireEmptyPasture,
+    /// C117 補助作業員 (Legworker): gain 1 wood when using an action space
+    /// orthogonally adjacent to a space where you already have a worker.
+    OrthogonalAdjacentWood,
+    /// C035 ランタンの家 (Lantern House): cannot discard unplayed cards from hand.
+    ProhibitHandDiscard,
+    /// D036 品種登録 (Breed Registry): track sheep gained outside breeding
+    /// and sheep converted to food.
+    TrackSheepAcquisition,
     /// D026 大工の敷地 / E024 野心: allows building major improvements
     /// when taking a Minor Improvement action (MeetingPlace).
     /// If `joinery_and_well_only` is true (D026), only Joinery and Well are allowed.
@@ -1669,20 +1812,6 @@ pub enum PassiveRule {
     /// (`engine::passive_shared_space_allowed`). Appended at the enum tail
     /// so existing serde variants and saved-game bytes are unchanged.
     IgnoreOccupationExceptMeetingPlace,
-    /// B033 暖炉 (Mantlepiece): the owner can no longer renovate
-    /// (HouseRedevelopment/FarmRedevelopment are illegal for them). Read
-    /// live by the engine's legality gates — a continuous rule with no
-    /// player-state field. Appended at the enum tail so existing serde
-    /// variants and saved-game bytes are unchanged.
-    NoRenovation,
-    /// D050 対外援助 (Foreign Aid): the owner cannot use ANY action space
-    /// in rounds 12-14, for the rest of the game.
-    BlockedRounds12to14,
-    /// E155 空想家 (Visionary): through round 11 the owner cannot grow
-    /// family unless every other player already has (family > 2). The
-    /// release condition is live state, read by the engine's growth
-    /// gates; no marker field is needed.
-    BlockedFamilyGrowthUntilRound11,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1796,17 +1925,15 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
-    /// B033 暖炉 (Mantlepiece): the printed 「レンガか石の家」 — the house
-    /// material must be at least `house` on the wood < clay < stone
-    /// ladder (clay therefore also admits stone houses). Appended at the
-    /// enum tail so existing variants' serialized shape is unaffected.
-    HouseAtLeast(House),
-    /// D037 彫像 (Sculpture): playable only while the rounds not yet
-    /// played outnumber the farmyard's unused spaces (「未使用の農場
-    /// スペースより未プレイのラウンドが多い場合のみ」). Unplayed rounds =
-    /// `14 - round` (the current round is being played); unused spaces =
-    /// empty cells without a stable (`farmyard_all_used`'s complement).
-    UnplayedRoundsMoreThanUnusedFarmSpaces,
+    /// Play window (`predicate: round_in`): playable only when the current
+    /// round (`1..=14`) is in `rounds`. Supports arbitrary round sets
+    /// (including ranges like `7..=14` or non-contiguous round lists).
+    /// Appended as the final variant so existing variants' serialized
+    /// representation is unaffected.
+    RoundIn(RoundFilter),
+    /// C035 ランタンの家 (Lantern House): the player must not have discarded
+    /// any unplayed cards from hand.
+    NoHandDiscard,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -1831,6 +1958,21 @@ pub enum ScoreBonusRule {
     /// improvement in front of the player (the engine's cooking
     /// improvements are the fireplace/hearth set, see `Improvement::is_cooking`).
     CookingImprovements,
+    /// B100 散らかし屋 (Clutterer): 1 bonus point per card played after this
+    /// one whose card text contains 「累積スペース」 (see
+    /// [`CUMULATIVE_SPACE_CARDS`]).
+    CumulativeSpaceCards,
+    /// B030 棒杭柵 (Wood Palisades): 1 bonus point per perimeter fence paid
+    /// with 2 wood (tracked on `Player::perimeter_fence_wood_substitutions`).
+    PerimeterFenceSubstitutions,
+    /// C132 こけら葺き職人 (Timber Shingle Maker): 1 bonus point per stone
+    /// house room carrying a wood token (from C132's renovation effect).
+    StoneHouseRoomsWithWood,
+    /// D036 品種登録 (Breed Registry): 3 bonus points when the player gained
+    /// at most 2 sheep outside breeding and never converted sheep to food.
+    SheepLimitAndNeverCooked,
+    /// C035 ランタンの家 (Lantern House): -1 point per card left in hand.
+    MinusPerHandCard,
     /// D032 木のくまで (Wood Rake): +2 points if at least 7 goods stood in
     /// fields before the final harvest. Threshold stored in the variant.
     FieldsGoodsBeforeFinalHarvest(u32),
@@ -1885,6 +2027,11 @@ pub enum ScoreBonusRule {
     /// here the value is computed from the live final state and is never
     /// added to the printed `card_points`.
     FullPastures,
+    /// C059 シュナップス蒸留所 (Schnapps Distillery): at end scoring, 1 bonus
+    /// point for the 5th vegetable in supply and 1 more for the 6th (1 at 5+,
+    /// 2 at 6+). Appended at the enum tail so existing serde variants and
+    /// saved-game bytes are unchanged.
+    VegetablesFifthSixth,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -1904,6 +2051,15 @@ pub enum PostPlayDestination {
 pub fn post_play_is_played_area(dest: &PostPlayDestination) -> bool {
     matches!(dest, PostPlayDestination::PlayedArea)
 }
+
+/// Static text-attribute list for B100 散らかし屋 (Clutterer): the cards whose
+/// card text contains 「累積スペース」. B100 scores 1 point per card in this
+/// list played after it. Derived from the card texts quoted in each spec's
+/// review section; confirm against the official wording when the BGA/wiki
+/// cross-check is re-run (see docs/bga-card-specification.md).
+pub const CUMULATIVE_SPACE_CARDS: &[&str] = &[
+    "B004", "B048", "C051", "C154", "C156", "C158", "C159", "C163", "C164", "E066",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardDefinition {
@@ -2011,6 +2167,10 @@ impl CardSet {
                         CardEffect::EndGameBonus { .. }
                         | CardEffect::Prerequisite { .. }
                         | CardEffect::Passive { .. }
+                        | CardEffect::PlaceClayOnUnusedFarmyard
+                        | CardEffect::FreePlayRoundOneLaborStart
+                        | CardEffect::AfterWorkerBonusPoints { .. }
+                        | CardEffect::OpenAirFarmer
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
                         // t_128d1f02 action-space trigger chapter: every row of
@@ -2036,6 +2196,9 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerImprovementPlayed { amount, .. }
                         | CardEffect::HarvestFieldGain { amount, .. }
                         | CardEffect::AfterWorkerGainIfUsed { amount, .. }
+                        | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                            amount, ..
+                        }
                         | CardEffect::AfterClayConstructionGain { amount, .. }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }
@@ -2047,6 +2210,10 @@ impl CardSet {
                             *food_amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        CardEffect::AfterWorkerSpaceBuildRooms {
+                            reed_discount_per_room,
+                            ..
+                        } => *reed_discount_per_room,
                         CardEffect::AfterHarvestGain { amount, .. }
                         | CardEffect::AfterHarvestGainIfAtLeast { amount, .. }
                         | CardEffect::StartRoundGainIfFamilyAndRooms { amount, .. }
@@ -2058,15 +2225,16 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
+                        // A006 納屋: every matching pair grants one unit, so
+                        // the per-effect ceiling is 1 (same convention as the
+                        // tier-row variants below).
+                        CardEffect::OnPlayGainPerMatchingImprovement { .. } => 1,
                         CardEffect::AfterWorkerGainIfOwnsAnimal { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfFencesAtLeastRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
-                        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
-                            food, ..
-                        } => *food,
                         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
                             amount,
                             ..
@@ -2113,7 +2281,6 @@ impl CardSet {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
-                        CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => *amount,
                         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
@@ -2148,10 +2315,19 @@ impl CardSet {
                         // amount bounds the sanity check; a field-tile
                         // placement pays no good and reports the neutral
                         // unit. The collection variant grants nothing new.
+                        CardEffect::OnPlayPlaceAlternatingPayloads { first, second, .. } => {
+                            let amount = |payload: &RoundSpacePayload| match payload {
+                                RoundSpacePayload::Good { amount, .. }
+                                | RoundSpacePayload::Animal { amount, .. } => *amount,
+                                _ => 1,
+                            };
+                            amount(first).max(amount(second))
+                        }
                         CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
                             .iter()
                             .map(|payload| match payload {
-                                RoundSpacePayload::Good { amount, .. } => *amount,
+                                RoundSpacePayload::Good { amount, .. }
+                                | RoundSpacePayload::Animal { amount, .. } => *amount,
                                 RoundSpacePayload::FieldTile
                                 | RoundSpacePayload::Stable
                                 | RoundSpacePayload::Room
@@ -2160,27 +2336,15 @@ impl CardSet {
                             .max()
                             .unwrap_or(1),
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
-                        // A120 レンガ大工: the scheduled clay pays per round,
-                        // so the per-round payload amount bounds the check.
-                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. } => *amount,
-                        // Special breed: the grain cost is a payment, not a
-                        // grant; bound it like any other amount (0 is valid
-                        // for D167 純血種の育成者, so map to a neutral 1).
-                        CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
-                        // A041 キッチンスライサー: two goods are granted per
-                        // upgrade; the larger printed amount bounds the check.
-                        // t_8614b22b: A020's up-to-2 fields bounds the board
-                        // change; B033's points and A054's payment are not
-                        // supply amounts (neutral unit); E155's window rows
-                        // are ordinary one-good grants.
-                        CardEffect::OnPlayPlowUpToFields { fields, .. } => *fields,
-                        CardEffect::RoundEndPayFoodOrBegging { .. } => 1,
-                        CardEffect::OnPlayGainPointsPerRemainingRound { .. } => 1,
-                        CardEffect::OnPlayGainIfRoundAtMost { amount, .. }
-                        | CardEffect::OnPlayGainAnimalIfRoundAtMost { amount, .. } => *amount,
-                        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
-                            (*wood).max(*vegetable)
-                        }
+                        CardEffect::AfterRenovationInRounds { goods, points, .. }
+                        | CardEffect::OnPlayGainInRounds { goods, points, .. }
+                        | CardEffect::StartRoundGainInRounds { goods, points, .. }
+                        | CardEffect::AfterWorkerGainInRounds { goods, points, .. } => goods
+                            .iter()
+                            .map(|(_, a)| *a)
+                            .max()
+                            .unwrap_or(0)
+                            .max(*points),
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
@@ -2191,8 +2355,6 @@ impl CardSet {
                             receive_amount,
                             ..
                         } => (*give_amount).max(*receive_amount),
-                        CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
-                        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
@@ -2201,11 +2363,47 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
+                        // C103/E102) and the work-phase-start card (A076): fixed printed
+                        // amounts, so the sanity check reports them directly.
+                        CardEffect::StartRoundGainIfStoneStock {
+                            amount,
+                            round14_amount,
+                            ..
+                        } => (*amount).max(*round14_amount),
+                        CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
+                        CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
+                        CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
+                            offers.iter().map(|o| o.gain_amount).max().unwrap_or(1)
+                        }
+                        CardEffect::StartRoundChooseExchange { options } => options
+                            .iter()
+                            .flat_map(|o| o.receive.iter())
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1),
+                        CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
+                        CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
+                            *give_amount
+                        }
                     };
                     amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
                     matches!(effect, CardEffect::OnPlayGainPerStored { divisor: 0, .. })
+                        || match effect {
+                            CardEffect::Prerequisite {
+                                rule: CardRequirement::RoundIn(filter),
+                            }
+                            | CardEffect::AfterRenovationInRounds { rounds: filter, .. }
+                            | CardEffect::OnPlayGainInRounds { rounds: filter, .. }
+                            | CardEffect::StartRoundGainInRounds { rounds: filter, .. }
+                            | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. } => {
+                                filter.validate().is_err()
+                            }
+                            _ => false,
+                        }
                         || matches!(
                             effect,
                             CardEffect::AfterWorkerOptionalExchange {
@@ -2619,31 +2817,12 @@ impl CardState {
 pub(crate) fn card_costs(
     card: &CardDefinition,
     player: &Player,
-    round: u8,
     extra_food: u32,
 ) -> std::collections::BTreeMap<Good, u32> {
     let mut amounts = std::collections::BTreeMap::<Good, u32>::new();
     for &(good, amount) in &card.cost {
         *amounts.entry(good).or_default() += amount;
     }
-    // --- dynamic play costs (t_8614b22b) --------------------------------
-    // A020 畝立て鋤: grain 1 in rounds 1-3, grain 1 + food 1 in rounds
-    // 4-5. The printed text prices nothing after round 5, so the
-    // 1-grain base cost applies from round 6 on (interpretation
-    // recorded in the PR body).
-    if card.id == "A020" {
-        *amounts.entry(Good::Grain).or_default() += 1;
-        if (4..=5).contains(&round) {
-            *amounts.entry(Good::Food).or_default() += 1;
-        }
-    }
-    // B036 ガラスビン: 1 clay + 1 food per family member at play time.
-    if card.id == "B036" {
-        let per_member = u32::from(player.family);
-        *amounts.entry(Good::Clay).or_default() += per_member;
-        *amounts.entry(Good::Food).or_default() += per_member;
-    }
-    // ---------------------------------------------------------------------
     if card.kind == CardKind::MinorImprovement {
         if let Some(wood) = amounts.get_mut(&Good::Wood) {
             *wood = wood.saturating_sub(player.improvement_wood_discount);
@@ -2657,8 +2836,8 @@ pub(crate) fn card_costs(
     *amounts.entry(Good::Food).or_default() += extra_food;
     amounts
 }
-pub fn affordable(card: &CardDefinition, player: &Player, round: u8, extra_food: u32) -> bool {
-    card_costs(card, player, round, extra_food)
+pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
+    card_costs(card, player, extra_food)
         .iter()
         .all(|(&good, &amount)| player.supply.get(good) >= amount)
 }
@@ -2729,36 +2908,50 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
         .count()
 }
 
-/// Wood < clay < stone rank of a house material (`CardRequirement::
-/// HouseAtLeast`): the printed 「レンガか石の家」 admits both clay and
-/// stone houses.
-pub(crate) fn house_rank(house: House) -> u8 {
-    match house {
-        House::Wood => 0,
-        House::Clay => 1,
-        House::Stone => 2,
+/// B038 建設予定地 (Future Building Site): while the card is in play, an unused
+/// farm space that touches a room cannot be used until every OTHER farm space
+/// is used (a stable counts as used, matching the scoring `unused` category).
+pub fn future_site_locked(p: &Player, i: usize) -> bool {
+    if !p.future_building_site || i >= crate::model::FARM_CELLS {
+        return false;
     }
-}
-
-/// Count the farmyard's UNUSED spaces (D037 彫像): empty cells without a
-/// stable — the exact complement of `farmyard_all_used`'s used-cell
-/// definition (a non-empty tile or a stable occupies the space).
-pub(crate) fn unused_farm_space_count(player: &Player) -> usize {
-    player
-        .farm
+    if !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
+        return false;
+    }
+    let touches_room = crate::model::neighbors(i)
         .iter()
-        .filter(|cell| matches!(cell.tile, Tile::Empty) && !cell.stable)
-        .count()
+        .any(|&j| matches!(p.farm[j].tile, Tile::Room));
+    if !touches_room {
+        return false;
+    }
+    // Locked while any other farm space is still unused.
+    p.farm
+        .iter()
+        .enumerate()
+        .any(|(j, cell)| j != i && matches!(cell.tile, Tile::Empty) && !cell.stable)
 }
 
-/// C032 張出便所 (Abort Oriel): true while ANY player (including the
-/// owner) has 5+ cards in front — the card cannot be played. The
-/// condition spans every player, so `CardRequirement` (which only sees
-/// the playing player's own state) cannot express it; the engine gates
-/// the play in `execute_work` and the detail policies consult this
-/// helper on the observation's public players.
-pub fn c032_play_blocked(players: &[Player]) -> bool {
-    players.iter().any(|p| p.played_cards.len() >= 5)
+/// B038 scoring helper: an unused space adjacent to the house counts as used
+/// (so it is not penalised in the scoring `unused` category) once every OTHER
+/// farm space is used.
+pub fn future_site_score_exempt(p: &Player, i: usize) -> bool {
+    if !p.future_building_site || i >= crate::model::FARM_CELLS {
+        return false;
+    }
+    if !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
+        return false;
+    }
+    let touches_room = crate::model::neighbors(i)
+        .iter()
+        .any(|&j| matches!(p.farm[j].tile, Tile::Room));
+    if !touches_room {
+        return false;
+    }
+    // Exempt only when no OTHER farm space is unused.
+    !p.farm
+        .iter()
+        .enumerate()
+        .any(|(j, cell)| j != i && matches!(cell.tile, Tile::Empty) && !cell.stable)
 }
 
 /// Check if a player can play a card (costs and prerequisites).
@@ -2769,7 +2962,7 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    if !affordable(card, player, round, extra_food) {
+    if !affordable(card, player, extra_food) {
         return false;
     }
     let occupations = occupation_count(set, player);
@@ -2797,16 +2990,12 @@ pub fn can_play(
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
             }
-            CardRequirement::HouseAtLeast(minimum) => {
-                house_rank(player.house) >= house_rank(*minimum)
-            }
-            CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
-                14u8.saturating_sub(round) as usize > unused_farm_space_count(player)
-            }
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::MinimumRound(min) => round >= *min,
+            CardRequirement::RoundIn(filter) => filter.matches(round),
+            CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -2859,7 +3048,7 @@ pub fn play(
     if !can_play(set, card, player, round, extra_food) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    for (good, amount) in card_costs(card, player, round, extra_food) {
+    for (good, amount) in card_costs(card, player, extra_food) {
         player.supply.pay(good, amount)?;
     }
     // Apply on-play (Before phase) effects
@@ -2893,7 +3082,7 @@ pub(crate) fn play_validate_pay(
     if !can_play(set, card, player, round, extra_food) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    for (good, amount) in card_costs(card, player, round, extra_food) {
+    for (good, amount) in card_costs(card, player, extra_food) {
         player.supply.pay(good, amount)?;
     }
     Ok(())
@@ -2965,14 +3154,6 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         safe_gain(player, *good, *amount)?;
                     }
                 }
-            }
-            // C008 植物性肥料 (Plant Fertilizer): the owner's own farm is the
-            // only state this effect reads, so the hand-less projection path
-            // applies exactly the same arithmetic as the play dispatcher's
-            // Before phase (see
-            // `card_events::handle_on_play_add_good_to_single_good_fields`).
-            CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
-                crate::card_events::add_good_to_single_good_fields(&mut player.farm, *amount)?;
             }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
@@ -3157,7 +3338,6 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
-                PassiveRule::FenceMaterialSubstitution => player.fence_material_substitution = true,
                 PassiveRule::AllowMajorViaMinor { .. } => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
@@ -3183,6 +3363,20 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 // D081 屋根梯子: each renovation pays `n` less reed. The engine's
                 // renovation gate and payment consult the accumulated field.
                 PassiveRule::RenovationReedDiscount(n) => player.renovation_reed_discount += n,
+                PassiveRule::FutureBuildingSite => player.future_building_site = true,
+                PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
+                PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
+                PassiveRule::FreeFieldFencesOnce => player.free_field_fences_once = true,
+                PassiveRule::TimberShingleMaker => player.timber_shingle_maker = true,
+                PassiveRule::DisableOneStablePasture => {
+                    player.must_have_empty_stable_pasture = true
+                }
+                PassiveRule::RequireEmptyPasture => player.must_have_empty_pasture = 1,
+                PassiveRule::OrthogonalAdjacentWood => player.orthogonal_adjacent_wood = true,
+                PassiveRule::ProhibitHandDiscard => player.prohibit_hand_discard = true,
+                PassiveRule::TrackSheepAcquisition => {
+                    // D036: tracking is done in engine.rs when sheep are gained/converted
+                }
                 // B151 小百姓: the space-occupancy rule is continuous state
                 // read live by the engine's availability gates
                 // (`engine::passive_shared_space_allowed`), so the play-time
@@ -3200,13 +3394,6 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::ConservatorWoodToStone => {
                     player.has_conservator = true;
                 }
-                // B033 / D050 / E155: continuous restrictions consulted
-                // live by the engine's legality gates (renovation,
-                // rounds 12-14 space use, family growth); nothing to
-                // accumulate on play.
-                PassiveRule::NoRenovation => {}
-                PassiveRule::BlockedRounds12to14 => {}
-                PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,
@@ -3215,22 +3402,6 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             } => {
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
             }
-            // A020 畝立て鋤: "up to 2" — fewer legal cells still plays the
-            // card (the exact-placement sibling above fails instead).
-            CardEffect::OnPlayPlowUpToFields { fields, adjacent } => {
-                crate::engine::auto_plow_up_to_fields(player, *fields, *adjacent)?;
-            }
-            // B033 暖炉 / E155 空想家: the round-window and remaining-round
-            // gains need the current round, which this hand-less legacy
-            // projection cannot see (the OnPlayGainIfRound precedent).
-            // They are resolved by the dispatcher's Before scan
-            // (card_events.rs handlers) and no-op here.
-            CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {}
-            CardEffect::OnPlayGainIfRoundAtMost { .. } => {}
-            CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {}
-            // A054 信用貸し: the per-round payment rides the round-end
-            // dispatcher, never the play-time projection.
-            CardEffect::RoundEndPayFoodOrBegging { .. } => {}
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
@@ -3245,6 +3416,18 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         None => opt.amount,
                     };
                     safe_gain(player, opt.good, amount)?;
+                }
+            }
+            // A006 納屋 (Storage Barn): gain 1 of the paired good for each
+            // paired major improvement already built in front of the owner
+            // (spec `gain_matching_improvement` pairs). Owned-pair check only,
+            // no hand or market dependency, so the projection path resolves
+            // the same gains as the play dispatcher.
+            CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
+                for (improvement, good) in pairs {
+                    if player.improvements.contains(improvement) {
+                        safe_gain(player, *good, 1)?;
+                    }
                 }
             }
             CardEffect::PostPlayPassLeft => {
@@ -3425,6 +3608,52 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     .iter()
                     .filter(|improvement| improvement.is_cooking())
                     .count() as i32,
+                ScoreBonusRule::CumulativeSpaceCards => {
+                    // B100: 1 point per card played after this one whose text
+                    // contains 「累積スペース」 (static tag list).
+                    let clutterer = player.played_cards.iter().position(|id| {
+                        definition(id).is_some_and(|card| {
+                            card.effects.iter().any(|effect| {
+                                matches!(
+                                    effect,
+                                    CardEffect::EndGameBonus {
+                                        rule: ScoreBonusRule::CumulativeSpaceCards
+                                    }
+                                )
+                            })
+                        })
+                    });
+                    clutterer.map_or(0, |index| {
+                        player.played_cards[index + 1..]
+                            .iter()
+                            .filter(|id| CUMULATIVE_SPACE_CARDS.contains(&id.as_str()))
+                            .count() as i32
+                    })
+                }
+                ScoreBonusRule::PerimeterFenceSubstitutions => {
+                    player.perimeter_fence_wood_substitutions as i32
+                }
+                ScoreBonusRule::StoneHouseRoomsWithWood => {
+                    if player.house == House::Stone {
+                        player
+                            .farm
+                            .iter()
+                            .filter(|cell| matches!(cell.tile, Tile::Room) && cell.wood_on_room > 0)
+                            .count() as i32
+                    } else {
+                        0
+                    }
+                }
+                ScoreBonusRule::SheepLimitAndNeverCooked => {
+                    let gained = player.sheep_gained_excluding_breeding;
+                    let cooked = player.sheep_converted_to_food;
+                    if gained <= 2 && !cooked {
+                        3
+                    } else {
+                        0
+                    }
+                }
+                ScoreBonusRule::MinusPerHandCard => -(player.hand_size as i32),
                 ScoreBonusRule::FieldsGoodsBeforeFinalHarvest(threshold) => {
                     // Snapshot taken at end of final harvest field phase; if missing, treat as 0.
                     let goods = player.field_goods_before_final_harvest.unwrap_or(0);
@@ -3537,6 +3766,10 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         capacity > 0 && pasture.quantity == capacity
                     })
                     .count() as i32,
+                ScoreBonusRule::VegetablesFifthSixth => {
+                    // C059: the 5th and 6th vegetable in supply each score 1 point.
+                    player.supply.vegetable.saturating_sub(4).min(2) as i32
+                }
             },
             _ => 0,
         })
@@ -4045,6 +4278,18 @@ pub fn after_worker_if_used(
                     safe_gain(player, *good, *amount)?;
                 }
             }
+            if let CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { good, amount } = effect {
+                let same_good_was_used = space.accumulation().is_some_and(|(trigger_good, _)| {
+                    player.work_phase_used_spaces.iter().any(|prior| {
+                        prior
+                            .accumulation()
+                            .is_some_and(|(prior_good, _)| prior_good == trigger_good)
+                    })
+                });
+                if same_good_was_used {
+                    safe_gain(player, *good, *amount)?;
+                }
+            }
         }
     }
     Ok(())
@@ -4074,6 +4319,144 @@ pub fn after_clay_construction(
 
 /// Includes ONLY cards whose effects are actually implemented. The official
 /// 7+7 hands require 14 cards of each kind at two players.
+/// The 14 cards of the tile-token / fence-edge-geometry / history-tracking
+/// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C016, C035,
+/// C117, C132, D036, E016, E033, E036, E096.
+/// Costs and printed points come from each card's spec JSON; eligibility is
+/// honoured so 2-player-only pools never see a 3/4-player card.
+pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
+    fn def(
+        id: &str,
+        kind: CardKind,
+        cost: Vec<(Good, u32)>,
+        points: i32,
+        effects: Vec<CardEffect>,
+    ) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+            id: id.to_owned(),
+            kind,
+            cost,
+            points,
+            effects,
+        }
+    }
+    let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
+    [
+        ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
+        (
+            "B030",
+            vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::PalisadePerimeterFences,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::PerimeterFenceSubstitutions,
+                },
+            ],
+        ),
+        (
+            "B038",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::FutureBuildingSite,
+            }],
+        ),
+        (
+            "B100",
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::CumulativeSpaceCards,
+            }],
+        ),
+        ("B149", vec![CardEffect::OpenAirFarmer]),
+        (
+            "C016",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::FreeFieldFencesOnce,
+            }],
+        ),
+        (
+            "C035",
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MinusPerHandCard,
+            }],
+        ),
+        (
+            "C117",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::OrthogonalAdjacentWood,
+            }],
+        ),
+        (
+            "C132",
+            vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::TimberShingleMaker,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::StoneHouseRoomsWithWood,
+                },
+            ],
+        ),
+        (
+            "D036",
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::SheepLimitAndNeverCooked,
+            }],
+        ),
+        (
+            "E016",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::FreeOuterEdgeFences,
+            }],
+        ),
+        (
+            "E033",
+            vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::DisableOneStablePasture,
+                },
+                CardEffect::AfterWorkerBonusPoints {
+                    space: Some(Space::ReedBank),
+                    amount: 1,
+                },
+            ],
+        ),
+        (
+            "E036",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::RequireEmptyPasture,
+            }],
+        ),
+        ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
+    ]
+    .into_iter()
+    .filter(|(id, _)| !no_2p(id))
+    .map(|(id, effects)| {
+        let kind = if matches!(
+            id,
+            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "D036" | "E016" | "E033" | "E036"
+        ) {
+            CardKind::MinorImprovement
+        } else {
+            CardKind::Occupation
+        };
+        let (cost, points): (Vec<(Good, u32)>, i32) = match id {
+            "A040" => (vec![(Good::Wood, 1), (Good::Reed, 1)], 0),
+            "B030" => (vec![(Good::Food, 1)], 0),
+            "B038" => (vec![], 3),
+            "C016" => (vec![(Good::Food, 2)], 0),
+            "C035" => (vec![(Good::Wood, 1)], 7),
+            "C117" => (vec![], 0),
+            "E033" => (vec![], 1),
+            "E036" => (vec![(Good::Wood, 1)], 2),
+            _ => (vec![], 0),
+        };
+        def(id, kind, cost, points, effects)
+    })
+    .collect()
+}
+
 pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     if players != 2 {
         return Err("built-in A/B card pool currently supports two players only".into());
@@ -4100,6 +4483,12 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     definitions.extend(verified_passive_cards());
     definitions.extend(verified_simple_occupations(players));
     definitions.extend(verified_extra_simple_cards());
+    // New mechanism cards: only A/B deck cards for the 2-player preset.
+    definitions.extend(
+        new_mechanism_card_definitions(players)
+            .into_iter()
+            .filter(|c| c.id.starts_with('A') || c.id.starts_with('B')),
+    );
     let set = CardSet { definitions };
     set.validate(players)?;
     Ok(set)
@@ -4659,6 +5048,10 @@ mod p1_2_repro_tests {
             verified_extra_simple_cards(),
             // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
             verified_round_start_cards(),
+            // Chapter 2 round-start / preparation-phase / work-phase-start
+            // cards (A076/A096/B070/B089/B110/B116/C103/E102) — mirrors
+            // build_default_registry's independent_cards collection.
+            verified_round_start_phase_cards(),
             verified_band_a_cards(),
             verified_band_b_cards(),
             verified_band_c_cards(),
@@ -4673,10 +5066,6 @@ mod p1_2_repro_tests {
             // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009)
             verified_b_onplay_simple_cards(),
             verified_after_worker_space_cards(),
-            // t_8614b22b: play-time constraint / variable-cost /
-            // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155)
-            // — mirrors build_default_registry's independent_cards collection.
-            verified_play_constraint_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {
@@ -4780,13 +5169,13 @@ mod p1_2_repro_tests {
         // PR #452 union（D081/B016/A037、+3 minors: 48 -> 51 defs）後に再計測。
         // PR #472 merge（A025/A026 minors + A085/A087 occupations: 51 -> 55 defs）
         // 後に再計測。
-        // A121 レンガの刻印打ちの ExtraLessons 発火追加（defs 数不変・効果 1 追加）
-        // 後に再計測。
+        // A121 の ExtraLessons 発火追加後と、B050 の印刷点・B061 の職業前提の修正後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
+        // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
         assert_eq!(
             preset.content_hash(),
-            "90acb09eeccdf9041a59547d12609184c116eeb2b52559bf273da84b28e8f8b9",
-            "2-player preset content hash (StartRoundGainIf* wave: re-measured after B114/A049/C067/D054 joined the preset and A157 was excluded as 4p-only; re-measured again after C013 joined via the PR #487 merge; re-measured after A121 gained the ExtraLessons after-worker effect)"
+            "6aedb36b40b653b3b16ff0406283c3bee435d17efbe3ffe7fde73ce7f25d43dd",
+            "2-player preset content hash"
         );
 
         // 実測の pool 不適格セット @ b10a61a（main 追加で変動可）。

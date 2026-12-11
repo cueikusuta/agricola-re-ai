@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B157 entry: wild boar (canonical name), anytime repeatable (every_use)."
       }
     ]
   },
@@ -53,11 +47,7 @@
           "target": "owner",
           "params": {
             "kind": "pay_animal",
-            "animals": [
-              "sheep",
-              "wild_boar",
-              "cattle"
-            ],
+            "animals": ["sheep", "boar", "cattle"],
             "count": 1
           }
         },
@@ -66,22 +56,18 @@
           "target": "board",
           "params": {
             "kind": "place_food_on_future_rounds",
-            "rounds": [
-              3,
-              5,
-              7
-            ],
+            "rounds": [3, 5, 7],
             "food_per_round": 1
           }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "once_per_play",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Anytime: pay 1 sheep/wild boar/cattle. Place 1 food on each of next 3/5/7 round spaces; receive food at each round start."
+      "notes": "Anytime: pay 1 sheep/boar/cattle. Then place food 1 on each of next 3/5/7 round spaces; receive food at each round start."
     }
   ],
   "post_play": {
@@ -90,11 +76,9 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": [
-      "B157-normal"
-    ],
+    "test_case_ids": ["B157-normal"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
     "notes": "Anytime: pay animal 1, place food 1 on rounds 3/5/7, receive at round starts. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }

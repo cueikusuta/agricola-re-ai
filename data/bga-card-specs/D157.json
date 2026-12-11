@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -50,7 +44,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーが次に5人目に到達した際の1回限りトリガー（+8食料）および終了時の単独5人条件（sole_5_people -> +3点）が語彙・エンジンに未定義"
+      "effects"
     ],
     "test_case_ids": [
       "D157-other-player-5th-person",
@@ -59,6 +53,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 非遡及で、次に他プレイヤーが人物5人に達したとき1回限り食料8を得る。終了時、自分だけが5人であればボーナス3点。残課題はマルチプレイヤートリガーと終了時比較述語の基盤不足のみ。"
+    "notes": "Trigger on another player's 5th person (once, not retroactive) -> gain 8 food. End-game VP if sole player with 5 people. Complex multi-player trigger unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
   }
 }

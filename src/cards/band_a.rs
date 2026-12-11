@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -16,25 +16,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
-        // A073 農業用肥料 (Agricultural Fertilizers): cost 0, minor improvement,
-        // 0 points. Prerequisite: 1+ pasture. After any action that makes >= 2
-        // unused farmyard spaces used in the same action, grant an extra "sow"
-        // action to the owner's granted-action store (executed later as a free
-        // action, not a PendingDecision). Grant only when can_sow holds.
-        CardDefinition {
-            use_limit: None,
-            id: "A073".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::PastureCount(1),
-                },
-                CardEffect::AfterWorkerSpaceGrantSow { n: 2 },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -258,6 +239,28 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A161 菜園の世話人 (Patch Caretaker): each time the owner uses an
+        // accumulation space, gain 1 vegetable if they already used an
+        // accumulation space for the same good earlier this work phase. The
+        // 2016 Consul Dirigens eligibility rule makes A161 a 4-player card;
+        // cost, prerequisite, and printed points are none/none/0.
+        CardDefinition {
+            use_limit: None,
+            id: "A161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
         // gain 1 grain. Minor improvement, 0 points.
         CardDefinition {
@@ -408,6 +411,33 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A069 大温室 (Large Greenhouse): cost 2 wood, requires 2 occupations,
+        // and awards no printed points. On play, schedule one vegetable at
+        // offsets +4/+7/+9; the shared round-space collector pays each live
+        // marker at its round start, while rounds beyond 14 are discarded.
+        CardDefinition {
+            use_limit: None,
+            id: "A069".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![4, 7, 9]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Vegetable,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A062 樽詰ビール (Beer Keg): cost 1 wood, 0 printed points; in each
         // feeding phase the owner may exchange 1/2/3 grain for 3 food and
         // 0/1/2 bonus points (BGA spec A062, harvest_feeding optional exchange).
@@ -495,30 +525,37 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A016 踏み粘土 (Rammed Clay): cost none, no prerequisites, 0 points,
-        // post_play played_area. Spec: data/bga-card-specs/A016.json —
-        // on_play gain clay 1, plus a permanent "clay may replace wood when
-        // building fences" substitution. The immediate half reuses the existing
-        // OnPlayGain; the continuous half is PassiveRule::
-        // FenceMaterialSubstitution, consumed by engine::build_pastures /
-        // evaluation / the fence detail policies for the NEW segments of one
-        // fencing action only.
+        // A006 納屋 (Storage Barn): minor improvement, no cost, no
+        // prerequisite, 0 points. On play, gain 1 of the good paired with each
+        // major improvement already built in front of the owner — Well→stone,
+        // Joinery→wood, Pottery→clay, Basketmaker's Workshop→reed (printed
+        // text anchor in data/bga-card-base-ledger.csv: 「大きい進歩の井戸、
+        // 家具製作所、製陶所、カゴ製作所のいずれかがあれば、すぐに石材、木材、
+        // レンガ、葦の対応する1つをそれぞれ得る。このカードはあなたの前に置かず、
+        // 左隣のプレイヤーの手札に入れる。」; BGA wiki ?p=3419). Each owned
+        // pair grants exactly 1 of its good, unowned pairs and other
+        // improvements (fireplaces, ovens) grant nothing; the effect is
+        // mandatory (spec `optional: false`). The card does not stay in front
+        // of the owner: after play it passes to the left neighbour's hand
+        // (spec `post_play.destination = "left_neighbor_hand"`, expressed as
+        // `post_play: LeftNeighborHand` — the B002/B008-style mechanism that
+        // `dispatch_play` resolves). Spec: data/bga-card-specs/A006.json,
+        // test contract: data/bga-card-tests/A006.json.
         CardDefinition {
             use_limit: None,
-            id: "A016".to_owned(),
+            id: "A006".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![
-                CardEffect::OnPlayGain {
-                    good: Good::Clay,
-                    amount: 1,
-                },
-                CardEffect::Passive {
-                    rule: crate::cards::PassiveRule::FenceMaterialSubstitution,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![CardEffect::OnPlayGainPerMatchingImprovement {
+                pairs: vec![
+                    (Improvement::Well, Good::Stone),
+                    (Improvement::Joinery, Good::Wood),
+                    (Improvement::Pottery, Good::Clay),
+                    (Improvement::Basketry, Good::Reed),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // A107 待ち構え (Catcher): no cost, no prerequisites, 0 bonus points.
         // Each time the owner's 1st/2nd/3rd person of the round is placed on a
@@ -567,6 +604,26 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 ],
                 bonus_same_good: 0,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A149 塗装美術家 (House Artist): a 4-player occupation with no cost,
+        // printed prerequisite, or points. After the owner uses Traveling
+        // Players, grant a Build Rooms action with one less reed per room.
+        CardDefinition {
+            use_limit: None,
+            id: "A149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpaceBuildRooms {
+                    space: Space::TravelingPlayers,
+                    reed_discount_per_room: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A163 熟練建築家 (Building Expert): no cost, 0 points. Each time the
@@ -647,60 +704,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A045 防火用貯水池 (Fire Protection Pond): minor improvement costing
-        // 1 food, 0 printed points, no prerequisites. Once the owner lives in
-        // a house that is no longer wooden, place 1 food on each of the next
-        // 6 round spaces and gain it when each of those rounds starts. The
-        // spec records `frequency: once_per_game`, so the shared
-        // AfterRenovationPlaceOnRoundSpaces handler fires at most once per
-        // game (a second renovation does not schedule a new batch).
-        // Source: agricola.cloudfree.jp ?p=3380 (BGA card page referenced by
-        // data/bga-card-specs/A045.json): 「住んでいるのが木の家でなくなり次第、
-        // その先6ラウンドのスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」
-        // The planning card table (`gain_resource(wood, 1)`) disagrees with the
-        // spec JSON; the spec JSON is the source of truth
-        // (recorded human decision, 2026-11-30). Rounds past 14 are dropped by
-        // the schedule helper; the round-start collection is the shared
-        // StartRoundCollectOwnRoundSpace half below.
-        CardDefinition {
-            use_limit: None,
-            id: "A045".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Food, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterRenovationPlaceOnRoundSpaces {
-                    good: Good::Food,
-                    amount: 1,
-                    rounds: 6,
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A041 キッチンスライサー (Vegetable Slicer): minor improvement costing
-        // 1 wood, 0 printed points, no prerequisites. Each time the owner
-        // upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
-        // (Hearth4/Hearth5), immediately gain 2 wood and 1 vegetable. Not
-        // retroactive: a hearth already owned when this card is played does
-        // not pay out. Source: agricola.cloudfree.jp ?p=3384 (BGA card page
-        // referenced by data/bga-card-specs/A041.json): 「かまどを調理場に
-        // 改良するたびに、すぐに木材2と野菜1を得る。（さかのぼって適用しない）」
-        // The gain fires from the clay-construction After scan; the handler
-        // detects the upgrade by diffing the pre-action player snapshot's
-        // improvements against the post-action set.
-        CardDefinition {
-            use_limit: None,
-            id: "A041".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::AfterFireplaceUpgradeGain {
-                wood: 2,
-                vegetable: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place 1 food on each of the next round
         // spaces up to the number of fences the owner has ALREADY built (the
@@ -721,35 +724,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                         good: Good::Food,
                         amount: 1,
                     }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A120 レンガ大工 (Clay Hut Builder): occupation, no cost, no
-        // prerequisites, 0 points. When a renovation leaves the house no
-        // longer wooden, place 2 clay on each of the next 5 round spaces and
-        // collect the clay when each of those rounds starts (once per game).
-        // Spec: data/bga-card-specs/A120.json (after_renovation with the
-        // negated house_is wood condition -> place_on_round_spaces clay 2
-        // rounds 5, frequency once_per_game; round_start -> gain clay 2 when
-        // the round space carries this card's clay). The placement half is
-        // AfterRenovationPlaceOnRoundSpaces; the round-start collection is
-        // the shared StartRoundCollectOwnRoundSpace variant. Rounds past 14
-        // are dropped by the schedule helper, and a second renovation does
-        // not reschedule (once per game). Source page: agricola.cloudfree.jp
-        // ?p=3305 (card cost/prereq/points/effect row).
-        CardDefinition {
-            use_limit: None,
-            id: "A120".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterRenovationPlaceOnRoundSpaces {
-                    good: Good::Clay,
-                    amount: 2,
-                    rounds: 5,
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
@@ -890,7 +864,7 @@ mod verified_band_a_tests {
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002",
+            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002", "A006", "A069",
         ] {
             assert!(
                 preset.definition(id).is_none(),
