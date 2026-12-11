@@ -71,7 +71,7 @@
     "test_case_ids": ["B153-normal"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Final scoring: sum major improvement scores, double lowest. Total >=5/7/9/11 gives bonus 1/2/3/4 points. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

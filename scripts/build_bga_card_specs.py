@@ -662,6 +662,7 @@ CARDS = {
                    optional=False, snap="before_effect"),
         ],
         "notes": "0-4/5/6/7 occupations left in hand yield 1 stone/reed/clay/wood.",
+ "implementation_status": "tested",
         "tests": [
             case("B005-normal", {"hand_occupations": 3}, {"play": "B005"}, {"stone_delta": 1}),
             case("B005-boundary-4", {"hand_occupations": 4}, {"play": "B005"},
@@ -708,6 +709,7 @@ CARDS = {
                    optional=True, decision="owner"),
         ],
         "notes": "Gain 1 reed, or exchange 1 reed for 1 cattle; pass left.",
+ "implementation_status": "tested",
         "tests": [
             case("B009-normal", {"reed": 0}, {"play": "B009", "choose": "gain_reed"},
                  {"reed_delta": 1}),
@@ -834,6 +836,7 @@ CARDS = {
                    cond=[cond("harvests_equal_occupations")]),
         ],
         "notes": "If completed harvests equal occupations played: 1 food, 1 grain and 1 vegetable.",
+ "implementation_status": "tested",
         "tests": [
             case("B071-normal", {"completed_harvests": 2, "occupations_played": 2},
                  {"play": "B071"},
@@ -851,6 +854,7 @@ CARDS = {
                    cond=[cond("room_count_in", values=[2, 3, 4, 5])]),
         ],
         "notes": "Exactly 2/3/4/5 rooms yield 1 vegetable/food/grain/vegetable.",
+ "implementation_status": "tested",
         "tests": [
             case("B073-normal", {"rooms": 3}, {"play": "B073"}, {"food_delta": 1}),
             case("B073-4", {"rooms": 4}, {"play": "B073"}, {"grain_delta": 1}),
@@ -1086,6 +1090,7 @@ CARDS = {
                                        threshold=2, amount=1)]),
         ],
         "notes": "Gain 1 of each of food, grain, vegetable, reed and wood that the owner already has at least 2 of.",
+ "implementation_status": "tested",
         "tests": [
             case("B105-normal", {"food": 2, "grain": 1, "vegetable": 3, "reed": 2, "wood": 0},
                  {"play": "B105"},
@@ -1180,7 +1185,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
                  {"points_delta": 3, "food_delta": 2}),
