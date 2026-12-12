@@ -500,6 +500,66 @@ pub(super) fn effect_condition_holds(
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             trigger.site == EventKind::WorkPhaseStart
         }
+        // Card counter effects — conditions
+        CardEffect::OnPlayPlaceOnCard { .. } => true,
+        CardEffect::AfterWorkerPlaceOnCard { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterWorkerGainFromCard { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterRenovationRestockCard { .. } => {
+            trigger.site == EventKind::ClayConstruction
+        }
+        CardEffect::CardEmptyTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
+        CardEffect::CardThresholdTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
+        CardEffect::EndGameScoreFromCard { .. } => true,
+        CardEffect::OnPlayOccupationGainAllFromCard { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::StartRoundGainFromCard { condition, .. } => {
+            trigger.site == EventKind::RoundStart
+                && match condition {
+                    crate::cards::RoundStartCardCondition::None => true,
+                    crate::cards::RoundStartCardCondition::LastInTurnOrder => true,
+                }
+        }
+        CardEffect::FeedingPhaseGainFromCard { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::AfterHarvestPlaceOnCard { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => true,
+        CardEffect::AfterWorkerPlowExtraFromCard { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::OnPlayPlaceFencesOnCard { .. } => true,
+        CardEffect::BuildFenceFreeFromCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(Space::Fencing)
+        }
+        CardEffect::StartRoundCardChoice { .. } => trigger.site == EventKind::RoundStart,
+        CardEffect::AfterCardPlayGainFromCard { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::AfterAnyWorkerPlaceOnCard { until_round, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && until_round.is_none_or(|last| u32::from(round) <= u32::from(last))
+        }
+        CardEffect::MajorImprovementFreeFromCard { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::AfterRoomBuildPlaceOnCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(Space::FarmExpansion)
+                && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
+        }
+        CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger.improvement.is_some_and(is_fireplace_hearth_or_kiln)
+        }
+        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::GrowFamilyNoRoom
+        | CardEffect::MoveAllCardCounterToSupply { .. }
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

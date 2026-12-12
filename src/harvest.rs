@@ -198,11 +198,12 @@ impl Game {
             // Route the harvest trigger through the dispatcher so the event
             // budget and per-card use limits apply.
             if carded {
-                crate::card_events::dispatch_harvest_field(
+                crate::card_events::dispatch_harvest_field_with_accumulations(
                     &self.card_set,
                     p,
                     &mut self.cards,
                     &mut self.public.players,
+                    &mut self.public.card_accumulations,
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,
@@ -376,11 +377,12 @@ impl Game {
                     .get(p)
                     .map(|plan| plan.c066_take_food_instead)
                     .unwrap_or(false);
-                crate::card_events::dispatch_after_harvest_complete(
+                crate::card_events::dispatch_after_harvest_complete_with_accumulations(
                     &self.card_set,
                     p,
                     &mut self.cards,
                     &mut self.public.players,
+                    &mut self.public.card_accumulations,
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,

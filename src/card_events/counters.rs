@@ -1,0 +1,840 @@
+use super::*;
+
+/// Count the rooms a Farm Expansion build detail builds (0 when the detail is
+/// absent or builds stables only). Used by E052 小部屋's per-room placement.
+pub(super) fn room_count_in_detail(detail: Option<&Detail>) -> u32 {
+    match detail {
+        Some(Detail::Build { rooms, .. }) => rooms.len() as u32,
+        _ => 0,
+    }
+}
+
+/// C075 薪's printed set: fireplace, cooking hearth and kiln. The engine's
+/// kilns are the two ovens, which `Improvement::is_cooking` does not cover, so
+/// the card's own gate accepts both.
+pub(super) fn is_fireplace_hearth_or_kiln(imp: crate::model::Improvement) -> bool {
+    imp.is_cooking()
+        || matches!(
+            imp,
+            crate::model::Improvement::ClayOven | crate::model::Improvement::StoneOven
+        )
+}
+
+/// Ledger key for the boar C148 泥だらけの入居者 keeps ON the card. The
+/// ledger is keyed by (player, card id, Good) and `Good` carries no animal
+/// variant, so the boar slot lives under its own synthetic card-id key; the
+/// clay counter of the real card id is untouched by it.
+fn boar_slot_key(card_id: &str) -> String {
+    format!("{card_id}_boar_on_card")
+}
+
+/// Helper to get a card's counter for a specific good.
+fn get_card_counter(
+    card_accumulations: &BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player_idx: usize,
+    card_id: &str,
+    good: Good,
+) -> u32 {
+    card_accumulations
+        .get(&player_idx)
+        .and_then(|card_map| card_map.get(card_id))
+        .and_then(|good_map| good_map.get(&good))
+        .copied()
+        .unwrap_or(0)
+}
+
+/// Helper to set a card's counter for a specific good.
+fn set_card_counter(
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player_idx: usize,
+    card_id: &str,
+    good: Good,
+    amount: u32,
+) {
+    if amount == 0 {
+        // Remove zero entries to keep the ledger clean
+        if let Some(card_map) = card_accumulations.get_mut(&player_idx) {
+            if let Some(good_map) = card_map.get_mut(card_id) {
+                good_map.remove(&good);
+                if good_map.is_empty() {
+                    card_map.remove(card_id);
+                }
+            }
+            if card_map.is_empty() {
+                card_accumulations.remove(&player_idx);
+            }
+        }
+    } else {
+        card_accumulations
+            .entry(player_idx)
+            .or_default()
+            .entry(card_id.to_string())
+            .or_default()
+            .insert(good, amount);
+    }
+}
+
+/// Helper to add to a card's counter.
+fn add_card_counter(
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player_idx: usize,
+    card_id: &str,
+    good: Good,
+    amount: u32,
+) {
+    let current = get_card_counter(card_accumulations, player_idx, card_id, good);
+    set_card_counter(
+        card_accumulations,
+        player_idx,
+        card_id,
+        good,
+        current.saturating_add(amount),
+    );
+}
+
+/// Helper to remove from a card's counter (saturating at 0).
+fn remove_card_counter(
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player_idx: usize,
+    card_id: &str,
+    good: Good,
+    amount: u32,
+) -> u32 {
+    let current = get_card_counter(card_accumulations, player_idx, card_id, good);
+    let removed = current.min(amount);
+    let new_amount = current - removed;
+    set_card_counter(card_accumulations, player_idx, card_id, good, new_amount);
+    removed
+}
+
+pub(super) fn handle_on_play_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    // Place counter from general supply onto the card
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// Place a counter on this card each time a specific worker space is used.
+/// The counter comes from the general supply (not the player's supply).
+pub(super) fn handle_after_worker_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    space: Space,
+    good: &Good,
+    amount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced || trigger_data.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// Gain a counter from this card each time a specific worker space is used.
+/// The counter is moved from the card to the player's supply.
+pub(super) fn handle_after_worker_gain_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    space: Space,
+    good: &Good,
+    amount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced || trigger_data.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let removed = remove_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    if removed > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(removed)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Restock a counter on this card to a target amount when a renovation occurs.
+pub(super) fn handle_after_renovation_restock_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    refill_to: u32,
+) -> Result<EffectResult, String> {
+    let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
+    if current < refill_to {
+        let to_add = refill_to - current;
+        add_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            *good,
+            to_add,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Trigger an effect when a specific counter on this card reaches zero.
+/// The nested effect is executed once per game when the counter becomes empty.
+pub(super) fn handle_card_empty_trigger(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    effect: &CardEffect,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
+    if current == 0 {
+        // Execute the nested effect once: a one-time bookkeeping key marks the
+        // trigger as fired so the same card cannot grant its action twice.
+        let fired_key = format!("{}_empty_fired", card_id);
+        let fired = get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
+        if fired == 0 {
+            set_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good, 1);
+            match effect {
+                CardEffect::OnPlayGain { good: g, amount } => {
+                    let p = &mut ctx.player;
+                    let next = p
+                        .supply
+                        .get(*g)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    p.supply.set(*g, next);
+                }
+                CardEffect::GrowFamilyNoRoom => {
+                    // "家族を増やす。住む場所がなくてもよい" — the family cap (5)
+                    // still applies; only the room requirement is waived.
+                    let p = &mut ctx.player;
+                    if p.family >= 5 {
+                        return Err(format!(
+                            "card {card_id}: family is already at the maximum of 5"
+                        ));
+                    }
+                    p.family += 1;
+                    p.newborns += 1;
+                }
+                other => {
+                    return Err(format!(
+                        "card {card_id}: unsupported CardEmptyTrigger nested effect {other:?}"
+                    ));
+                }
+            }
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Trigger an effect when a specific counter on this card reaches a threshold.
+/// The nested effect is executed each time the threshold is reached.
+pub(super) fn handle_card_threshold_trigger(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    threshold: u32,
+    effect: &CardEffect,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
+    if current >= threshold {
+        let fired_key = format!("{}_threshold_{}_fired", card_id, threshold);
+        let last_fired_count =
+            get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
+        let times_to_fire = (current / threshold).saturating_sub(last_fired_count);
+
+        for _ in 0..times_to_fire {
+            match effect {
+                CardEffect::OnPlayGain { good: g, amount } => {
+                    let p = &mut ctx.player;
+                    let next = p
+                        .supply
+                        .get(*g)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    p.supply.set(*g, next);
+                }
+                CardEffect::MoveAllCardCounterToSupply { good: g } => {
+                    // D158 マメな会計士: the whole counter moves to the supply.
+                    let moved = remove_card_counter(
+                        ctx.card_accumulations,
+                        ctx.card_owner,
+                        card_id,
+                        *g,
+                        u32::MAX,
+                    );
+                    if moved > 0 {
+                        let p = &mut ctx.player;
+                        let next = p
+                            .supply
+                            .get(*g)
+                            .checked_add(moved)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(*g, next);
+                    }
+                }
+                CardEffect::ExchangeCardCounterForBoarOnCard { good: g } => {
+                    // C148 泥だらけの入居者: the whole clay counter leaves the
+                    // card and one boar takes its place on it.
+                    remove_card_counter(
+                        ctx.card_accumulations,
+                        ctx.card_owner,
+                        card_id,
+                        *g,
+                        u32::MAX,
+                    );
+                    set_card_counter(
+                        ctx.card_accumulations,
+                        ctx.card_owner,
+                        &boar_slot_key(card_id),
+                        *good,
+                        1,
+                    );
+                }
+                other => {
+                    return Err(format!(
+                        "card {card_id}: unsupported CardThresholdTrigger nested effect {other:?}"
+                    ));
+                }
+            }
+        }
+
+        set_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            &fired_key,
+            *good,
+            current / threshold,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Score points at end of game based on a counter on this card.
+/// Runtime no-op: the end-game scoring path reads the ledger.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_end_game_score_from_card(
+    _ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    _card_id: &str,
+    _good: &Good,
+    _exclude_counts: &[u32],
+    _points_per: u32,
+) -> Result<EffectResult, String> {
+    Ok(EffectResult::Resolved)
+}
+
+/// Before playing an occupation, gain all of a specific counter from this card.
+pub(super) fn handle_on_play_occupation_gain_all_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+) -> Result<EffectResult, String> {
+    let amount = remove_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        u32::MAX,
+    );
+    if amount > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Gain a counter from this card at the start of each round (with conditions).
+pub(super) fn handle_start_round_gain_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    condition: crate::cards::RoundStartCardCondition,
+) -> Result<EffectResult, String> {
+    let should_trigger = match condition {
+        crate::cards::RoundStartCardCondition::None => true,
+        crate::cards::RoundStartCardCondition::LastInTurnOrder => {
+            ctx.card_owner == (ctx.actor + 1) % 2 // Simplified for 2-player
+        }
+    };
+
+    if should_trigger {
+        let removed = remove_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            *good,
+            amount,
+        );
+        if removed > 0 {
+            let p = &mut ctx.player;
+            let next = p
+                .supply
+                .get(*good)
+                .checked_add(removed)
+                .ok_or("resource overflow")?;
+            p.supply.set(*good, next);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Gain a counter from this card at each feeding phase. The printed E052 reads
+/// 「このカードに置かれたものと同じ数の食料を得る」 — a gain of an EQUAL amount,
+/// not a move, so the card's counter itself stays put.
+pub(super) fn handle_feeding_phase_gain_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+) -> Result<EffectResult, String> {
+    let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
+    if current > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(current)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Place a counter on this card at the start of each harvest (optional).
+pub(super) fn handle_after_harvest_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    optional: bool,
+) -> Result<EffectResult, String> {
+    let _ = optional;
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// D118 唐変木 (Bonehead): gain wood from this card on every card play.
+pub(super) fn handle_after_card_play_gain_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let removed = remove_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    if removed > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(removed)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// C115 種まき人 (Sower): place one reed on this card per major improvement.
+pub(super) fn handle_after_major_improvement_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::ClayConstruction || trigger_data.improvement.is_none() {
+        return Ok(EffectResult::Resolved);
+    }
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// D158 マメな会計士 (Bean Counter): place food on this card on every action
+/// space use inside the printed round window.
+pub(super) fn handle_after_any_worker_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    until_round: Option<u8>,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if until_round.is_some_and(|last| u32::from(ctx.round) > u32::from(last)) {
+        return Ok(EffectResult::Resolved);
+    }
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// E027 貯金箱 (Piggy Bank): discard food from this card to build one major
+/// improvement from the market for free (cheapest available entry).
+pub(super) fn handle_major_improvement_free_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    food_amount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::ClayConstruction || trigger_data.improvement.is_none() {
+        return Ok(EffectResult::Resolved);
+    }
+    let available = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
+    if available < food_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(index) = ctx
+        .improvement_market
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, imp)| (imp.cost().iter().map(|(_, n)| *n).sum::<u32>(), **imp as u8))
+        .map(|(index, _)| index)
+    else {
+        return Err("Piggy Bank free build: the improvement market is empty".into());
+    };
+    let item = ctx.improvement_market.remove(index);
+    remove_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        Good::Food,
+        food_amount,
+    );
+    ctx.player.improvements.push(item);
+    Ok(EffectResult::Resolved)
+}
+
+/// E052 小部屋 (Cubbyhole): place food on this card per room built.
+/// Reads `trigger_data.sow_detail` (which carries `Detail::Build` when `space == FarmExpansion`).
+pub(super) fn handle_after_room_build_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced
+        || trigger_data.space != Some(Space::FarmExpansion)
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let rooms = room_count_in_detail(trigger_data.sow_detail.as_ref());
+    let total = rooms
+        .checked_mul(amount)
+        .ok_or("room-build card bonus overflow")?;
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        total,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// C075 薪 (Firewood): before a cooking improvement is built, move up to `max`
+/// wood from this card to the owner's supply.
+pub(super) fn handle_before_cooking_improvement_move_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    max: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let bought_cooking = trigger_data.site == EventKind::ClayConstruction
+        && trigger_data
+            .improvement
+            .is_some_and(is_fireplace_hearth_or_kiln);
+    if !bought_cooking {
+        return Ok(EffectResult::Resolved);
+    }
+    let moved = remove_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        Good::Wood,
+        max,
+    );
+    if moved > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .wood
+            .checked_add(moved)
+            .ok_or("resource overflow")?;
+        p.supply.wood = next;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// E031 室内装飾品 (Upholstery): place one reed on this card per improvement.
+pub(super) fn handle_after_any_improvement_place_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let improvement_event = (trigger_data.site == EventKind::ClayConstruction
+        && trigger_data.improvement.is_some())
+        || trigger_data.site == EventKind::CardPlayed;
+    if !improvement_event {
+        return Ok(EffectResult::Resolved);
+    }
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        *good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// E110 歯医者 (Dentist): 1 food per wood standing on this card each feeding
+/// phase; the wood itself stays on the card.
+pub(super) fn handle_feeding_phase_gain_per_card_counter(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    from: &Good,
+    to: &Good,
+) -> Result<EffectResult, String> {
+    let per = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *from);
+    if per > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*to)
+            .checked_add(per)
+            .ok_or("resource overflow")?;
+        p.supply.set(*to, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Place field tiles on this card when played.
+pub(super) fn handle_on_play_place_field_tiles_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    add_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        Good::Food,
+        0,
+    );
+    let tile_good = Good::Food;
+    set_card_counter(
+        ctx.card_accumulations,
+        ctx.card_owner,
+        card_id,
+        tile_good,
+        amount,
+    );
+    Ok(EffectResult::Resolved)
+}
+
+/// Plow additional fields from field tiles on this card when using a space.
+pub(super) fn handle_after_worker_plow_extra_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    space: Space,
+    max: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced || trigger_data.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let tiles_on_card =
+        get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
+    let to_plow = tiles_on_card.min(max);
+    if to_plow > 0 {
+        remove_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            Good::Food,
+            to_plow,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Place fence materials on this card when played (from player's supply).
+pub(super) fn handle_on_play_place_fences_on_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.fences.len() as u32 >= amount {
+        set_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            Good::Wood,
+            amount,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// When building fences, consume fence materials from this card for free.
+pub(super) fn handle_build_fence_free_from_card(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    max: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::WorkerPlaced || trigger_data.space != Some(Space::Fencing) {
+        return Ok(EffectResult::Resolved);
+    }
+    let available = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Wood);
+    let to_use = available.min(max);
+    if to_use > 0 {
+        remove_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            Good::Wood,
+            to_use,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Complex choice at round start: move food to card OR discard from card,
+/// then gain a building resource type not currently held.
+pub(super) fn handle_start_round_card_choice(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    food_move_amount: u32,
+    food_discard_amount: u32,
+) -> Result<EffectResult, String> {
+    let mut acted = false;
+    if ctx.player.supply.food >= food_move_amount {
+        ctx.player.supply.food -= food_move_amount;
+        add_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            Good::Food,
+            food_move_amount,
+        );
+        acted = true;
+    } else if get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food)
+        >= food_discard_amount
+    {
+        remove_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            Good::Food,
+            food_discard_amount,
+        );
+        acted = true;
+    }
+    if !acted {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let resources = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+    let p = &mut ctx.player;
+    for res in resources {
+        if p.supply.get(res) == 0 {
+            let next = p
+                .supply
+                .get(res)
+                .checked_add(1)
+                .ok_or("resource overflow")?;
+            p.supply.set(res, next);
+            break;
+        }
+    }
+
+    Ok(EffectResult::Resolved)
+}
