@@ -44,7 +44,28 @@
       }
     ],
     "printed_points": 2,
-    "alternative_cost_notes": "1 木/1_レンガ"
+    "alternative_cost_notes": "1 木/1_レンガ",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 1
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 1
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -73,9 +94,7 @@
   },
   "review": {
     "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: the wiki shows a choice cost of 1 wood or 1 clay; a choice cost has no established encoding - modeled as alternative_cost_notes with cost=null"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
       "E030-newborn",
       "E030-no-newborn",
@@ -84,6 +103,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "During each harvest's feeding phase, each of your newborns needs 2 food instead of 1; printed 2 victory points."
+    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
   }
 }

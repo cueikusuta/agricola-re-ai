@@ -3111,10 +3111,12 @@ pub(crate) fn card_costs(
     player: &Player,
     round: u8,
     extra_food: u32,
-) -> std::collections::BTreeMap<Good, u32> {
-    let mut amounts = std::collections::BTreeMap::<Good, u32>::new();
+) -> Option<std::collections::BTreeMap<Good, u32>> {
+    // Discounts apply to the total, which can exceed u32 before discounting.
+    let mut amounts = std::collections::BTreeMap::<Good, u64>::new();
     for &(good, amount) in &card.cost {
-        *amounts.entry(good).or_default() += amount;
+        let total = amounts.entry(good).or_default();
+        *total = total.checked_add(u64::from(amount))?;
     }
     // --- dynamic play costs (t_8614b22b) --------------------------------
     // A020 畝立て鋤: grain 1 in rounds 1-3, grain 1 + food 1 in rounds
@@ -3122,35 +3124,50 @@ pub(crate) fn card_costs(
     // 1-grain base cost applies from round 6 on (interpretation
     // recorded in the PR body).
     if card.id == "A020" {
-        *amounts.entry(Good::Grain).or_default() += 1;
+        *amounts.entry(Good::Grain).or_default() += 1u64;
         if (4..=5).contains(&round) {
-            *amounts.entry(Good::Food).or_default() += 1;
+            *amounts.entry(Good::Food).or_default() += 1u64;
         }
     }
     // B036 ガラスビン: 1 clay + 1 food per family member at play time.
     if card.id == "B036" {
         let per_member = u32::from(player.family);
-        *amounts.entry(Good::Clay).or_default() += per_member;
-        *amounts.entry(Good::Food).or_default() += per_member;
+        *amounts.entry(Good::Clay).or_default() += u64::from(per_member);
+        *amounts.entry(Good::Food).or_default() += u64::from(per_member);
     }
     // ---------------------------------------------------------------------
     if card.kind == CardKind::MinorImprovement {
-        if let Some(wood) = amounts.get_mut(&Good::Wood) {
-            *wood = wood.saturating_sub(player.improvement_wood_discount);
+        for (good, discount) in [
+            (Good::Wood, player.improvement_wood_discount),
+            (Good::Stone, player.stone_cost_discount),
+        ] {
+            if let Some(total) = amounts.get_mut(&good) {
+                *total = total.saturating_sub(u64::from(discount));
+            }
         }
     }
-    if card.kind == CardKind::MinorImprovement {
-        if let Some(stone) = amounts.get_mut(&Good::Stone) {
-            *stone = stone.saturating_sub(player.stone_cost_discount);
-        }
-    }
-    *amounts.entry(Good::Food).or_default() += extra_food;
+    let food = amounts.entry(Good::Food).or_default();
+    *food = food.checked_add(u64::from(extra_food))?;
     amounts
+        .into_iter()
+        .map(|(good, total)| Some((good, u32::try_from(total).ok()?)))
+        .collect()
 }
+fn payable_costs(
+    card: &CardDefinition,
+    player: &Player,
+    round: u8,
+    extra_food: u32,
+) -> Option<std::collections::BTreeMap<Good, u32>> {
+    card_costs(card, player, round, extra_food).filter(|costs| {
+        costs
+            .iter()
+            .all(|(&good, &amount)| player.supply.get(good) >= amount)
+    })
+}
+
 pub fn affordable(card: &CardDefinition, player: &Player, round: u8, extra_food: u32) -> bool {
-    card_costs(card, player, round, extra_food)
-        .iter()
-        .all(|(&good, &amount)| player.supply.get(good) >= amount)
+    payable_costs(card, player, round, extra_food).is_some()
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
@@ -3304,9 +3321,10 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    if !affordable(card, player, round, extra_food) {
-        return false;
-    }
+    affordable(card, player, round, extra_food) && prerequisites_met(set, card, player, round)
+}
+
+fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, round: u8) -> bool {
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
@@ -3376,6 +3394,21 @@ fn safe_gain(player: &mut Player, good: Good, amount: u32) -> Result<(), String>
     Ok(())
 }
 
+/// Apply pairs in printed order, retaining each caller's existing overflow diagnostic.
+pub(crate) fn gain_per_matching_improvement(
+    player: &mut Player,
+    pairs: &[(crate::model::Improvement, Good)],
+    overflow: &'static str,
+) -> Result<(), String> {
+    for &(improvement, good) in pairs {
+        if player.improvements.contains(&improvement) {
+            let next = player.supply.get(good).checked_add(1).ok_or(overflow)?;
+            player.supply.set(good, next);
+        }
+    }
+    Ok(())
+}
+
 /// Execute one prevalidated card play; the containing Game transaction provides rollback.
 /// This function validates the play, pays costs, applies on-play effects (Before phase),
 /// moves the card from hand to played, and updates card_points.
@@ -3389,31 +3422,13 @@ pub fn play(
     round: u8,
     extra_food: u32,
 ) -> Result<(), String> {
+    play_validate_pay(set, hand, player, id, kind, round, extra_food)?;
     let card = set.definition(id).ok_or("unknown card")?;
-    // A MultiType card (e.g. D025) plays through the minor improvement action
-    // but is not an occupation for the Lessons arm.
-    let kind_ok = card.kind == kind
-        || (kind == CardKind::MinorImprovement && card.kind == CardKind::MultiType);
-    if !kind_ok || !hand.iter().any(|x| x == id) {
-        return Err("card is not in the player's hand or is the wrong kind".into());
-    }
-    if !can_play(set, card, player, round, extra_food) {
-        return Err("cannot pay card costs or prerequisites are unmet".into());
-    }
-    for (good, amount) in card_costs(card, player, round, extra_food) {
-        player.supply.pay(good, amount)?;
-    }
     // Apply on-play (Before phase) effects
     apply_on_play_effects(set, player, id)?;
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
-    // Update card points
-    let next_points = player
-        .card_points
-        .checked_add(card.points)
-        .ok_or("card points overflow")?;
-    player.card_points = next_points;
-    Ok(())
+    update_card_points_on_play(player, card.points)
 }
 
 /// Internal: validate and pay costs only (no effects, no move, no points).
@@ -3435,10 +3450,10 @@ pub(crate) fn play_validate_pay(
     if !kind_ok || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    if !can_play(set, card, player, round, extra_food) {
-        return Err("cannot pay card costs or prerequisites are unmet".into());
-    }
-    for (good, amount) in card_costs(card, player, round, extra_food) {
+    let costs = payable_costs(card, player, round, extra_food)
+        .filter(|_| prerequisites_met(set, card, player, round))
+        .ok_or("cannot pay card costs or prerequisites are unmet")?;
+    for (good, amount) in costs {
         player.supply.pay(good, amount)?;
     }
     Ok(())
@@ -3844,11 +3859,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // no hand or market dependency, so the projection path resolves
             // the same gains as the play dispatcher.
             CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
-                for (improvement, good) in pairs {
-                    if player.improvements.contains(improvement) {
-                        safe_gain(player, *good, 1)?;
-                    }
-                }
+                gain_per_matching_improvement(player, pairs, "card resource overflow")?;
             }
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
@@ -4216,6 +4227,60 @@ mod card_prerequisite_tests {
             },
             card,
         )
+    }
+
+    #[test]
+    fn unrepresentable_costs_reject_play_before_any_payment() {
+        for (cost, fee) in [
+            (vec![(Good::Food, u32::MAX)], 1),
+            (vec![(Good::Wood, u32::MAX), (Good::Wood, 1)], 0),
+        ] {
+            let (mut set, _) = prerequisite_card(CardRequirement::MinimumRound(1));
+            set.definitions[0].cost = cost;
+            let card = &set.definitions[0];
+            let mut p = Player::new(0, 0);
+            p.supply.wood = u32::MAX;
+            p.supply.food = u32::MAX;
+            let before = p.clone();
+            let mut hand = vec![card.id.clone()];
+            assert!(!can_play(&set, card, &p, 1, fee));
+            assert!(play(&set, &mut hand, &mut p, &card.id, card.kind, 1, fee).is_err());
+            assert_eq!(p, before);
+            assert_eq!(hand, vec![card.id.clone()]);
+        }
+    }
+
+    #[test]
+    fn discounts_apply_once_before_narrowing_and_fee_is_paid_once() {
+        let (mut set, _) = prerequisite_card(CardRequirement::MinimumRound(1));
+        let card = &mut set.definitions[0];
+        card.cost = vec![
+            (Good::Wood, u32::MAX),
+            (Good::Wood, 1),
+            (Good::Stone, 3),
+            (Good::Food, 1),
+        ];
+        card.points = 2;
+        let mut p = Player::new(0, 0);
+        p.improvement_wood_discount = 1;
+        p.stone_cost_discount = 1;
+        p.supply.wood = u32::MAX;
+        p.supply.stone = 2;
+        p.supply.food = 3;
+        let mut hand = vec!["check".to_string()];
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "check",
+            CardKind::MinorImprovement,
+            1,
+            2,
+        )
+        .unwrap();
+        assert_eq!((p.supply.wood, p.supply.stone, p.supply.food), (0, 0, 0));
+        assert_eq!(p.card_points, 2);
+        assert!(hand.is_empty());
     }
 
     #[test]
