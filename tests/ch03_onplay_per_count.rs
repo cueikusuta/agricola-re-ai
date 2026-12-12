@@ -69,6 +69,7 @@ fn dispatch_card(set: &CardSet, player: &mut Player, hand: &mut [String], id: &s
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -557,6 +558,7 @@ fn dispatch_card_result(
         player.supply.pay(*good, *amount)?;
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };

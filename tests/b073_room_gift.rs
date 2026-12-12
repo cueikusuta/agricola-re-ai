@@ -106,6 +106,7 @@ fn dispatch_b073(set: &CardSet, player: &mut Player) {
     }
 
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["B073".to_owned()], vec![]],
         ..Default::default()
     };

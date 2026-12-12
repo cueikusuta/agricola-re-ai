@@ -359,6 +359,9 @@ pub struct Player {
     /// discarded unplayed cards from hand (a play-time guard for C035).
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub has_discarded_from_hand: bool,
+    /// Public count only. Card identities stay in private CardState.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub hand_discard_count: u32,
     /// D036 品種登録 (Breed Registry): sheep gained outside the breeding phase.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub sheep_gained_excluding_breeding: u32,
@@ -553,6 +556,7 @@ impl Player {
             free_field_fences_once: false,
             timber_shingle_maker: false,
             has_discarded_from_hand: false,
+            hand_discard_count: 0,
             sheep_gained_excluding_breeding: 0,
             sheep_converted_to_food: false,
             must_have_empty_stable_pasture: false,

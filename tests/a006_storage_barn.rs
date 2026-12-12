@@ -72,6 +72,7 @@ fn try_dispatch_a006(
     player: &Player,
 ) -> Result<(Player, Vec<String>, Vec<String>), String> {
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         ..Default::default()
     };
@@ -375,6 +376,7 @@ fn a006_passes_to_left_neighbor_hand_after_play() {
     let set = set_with_a006();
     let player = player_with(&[]);
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         ..Default::default()
     };

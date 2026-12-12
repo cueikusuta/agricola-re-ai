@@ -62,6 +62,7 @@ fn dispatch_card(
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -740,6 +741,7 @@ fn pass_left_zone_transition_and_card_points() {
 
     // Need a proper CardState with two hands to test left-neighbor transfer
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.clone(), vec![]], // player 0 hand, player 1 hand
         ..Default::default()
     };
@@ -812,6 +814,7 @@ fn pass_left_with_nonzero_points_subtraction() {
     let player = Player::new(0, 0);
     // Card NOT in hand - already in played_cards
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         ..Default::default()
     };
@@ -881,6 +884,7 @@ fn pass_left_requires_two_players() {
     player.supply.food = 0; // Force pass branch
                             // B003 NOT in hand - already in played_cards
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["test_occ".to_owned()]], // Only 1 hand, B003 not in it
         ..Default::default()
     };

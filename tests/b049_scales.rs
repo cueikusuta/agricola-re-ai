@@ -115,6 +115,7 @@ fn dispatch_card(
     }
 
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![new_card_id.to_owned()], vec![]],
         ..Default::default()
     };
