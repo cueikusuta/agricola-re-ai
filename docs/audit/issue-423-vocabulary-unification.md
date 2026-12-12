@@ -93,7 +93,14 @@ python3 scripts/run_script_tests.py                             # OK (356 tests)
 python3 -c 'import json; ...'  # 全1680ファイルのJSONパース確認
 ```
 
-`cargo` は実行しない（`AGENTS.md` 18項の方針どおり、最終検証はPR上のGitHub Actions）。
+`cargo` はローカルに無いため実行しない（`AGENTS.md` 18項の方針どおり、最終検証はPR上のGitHub Actions）。
+
+### データ変更に追随した Rust 側の1箇所
+
+`tests/ch07_animal_holding_contracts.rs` の A011 ピンが `data/bga-card-tests/A011.json` の
+`expected.wild_boar_delta` を直接参照していたため、契約キーの統一に合わせて `boar_delta` へ追随させた
+（CI の `cargo test` がキー不一致で落ちた実績がある）。コメントや関数引数名など実行に影響しない識別子は
+変更していない。他の Rust テストは契約JSONを機械的に読んでいない（`grep '"wild_boar"\|"space_name"` 等で確認）。
 
 ## 7. 残件（本Issueで閉じないもの）
 
