@@ -38,14 +38,11 @@
     "printed_points": 0,
     "alternative_cost_notes": "1 木/1 レンガ",
     "cost_expr": {
-      "type": "item",
-      "item": {
-        "kind": "good",
-        "good": "wood",
-        "amount": {
-          "source": "remaining_harvests"
-        }
-      }
+      "type": "one_of",
+      "options": [
+        { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 1 } },
+        { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 1 } }
+      ]
     }
   },
   "effects": [
@@ -82,7 +79,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V09 remaining)"
+      "the wiki reports 1 wood / 1 clay as an alternative cost; the printed base resource cost is not stated",
+      "effects[0].steps[0].params: the +3/+4 round-space placement offsets and the round-14 overflow rule need the V09 schedule contract"
     ],
     "test_case_ids": [
       "B044-normal",
@@ -91,6 +89,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "V08 (dynamic wood cost = remaining harvests) resolved via play.cost_expr; remaining gap: V09."
+    "notes": "Place 2 food on each of the round spaces current+3 and current+4. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }
