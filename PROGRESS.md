@@ -61,3 +61,12 @@
 - [ ] 第5章 E帯（9枚）
 
 再開するときは、この「現在地」と `result-deepai-impl-spec-audit.md` の末尾の章から続ける。
+
+## arena/99a73ccf — Issue #390: A109 小商人 の決定記録（非Rust）
+
+- **目的**: Issue #390 の未確定2点（改築併用・大進歩購入）と、同 Issue 内で割れていた集会所経路を人間の決定として記録し、仕様JSON・テスト契約・語彙表・決定記録を同じ判断に揃える。`src/` は変更しない。
+- **決定（2026-12-12・ユーザー確認済み）**: 改築併用=発火 / 集会所=不発 / 大進歩購入=不発 / `implementation_status` は implemented へ更新。
+  - 根拠: 2016年改訂版 Lookout 付録第6節のアクション名（Major Improvement マス = "Major or Minor Improvement"、House Redevelopment = "1 Renovation and afterward Major or Minor Improvement"、Meeting Place = "...Minor Improvement"）。
+- **変更**: `data/bga-card-specs/A109.json`（notes・参照追加・test_case_ids・implementation_status）、`data/bga-card-tests/A109.json`（集会所の不発ケース追加、改築併用の注記更新）、`docs/rule-decisions.md`（Issue #390 節）、`docs/bga-card-effect-vocabulary.md`（述語の限定）、`docs/vocab-design/improvement-action-remapping.md`（U6 の部分確定）、`docs/audit/deepai-test-audit-deck-a.md`、`docs/outband-unimplemented-records.md`。
+- **未追随（本PRの範囲外）**: `src/engine.rs` の `is_improvement_action`（集会所 + `PlayMinor` が true、`MajorImprovement` + `PlayMinorChoice` が false）、カード付与アクションのフラグ、改築併用の手札小進歩経路、B049 天秤のゲート分離。詳細は `docs/rule-decisions.md` の「未反映の実装差分」。
+- **検証**: Rust 変更なし。ローカルは Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）と JSON 構文のみ。Rust CI は Actions で確認する。
