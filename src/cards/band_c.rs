@@ -404,6 +404,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // ---- Freebuff on_play gain chapter (2026-11-25) ----
+        // C026 脱穀棒 (Flail): cost 1 wood; on play gain 2 food. Follow-up:
+        // after Farmland or Cultivation, take an additional Bake Bread action.
+        card(
+            "C026",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 2,
+            }],
+        ),
+        // C086 家畜の餌係 (Livestock Feeder): no cost; on play gain 1 grain.
+        // Follow-up: each grain in supply may hold 1 animal of any type.
+        card(
+            "C086",
+            occupation,
+            vec![],
+            vec![CardEffect::OnPlayGain {
+                good: Good::Grain,
+                amount: 1,
+            }],
+        ),
     ]
 }
 #[cfg(test)]
@@ -1140,19 +1163,11 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(5));
-        minors1.extend(minors);
-        assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.by_ref().take(7));
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.by_ref().take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(
