@@ -58,7 +58,7 @@
       ],
       "optional": false,
       "frequency": "per_round",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",

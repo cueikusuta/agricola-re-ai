@@ -40,7 +40,7 @@
         }
       ],
       "optional": true,
-      "frequency": "each_time",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,

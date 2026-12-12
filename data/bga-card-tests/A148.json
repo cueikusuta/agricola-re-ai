@@ -28,6 +28,34 @@
       "expected": {
         "animals_on_card": 0
       }
+    },
+    {
+      "id": "A148-capacity-follows-feeding-phases",
+      "scope": "effect_only",
+      "setup": {
+        "feeding_phases_completed": 2
+      },
+      "action": {
+        "play": "A148"
+      },
+      "expected": {
+        "sheep_capacity": 2
+      },
+      "notes": "Capacity equals the number of completed food supply phases (2)."
+    },
+    {
+      "id": "A148-sheep-only",
+      "scope": "effect_only",
+      "setup": {
+        "feeding_phases_completed": 1
+      },
+      "action": {
+        "gain_animal": "boar"
+      },
+      "expected": {
+        "place_rejected": true
+      },
+      "notes": "Only sheep may be kept on this card; a boar is rejected."
     }
   ]
 }

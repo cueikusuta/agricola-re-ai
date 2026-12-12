@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "after_work_phase",
       "conditions": [
         {
           "predicate": "both_cumulative_spaces_used",
