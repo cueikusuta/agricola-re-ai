@@ -37,6 +37,7 @@ fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("TEST_OCC".into());
     let cards = crate::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["TEST_MINOR".into()], vec![]],
         undealt: vec![],
     };
@@ -1031,6 +1032,7 @@ fn equivalence_play_path_matches_legacy_cards_play() {
 
     // engine path
     let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["M1".to_string()]],
         undealt: vec![],
     };
@@ -3734,6 +3736,7 @@ fn equivalence_a117_three_paths_match() {
 
     // Path 2: dispatcher (play_validate_pay + play_from_hand + dispatch_play)
     let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["A117".to_string()]],
         undealt: vec![],
     };
@@ -3868,6 +3871,7 @@ fn a025_a026_a085_a087_passive_flags_match_across_three_paths() {
         {
             let p = fresh_player();
             let mut cards = crate::cards::CardState {
+                discarded: Default::default(),
                 hands: vec![vec![id.to_string()]],
                 undealt: vec![],
             };

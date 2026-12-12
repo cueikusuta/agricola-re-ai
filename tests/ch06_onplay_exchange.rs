@@ -75,6 +75,7 @@ fn dispatch_card_with_zones(
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         ..Default::default()
     };

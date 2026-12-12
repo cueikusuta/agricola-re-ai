@@ -468,8 +468,19 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
                 return Verdict::Unsure;
             }
         }
-        // Undealt: any difference -> Unsure.
-        if post.cards.undealt != pre.cards.undealt {
+        // Private pile changes require full partition and history checks.
+        if post.cards.undealt != pre.cards.undealt
+            || post.cards.discarded != pre.cards.discarded
+            || post
+                .public
+                .players
+                .iter()
+                .zip(&pre.public.players)
+                .any(|(a, b)| {
+                    a.hand_discard_count != b.hand_discard_count
+                        || a.has_discarded_from_hand != b.has_discarded_from_hand
+                })
+        {
             return Verdict::Unsure;
         }
     }
@@ -833,8 +844,19 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
                 return Verdict::Unsure;
             }
         }
-        // Undealt: any difference -> Unsure.
-        if post.cards.undealt != pre.cards.undealt {
+        // Private pile changes require full partition and history checks.
+        if post.cards.undealt != pre.cards.undealt
+            || post.cards.discarded != pre.cards.discarded
+            || post
+                .public
+                .players
+                .iter()
+                .zip(&pre.public.players)
+                .any(|(a, b)| {
+                    a.hand_discard_count != b.hand_discard_count
+                        || a.has_discarded_from_hand != b.has_discarded_from_hand
+                })
+        {
             return Verdict::Unsure;
         }
     }
@@ -1112,6 +1134,16 @@ mod tests {
         assert_eq!(game.log.events.len(), original_events);
         // Card definitions are shared, mutating a clone never writes through.
         assert!(std::sync::Arc::ptr_eq(&probe.card_set, &game.card_set));
+    }
+
+    #[test]
+    fn tampered_discard_declines_incremental() {
+        let (pre, mut post) = mid_round_pair();
+        post.cards.discarded.insert(0, vec!["unknown".into()]);
+        assert_ne!(check_incremental(&post, &pre), Verdict::Pass);
+        post.cards.discarded.clear();
+        post.public.players[pre.public.active_player].hand_discard_count = 1;
+        assert_ne!(check_incremental(&post, &pre), Verdict::Pass);
     }
 
     #[test]

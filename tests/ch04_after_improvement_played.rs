@@ -62,6 +62,7 @@ fn dispatch_card(
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -333,6 +334,7 @@ fn a109_not_triggered_by_family_growth_growwithminor() {
     // Play a minor improvement via family growth path (is_improvement_action=false)
     // This simulates FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["MI1".to_string()], vec![]],
         ..Default::default()
     };
@@ -405,6 +407,7 @@ fn a109_triggers_on_major_improvement_play_minor() {
 
     // Play a minor improvement via MajorImprovement + PlayMinor path (is_improvement_action=true)
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["MI1".to_string()], vec![]],
         ..Default::default()
     };

@@ -71,12 +71,16 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         definitions: obs.card_definitions.clone(),
     };
     if !set.enabled() {
-        if obs.hand_counts.iter().any(|&n| n != 0) || !obs.hand.is_empty() {
+        if obs.hand_counts.iter().any(|&n| n != 0)
+            || !obs.hand.is_empty()
+            || obs.public.players.iter().any(|p| p.hand_discard_count != 0)
+        {
             return None;
         }
         return Some((
             set,
             CardState {
+                discarded: Default::default(),
                 hands: vec![Vec::new(); players],
                 undealt: Vec::new(),
             },
@@ -98,6 +102,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     }
     let mut hands = vec![Vec::new(); players];
     hands[obs.player_id] = obs.hand.clone();
+    let mut discarded = std::collections::BTreeMap::new();
     let mut undealt = Vec::new();
 
     // Standard game: 7 cards per kind per player initially.
@@ -170,7 +175,12 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             continue;
         }
 
-        let total_hand = obs.hand_counts[i];
+        // Reconstruct the combined private pool before sampling its discarded subset.
+        let removed = obs.public.players[i].hand_discard_count as usize;
+        let total_hand = obs.hand_counts[i].checked_add(removed)?;
+        if total_hand > set.definitions.len() {
+            return None;
+        }
         let played_occ = played_per_kind[i][0];
         let played_minor = played_per_kind[i][1];
 
@@ -218,6 +228,10 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
         hands[i].extend(pool_occ.drain(..target_occ));
         hands[i].extend(pool_minor.drain(..target_minor));
+        if removed > 0 {
+            hands[i].shuffle(rng);
+            discarded.insert(i, hands[i].split_off(obs.hand_counts[i]));
+        }
     }
 
     undealt.extend(pool_occ);
@@ -231,7 +245,43 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
     }
 
-    let cards = CardState { hands, undealt };
+    let removed = obs.public.players[obs.player_id].hand_discard_count as usize;
+    if removed > 0 {
+        // Only the observer's current hand is known. Respect standard deal
+        // composition when the number of missing cards matches the discards.
+        let [occ, minor] = played_per_kind[obs.player_id];
+        let occ = INITIAL_HAND_PER_KIND.saturating_sub(occ + observer_hand_per_kind[0]);
+        let minor = INITIAL_HAND_PER_KIND.saturating_sub(minor + observer_hand_per_kind[1]);
+        if occ + minor == removed {
+            let mut counts = [occ, minor];
+            let mut pile = Vec::new();
+            undealt.retain(|id| {
+                let index =
+                    usize::from(set.definition(id).unwrap().kind == CardKind::MinorImprovement);
+                if counts[index] == 0 {
+                    return true;
+                }
+                counts[index] -= 1;
+                pile.push(id.clone());
+                false
+            });
+            if pile.len() != removed {
+                return None;
+            }
+            discarded.insert(obs.player_id, pile);
+        } else {
+            undealt.shuffle(rng);
+            discarded.insert(
+                obs.player_id,
+                undealt.split_off(undealt.len().checked_sub(removed)?),
+            );
+        }
+    }
+    let cards = CardState {
+        hands,
+        undealt,
+        discarded,
+    };
     // Use validate_in_game for in-game states (location partition + card score only)
     cards.validate_in_game(&set, &obs.public.players).ok()?;
     Some((set, cards))
@@ -1321,6 +1371,46 @@ mod tests {
                 "seed {seed}: the loop must reach a state with played cards"
             );
         }
+    }
+
+    #[test]
+    fn sample_game_keeps_discard_ids_private() {
+        use crate::card_zones::{move_card, CardMoveCtx, CardZone};
+        use rand::SeedableRng;
+        let mut game = Game::with_cards(
+            Config::default(),
+            crate::cards::verified_basic_card_set(2).unwrap(),
+        )
+        .unwrap();
+        let id = game.cards.hands[1][0].clone();
+        let mut ctx = CardMoveCtx {
+            cards: &mut game.cards,
+            players: &mut game.public.players,
+            improvement_market: &mut game.public.improvement_market,
+        };
+        move_card(
+            &mut ctx,
+            &id,
+            CardZone::Hand { player: 1 },
+            CardZone::Discard { player: 1 },
+        )
+        .unwrap();
+        for viewer in 0..2 {
+            let obs = game.observation(viewer).unwrap();
+            assert_eq!(obs.hand_counts[1], 13);
+            let sampled = sample_game(&obs, &mut ChaCha8Rng::seed_from_u64(17)).unwrap();
+            assert_eq!(sampled.cards.discarded[&1].len(), 1);
+            obs_eq_public(&obs, &sampled.observation(viewer).unwrap());
+        }
+        let before = game.observation(0).unwrap();
+        std::mem::swap(
+            &mut game.cards.discarded.get_mut(&1).unwrap()[0],
+            &mut game.cards.hands[1][0],
+        );
+        assert_eq!(
+            serde_json::to_value(before).unwrap(),
+            serde_json::to_value(game.observation(0).unwrap()).unwrap()
+        );
     }
 
     /// Acceptance (a): a hand that grew beyond the standard `14 - played` count

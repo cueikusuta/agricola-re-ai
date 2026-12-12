@@ -2759,6 +2759,8 @@ pub(crate) fn project_effects_for_players(
 pub struct CardState {
     pub hands: Vec<Vec<String>>,
     pub undealt: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub discarded: std::collections::BTreeMap<usize, Vec<String>>,
 }
 
 impl CardState {
@@ -2781,7 +2783,11 @@ impl CardState {
             }
             undealt.extend(pool);
         }
-        Self { hands, undealt }
+        Self {
+            hands,
+            undealt,
+            ..Default::default()
+        }
     }
 
     /// Build a card state from explicit, fully specified starting hands.
@@ -2833,6 +2839,7 @@ impl CardState {
             .map(|card| card.id.clone())
             .collect();
         Ok(Self {
+            discarded: Default::default(),
             hands: hands.to_vec(),
             undealt,
         })
@@ -2851,10 +2858,12 @@ impl CardState {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
         }
+        self.validate_discards(players)?;
         let mut all = BTreeSet::new();
         for id in self
             .undealt
             .iter()
+            .chain(self.discarded.values().flatten())
             .chain(self.hands.iter().flat_map(|hand| hand.iter()))
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
         {
@@ -2864,6 +2873,23 @@ impl CardState {
         }
         if all.len() != set.definitions.len() {
             return Err("card partition does not match card set".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_discards(&self, players: &[Player]) -> Result<(), String> {
+        if self
+            .discarded
+            .iter()
+            .any(|(&i, ids)| i >= players.len() || ids.is_empty())
+        {
+            return Err("invalid discard pile".into());
+        }
+        for (i, p) in players.iter().enumerate() {
+            let count = self.discarded.get(&i).map_or(0, Vec::len);
+            if count != p.hand_discard_count as usize || (count > 0 && !p.has_discarded_from_hand) {
+                return Err("discard history mismatch".into());
+            }
         }
         Ok(())
     }
