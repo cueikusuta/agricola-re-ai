@@ -244,7 +244,7 @@
 | `accumulation_exactly` | `n`。**使用前**の指定した資材累積スペースの個数を用いる（A107） |
 | `own_placement_index_this_round` | `index`。自分の1/2/3番目の人物かを行動開始時に記録 |
 | `persons_returned_from_accumulation_at_least` | 累積スペースで働いた人物の帰宅数閾値 |
-| `improvement_played_from_hand` | `via_major_or_minor_action`。自身の手札から該当進歩を使用したイベント |
+| `improvement_played_from_hand` | `via_major_or_minor_action`。自身の手札から該当進歩を使用したイベント。`via_major_or_minor_action: true` は**アクション名が Major or Minor Improvement のとき**だけ成立させ、Minor Improvement のみの付与（集会所・家族成長・カード付与）や職業アクション、市場からの大進歩購入は含めない（2026-12-12 決定。`docs/rule-decisions.md` の Issue #390 節） |
 | `round_space_has_placed_good` | `good`：カード/所有者ごとに分離されたラウンドマーカー集合の有無。単純なboolを取得数量と混同しない |
 
 ### 特殊操作kind・数量

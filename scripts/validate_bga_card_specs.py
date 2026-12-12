@@ -15,7 +15,9 @@ verification.  It checks that:
 * ``bga_checked`` specs have resolved play fields, effects, a known destination,
   at least one reference and no unresolved fields;
 * coverage is reported in separate buckets (base ledger / specs / BGA checked /
-  tests) so that "record exists" is never confused with "card is ready".
+  tests) so that "record exists" is never confused with "card is ready";
+* the ledger and the spec agree on ``implementation_status`` and that value is
+  supported by the Rust source (``check_bga_card_status_consistency.py``).
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from pathlib import Path
 import re
 import sys
 
+from check_bga_card_status_consistency import check as check_implementation_status
 from validate_json_schema import validate as validate_schema
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -230,6 +233,7 @@ def run() -> int:
     statuses: Counter[str] = Counter()
     implemented: Counter[str] = Counter()
     counted_ids: set[str] = set()
+    specs_by_id: dict[str, dict] = {}
     for path in sorted(SPECS.glob("*.json")):
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
@@ -323,6 +327,7 @@ def run() -> int:
                 if not bga["references"] or review["unresolved_fields"] or (not cases and not has_rust_scenarios):
                     raise ValueError("BGA checked card lacks evidence/tests")
             counted_ids.add(card_id)
+            specs_by_id[card_id] = item
             statuses[status] += 1
             implemented[review.get("implementation_status", "not_started")] += 1
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
@@ -330,6 +335,13 @@ def run() -> int:
 
     for card_id in set(test_cases) - counted_ids:
         errors.append(f"test cases without spec: {card_id}")
+
+    # The two records of a card's implementation state must agree with each other
+    # and with the Rust source (Issue #202, docs/rust-effect-migration.md).  This
+    # is a source-consistency check only: official verification (#115) and the
+    # distributable pool are not evaluated here.
+    implementation = check_implementation_status(base_rows, specs_by_id)
+    errors.extend(implementation["errors"])
 
     base_status = Counter(row.get("review_status", "") for row in base_rows)
     base_eligible4 = Counter(row.get("eligible_4", "") for row in base_rows)
@@ -348,6 +360,7 @@ def run() -> int:
         "without_spec": len(ledger) - len(counted_ids),
         "spec_by_review": dict(sorted(statuses.items())),
         "spec_by_implementation": dict(sorted(implemented.items())),
+        "implementation_status_disagreements": implementation["disagreements"],
         "cards_with_test_contracts": len(test_cases),
         "cards_with_rust_scenarios": len(rust_scenario_cards),
         "official_verified_cards": "count separately using the official audit ledger",
