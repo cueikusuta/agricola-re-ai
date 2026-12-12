@@ -514,37 +514,27 @@ pub fn dispatch_play(
         crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
     }
 
-    // Post-play destination (2016 Lookout: printed "pass left" cards move to
-    // the left neighbour's hand after play). Runs after every phase so the
-    // card leaves the played area only once its own on-play effects resolved.
-    if let Some(card) = card_set.definition(new_card_id) {
-        if matches!(
-            card.post_play,
-            crate::cards::PostPlayDestination::LeftNeighborHand
-        ) && players.len() >= 2
-        {
-            let left = (player + 1) % players.len();
-            // Use canonical move_card API for zone transition (Issue #266).
-            let mut move_ctx = CardMoveCtx {
-                cards,
-                players,
-                improvement_market,
-            };
-            move_card(
-                &mut move_ctx,
-                new_card_id,
-                CardZone::Played { player },
-                CardZone::Hand { player: left },
-            )?;
-            // The card left the owner's played area, so its printed points
-            // (possibly negative) leave the owner's card_points cache with
-            // it (validate_card_points invariant). Points were already added
-            // above, so this subtraction is now safe.
-            players[player].card_points = players[player]
-                .card_points
-                .checked_sub(card.points)
-                .ok_or("card points underflow on pass-left")?;
-        }
+    // Post-play destination (2016 Lookout p.6: printed "pass left" cards move
+    // to the left neighbour's hand instead of staying in the played area).
+    // The shared helper honours both encodings (post_play field and
+    // PostPlayPassLeft effect) and moves the card only after its own on-play
+    // effects resolved. Running it here means every play path (meeting place,
+    // major improvement, family growth, choice play) uses the same direction
+    // and the same card_points accounting.
+    {
+        let seats = players.len();
+        let mut move_ctx = CardMoveCtx {
+            cards,
+            players,
+            improvement_market,
+        };
+        crate::card_zones::handle_post_play_destination(
+            &mut move_ctx,
+            card_set,
+            player,
+            new_card_id,
+            seats,
+        )?;
     }
     Ok(())
 }

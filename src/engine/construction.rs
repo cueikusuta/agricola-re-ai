@@ -351,3 +351,28 @@ pub(super) fn renovate(p: &mut Player) -> Result<()> {
     }
     Ok(())
 }
+
+/// Up-to variant of [`auto_plow_fields`] for A020 畝立て鋤 (「畑2つまで
+/// 耕せる」): places fields in farm order while legal cells remain and
+/// stops early instead of failing when the farm cannot take all
+/// `fields`. Never marks vegetable-only fields (A020 has no such
+/// printed restriction). Returns the number of fields actually placed.
+pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<u32> {
+    let mut placed = 0;
+    for _ in 0..fields {
+        let Some(cell) = (0..FARM_CELLS).find(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && (!adjacent
+                    || p.fields() == 0
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        }) else {
+            break;
+        };
+        plow_at(p, cell, adjacent)?;
+        placed += 1;
+    }
+    Ok(placed)
+}

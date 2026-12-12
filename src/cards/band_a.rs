@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, AnimalThreshold, CardDefinition, CardEffect,
+    CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Improvement, Space};
 
@@ -16,6 +16,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A073 農業用肥料 (Agricultural Fertilizers): cost 0, minor improvement,
+        // 0 points. Prerequisite: 1+ pasture. After any action that makes >= 2
+        // unused farmyard spaces used in the same action, grant an extra "sow"
+        // action to the owner's granted-action store (executed later as a free
+        // action, not a PendingDecision). Grant only when can_sow holds.
+        CardDefinition {
+            use_limit: None,
+            id: "A073".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::AfterWorkerSpaceGrantSow { n: 2 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -525,6 +544,31 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A016 踏み粘土 (Rammed Clay): cost none, no prerequisites, 0 points,
+        // post_play played_area. Spec: data/bga-card-specs/A016.json —
+        // on_play gain clay 1, plus a permanent "clay may replace wood when
+        // building fences" substitution. The immediate half reuses the existing
+        // OnPlayGain; the continuous half is PassiveRule::
+        // FenceMaterialSubstitution, consumed by engine::build_pastures /
+        // evaluation / the fence detail policies for the NEW segments of one
+        // fencing action only.
+        CardDefinition {
+            use_limit: None,
+            id: "A016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::FenceMaterialSubstitution,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A006 納屋 (Storage Barn): minor improvement, no cost, no
         // prerequisite, 0 points. On play, gain 1 of the good paired with each
         // major improvement already built in front of the owner — Well→stone,
@@ -812,6 +856,66 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A057 搾乳施設 (Milking Parlor): cost 2 wood, requires at least 4
+        // unused farmyard spaces, prints 1 VP. On play, 1/3/4+ sheep give
+        // 2/3/4 food and 1/2/3+ cattle give 2/3/4 food; per animal type only
+        // the highest stage reached applies once, and sheep and cattle are
+        // never mixed. Spec: data/bga-card-specs/A057.json (threshold_table
+        // custom amount on the sheep and the cattle count) and the printed
+        // text transcribed in data/bga-card-base-ledger.csv card_text
+        // (「羊1/3/4以上いれば食料2/3/4」「牛1/2/3以上も同様」, source
+        // agricola.cloudfree.jp ?p=3368). The two halves are separate
+        // OnPlayGainAnimalThreshold effects because the card pays per animal
+        // type instead of summing a shared count.
+        CardDefinition {
+            use_limit: None,
+            id: "A057".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumUnusedFarmyardSpaces(4),
+                },
+                CardEffect::OnPlayGainAnimalThreshold {
+                    animal: Animal::Sheep,
+                    thresholds: [
+                        AnimalThreshold {
+                            threshold: 1,
+                            amount: 2,
+                        },
+                        AnimalThreshold {
+                            threshold: 3,
+                            amount: 3,
+                        },
+                        AnimalThreshold {
+                            threshold: 4,
+                            amount: 4,
+                        },
+                    ],
+                    good: Good::Food,
+                },
+                CardEffect::OnPlayGainAnimalThreshold {
+                    animal: Animal::Cattle,
+                    thresholds: [
+                        AnimalThreshold {
+                            threshold: 1,
+                            amount: 2,
+                        },
+                        AnimalThreshold {
+                            threshold: 2,
+                            amount: 3,
+                        },
+                        AnimalThreshold {
+                            threshold: 3,
+                            amount: 4,
+                        },
+                    ],
+                    good: Good::Food,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -819,6 +923,47 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
 mod verified_band_a_tests {
     use super::super::*;
     use crate::model::{Improvement, Pasture};
+
+    #[test]
+    fn a057_definition_costs_two_wood_and_prints_one_point() {
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A057")
+            .expect("A057 must exist in band A");
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 1);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumUnusedFarmyardSpaces(4)
+            }
+        )));
+        let thresholds: Vec<(Animal, Vec<(u32, u32)>)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGainAnimalThreshold {
+                    animal,
+                    thresholds,
+                    good: Good::Food,
+                } => Some((
+                    *animal,
+                    thresholds
+                        .iter()
+                        .map(|stage| (stage.threshold, stage.amount))
+                        .collect(),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            thresholds,
+            vec![
+                (Animal::Sheep, vec![(1, 2), (3, 3), (4, 4)]),
+                (Animal::Cattle, vec![(1, 2), (2, 3), (3, 4)]),
+            ]
+        );
+    }
 
     #[test]
     fn a099_two_points_per_large_pasture() {

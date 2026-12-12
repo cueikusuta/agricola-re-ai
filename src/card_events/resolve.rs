@@ -105,6 +105,13 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainAnimal { animal, amount } => {
             handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
         }
+        // A057 Dairy Farm: the highest reached stage of the animal
+        // threshold table, applied once.
+        CardEffect::OnPlayGainAnimalThreshold {
+            animal,
+            thresholds,
+            good,
+        } => handle_on_play_gain_animal_threshold(ctx, animal, thresholds, good)?,
         // D007: effect_condition_holds selected the current round's
         // single exact-match row, so grant that row unconditionally.
         CardEffect::OnPlayGainIfRound { good, amount, .. } => {
@@ -118,6 +125,9 @@ pub(super) fn resolve_effect(
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009)
+        CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+            handle_on_play_add_good_to_single_good_fields(ctx, *amount)?
+        }
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?
         }
@@ -283,6 +293,21 @@ pub(super) fn resolve_effect(
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+        }
+        // A073 Fertilizer: if >= n unused farmyard spaces became used, add
+        // "sow" to the granted-action store.
+        CardEffect::AfterWorkerSpaceGrantSow { n } => {
+            handle_after_worker_space_grant_sow(ctx, *n, trigger_data)?
+        }
+        // C048 Farmstead: food 1 after an unused farmyard space is used.
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
+            handle_after_worker_space_gain_if_unused_used(
+                ctx,
+                player,
+                *good,
+                *amount,
+                trigger_data,
+            )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
@@ -501,6 +526,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        // A120 Bricklayer: the renovation-triggered placement half of the
+        // round-space delivery family.
         CardEffect::AfterRenovationPlaceOnRoundSpaces {
             good,
             amount,
@@ -551,6 +578,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationBuildStable { free_stables } => {
             handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
         }
+        // B134 Housebook Master (Housebook Master): stone-house renovation
+        // bonus -- food + bonus points by round row.
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,
@@ -815,6 +844,34 @@ pub(super) fn resolve_effect(
         )?,
         // Round-start / preparation-phase cards (B070/B110/A096/B116/
         // B089/C103/E102) and the work-phase-start card (A076).
+        // C084 Rye Feed family (A084/C084/D167): round-end breed.
+        CardEffect::SpecialBreed {
+            grain,
+            allow_field_grain,
+        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        // A041 Kitchen Slicer: fireplace -> cooking-hearth upgrade gain,
+        // unconditional once the condition holds.
+        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+            handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
+        }
+        // t_8614b22b chapter (A020/A054/B033/E155).
+        CardEffect::OnPlayPlowUpToFields { fields, adjacent } => {
+            handle_on_play_plow_up_to_fields(ctx, *fields, *adjacent)?
+        }
+        CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+            handle_on_play_gain_points_per_remaining_round(ctx, *points_per_round, round_now)?
+        }
+        // E155: the condition scan selected the current round's window, so
+        // grant the row unconditionally (D007 pattern).
+        CardEffect::OnPlayGainIfRoundAtMost { good, amount, .. } => {
+            handle_on_play_gain(ctx, player, good, *amount)?
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
+            handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
+        }
+        CardEffect::RoundEndPayFoodOrBegging { amount } => {
+            handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
+        }
         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
             handle_start_round_buy_crops_if_harvest_round(ctx, offers)?
         }
@@ -860,12 +917,5 @@ pub(super) fn resolve_effect(
             *require_good,
             *require_amount,
         )?,
-        CardEffect::SpecialBreed {
-            grain,
-            allow_field_grain,
-        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
-        CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
-            handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
-        }
     })
 }

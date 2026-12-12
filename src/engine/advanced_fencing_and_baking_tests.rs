@@ -4,11 +4,11 @@ use super::*;
 fn fence_split_adds_internal_segment_without_removing_outer_fences() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
     let original = player.fences.clone();
     assert_eq!(original.len(), 6);
     assert!(split_candidate(&player).is_some());
-    build_pastures(&mut player, &[vec![13], vec![14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13], vec![14]], None, 0).unwrap();
     assert_eq!(player.pastures.len(), 2);
     assert_eq!(player.fences.len(), 7);
     assert!(original.is_subset(&player.fences));
@@ -19,10 +19,10 @@ fn fence_split_adds_internal_segment_without_removing_outer_fences() {
 fn occupied_pasture_split_requires_explicit_conserving_allocation() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
     player.pastures[0].animal = Some(Animal::Sheep);
     player.pastures[0].quantity = 3;
-    assert!(build_pastures(&mut player, &[vec![13], vec![14]], None).is_err());
+    assert!(build_pastures(&mut player, &[vec![13], vec![14]], None, 0).is_err());
     build_pastures(
         &mut player,
         &[vec![13], vec![14]],
@@ -36,6 +36,7 @@ fn occupied_pasture_split_requires_explicit_conserving_allocation() {
                 quantity: 1,
             },
         ]),
+        0,
     )
     .unwrap();
     assert_eq!(player.animal_count(Animal::Sheep), 3);
@@ -46,10 +47,10 @@ fn occupied_pasture_split_requires_explicit_conserving_allocation() {
 fn removing_old_fence_during_pasture_extension_is_illegal() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
-    assert!(build_pastures(&mut player, &[vec![12, 13, 14]], None).is_err());
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
+    assert!(build_pastures(&mut player, &[vec![12, 13, 14]], None, 0).is_err());
     // Adjacent new pastures *without* removing fences remain legal.
-    build_pastures(&mut player, &[vec![12]], None).unwrap();
+    build_pastures(&mut player, &[vec![12]], None, 0).unwrap();
     assert_eq!(player.pastures.len(), 2);
 }
 
@@ -61,7 +62,7 @@ fn b030_palisade_perimeter_fences_cost_two_wood_and_score() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
     player.palisade_perimeter_fences = true;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
     assert_eq!(player.supply.wood, 11, "3 perimeter x 2 wood + 3 x 1 wood");
     assert_eq!(player.perimeter_fence_wood_substitutions, 3);
 }
@@ -73,7 +74,7 @@ fn e016_free_outer_edge_fences_skip_perimeter_cost() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
     player.free_outer_edge_fences = true;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
     assert_eq!(
         player.supply.wood, 17,
         "only the 3 non-perimeter edges cost"
@@ -92,7 +93,7 @@ fn c016_free_field_fences_are_one_shot() {
         remaining: 0,
     };
     player.free_field_fences_once = true;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
     // Border of the two cells: (15,16)/(16,17)/(15,21) ordinary and
     // (21,22)/(22,23)/(17,23) perimeter; (15,21) borders the field at cell
     // 12 and is free, so 5 of the 6 edges are paid.
@@ -171,7 +172,7 @@ fn e036_empty_pasture_constraint_is_validated() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
     player.must_have_empty_pasture = 1;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
     player.pastures[0].animal = Some(Animal::Sheep);
     player.pastures[0].quantity = 2;
     assert!(

@@ -461,6 +461,7 @@ fn detail_variants_invariants() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2, 3]],
+            clay_segments: 0,
         }, // Cells 2,3 are Empty
     };
     let validate_result = game.validate_action(&action);

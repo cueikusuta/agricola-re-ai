@@ -322,7 +322,7 @@ fn card_play_detail(
         }
     }
     let mut supply = player.supply.clone();
-    for (good, amount) in crate::cards::card_costs(card, player, fee)? {
+    for (good, amount) in crate::cards::card_costs(card, player, obs.public.round, fee)? {
         supply.pay(good, amount).ok()?;
     }
     let mut selected = None;
@@ -522,21 +522,27 @@ impl DetailPolicy for SimpleDetails {
                 if let Some(group) = small_pasture(p) {
                     Detail::Fence {
                         pastures: vec![group],
+                        clay_segments: 0,
                     }
                 } else if let Some(pastures) = crate::engine::split_candidate(p) {
-                    Detail::Fence { pastures }
+                    Detail::Fence {
+                        pastures,
+                        clay_segments: 0,
+                    }
                 } else if let Some((pastures, occupancy)) =
                     crate::engine::split_occupied_candidate(p)
                 {
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
+                        clay_segments: 0,
                     }
                 } else {
                     let (pastures, occupancy) = crate::engine::general_split_candidate(p)?;
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
+                        clay_segments: 0,
                     }
                 }
             }
@@ -740,11 +746,24 @@ fn card_priority(
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                // t_8614b22b: E155's round-window rows and
+                                // A054's round-end payment are not valued
+                                // by the cards::play simulation (the legacy
+                                // projection cannot see the round / the
+                                // round-end dispatch).
+                                | CardEffect::OnPlayGainIfRoundAtMost { .. }
+                                | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
+                                | CardEffect::RoundEndPayFoodOrBegging { .. }
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                | CardEffect::AfterWorkerSpaceGrantSow { .. }
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+                                // A057 Dairy Farm: the animal-threshold gain is
+                                // resolved for real by the simulation above.
+                                | CardEffect::OnPlayGainAnimalThreshold { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
                 | CardEffect::AfterWorkerBonusPoints { .. }
@@ -1169,8 +1188,21 @@ fn card_priority(
                                                                 }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
+                                // A020 Furrow Plow: same free-field valuation as
+                                // the exact-placement sibling.
+                                CardEffect::OnPlayPlowUpToFields { fields, .. } => {
+                                    card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
+                                }
+                                // B033 Mantlepiece: bonus points carry the same
+                                // heuristic weight as printed points.
+                                CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+                                    i64::from(*points_per_round) * horizon * 6
+                                }
                                 CardEffect::OnPlayChoiceGain { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
+                                // C008: the fertilized goods are simulated by the
+                                // play search, not by this static heuristic.
+                                CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
