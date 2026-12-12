@@ -246,17 +246,17 @@ def review_ledger(
                     f"{card_id}: unresolved category cannot be literature_resolution=resolved",
                 )
             # カテゴリと reference_type の整合性チェック。
-            # 2026-12-11（#115）: これは「verified を支えられる出典か」の検査で
-            # あって、未照合行の分類ラベルを縛るものではない。ブロッカー台帳の
-            # 6 枚は二次資料しか無いまま区分だけ決まっている（unverified）。
-            if status == "unverified":
-                pass
-            elif vcat == "simple" and reference not in {"wiki_verified"}:
-                fail("provenance", f"{card_id}: simple category requires wiki_verified reference")
-            elif vcat == "multiplayer_effect" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
-                fail("provenance", f"{card_id}: multiplayer_effect category requires official or wiki_literature reference")
-            elif vcat == "complex" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
-                fail("provenance", f"{card_id}: complex category requires official or wiki_literature reference")
+            # 2026-12-11（#115）: これは「その出典で verified を支えられるか」の
+            # 検査であって、分類ラベル自体を縛るものではない。ブロッカー台帳の
+            # 6 枚は二次資料しか無いまま区分だけ決まっている（unverified）し、
+            # reviewed-needs-official は定義上まだ公式出典を持たない。
+            if status == "verified":
+                if vcat == "simple" and reference not in {"wiki_verified"}:
+                    fail("provenance", f"{card_id}: simple category requires wiki_verified reference")
+                if vcat == "multiplayer_effect" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
+                    fail("provenance", f"{card_id}: multiplayer_effect category requires official or wiki_literature reference")
+                if vcat == "complex" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
+                    fail("provenance", f"{card_id}: complex category requires official or wiki_literature reference")
             # `unresolved` は人間への問いなので、問いが残っている間は verified にしない。
             if vcat == "unresolved" and status == "verified":
                 fail("provenance", f"{card_id}: unresolved category cannot be verified")

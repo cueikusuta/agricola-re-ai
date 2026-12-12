@@ -345,6 +345,19 @@ class LedgerSchemaExtensionTests(unittest.TestCase):
         _, errors = review_ledger([prelim()], [row], require_full=False)
         self.assertEqual(errors, [])
 
+    def test_a_reviewed_needs_official_row_may_carry_a_category(self):
+        # `reviewed-needs-official` exists precisely because the official
+        # source is still missing; demanding one would make the state
+        # unrepresentable.
+        row = reviewed_row(verification_category="multiplayer_effect",
+                           literature_resolution="unresolved",
+                           source_summary_ja="二次資料で効果を確認、公式未確認",
+                           checklist_issue_url="https://github.com/cueikusuta/agricola-re-ai/issues/319",
+                           review_status="reviewed-needs-official",
+                           reference_type="secondary_catalog")
+        _, errors = review_ledger([prelim()], [row], require_full=False)
+        self.assertEqual(errors, [])
+
     def test_a_complex_card_cannot_be_verified_from_a_wiki_verified_source(self):
         # Regression: this rule used to be unreachable (nested under an
         # `elif` that never ran for classified rows).
