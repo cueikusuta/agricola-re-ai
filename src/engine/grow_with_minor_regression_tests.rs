@@ -893,6 +893,8 @@ fn a085_homekeeper_engine_extra_capacity() {
             cells: vec![2],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
+            sown_crop: None,
         });
         p0.fences = crate::model::pasture_border(&[2usize]);
         // farm layout: rooms [1,6] connected, field [0], pasture [2]

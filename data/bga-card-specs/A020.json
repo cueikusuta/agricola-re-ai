@@ -107,16 +107,14 @@
   },
   "review": {
     "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
       "A020-normal",
       "A020-boundary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Immediately plow up to 2 fields."
+    "implementation_status": "implemented",
+    "notes": "V08/V04 cost_expr is the BGA-listed alternative/choice cost formalized for this spec; no official resource cost is claimed. This non-Rust-only change includes no engine code or executable card tests."
   }
 }

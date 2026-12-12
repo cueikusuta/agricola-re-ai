@@ -48,8 +48,22 @@
     "cost_expr": {
       "type": "one_of",
       "options": [
-        { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 1 } },
-        { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 1 } }
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 1
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 1
+          }
+        }
       ]
     }
   },

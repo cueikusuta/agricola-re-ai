@@ -461,6 +461,7 @@ fn detail_variants_invariants() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2, 3]],
+            clay_segments: 0,
         }, // Cells 2,3 are Empty
     };
     let validate_result = game.validate_action(&action);
@@ -735,6 +736,12 @@ fn m6_passive_branches_produce_observable_effects_via_production_path() {
                     card_id: card_id.to_string(),
                 },
             },
+            crate::cards::CardKind::MultiType => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: card_id.to_string(),
+                },
+            },
         };
         game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
             .expect("passive card must be playable through the production path");
@@ -858,6 +865,12 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
                 },
             },
             crate::cards::CardKind::MinorImprovement => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: case.card.to_string(),
+                },
+            },
+            crate::cards::CardKind::MultiType => Action {
                 space: Space::MeetingPlace,
                 detail: Detail::PlayMinor {
                     card_id: case.card.to_string(),

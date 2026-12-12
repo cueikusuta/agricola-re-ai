@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "If completed harvests equal occupations played: 1 food, 1 grain and 1 vegetable."
   }
 }

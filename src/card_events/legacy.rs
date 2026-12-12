@@ -125,6 +125,12 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::TrackSheepAcquisition => {
                     // D036: tracking is done in engine.rs
                 }
+                crate::cards::PassiveRule::FenceMaterialSubstitution => {
+                    player.fence_material_substitution = true
+                }
+                crate::cards::PassiveRule::NoRenovation => {}
+                crate::cards::PassiveRule::BlockedRounds12to14 => {}
+                crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
                 crate::cards::PassiveRule::FenceWoodDiscount(n) => player.free_fence_wood += n,
                 crate::cards::PassiveRule::ImprovementWoodDiscount(n) => {
                     player.improvement_wood_discount += n

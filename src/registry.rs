@@ -393,6 +393,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft
                                 // A019/A044/A047/B020/D043: the placement is a
                                 // play-time event; the round-start collection
@@ -432,6 +433,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -501,6 +506,21 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
+                // New card field effects: on-play effects
+                crate::cards::CardEffect::OnPlayCreateCardField { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayAllowSowOnPastures => EventKind::CardPlayed,
+                // t_8614b22b chapter (A020/A054/B033/E155): the round-window
+                // and remaining-round effects fire at play time; A054's
+                // payment rides the round-end dispatcher (SpecialBreed site).
+                crate::cards::CardEffect::OnPlayPlowUpToFields { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::OnPlayGainIfRoundAtMost { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::RoundEndPayFoodOrBegging { .. } => EventKind::RoundEnd,
                 // A001/C002/E001: free stable builds fire at play time.
                 crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
@@ -835,6 +855,18 @@ impl CardRegistryBuilder {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
+                        // t_8614b22b chapter: A020's up-to-2 fields bounds
+                        // the board change; A054's payment and B033's
+                        // points are not supply amounts (neutral unit, the
+                        // SpecialBreed precedent); E155's window rows are
+                        // ordinary one-good grants.
+                        crate::cards::CardEffect::OnPlayPlowUpToFields { fields, .. } => *fields,
+                        crate::cards::CardEffect::RoundEndPayFoodOrBegging { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainPointsPerRemainingRound { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainIfRoundAtMost { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainAnimalIfRoundAtMost { amount, .. } => {
+                            *amount
+                        }
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
@@ -854,6 +886,9 @@ impl CardRegistryBuilder {
                             ..
                         } => (*gain_amount).max(*pay_amount),
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
+                            amount, ..
+                        } => *amount,
+                        crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields {
                             amount, ..
                         } => *amount,
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
@@ -957,6 +992,11 @@ impl CardRegistryBuilder {
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => (*n) as u32,
+                        | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { amount, .. } => *amount,
+                        // New card field effects: no direct resource grant (neutral unit)
+                        crate::cards::CardEffect::OnPlayCreateCardField { .. } => 1,
+                        crate::cards::CardEffect::OnPlayAllowSowOnPastures => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.
@@ -977,7 +1017,7 @@ impl CardRegistryBuilder {
                             .unwrap_or(1),
                         | crate::cards::CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
                         | crate::cards::CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => *give_amount,
-};
+                    };
                     amount == 0 || amount > 30
                 })
                 || card.effects.iter().any(|effect| {
@@ -1372,6 +1412,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_b_onplay_simple_cards(),
         // A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
         crate::cards::verified_after_worker_space_cards(),
+        // t_8614b22b: play-time constraint / variable-cost /
+        // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155).
+        crate::cards::verified_play_constraint_cards(),
         // Common animal-holding infrastructure (see card_animal_hold).
         crate::cards::verified_animal_holding_cards(),
     ];

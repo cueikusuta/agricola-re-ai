@@ -754,3 +754,61 @@ pub(super) fn handle_on_play_place_on_round_spaces(
     *ctx.player = player;
     Ok(EffectResult::Resolved)
 }
+
+/// C008 植物性肥料 (Plant Fertilizer): on play, every field of the owner that
+/// holds exactly one good immediately gets one more good of the SAME type
+/// (BGA spec `add_good_to_single_good_fields`, `same_type: true`).
+///
+/// Scope decisions (recorded because the printed card leaves them to the
+/// rules): a field "holds exactly one good" when it carries a crop whose
+/// standing goods count is exactly 1 (`Tile::Field { crop: Some(_),
+/// remaining: 1 }`); fallow fields (`crop: None`) and fields holding 2+ goods
+/// are never touched. The added good is the field's own crop, so the tile's
+/// `remaining` counter rises by `amount` (the engine's per-field goods
+/// counter, the same one sowing writes and harvesting consumes). The owner's
+/// own farm is the only state read, so no player decision is needed and the
+/// hand-less `cards::apply_on_play_effects` projection applies the identical
+/// arithmetic.
+pub(super) fn handle_on_play_add_good_to_single_good_fields(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    add_good_to_single_good_fields(&mut ctx.player.farm, amount)?;
+    Ok(EffectResult::Resolved)
+}
+
+// B033 暖炉 (Mantlepiece): on play, 1 bonus point per round that has
+// not started yet (`14 - round`; the current round is already running).
+// Points accumulate in `Player::bonus_points` (B132 precedent) and
+// count at final scoring; the printed -3 stays in `card_points`.
+pub(super) fn handle_on_play_gain_points_per_remaining_round(
+    ctx: &mut DispatchContext<'_>,
+    points_per_round: u32,
+    round: u8,
+) -> Result<EffectResult, String> {
+    let remaining_rounds = 14u8.saturating_sub(round);
+    let gain = points_per_round
+        .checked_mul(u32::from(remaining_rounds))
+        .ok_or("bonus points overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .bonus_points
+        .checked_add(i32::try_from(gain).map_err(|_| "bonus points overflow")?)
+        .ok_or("bonus points overflow")?;
+    p.bonus_points = next;
+    Ok(EffectResult::Resolved)
+}
+
+// A020 畝立て鋤 (Double-Turn Plow): plow UP TO `fields` fields,
+// stopping when no legal cell remains (「畑2つまで耕せる」). The
+// exact-placement sibling (`auto_plow_fields`) fails instead when the
+// farm runs out of legal cells; this card's printed "up to" keeps the
+// play alive.
+pub(super) fn handle_on_play_plow_up_to_fields(
+    ctx: &mut DispatchContext<'_>,
+    fields: u32,
+    adjacent: bool,
+) -> Result<EffectResult, String> {
+    crate::engine::auto_plow_up_to_fields(ctx.player, fields, adjacent)?;
+    Ok(EffectResult::Resolved)
+}

@@ -29,6 +29,8 @@ fn owner(sheep: u32, boar: u32, cattle: u32) -> Player {
                 cells: vec![0, 1],
                 animal: Some(kind),
                 quantity,
+                sown_as_field: false,
+                sown_crop: None,
             });
         }
     };

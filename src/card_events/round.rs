@@ -758,3 +758,27 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
     ctx.player.supply.set(good, next);
     Ok(())
 }
+
+// A054 信用貸し (Credit): at the end of each round WITHOUT a harvest,
+// pay `amount` food or take one begging marker when the stock cannot
+// cover it (spec `otherwise: begging_marker`; the payment is forced, so
+// no decision is needed and the round-end dispatcher resolves it, the
+// same greedy rule every round-boundary effect uses). The condition
+// scan already gated the site to `EventKind::RoundEnd` + a non-harvest
+// round; re-checked here for chosen-order executor parity.
+pub(super) fn handle_round_end_pay_food_or_begging(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    if p.supply.food >= amount {
+        p.supply.pay(Good::Food, amount)?;
+    } else {
+        p.begging += 1;
+    }
+    Ok(EffectResult::Resolved)
+}

@@ -42,11 +42,15 @@ fn sow_grain_and_vegetable_exact_crop_stacks() {
                 Plant {
                     cell: 13,
                     crop: Crop::Grain,
+                    card_field_id: None,
+                    pasture_id: None,
                     extra: false,
                 },
                 Plant {
                     cell: 14,
                     crop: Crop::Vegetable,
+                    card_field_id: None,
+                    pasture_id: None,
                     extra: false,
                 },
             ],
@@ -91,11 +95,15 @@ fn sow_same_field_twice_rejected_atomically() {
                     Plant {
                         cell: 14,
                         crop: Crop::Grain,
+                        card_field_id: None,
+                        pasture_id: None,
                         extra: false,
                     },
                     Plant {
                         cell: 14,
                         crop: Crop::Grain,
+                        card_field_id: None,
+                        pasture_id: None,
                         extra: false,
                     },
                 ],

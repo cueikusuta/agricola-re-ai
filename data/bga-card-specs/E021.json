@@ -47,7 +47,11 @@
     "alternative_cost_notes": "1 羊",
     "cost_expr": {
       "type": "item",
-      "item": { "kind": "animal", "animal": "sheep", "amount": 1 }
+      "item": {
+        "kind": "animal",
+        "animal": "sheep",
+        "amount": 1
+      }
     }
   },
   "effects": [

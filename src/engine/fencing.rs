@@ -29,6 +29,8 @@ pub(crate) fn build_specified_pasture(p: &mut Player, region: &[usize], wood: u3
         cells: region.to_vec(),
         animal: None,
         quantity: 0,
+        sown_as_field: false,
+        sown_crop: None,
     });
     take_clay_from_cells(p, region);
     Ok(())
@@ -67,7 +69,7 @@ pub(super) fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
 /// Fence segments implied by the changed regions plus every unchanged pasture,
 /// matching `build_pastures`. Rejects disconnected/out-of-bounds/overlapping
 /// regions and any construction that would demolish fencing.
-fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
+pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
     let mut edges = BTreeSet::new();
     let mut affected = BTreeSet::new();
     let mut covered = BTreeSet::new();
@@ -171,6 +173,7 @@ pub(super) fn build_pastures(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
+    clay_segments: u32,
 ) -> Result<()> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
@@ -339,8 +342,9 @@ pub(super) fn build_pastures(
         p.perimeter_fence_wood_substitutions += substitutions;
     }
 
-    p.supply
-        .pay(Good::Wood, wood.saturating_sub(p.free_fence_wood))?;
+    // A016 (PR #729): the owner's wood/clay split applies to this due
+    // (`pay_fence_segments` subtracts free fence wood first).
+    pay_fence_segments(p, wood, clay_segments)?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();
@@ -401,6 +405,8 @@ pub(super) fn build_pastures(
             cells: region.clone(),
             animal,
             quantity,
+            sown_as_field: false,
+            sown_crop: None,
         });
     }
     for pasture in &updated {
@@ -457,6 +463,8 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
         cells: vec![cell],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
+        sown_crop: None,
     });
     p.fences.extend(edges);
     Ok(())
@@ -557,12 +565,16 @@ pub fn general_split_candidate(
                 cells: first.clone(),
                 animal: pasture.animal,
                 quantity: 0,
+                sown_as_field: false,
+                sown_crop: None,
             });
             let second_capacity = player.pasture_capacity(&Pasture {
                 id: pasture.id,
                 cells: second.clone(),
                 animal: pasture.animal,
                 quantity: 0,
+                sown_as_field: false,
+                sown_crop: None,
             });
             let a = pasture.quantity.min(first_capacity);
             let b = pasture.quantity - a;
@@ -616,12 +628,16 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
                 cells: rest.clone(),
                 animal: Some(species),
                 quantity: 0,
+                sown_as_field: false,
+                sown_crop: None,
             };
             let single_area = Pasture {
                 id: pasture.id,
                 cells: vec![isolated],
                 animal: Some(species),
                 quantity: 0,
+                sown_as_field: false,
+                sown_crop: None,
             };
             let capacity_rest = p.pasture_capacity(&remaining_area);
             let capacity_single = p.pasture_capacity(&single_area);
@@ -641,4 +657,68 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
         }
     }
     None
+}
+
+/// Fence segments the player still has to pay for after their free fence
+/// wood (A088 生け垣管理人) is applied. Only the NEW segments of one fencing
+/// action count; existing fence segments are never charged.
+pub(crate) fn fence_due(p: &Player, segments: u32) -> u32 {
+    segments.saturating_sub(p.free_fence_wood)
+}
+
+/// Pay for `segments` NEW fence segments: free fence wood first (via
+/// `fence_due`), then the owner's chosen wood/clay split.
+///
+/// `clay_segments` is how many of the due segments the owner pays in clay;
+/// `due - clay_segments` is paid in wood. `0` means the default split: wood
+/// first, clay only for the remainder wood cannot cover — clay is never
+/// automatically consumed ahead of wood. With the split fixed, this never
+/// deducts more than `due` in total and never deducts both materials for the
+/// same segment. Without the substitution `clay_segments` must be `0`:
+/// the full due is paid in wood.
+fn pay_fence_segments(p: &mut Player, segments: u32, clay_segments: u32) -> Result<()> {
+    let due = fence_due(p, segments);
+    if clay_segments > due {
+        return Err(format!(
+            "clay fence payment {clay_segments} exceeds the due {due}"
+        ));
+    }
+    if p.fence_material_substitution {
+        // Default split (clay_segments == 0): use wood first, clay only for
+        // the part wood cannot cover. An explicit choice is honoured as-is.
+        let clay = if clay_segments == 0 {
+            due.saturating_sub(p.supply.wood).min(p.supply.clay)
+        } else {
+            clay_segments
+        };
+        let wood = due - clay;
+        if clay > p.supply.clay {
+            return Err(format!(
+                "insufficient clay for fence payment: need {clay}, have {}",
+                p.supply.clay
+            ));
+        }
+        if wood > p.supply.wood {
+            return Err(format!(
+                "insufficient wood for fence payment: need {wood}, have {}",
+                p.supply.wood
+            ));
+        }
+        p.supply.pay(Good::Clay, clay)?;
+        p.supply.pay(Good::Wood, wood)?;
+    } else {
+        // Without the A016 substitution there is no clay share: the full
+        // due is paid in wood.
+        if clay_segments > 0 {
+            return Err("clay fence payment requires the A016 substitution".into());
+        }
+        if due > p.supply.wood {
+            return Err(format!(
+                "insufficient wood for fence payment: need {due}, have {}",
+                p.supply.wood
+            ));
+        }
+        p.supply.pay(Good::Wood, due)?;
+    }
+    Ok(())
 }

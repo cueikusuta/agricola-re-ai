@@ -27,6 +27,8 @@ fn a012_capacity_with_stable() {
         cells: vec![2, 3],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
+        sown_crop: None,
     };
     assert_eq!(p.pasture_capacity(&pasture), 10);
 }
@@ -57,7 +59,7 @@ fn a088_fence_discount_per_action() {
     activate("A088", &mut p);
     p.supply.wood = 1;
     assert!(single_cell_pasture(&p).is_some());
-    build_pastures(&mut p, &[vec![14]], None).unwrap();
+    build_pastures(&mut p, &[vec![14]], None, 0).unwrap();
     assert_eq!(p.supply.wood, 0);
 }
 #[test]

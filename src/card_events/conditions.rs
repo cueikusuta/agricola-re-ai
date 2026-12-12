@@ -502,5 +502,52 @@ pub(super) fn effect_condition_holds(
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
+        // Merge resolution (PR #729): conditions for effects kept from the PR branch.
+        CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => true,
+        CardEffect::OnPlayPlowUpToFields { .. } => true,
+        CardEffect::RoundEndPayFoodOrBegging { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        // A019/A044/A047/B020/D043: the placement writes the owner's
+        // round-space schedule, which is always possible (target rounds past
+        // 14 are dropped by the schedule helper), so the scan reports it
+        // triggerable for the play that just resolved.
+        CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::OnPlayGainIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        // On-play effects handled in apply_on_play_effects.
+        // A073 農業用肥料: after any action that made >= n unused farmyard
+        // spaces used. The differential is read from the pre-action player
+        // snapshot threaded through `PhaseTriggerData::previous_player`.
+        CardEffect::AfterWorkerSpaceGrantSow { n } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    let became_used = crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player));
+                    became_used >= *n
+                })
+        }
+        // C048 農園: after any action that made at least one unused farmyard
+        // space used.
+        // C048 農園: after any action that made at least one unused farmyard
+        // space used.
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player))
+                        >= 1
+                })
+        }
+        // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
+        // On-play effects handled in apply_on_play_effects.
+        CardEffect::OnPlayCreateCardField { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayAllowSowOnPastures => trigger.site == EventKind::CardPlayed,
     }
 }

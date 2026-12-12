@@ -348,6 +348,8 @@ fn seat_zero_action(game: &Game, legal: &[Space]) -> Action {
                 plantings: vec![Plant {
                     cell: 1,
                     crop: Crop::Vegetable,
+                    card_field_id: None,
+                    pasture_id: None,
                     extra: false,
                 }],
             },

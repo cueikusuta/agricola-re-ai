@@ -860,12 +860,57 @@ pub(super) fn resolve_effect(
             *require_good,
             *require_amount,
         )?,
+        // Merge resolution (PR #729): arms for effects kept from the PR branch.
+        // B-deck on-play chapter 1 (B002/B003/B005/B008/B009)
+        CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+            handle_on_play_add_good_to_single_good_fields(ctx, *amount)?
+        }
         CardEffect::SpecialBreed {
             grain,
             allow_field_grain,
         } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade
+        // gain, unconditional once the condition holds.
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
         }
+        CardEffect::OnPlayPlowUpToFields { fields, adjacent } => {
+            handle_on_play_plow_up_to_fields(ctx, *fields, *adjacent)?
+        }
+        CardEffect::RoundEndPayFoodOrBegging { amount } => {
+            handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
+        }
+        // Round-start / preparation-phase cards (B070/B110/A096/B116/
+        // B089/C103/E102) and the work-phase-start card (A076).
+        CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+            handle_on_play_gain_points_per_remaining_round(ctx, *points_per_round, round_now)?
+        }
+        // E155: the condition scan selected the current round's
+        // window, so grant the row unconditionally (D007 pattern).
+        CardEffect::OnPlayGainIfRoundAtMost { good, amount, .. } => {
+            handle_on_play_gain(ctx, player, good, *amount)?
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
+            handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
+        }
+        // On-play effects handled in apply_on_play_effects (Before phase).
+        // A073 農業用肥料: 未使用→使用済み n 以上なら granted-action ストアに "sow" を追加。
+        CardEffect::AfterWorkerSpaceGrantSow { n } => {
+            handle_after_worker_space_grant_sow(ctx, *n, trigger_data)?
+        }
+        // C048 農園: 未使用農場スペース使用後に food 1。
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
+            handle_after_worker_space_gain_if_unused_used(
+                ctx,
+                player,
+                *good,
+                *amount,
+                trigger_data,
+            )?
+        }
+        // A149 塗装美術家: grant the discounted extra Build Rooms action.
+        // On-play effects handled in apply_on_play_effects (Before phase).
+        CardEffect::OnPlayCreateCardField { .. } => EffectResult::Resolved,
+        CardEffect::OnPlayAllowSowOnPastures => EffectResult::Resolved,
     })
 }

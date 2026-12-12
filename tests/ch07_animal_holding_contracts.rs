@@ -768,6 +768,8 @@ fn card_animals_count_as_farm_animals_everywhere() {
                 cells: vec![2, 3],
                 animal: Some(Animal::Sheep),
                 quantity: 3,
+                sown_as_field: false,
+                sown_crop: None,
             });
             with_farm
         })
@@ -892,6 +894,8 @@ fn b011_pays_only_unused_spots_of_food_yielding_holdings() {
         cells: vec![2],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
+        sown_crop: None,
     });
     place(&mut player, "B011", Animal::Sheep, &defs).unwrap();
     assert_eq!(post_breeding_food(&player, &defs), 0, "no unused spot");
@@ -900,6 +904,8 @@ fn b011_pays_only_unused_spots_of_food_yielding_holdings() {
         cells: vec![3],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
+        sown_crop: None,
     });
     assert_eq!(post_breeding_food(&player, &defs), 1, "one unused spot");
     // A holding without the flag never pays (A148 keeps the same shape).
@@ -974,6 +980,8 @@ fn b115_d011_e012_modify_pasture_and_stable_capacity() {
         cells: vec![2],
         animal: Some(Animal::Sheep),
         quantity: 3,
+        sown_as_field: false,
+        sown_crop: None,
     });
     b115.farm[2].tile = Tile::Pasture { id: 0 };
     assert_eq!(b115.pasture_capacity(&b115.pastures[0]), 3);
@@ -986,6 +994,8 @@ fn b115_d011_e012_modify_pasture_and_stable_capacity() {
         cells: vec![2],
         animal: Some(Animal::Sheep),
         quantity: 3,
+        sown_as_field: false,
+        sown_crop: None,
     });
     d011.farm[2].tile = Tile::Pasture { id: 0 };
     assert_eq!(d011.pasture_capacity(&d011.pastures[0]), 3);
@@ -996,6 +1006,8 @@ fn b115_d011_e012_modify_pasture_and_stable_capacity() {
         cells: vec![3, 4],
         animal: Some(Animal::Boar),
         quantity: 4,
+        sown_as_field: false,
+        sown_crop: None,
     });
     assert_eq!(d011.pasture_capacity(&d011.pastures[1]), 4);
     // E012: +1 per unfenced stable, +2 per pasture with a stable; needs a
@@ -1014,6 +1026,8 @@ fn b115_d011_e012_modify_pasture_and_stable_capacity() {
         cells: vec![2],
         animal: Some(Animal::Sheep),
         quantity: 6,
+        sown_as_field: false,
+        sown_crop: None,
     });
     assert_eq!(e012.pasture_capacity(&e012.pastures[0]), 6);
 }

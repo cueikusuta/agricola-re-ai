@@ -102,6 +102,8 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
                     cell: 2,
                     crop: Crop::Grain,
                     extra: false,
+                    card_field_id: None,
+                    pasture_id: None,
                 }],
                 bake: 0,
             },

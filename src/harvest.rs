@@ -1,7 +1,7 @@
 //! Harvest operations, with external decisions specified in a replayable plan.
 //! Official order: field phase, feeding phase, breeding phase.
 use crate::breeding::BreedingPlan;
-use crate::cards::{CardDefinition, CardEffect};
+use crate::cards::{harvest_card_fields, CardDefinition, CardEffect};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -241,6 +241,8 @@ impl Game {
                     }
                 }
             }
+            // Harvest card fields (virtual fields on cards like E068, E069, E070, E072, E080, D075)
+            harvest_card_fields(&self.card_set, p)?;
             // C006 石取り作業 / Stone Clearing (BGA spec
             // `harvest_at: "next_field_phase"`): stones placed on fields are
             // collected by the owner at the field phase and the per-field
@@ -1396,6 +1398,8 @@ mod harvest_feeding_tests {
             cells: vec![cell_idx],
             animal: Some(Animal::Sheep),
             quantity: 1,
+            sown_as_field: false,
+            sown_crop: None,
         });
         let plan = FeedingPlan {
             d084_animal: Some(Animal::Sheep),
@@ -1419,6 +1423,8 @@ mod harvest_feeding_tests {
             cells: vec![cell_idx],
             animal: Some(Animal::Sheep),
             quantity: 1,
+            sown_as_field: false,
+            sown_crop: None,
         });
         // Request cow but only own sheep
         let plan = FeedingPlan {
@@ -1444,6 +1450,8 @@ mod harvest_feeding_tests {
             cells: vec![cell_idx],
             animal: Some(Animal::Sheep),
             quantity: 2,
+            sown_as_field: false,
+            sown_crop: None,
         }); // at capacity
         let plan = FeedingPlan {
             d084_animal: Some(Animal::Sheep),

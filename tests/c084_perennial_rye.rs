@@ -72,6 +72,8 @@ fn add_pasture(
         cells,
         animal: Some(animal),
         quantity: qty,
+        sown_as_field: false,
+        sown_crop: None,
     });
 }
 

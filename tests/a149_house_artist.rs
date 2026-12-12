@@ -22,6 +22,9 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
     let prefix = match kind {
         CardKind::Occupation => "A149_TEST_OCC",
         CardKind::MinorImprovement => "A149_TEST_MINOR",
+        // Merge resolution: PR #729 adds CardKind::MultiType (D025); the
+        // filler cards built here never use it, so it shares the minor prefix.
+        CardKind::MultiType => "A149_TEST_MINOR",
     };
     CardDefinition {
         id: format!("{prefix}_{index}"),

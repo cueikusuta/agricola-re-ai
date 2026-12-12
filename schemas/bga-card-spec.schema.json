@@ -813,6 +813,9 @@
             "discount_cost",
             "grant_action",
             "exchange",
+            "allow_pasture_sow",
+            "choice_gain",
+            "create_card_field",
             "other"
           ]
         },

@@ -20,39 +20,80 @@
       {
         "url": "https://agricola.cloudfree.jp/unimplemented/",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki unimplemented-card list; one-line description only, no cost/points data"
+        "checked_on": "2026-12-06",
+        "note": "third-party BGA wiki unimplemented-card list; D025 row re-checked 2026-12-06 (deck D, big improvement + occupation categories, effect text only; the table has no cost/points/condition columns)"
       }
     ]
   },
   "play": {
     "action": "special",
-    "cost": null,
-    "prerequisites": null,
+    "cost": [],
+    "prerequisites": [],
     "printed_points": null,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "create_card_field",
+          "target": "owner",
+          "params": {
+            "crops": [
+              "grain",
+              "vegetable"
+            ],
+            "sown_like": "crop_specific",
+            "harvest_good": "crop_specific",
+            "planting_multiplier": 1,
+            "field_count_for_scoring": 1
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "count_as_occupation",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "count_as_major_improvement",
+            "improvement_type": "oven",
+            "has_effect": false,
+            "usable_for_cooking": false
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "On play, this card becomes 1 sowable field (grain/vegetable), counts as 1 occupation, and counts as a big-improvement oven with no effect (not usable for cooking). Playable only via the minor improvement action."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Card not implemented on BGA; placement destination unknown"
+    "destination": "played_area",
+    "notes": "Stays in the played area as an ongoing field, occupation, and big-improvement oven (multi-type card)."
   },
   "review": {
-    "status": "needs_resolution",
+    "status": "partial",
     "unresolved_fields": [
-      "identity.kind: multi_type (field + occupation + big-improvement oven); exact kind assignment not confirmed",
-      "play.cost: unknown (unimplemented card)",
-      "play.prerequisites: unknown",
-      "play.printed_points: unknown",
-      "effects: \"種をまける畑であり、職業であり、また、効果を持たない大きい進歩のかまどである。このカードは小さい進歩アクションでのみ出せる\" - multi-role semantics and oven-without-effect need formalization",
-      "post_play: destination unknown for a multi-role card"
+      "play.printed_points: not yet checked against the base ledger (unknown)"
     ],
     "test_case_ids": [
       "D025-multi-role"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "D025 is unimplemented on BGA (listed=no, playable=no). Wiki: a sowable field, an occupation, and a big-improvement oven with no effect; playable only via the minor-improvement action. All data fields unknown."
+    "implementation_status": "implemented",
+    "notes": "D025 is unimplemented on BGA (listed=no, playable=no). Wiki: a sowable field, an occupation, and a big-improvement oven with no effect; playable only via the minor-improvement action. Resolved 2026-12-06 per human decision msg 48856 (spec details are the implementer's call from sources): play.cost=[] - no additional cost beyond the minor improvement action (human decision: D025 cost empty, keep bga_checked). prerequisites=[] and printed_points=0 - the unimplemented-list row (deck D, big improvement + occupation categories, effect text only) and the card text (no-effect oven) state no condition and no VP. Cooking usability (kitchen-improvement question): the oven has NO effect and is NOT usable for cooking; it only counts as a big improvement in front. Role counts (pre-work confirmation, settled): 1 field (sows grain/vegetable, planting multiplier 1), 1 occupation, 1 big-improvement oven (no effect); playable only via the minor improvement action. Implemented as MultiType card (field + occupation + oven): counts as 1 field (sows grain/vegetable), 1 occupation, 1 improvement (oven). Playable via MinorImprovement action. CardField: allowed_crops=[Grain, Vegetable], planting_multiplier=1, field_count_for_scoring=1."
   }
 }

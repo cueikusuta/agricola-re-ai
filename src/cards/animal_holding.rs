@@ -359,6 +359,8 @@ mod animal_holding_card_tests {
             cells: vec![2],
             animal: Some(Animal::Sheep),
             quantity: 3,
+            sown_as_field: false,
+            sown_crop: None,
         });
         player.farm[2].tile = Tile::Pasture { id: 0 };
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 3);
@@ -373,6 +375,8 @@ mod animal_holding_card_tests {
             cells: vec![2],
             animal: Some(Animal::Sheep),
             quantity: 3,
+            sown_as_field: false,
+            sown_crop: None,
         });
         player.farm[2].tile = Tile::Pasture { id: 0 };
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 3);
@@ -384,6 +388,8 @@ mod animal_holding_card_tests {
             cells: vec![3, 4],
             animal: Some(Animal::Boar),
             quantity: 4,
+            sown_as_field: false,
+            sown_crop: None,
         });
         assert_eq!(player.pasture_capacity(&player.pastures[1]), 4);
     }
@@ -405,6 +411,8 @@ mod animal_holding_card_tests {
             cells: vec![2],
             animal: Some(Animal::Sheep),
             quantity: 6,
+            sown_as_field: false,
+            sown_crop: None,
         });
         // 2 spaces x 2 (stable) + 2 (Animal Bedding) = 6.
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 6);

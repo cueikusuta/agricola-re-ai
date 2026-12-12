@@ -213,12 +213,90 @@ impl Default for Cell {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pasture {
     pub id: u8,
     pub cells: Vec<usize>,
     pub animal: Option<Animal>,
     pub quantity: u32,
+    /// When true (B072 農業愛), this pasture is also treated as a field:
+    /// it counts toward field count and its animal capacity is reduced
+    /// by the number of farm spaces.
+    #[serde(default)]
+    pub sown_as_field: bool,
+    /// The crop sown on this pasture when it is used as a field (B072).
+    /// Recorded so the crop can be harvested later. `None` for ordinary
+    /// pastures and for pastures not sown as a field.
+    #[serde(default)]
+    pub sown_crop: Option<CardFieldCrop>,
+}
+
+/// A virtual field that lives on a card (not on the farm grid).
+/// Used by cards like E068 Cherry Orchard, E069 Melon Patch, E070 Crop Rotation Field,
+/// E072 Artichoke Field, E080 Rock Garden, D075 Wood Field.
+/// These fields can hold crops (grain, vegetable, wood, stone) and participate
+/// in harvest, but have special sowing/harvesting rules.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardField {
+    /// The card ID that created this field (e.g. "E068").
+    pub card_id: String,
+    /// The type of crop that can be sown on this field.
+    pub allowed_crops: Vec<Crop>,
+    /// For wood/stone fields: how many fields this counts as for planting capacity.
+    /// E.g. D075 counts as 2 fields for wood, E080 counts as 3 fields for stone.
+    #[serde(default)]
+    pub planting_multiplier: u32,
+    /// For wood/stone fields: how many fields this counts as for scoring.
+    /// E.g. D075 counts as 1 field (it's a minor improvement), E080 counts as 1 field.
+    #[serde(default)]
+    pub field_count_for_scoring: u32,
+    /// The good paid to sow one load on this card field. `None` means the
+    /// cost is derived from `allowed_crops`/`sown_like` (grain or vegetable).
+    /// Set to `Some(Good::Wood)`/`Some(Good::Stone)` for wood/stone fields so
+    /// sowing and harvesting deal in the actual material, not grain/vegetable.
+    #[serde(default)]
+    pub sow_good: Option<Good>,
+    /// The good gained when harvesting this card field. `None` means the gain
+    /// is derived from `crop.kind`. Set to `Some(Good::Wood)`/`Some(Good::Stone)`
+    /// for wood/stone fields.
+    #[serde(default)]
+    pub harvest_good: Option<Good>,
+    /// Currently planted crop and remaining harvests (like Tile::Field).
+    /// None means fallow/empty.
+    #[serde(default)]
+    pub crop: Option<CardFieldCrop>,
+    /// Special sowing/harvesting behavior:
+    /// - "grain": wood/stone sown/harvested like grain (3 per field)
+    /// - "vegetable": wood/stone sown/harvested like vegetable (2 per field)
+    #[serde(default)]
+    pub sown_like: Option<SownLike>,
+    /// For E070: when last crop is removed, immediately sow the opposite type.
+    #[serde(default)]
+    pub resow_opposite_on_empty: bool,
+    /// For E072: gain 1 food when at least 1 good is harvested from this field.
+    #[serde(default)]
+    pub gain_food_on_harvest: bool,
+    /// For E068: when last wood is harvested, gain 1 vegetable.
+    #[serde(default)]
+    pub gain_vegetable_on_last_wood: bool,
+    /// For E069: when last vegetable is harvested, plow 1 field.
+    #[serde(default)]
+    pub plow_field_on_last_vegetable: bool,
+}
+
+/// Crop state on a card field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardFieldCrop {
+    pub kind: Crop,
+    pub remaining: u8,
+}
+
+/// How a non-standard crop (wood/stone) is sown and harvested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SownLike {
+    Grain,
+    Vegetable,
 }
 
 /// C013 木製スライドハンマー (Wood Slide Hammer): on the owner's first
@@ -251,6 +329,10 @@ pub struct Player {
     pub supply: Supply,
     pub farm: Vec<Cell>,
     pub pastures: Vec<Pasture>,
+    /// B072 農業愛: true なら1〜2マスの牧場に種まきできる（既定false）。
+    /// 出典の効果文に牧場数の上限はない。
+    #[serde(default)]
+    pub pasture_sow_allowed: bool,
     pub pet: Option<Animal>,
     pub fences: BTreeSet<(u8, u8)>,
     pub improvements: Vec<Improvement>,
@@ -316,6 +398,13 @@ pub struct Player {
     pub has_homekeeper: bool,
     #[serde(default)]
     pub has_conservator: bool,
+    /// A016 踏み粘土 (Rammed Clay), continuous half: the owner may pay the
+    /// fence-building wood cost in clay instead. Derived from the played-card
+    /// definitions (the passive flag is stamped when the card is played), so
+    /// it is deliberately NOT part of [`PlayerHashMaterialV5`]: v5
+    /// `state_hash` values stay identical and legacy saves load with `false`.
+    #[serde(default)]
+    pub fence_material_substitution: bool,
     /// C013: first wooden-house renovation may skip clay and go straight to
     /// stone at a stone discount. `#[serde(default)]` keeps pre-C013 saves
     /// loadable; the field is deliberately excluded from `PlayerHashMaterialV5`
@@ -401,6 +490,13 @@ pub struct Player {
     /// (`Player::fields`, scoring, harvest); only sowing is restricted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub vegetable_only_fields: BTreeSet<usize>,
+    /// Virtual fields created by cards that act as fields (e.g. E068 サクランボ果樹園,
+    /// E069 スイカ畑, E070 輪作畑, E072 アーティチョーク畑, E080 石の庭,
+    /// D075 樹木畑). These are NOT farm grid cells — they live on the card itself.
+    /// Keyed by card_id. Serialization skipped when empty to keep legacy saves
+    /// byte-identical (PR #327/#371 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_fields: BTreeMap<String, CardField>,
     /// Deliveries this player's played cards scheduled on FUTURE round
     /// spaces (spec `place_on_round_spaces`, e.g. A019 手押し鋤 / A044 池の小屋 /
     /// A047 格子垣 / B020 鎖状農具 / B041 ハウベルグ / D043 ウサギ小屋):
@@ -416,6 +512,19 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Granted extra actions (e.g. A073 農業用肥料's "sow") the owner may
+    /// execute on a later turn without placing a worker. A card grants an
+    /// action when its trigger resolves; the store is consulted at execution
+    /// time and one entry is consumed per granted action.
+    ///
+    /// Serialization follows the `round_space_deliveries` pattern: skipped
+    /// when empty so existing saves keep byte-identical JSON, and the field
+    /// is deliberately NOT part of `PlayerHashMaterialV5` so LOG_VERSION=5
+    /// `state_hash` values stay stable for games that never grant an action.
+    /// The granted action's *effect* (supply/farm changes at execution) is
+    /// captured by `state_hash`, keeping save/load/replay reproducible.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_actions: Vec<GrantedAction>,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
@@ -506,6 +615,17 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// A single extra action a card has granted to a player. `kind` identifies
+/// the action (e.g. `"sow"`); `source_card` names the card that granted it
+/// (for traceability and per-source accounting). The actual payload (sow
+/// plantings) is supplied at execution time and validated against `can_sow`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct GrantedAction {
+    pub kind: String,
+    pub source_card: String,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -543,6 +663,7 @@ impl Player {
             has_sleeping_corner: false,
             has_homekeeper: false,
             has_conservator: false,
+            fence_material_substitution: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             begging: 0,
@@ -562,7 +683,10 @@ impl Player {
             orthogonal_adjacent_wood: false,
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
+            card_fields: BTreeMap::new(),
             round_space_deliveries: BTreeMap::new(),
+            granted_actions: Vec::new(),
+            pasture_sow_allowed: false,
             card_animal_holdings: Vec::new(),
             feeding_phases_completed: 0,
             pasture_without_stable_bonus: 0,
@@ -733,32 +857,53 @@ impl Player {
             .count()
     }
     pub fn fields(&self) -> usize {
-        self.farm
+        let farm_fields = self
+            .farm
             .iter()
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
-            .count()
+            .count();
+        let card_field_count: u32 = self
+            .card_fields
+            .values()
+            .map(|cf| cf.field_count_for_scoring.max(1))
+            .sum();
+        // B072: sown pastures also count as fields.
+        let sown_pastures = self.pastures.iter().filter(|p| p.sown_as_field).count();
+        farm_fields + card_field_count as usize + sown_pastures
     }
-    /// Plow one field on the first valid empty tile.
-    /// Returns Ok(()) on success, Err if no valid spot.
-    pub fn plow_field(&mut self) -> Result<(), String> {
+    /// First farm cell that `plow_field` would convert into a field, if any.
+    /// Empty, non-stable, adjacent to an existing field (or any cell when the
+    /// player has no field yet).
+    fn first_plowable_cell(&self) -> Option<usize> {
         // Find first empty tile that can be a field (adjacent to existing field or any if no fields)
         let has_fields = self.fields() > 0;
-        for i in 0..FARM_CELLS {
-            if matches!(self.farm[i].tile, Tile::Empty)
+        (0..FARM_CELLS).find(|&i| {
+            matches!(self.farm[i].tile, Tile::Empty)
                 && !self.farm[i].stable
                 && (!has_fields
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(self.farm[j].tile, Tile::Field { .. })))
-            {
-                self.farm[i].tile = Tile::Field {
-                    crop: None,
-                    remaining: 0,
-                };
-                return Ok(());
-            }
-        }
-        Err("no valid field spot".into())
+        })
+    }
+
+    /// True when `plow_field` has a valid spot. Optional plow abilities (E069)
+    /// use this to skip silently instead of failing the whole game step.
+    pub fn can_plow_field(&self) -> bool {
+        self.first_plowable_cell().is_some()
+    }
+
+    /// Plow one field on the first valid empty tile.
+    /// Returns Ok(()) on success, Err if no valid spot.
+    pub fn plow_field(&mut self) -> Result<(), String> {
+        let Some(i) = self.first_plowable_cell() else {
+            return Err("no valid field spot".into());
+        };
+        self.farm[i].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        Ok(())
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
@@ -830,7 +975,14 @@ impl Player {
         } else {
             self.pasture_with_stable_bonus
         };
+        // B072: a pasture sown as a field loses capacity equal to its farm spaces.
+        let reduction = if p.sown_as_field {
+            p.cells.len() as u32
+        } else {
+            0
+        };
         base.saturating_add(bonus)
+            .saturating_sub(reduction)
             .saturating_add(self.pasture_capacity_bonus)
     }
     /// How many animals one unfenced stable can hold: 1 by the base rule,

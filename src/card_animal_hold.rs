@@ -628,6 +628,8 @@ mod tests {
             cells: vec![2],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
+            sown_crop: None,
         });
         // One pasture = one spot, one animal kept: nothing unused.
         place(&mut player, "B011", Animal::Sheep, &defs).unwrap();
@@ -638,6 +640,8 @@ mod tests {
             cells: vec![3],
             animal: None,
             quantity: 0,
+            sown_as_field: false,
+            sown_crop: None,
         });
         assert_eq!(post_breeding_food(&player, &defs), 1);
     }

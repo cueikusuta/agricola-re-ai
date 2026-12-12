@@ -163,6 +163,8 @@ fn b002_adjacent_to_existing_pasture() {
         cells: vec![0],
         animal: None,
         quantity: 0,
+        sown_as_field: false,
+        sown_crop: None,
     });
     apply_on_play_effects(&set, &mut player, "B002").expect("apply B002");
     assert_eq!(player.pastures.len(), 2, "B002 must create another pasture");
@@ -927,17 +929,36 @@ fn pass_left_requires_two_players() {
 
 // ---------------- P1-1: pass-left via the engine's production card-play path ----------------
 
-/// Build a valid 2-player game whose deck satisfies `CardSet::validate` (7 of
-/// each kind per player) and whose hands satisfy `from_hands` (7 occupations
-/// + 7 minor improvements per seat).
+/// Build a valid game whose deck satisfies `CardSet::validate` (7 minor
+/// improvements and 7 occupations per player) and whose hands satisfy
+/// `from_hands` (7 + 7 cards per seat).
 ///
-/// `pass_left_id` is a MinorImprovement with `post_play = LeftNeighborHand`
-/// placed in player 0's hand.
+/// `pass_left_id` is a MinorImprovement in player 0's hand. `post_play`
+/// selects the encoding under test and `players` the seat count.
 fn build_pass_left_game(pass_left_id: &str, points: i32, effects: Vec<CardEffect>) -> Game {
+    build_pass_left_game_with(
+        pass_left_id,
+        points,
+        effects,
+        PostPlayDestination::LeftNeighborHand,
+        2,
+    )
+}
+
+fn build_pass_left_game_with(
+    pass_left_id: &str,
+    points: i32,
+    effects: Vec<CardEffect>,
+    post_play: PostPlayDestination,
+    players: usize,
+) -> Game {
     use agricola_re_ai::model::{Config, Game};
 
-    let dummy_mi: Vec<String> = (0..13).map(|i| format!("dummy_mi_{i}")).collect();
-    let dummy_oc: Vec<String> = (0..14).map(|i| format!("dummy_oc_{i}")).collect();
+    assert!(players >= 2, "pass-left tests need at least two seats");
+    let dummy_mi: Vec<String> = (0..players * 7 - 1)
+        .map(|i| format!("dummy_mi_{i}"))
+        .collect();
+    let dummy_oc: Vec<String> = (0..players * 7).map(|i| format!("dummy_oc_{i}")).collect();
 
     let mut mi_defs: Vec<CardDefinition> = vec![CardDefinition {
         use_limit: None,
@@ -946,7 +967,7 @@ fn build_pass_left_game(pass_left_id: &str, points: i32, effects: Vec<CardEffect
         cost: vec![],
         points,
         effects,
-        post_play: PostPlayDestination::LeftNeighborHand,
+        post_play,
     }];
     mi_defs.extend(dummy_mi.iter().map(|id| CardDefinition {
         use_limit: None,
@@ -975,18 +996,37 @@ fn build_pass_left_game(pass_left_id: &str, points: i32, effects: Vec<CardEffect
         definitions: mi_defs.into_iter().chain(oc_defs).collect(),
     };
 
-    let hand0: Vec<String> = std::iter::once(pass_left_id.to_owned())
-        .chain(dummy_mi[0..6].iter().cloned())
-        .chain(dummy_oc[0..7].iter().cloned())
-        .collect();
-    let hand1: Vec<String> = dummy_mi[6..13]
-        .iter()
-        .cloned()
-        .chain(dummy_oc[7..14].iter().cloned())
-        .collect();
+    let mut hands: Vec<Vec<String>> = Vec::with_capacity(players);
+    hands.push(
+        std::iter::once(pass_left_id.to_owned())
+            .chain(dummy_mi[0..6].iter().cloned())
+            .chain(dummy_oc[0..7].iter().cloned())
+            .collect(),
+    );
+    for p in 1..players {
+        let mi_start = 6 + (p - 1) * 7;
+        hands.push(
+            dummy_mi[mi_start..mi_start + 7]
+                .iter()
+                .cloned()
+                .chain(dummy_oc[p * 7..p * 7 + 7].iter().cloned())
+                .collect(),
+        );
+    }
 
-    Game::with_cards_and_hands(Config::default(), set, vec![hand0, hand1])
-        .expect("game with hands builds")
+    // Fix the start seat so the pass-left test is deterministic (the drawn
+    // start player depends on the seed and makes `MeetingPlace` unavailable to
+    // seat 0 in some games).
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players,
+            ..Config::default()
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("game with hands builds")
 }
 
 /// Exercises `dispatch_play`'s post-play block through the engine production
@@ -1082,4 +1122,51 @@ fn pass_left_via_engine_nonzero_points_balance() {
     );
     // Card partition invariant (state consistency, §14)
     game.validate().expect("game state must remain valid");
+}
+
+/// Direction regression: in a 4-player game the left neighbour is the seat
+/// that plays immediately before the owner in turn order (seat 3 for seat 0),
+/// not the next seat. Covers both encodings of the pass-left destination so
+/// the `post_play` field and the `PostPlayPassLeft` effect cannot drift apart
+/// again (they did: the field path used `(player + 1) % players`).
+#[test]
+fn pass_left_engine_direction_matches_draft_in_four_players() {
+    use agricola_re_ai::engine::{Action, Detail};
+    use agricola_re_ai::model::Space;
+
+    let encodings = [
+        (PostPlayDestination::LeftNeighborHand, vec![]),
+        (
+            PostPlayDestination::PlayedArea,
+            vec![CardEffect::PostPlayPassLeft],
+        ),
+    ];
+    for (post_play, effects) in encodings {
+        let mut game = build_pass_left_game_with("PASS_LEFT", 0, effects, post_play, 4);
+        game.start_round().expect("start round 1");
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "PASS_LEFT".to_owned(),
+            },
+        })
+        .expect("playing pass-left card via MeetingPlace succeeds");
+
+        assert!(
+            !game.public.players[0]
+                .played_cards
+                .contains(&"PASS_LEFT".to_string()),
+            "card must leave player 0's played area (encoding {post_play:?})"
+        );
+        assert!(
+            game.cards.hands[3].contains(&"PASS_LEFT".to_string()),
+            "seat 0 must pass left to seat 3 in a 4-player game (encoding {post_play:?})"
+        );
+        assert!(
+            !game.cards.hands[1].contains(&"PASS_LEFT".to_string()),
+            "seat 1 is the right neighbour and must not receive the card (encoding {post_play:?})"
+        );
+        game.validate().expect("game state must remain valid");
+    }
 }

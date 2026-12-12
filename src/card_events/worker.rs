@@ -1348,3 +1348,37 @@ pub(super) fn handle_after_worker_gain_in_rounds(
     grant_goods_and_points(ctx.player, goods, points)?;
     Ok(EffectResult::Resolved)
 }
+
+// A073 農業用肥料: 同一アクションで未使用→使用済みになった農場マスが
+// n 以上なら、オーナーの granted-action ストアに "sow" を 1 つ追加する。
+// pending decision にはせず、後続の手番で free action として実行する。
+// 付与条件は can_sow（空の畑と穀物/野菜在庫）を満たす場合のみ。
+pub(super) fn handle_after_worker_space_grant_sow(
+    ctx: &mut DispatchContext<'_>,
+    _n: usize,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    // can_sow ゲートを満たす場合のみ付与する（headless 適用のため pause しない）。
+    if !crate::engine::can_sow(ctx.player) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".to_string(),
+            source_card: "A073".to_string(),
+        });
+    Ok(EffectResult::Resolved)
+}
+
+// C048 農園: 未使用農場スペースを使用した各アクション後に food 1。
+pub(super) fn handle_after_worker_space_gain_if_unused_used(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: Good,
+    amount: u32,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    ctx.player.supply.gain(good, amount);
+    Ok(EffectResult::Resolved)
+}

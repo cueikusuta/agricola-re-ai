@@ -34,6 +34,8 @@ fn two_cell_pasture_action() -> (Game, Action) {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2]],
+
+            clay_segments: 0,
         },
     };
     (game, action)
@@ -80,6 +82,8 @@ fn illegal_details_are_rejected_without_changing_state() {
         detail: Detail::Fence {
             // Cell 0 is a starting room and cannot be fenced.
             pastures: vec![vec![0, 1]],
+
+            clay_segments: 0,
         },
     };
     assert!(game.validate_action(&bad).is_err());
@@ -123,6 +127,8 @@ fn human_and_ai_paths_agree_on_the_shared_validator() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![3, 4, 5]],
+
+            clay_segments: 0,
         },
     };
     assert!(game.validate_action(&illegal).is_err());
@@ -388,11 +394,15 @@ fn sow_detail_can_choose_a_layout_the_default_policy_never_picks() {
         Plant {
             cell: 1,
             crop: Crop::Vegetable,
+            card_field_id: None,
+            pasture_id: None,
             extra: false,
         },
         Plant {
             cell: 2,
             crop: Crop::Grain,
+            card_field_id: None,
+            pasture_id: None,
             extra: false,
         },
     ];
@@ -444,11 +454,15 @@ fn sow_detail_rejects_a_duplicate_or_non_field_cell() {
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                card_field_id: None,
+                pasture_id: None,
                 extra: false,
             },
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                card_field_id: None,
+                pasture_id: None,
                 extra: false,
             },
         ],
@@ -456,6 +470,8 @@ fn sow_detail_rejects_a_duplicate_or_non_field_cell() {
         vec![Plant {
             cell: 0,
             crop: Crop::Grain,
+            card_field_id: None,
+            pasture_id: None,
             extra: false,
         }],
     ] {

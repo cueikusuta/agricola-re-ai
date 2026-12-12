@@ -189,6 +189,8 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
         plantings: vec![crate::engine::Plant {
             cell: 1,
             crop: Crop::Grain,
+            card_field_id: None,
+            pasture_id: None,
             extra: false,
         }],
         bake: 0,
@@ -894,6 +896,8 @@ fn equivalence_harvest_field_multipliers_match_legacy() {
             cells: vec![1],
             animal: Some(animal),
             quantity,
+            sown_as_field: false,
+            sown_crop: None,
         };
 
         let mut legacy = [Player::new(0, 0)];
@@ -4183,12 +4187,16 @@ fn b050_harvest_field_gain_does_not_fire_on_after_worker() {
         cells: vec![2, 3, 4, 5, 6],
         animal: Some(Animal::Sheep),
         quantity: 6,
+        sown_as_field: false,
+        sown_crop: None,
     });
     c.players[0].pastures.push(Pasture {
         id: 1,
         cells: vec![7, 8],
         animal: Some(Animal::Cattle),
         quantity: 3,
+        sown_as_field: false,
+        sown_crop: None,
     });
     let mut market = vec![];
     let mut well = BTreeMap::new();
@@ -4576,12 +4584,16 @@ fn b050_harvest_field_gain_fires_on_harvest_field() {
         cells: vec![2, 3, 4, 5, 6],
         animal: Some(Animal::Sheep),
         quantity: 6,
+        sown_as_field: false,
+        sown_crop: None,
     });
     c.players[0].pastures.push(Pasture {
         id: 1,
         cells: vec![7, 8],
         animal: Some(Animal::Cattle),
         quantity: 3,
+        sown_as_field: false,
+        sown_crop: None,
     });
     let mut market = vec![];
     let mut well = BTreeMap::new();
@@ -4901,6 +4913,8 @@ fn b050_harvest_field_gain_does_not_fire_on_after_clay_construction() {
         cells: vec![2, 3, 4, 5, 6],
         animal: Some(Animal::Sheep),
         quantity: 6,
+        sown_as_field: false,
+        sown_crop: None,
     });
     let mut market = vec![];
     let mut well = BTreeMap::new();
@@ -4943,6 +4957,8 @@ fn b050_harvest_field_gain_does_not_fire_on_after_harvest_bake() {
         cells: vec![2, 3, 4, 5, 6],
         animal: Some(Animal::Sheep),
         quantity: 6,
+        sown_as_field: false,
+        sown_crop: None,
     });
     let mut market = vec![];
     let mut well = BTreeMap::new();

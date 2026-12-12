@@ -203,6 +203,8 @@ impl Scenario {
             cells,
             animal,
             quantity,
+            sown_as_field: false,
+            sown_crop: None,
         });
         self
     }
