@@ -362,7 +362,7 @@ fn a011_contract_pins_sow_shrink_lifo_return_and_no_free_slot_gain() {
     expect_i64(
         &card,
         "A011-sow-shrinks-capacity-and-returns-excess",
-        "wild_boar_delta",
+        "boar_delta",
         -1,
     );
     expect_str(
@@ -379,12 +379,7 @@ fn a011_contract_pins_sow_shrink_lifo_return_and_no_free_slot_gain() {
         1,
     );
     // With no free slot anywhere the on-play boar is not gained at all.
-    expect_u64(
-        &card,
-        "A011-onplay-boar-needs-a-free-slot",
-        "wild_boar_delta",
-        0,
-    );
+    expect_u64(&card, "A011-onplay-boar-needs-a-free-slot", "boar_delta", 0);
 }
 
 #[test]

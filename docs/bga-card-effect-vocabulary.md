@@ -19,6 +19,8 @@
 | `before_bake_bread` | 「パンを焼く」アクションの直前 | 所有者 |
 | `after_room_construction` | 部屋が建設された後（他プレイヤーを含む場合は `any_player`） | 所有者 |
 | `after_worker_space` | いずれかのプレイヤーが特定のアクションスペースを使った後 | `conditions` の `any_player` / `other_player_only` で限定 |
+| `after_stable_built` | 自分の手番で厩を建設した直後（`stables_built_on_own_turn` と併用可） | 所有者 |
+| `anytime` | 手番内の任意の合法時点で発動できるフリーアクション（V10。受付窓・連続実行・取消境界の定義が必須） | 所有者 |
 | `after_improvement` | 大小進歩を建設した後（このカード自身を含む場合は `include_this_card`） | 所有者 |
 | `after_improvement_declined` | 進歩アクションを得たが使わないことを選んだとき | 所有者 |
 | `after_renovation` | 改築後 | 所有者 |
@@ -109,9 +111,14 @@
 `grain_field` `vegetable_field` `field` `empty_field` `unplanted_field` `pasture` `pasture_at_max_capacity`
 `stable` `room` `clay_room` `person` `occupation` `improvement` `major_improvement_bottom_row`
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
-`vegetable_taken_from_field` `sheep` `wild_boar` `cattle` `completed_harvest`
+`vegetable_taken_from_field` `sheep` `boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
 `column_with_room` `wood_on_card`
+
+家畜名と品物名は**エンジンの serde 名**を正本とする（`src/model.rs` の `Animal` は
+`sheep` / `boar` / `cattle`、`Good` は `wood` / `clay` / `reed` / `stone` / `food` / `grain` / `vegetable`）。
+`wild_boar`・`brick`・`wheat` は同義の別表記であり、仕様JSON・テスト契約では使わない（Issue #423 で統一）。
+`pig` は `pig_market` スペースの略記として使わない。
 
 ## 条件（`effects[].conditions[]`）
 
@@ -166,14 +173,57 @@
 | `lessons_used_by_fewer_players` | — | 「授業」スペースを使ったプレイヤー数が他のスペースより少ない |
 | `has_stone_house` | — | 所有者が石の家に住んでいる |
 | `goods_on_upcoming_round_spaces` | — | 開始前のラウンドスペースのいずれかに所有者が受け取る品物がある |
+| `action_space_name` | `space` | 使用されたアクションスペースが指定IDと一致（複数は `spaces`） |
+| `action_space_name_in` | `spaces` | 使用されたアクションスペースが `spaces` のいずれか |
+| `accumulation_space_name` | `space` | 使用された累積スペースが指定IDと一致 |
+| `is_action_space` | `space` | そのスペースがアクションスペースである（IDで限定する場合に併用） |
+| `is_cumulative_space` | `space` | そのスペースが累積スペースである（同上） |
+
+スペースを指す predicate のパラメータ名は `space` / `spaces` に統一し、`space_name` や `name` は使わない。
 
 ## 発動頻度・持続・状態参照
 
 - `frequency`: `once_per_play` / `every_use` / `once_per_round` / `once_per_game` / `end_of_game` / `always`
+  および実使用のある `every_round` / `every_harvest` / `once_per_harvest` / `per_round` / `once_per_event` /
+  `per_phase` / `unlimited` / `every_turn` / `once`（語義保留・下記運用ルール6）
 - `duration`: `instant` / `permanent` / `per_round` / `until_next_harvest`
+  および実使用のある `while_wood_on_spaces` / `while_food_on_spaces` / `while_in_stone_house` /
+  `while_condition_met` / `delayed_3_rounds`（期間モデル未定義のため語義保留）
 - `snapshot`: `before_event` / `before_effect` / `live_state` / `after_event`
   （数量計算がどの時点の状態を見るか。二重付与の防止に必須）
 - `decision_owner`: `none` / `owner` / `affected_player` / `random` / `other`
+
+## 別名の統一方針（Issue #423）
+
+同じ意味に複数の綴りがあると、仕様JSONを機械処理する側で取りこぼしが出る。下表の**左は使わず右に統一**する。
+2026-12-11 の Issue #423 対応で、`data/bga-card-specs/` と `data/bga-card-tests/` の全件を右側へ置換した
+（`scripts/build_bga_card_specs.py` の生成値も同時に更新したため、再生成一致テストは通る）。
+
+| 使わない綴り | 正本 | 備考 |
+|---|---|---|
+| `scoring` / `final_scoring` / `game_end_scoring` / `end_game_scoring` | `end_scoring` | 最終得点計算。`end_of_game` は頻度側の語で、trigger には使わない |
+| `ongoing` / `continuous` | `passive` | イベントではなく状態・権限の付与 |
+| `any_time` | `anytime` | V10 のフリーアクション受付窓 |
+| `after_play_occupation` | `after_occupation` | |
+| `end_of_work_phase` | `after_work_phase` | |
+| `after_stable_construction` / `after_stables_built` | `after_stable_built` | G-05 の二重登録を解消 |
+| `each_field_phase` | `harvest_field_phase` | |
+| `each_time`（頻度） | `every_use` | |
+| `once_per_trigger`（頻度） | `once_per_event` | |
+| `continuous`（頻度） | `always` | |
+| `persistent`（期間） | `permanent` | |
+| `wild_boar` | `boar` | エンジン `Animal` の serde 名。G-01（docs とエンジンの正本矛盾）は“エンジン名を正本”として決着 |
+| `brick` | `clay` | エンジン `Good` の serde 名。日本語「レンガ」の訳語揺れ |
+| `wheat` | `grain` | エンジン `Good` の serde 名。日本語「小麦」の訳語揺れ |
+
+- スペース名の日本語表記（`羊市場`・`柵の建設`・`小麦の種`・`野菜の種`・`日雇い労働者`・`小劇場`）は
+  エンジン `Space` の snake_case ID に統一する。ただし `small_theater` は `src/model.rs` の `Space` に
+  未登録で、E帯スペースの正式IDは未決のまま（G-06）。仕様側の統一先をここに固定し、エンジン登録は別Issueとする。
+- スペースを指す predicate のパラメータは `space` / `spaces` に統一する（`space_name`・`name` は使わない）。
+- `gain_points` の数量キーは `points` に統一する（`amount` は使わない）。`grant_action` の対象は
+  `action` に統一する（`action_type` は使わない。`actions`（配列）は複数付与の表現として残す）。
+- **触らないもの**: 上記以外の未登録 trigger・predicate・`other.kind`、`cost` の家畜表記（`D009`）は、
+  エンジン側の語彙整備（G-02 / G-03 / G-08）が決まるまで現状のまま保持する。推測で機械置換しない。
 
 ## 運用ルール
 
@@ -182,6 +232,9 @@
 3. 他プレイヤーに影響する `step` は `target` を `all_other_players` などにし、所有者以外へ勝手に加算しない。
 4. 数値が式で決まる場合、`snapshot` を `before_effect` にして「効果適用前」を参照することを明示する。
 5. 語彙で表現できない効果は `effects: null` のまま `review.status` を `needs_resolution` とし、`unresolved_fields` に理由を書く。無効果のダミーにしない。
+6. 意味が一意に決まらない値（`once`、`harvest_end`、`on_use_*`、`once_at_scoring` など）は、
+   上の別名表に無い限り置換しない。`review.unresolved_fields` に残し、`review.notes` の散文は
+   **逐語保持**する（監査の根拠を消さない）。
 
 ## 2026-11-09追補：Issue #226 A070〜A090の追加語彙
 
@@ -469,7 +522,7 @@
 | `discount_cost` 拡張 (`operation`) | `scope` に `minor_improvement_only`, `major_improvement_only`, `farm_expansion_and_improvements`, `brick_renovation`, `brick_room` を追加。`per_paid`（例: 支払木材2につき1割引）、`cost_override`（固定コスト上書き）、`non_stacking_with`（併用不可カードID）をサポート | `C122` レンガ貼り、`C128` 木の家増築士、`D074` 王家の木材、`D096` 家具調達人、`D121` 左官（レンガの柱と併用不可）、`E130` やり手 |
 | `substitute_cost` 拡張 (`operation: other`) | `max_per_good_type`（各種1つまで）、`max_total`（1アクション合計2つまで）、`ratio`（例: `food:2 -> building_material:1`）、`once_per_build`（1建設1回）、`scope` を正式定義 | `B030` 棒杭柵、`C056` 給餌柵、`D082` 狩りの記念品、`D088` 石臼職人（2つまで小麦代用）、`D095` 現場監督（各種1つまで食料1代用）、`E060` 軍手（食料2を資材1で代用） |
 | `multi_rate_exchange` (`operation: other`) | `rates: [{give, receive, points?}]`, `shared_cap_expr`（共有上限式、例 `family_count`）, `max_distinct_types`, `variable_up_to`（手持ち上限まで可変）, `last_unit_override`（最後の1個だけ別レート） | `A060` 東洋かまど、`B032` 煮沸釜（小麦1/3/5）、`D113` 食料商人（通常3飯・最後2飯）、`D119` 森の労役者（木2まで葦1:1）、`D125` 森林交易人、`D137` 交易教師、`E106` 急ぎの売り手（家族人数共有上限・木/レンガ2飯・葦/石3飯） |
-| `modify_cooking_or_baking` (`operation: other`) | `mode` (`cooking_conversion` / `bake_bread`), `rates`, `exclude_goods`（例 `["wild_boar"]`）, `multiplier`（2倍）, `per_improvement_once_per_harvest`（調理進歩ごとに各収穫1回） | `A060` 東洋かまど（猪不可）、`C062` 調理場の拡張（調理進歩ごとに1回2倍）、`D056` 屠畜場、`D059` 掘り土窯、`E063` 鉄窯（1小麦→6食料）、`E064` 簡易窯 |
+| `modify_cooking_or_baking` (`operation: other`) | `mode` (`cooking_conversion` / `bake_bread`), `rates`, `exclude_goods`（例 `["boar"]`）, `multiplier`（2倍）, `per_improvement_once_per_harvest`（調理進歩ごとに各収穫1回） | `A060` 東洋かまど（猪不可）、`C062` 調理場の拡張（調理進歩ごとに1回2倍）、`D056` 屠畜場、`D059` 掘り土窯、`E063` 鉄窯（1小麦→6食料）、`E064` 簡易窯 |
 | `allow_major_via_minor` 拡張 (`operation: other`) | `cost_override`（建設コスト上書き）および `supply_region`（`"lower_row"` 等）を追加 | `D131` 職人技術奨励者（下段大進歩）、`E109` 編みひも作り（葦1+石1で建設） |
 | `buy_good_or_animal` (`operation: other`) | `options: [{good, cost}]`, `max_total`, `requires_capacity`（家畜は収容必須） | `C167` 家畜買い取り人（食料1/2/2で羊/猪/牛1購入）、`D161` キャベツ買い |
 

@@ -66,7 +66,7 @@
                 "lessons_food",
                 {
                   "sheep": 0,
-                  "wild_boar": 1,
+                  "boar": 1,
                   "cattle": 2
                 }
               ]
@@ -83,7 +83,7 @@
                 "lessons_animal",
                 {
                   "sheep": "sheep",
-                  "wild_boar": "wild_boar",
+                  "boar": "boar",
                   "cattle": "cattle"
                 }
               ]

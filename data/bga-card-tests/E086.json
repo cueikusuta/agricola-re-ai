@@ -44,7 +44,7 @@
       "action": {
         "place_animals": {
           "sheep": 3,
-          "wild_boar": 1
+          "boar": 1
         }
       },
       "expected": {
@@ -62,7 +62,7 @@
       "action": {
         "place_animals": {
           "sheep": 1,
-          "wild_boar": 1
+          "boar": 1
         }
       },
       "expected": {

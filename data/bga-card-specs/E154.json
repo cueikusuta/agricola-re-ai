@@ -78,7 +78,7 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": {
+            "points": {
               "op": "custom",
               "args": [
                 "count",

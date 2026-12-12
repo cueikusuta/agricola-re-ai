@@ -51,7 +51,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "animal_accumulation"
+            "space": "animal_accumulation"
           }
         },
         {

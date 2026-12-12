@@ -27,7 +27,7 @@
         "opponent_vegetables": 3
       },
       "action": {
-        "end_game_scoring": {}
+        "end_scoring": {}
       },
       "expected": {
         "points_delta": 3
