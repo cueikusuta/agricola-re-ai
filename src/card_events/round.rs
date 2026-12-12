@@ -783,7 +783,7 @@ pub(super) fn handle_start_round_collect_own_round_space(
             }
             crate::model::RoundSpacePayload::Animal { animal, amount } => {
                 let plan = auto_animal_plan(ctx.player, animal, amount);
-                crate::engine::place_animals(ctx.player, &plan, amount)?;
+                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).

@@ -44,6 +44,20 @@
         "wood_delta": -1,
         "post_play": "played_area"
       }
+    },
+    {
+      "id": "C012-cattle-only",
+      "scope": "effect_only",
+      "setup": {
+        "pastures": 1
+      },
+      "action": {
+        "gain_animal": "sheep"
+      },
+      "expected": {
+        "place_rejected": true
+      },
+      "notes": "Only cattle may be kept on this card; a sheep is rejected."
     }
   ]
 }

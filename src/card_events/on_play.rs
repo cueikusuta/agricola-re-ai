@@ -248,7 +248,7 @@ pub(super) fn handle_on_play_exchange(
                 // never manufacture a pasture with no farm cells (capacity 0),
                 // which would violate the pasture invariant (Round 1 review P2).
                 let plan = crate::card_events::auto_animal_plan(p, *a, total_receive);
-                crate::engine::place_animals(p, &plan, total_receive)
+                crate::engine::place_animals(p, &plan, total_receive, &ctx.card_set.definitions)
                     .map_err(|e| format!("on-play exchange animal placement failed: {e}"))?;
             }
             crate::cards::ExchangeResource::Points => {
@@ -380,12 +380,24 @@ pub(super) fn handle_on_play_gain_per_count(
 // plan is derived from the board: free capacity first, overflow discarded.
 pub(super) fn handle_on_play_gain_animal(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     animal: &Animal,
     amount: u32,
 ) -> Result<EffectResult, String> {
-    let plan = auto_animal_plan(ctx.player, *animal, amount);
-    crate::engine::place_animals(ctx.player, &plan, amount)
-        .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    // The granting card's own holding space first (A011, B148), then the
+    // derived plan for the remainder.
+    let mut remaining = amount;
+    while remaining > 0
+        && crate::card_animal_hold::place(ctx.player, card_id, *animal, &ctx.card_set.definitions)
+            .is_ok()
+    {
+        remaining -= 1;
+    }
+    if remaining > 0 {
+        let plan = auto_animal_plan(ctx.player, *animal, remaining);
+        crate::engine::place_animals(ctx.player, &plan, remaining, &ctx.card_set.definitions)
+            .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    }
     // A153/B154: an on-play animal acquisition is an acquisition too — the
     // spec trigger evaluates after every `place_animals` completion.
     crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
@@ -712,7 +724,7 @@ pub(super) fn handle_on_play_gain_or_exchange_animal(
     if p.supply.get(*pay_good) >= pay_amount {
         p.supply.pay(*pay_good, pay_amount)?;
         let plan = auto_animal_plan(p, *animal, 1);
-        crate::engine::place_animals(p, &plan, 1)
+        crate::engine::place_animals(p, &plan, 1, &ctx.card_set.definitions)
             .map_err(|e| format!("on-play animal placement failed: {e}"))?;
     } else {
         let next = p

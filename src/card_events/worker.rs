@@ -321,7 +321,7 @@ pub(super) fn handle_after_worker_gain_animal_if_home_empty(
         return Ok(EffectResult::Resolved);
     }
     let plan = auto_animal_plan(ctx.player, animal, amount);
-    crate::engine::place_animals(ctx.player, &plan, amount)
+    crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)
         .map_err(|e| format!("pet grower placement failed: {e}"))?;
     // A153/B154: an animal acquisition is an acquisition on every route.
     crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;

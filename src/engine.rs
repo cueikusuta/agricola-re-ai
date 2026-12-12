@@ -38,6 +38,10 @@ pub type Result<T> = std::result::Result<T, String>;
 pub struct Plant {
     pub cell: usize,
     pub crop: Crop,
+    /// Whether to place the extra crop from B115 板金工の親方 on this field.
+    /// Defaults to false for backward compatibility with older saves/replays.
+    #[serde(default)]
+    pub extra: bool,
 }
 
 #[cfg(test)]
@@ -50,6 +54,11 @@ pub struct AnimalPlan {
     pub pet: bool,
     pub cook: u32,
     pub discard: u32,
+    /// Animals kept on card holding spaces (the common card-holding
+    /// infrastructure, see `crate::card_animal_hold`): one entry per target
+    /// card. Empty for saves and replays written before the feature existed.
+    #[serde(default)]
+    pub to_cards: Vec<CardAnimalMove>,
 }
 impl AnimalPlan {
     pub fn discard_all(animal: Animal, n: u32) -> Self {
@@ -60,8 +69,22 @@ impl AnimalPlan {
             pet: false,
             cook: 0,
             discard: n,
+            to_cards: vec![],
         }
     }
+}
+/// One placement onto a played card's animal-holding space.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardAnimalMove {
+    pub card_id: String,
+    pub quantity: u32,
+}
+/// The complete final animal list of one card holding space, submitted by a
+/// rearrangement free action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardAnimalState {
+    pub card_id: String,
+    pub animals: Vec<Animal>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PastureOccupancy {
@@ -215,6 +238,8 @@ pub enum AnimalLocation {
     Pet,
     Stable(usize),
     Pasture(u8),
+    /// An animal kept on a played card's holding space.
+    Card(String),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FreeAction {
@@ -236,10 +261,25 @@ pub enum FreeAction {
         source: AnimalLocation,
         quantity: u32,
     },
+    /// E086 檻作り (Pen Builder): place wood from the player's supply on the
+    /// card, which turns it into capacity for twice as many animals.
+    PlaceWoodOnCard {
+        card_id: String,
+        quantity: u32,
+    },
     RearrangeAnimals {
         pasture: Vec<(u8, Option<Animal>, u32)>,
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
+        /// Extra animals held in each unfenced stable beyond the first
+        /// (`Cell::stable_extra`, raised by E012 家畜の寝床). Empty for saves
+        /// written before multi-animal stables.
+        #[serde(default)]
+        stable_extras: Vec<(usize, u32)>,
+        /// Final animal list of every card holding space. Must name each
+        /// holding exactly once, like `pasture`.
+        #[serde(default)]
+        cards: Vec<CardAnimalState>,
     },
     /// A card-granted extra "sow" action (e.g. A073 農業用肥料).
     /// Planted through `engine::sow` without placing a worker;
@@ -2189,7 +2229,12 @@ impl Game {
                     animal,
                     amount,
                 );
-                place_animals(&mut self.public.players[player], &plan, amount)?;
+                place_animals(
+                    &mut self.public.players[player],
+                    &plan,
+                    amount,
+                    &self.card_set.definitions,
+                )?;
             }
             _ => {}
         }
@@ -3276,7 +3321,7 @@ impl Game {
                     } else {
                         self.public.animal_accumulations.remove(&space).unwrap_or(0)
                     };
-                    place_animals(p, plan, quantity)?;
+                    place_animals(p, plan, quantity, &self.card_set.definitions)?;
                     // A153/B154: market/accumulation acquisition completed —
                     // the spec trigger `after_animal_acquisition` evaluates
                     // after every acquisition route.
@@ -3290,6 +3335,14 @@ impl Game {
         if let Some((fields_gained, is_plow)) = field_gained_event {
             self.dispatch_field_gained(id, fields_gained, is_plow)?;
         }
+        // End of a worker action: a space that shrank during the action (a
+        // field sown on under A011, grain spent under C086, a pasture removed
+        // under B011/C012) has already returned its surplus animals to the
+        // general supply.
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[id],
+            &self.card_set.definitions,
+        );
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
@@ -3330,6 +3383,13 @@ impl Game {
                 }
                 p.supply.pay(*good, *quantity)?;
             }
+            FreeAction::PlaceWoodOnCard { card_id, quantity } => {
+                if *quantity == 0 {
+                    return Err("place zero wood".into());
+                }
+                p.supply.pay(Good::Wood, *quantity)?;
+                crate::card_animal_hold::store_wood(p, card_id, *quantity)?;
+            }
             FreeAction::CookAnimal {
                 animal,
                 source,
@@ -3360,9 +3420,23 @@ impl Game {
             FreeAction::RearrangeAnimals {
                 pasture,
                 stables,
+                stable_extras,
                 pet,
+                cards,
             } => {
-                rearrange_animals(p, pasture, stables, *pet)?;
+                rearrange_animals(
+                    p,
+                    pasture,
+                    stables,
+                    stable_extras,
+                    *pet,
+                    cards,
+                    &self.card_set.definitions,
+                )?;
+                // A shrinking space (a field that was sown on, grain that was
+                // spent, a pasture that was removed) returns its surplus
+                // animals to the general supply immediately.
+                crate::card_animal_hold::enforce_capacity(p, &self.card_set.definitions);
             }
             // A card-granted extra "sow" action (e.g. A073 農業用肥料).
             // Planted through `engine::sow` without placing a worker;
@@ -3382,6 +3456,13 @@ impl Game {
                 self.dispatch_after_sow(id)?
             }
         }
+        // Same end-of-transaction guarantee as execute_work: any capacity that
+        // shrank in this free action (spent grain, removed pasture) has
+        // already returned its surplus animals.
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[id],
+            &self.card_set.definitions,
+        );
         Ok(())
     }
 }
@@ -3634,10 +3715,18 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };
-        p.supply.pay(good, 1)?;
+        // B115 板金工の親方: the player MAY place 1 additional crop of the sown type
+        // on each field. The choice is per field (a.extra).
+        let extra = if a.extra && p.extra_sow_crop_per_field > 0 {
+            1
+        } else {
+            0
+        };
+        p.supply.pay(good, 1 + extra)?;
+        let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: if a.crop == Crop::Grain { 3 } else { 2 },
+            remaining: base + extra as u8,
         };
     }
     Ok(())

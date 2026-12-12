@@ -394,10 +394,12 @@ fn sow_detail_can_choose_a_layout_the_default_policy_never_picks() {
         Plant {
             cell: 1,
             crop: Crop::Vegetable,
+            extra: false,
         },
         Plant {
             cell: 2,
             crop: Crop::Grain,
+            extra: false,
         },
     ];
     assert_ne!(default_plantings, &chosen);
@@ -448,16 +450,19 @@ fn sow_detail_rejects_a_duplicate_or_non_field_cell() {
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             },
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             },
         ],
         // A room is not a field.
         vec![Plant {
             cell: 0,
             crop: Crop::Grain,
+            extra: false,
         }],
     ] {
         let action = Action {
@@ -508,6 +513,7 @@ fn animal_detail_can_place_stock_where_the_default_policy_never_does() {
         pet: false,
         cook: 0,
         discard: 0,
+        to_cards: vec![],
     };
     assert_ne!(default_plan, chosen);
     let action = Action {
@@ -554,6 +560,7 @@ fn animal_detail_rejects_a_plan_that_exceeds_capacity() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&action).is_err());

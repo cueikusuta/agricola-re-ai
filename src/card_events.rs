@@ -81,6 +81,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainChoice { .. } => TriggerPhase::Before,
+        // Animal-holding spaces are continuous, like other passives — Before.
+        CardEffect::AnimalHolding { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -813,6 +816,19 @@ fn resolve_phase_scan(
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
                 }
+                CardEffect::OnPlayGainChoice { options } => {
+                    if let Some((good, amount)) = options.first() {
+                        handle_on_play_gain(ctx, player, good, *amount)?;
+                    }
+                    EffectResult::Resolved
+                }
+                CardEffect::AnimalHolding {
+                    kind,
+                    capacity,
+                    unused_food_yield,
+                } => {
+                    handle_animal_holding(ctx, player, card_id, kind, capacity, *unused_food_yield)
+                }
                 CardEffect::OnPlayGainPerStored {
                     stored,
                     divisor,
@@ -878,7 +894,7 @@ fn resolve_phase_scan(
                     vegetable_only,
                 } => handle_on_play_plow_field(ctx, *fields, *adjacent, *vegetable_only)?,
                 CardEffect::OnPlayGainAnimal { animal, amount } => {
-                    handle_on_play_gain_animal(ctx, animal, *amount)?
+                    handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
                 }
                 // D007: effect_condition_holds selected the current round's
                 // single exact-match row, so grant that row unconditionally.
@@ -1680,7 +1696,7 @@ fn resolve_phase_scan(
                     handle_on_play_gain(ctx, player, good, *amount)?
                 }
                 CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
-                    handle_on_play_gain_animal(ctx, animal, *amount)?
+                    handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
                 }
                 CardEffect::RoundEndPayFoodOrBegging { amount } => {
                     handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
@@ -2044,6 +2060,17 @@ pub fn execute_chosen_triggers(
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
+            CardEffect::OnPlayGainChoice { options } => {
+                if let Some((good, amount)) = options.first() {
+                    handle_on_play_gain(ctx, player, good, *amount)?;
+                }
+                EffectResult::Resolved
+            }
+            CardEffect::AnimalHolding {
+                kind,
+                capacity,
+                unused_food_yield,
+            } => handle_animal_holding(ctx, player, card_id, kind, capacity, *unused_food_yield),
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,
@@ -2104,7 +2131,7 @@ pub fn execute_chosen_triggers(
                 )?
             }
             CardEffect::OnPlayGainAnimal { animal, amount } => {
-                handle_on_play_gain_animal(ctx, animal, *amount)?
+                handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
             }
             // D007: effect_condition_holds selected the current round's
             // single exact-match row, so grant that row unconditionally.
@@ -2870,7 +2897,7 @@ pub fn execute_chosen_triggers(
                 handle_on_play_gain(ctx, player, good, *amount)?
             }
             CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
-                handle_on_play_gain_animal(ctx, animal, *amount)?
+                handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
             }
             CardEffect::RoundEndPayFoodOrBegging { amount } => {
                 handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
@@ -3184,8 +3211,35 @@ fn handle_passive(
         crate::cards::PassiveRule::NoRenovation => {}
         crate::cards::PassiveRule::BlockedRounds12to14 => {}
         crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+        crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
+            p.pasture_without_stable_bonus += n
+        }
+        crate::cards::PassiveRule::LawnFertilizerSizeOne => p.lawn_fertilizer_size_one = true,
+        crate::cards::PassiveRule::UnfencedStableBonus(n) => p.unfenced_stable_bonus += n,
+        crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
+        crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
+        crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
+            p.sheep_breeding_requirement = Some(*n)
+        }
     }
     Ok(EffectResult::Resolved)
+}
+
+/// Register an animal-holding space when its card is played (Before phase),
+/// mirroring `cards::apply_on_play_effects` so both dispatch paths agree.
+/// Idempotent per card id, so a duplicated zone move cannot stack spaces.
+fn handle_animal_holding(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    kind: &crate::card_animal_hold::SlotKind,
+    capacity: &crate::card_animal_hold::SlotCapacity,
+    unused_food_yield: bool,
+) -> EffectResult {
+    let mut holding = crate::card_animal_hold::CardAnimalHolding::new(card_id, *kind, *capacity);
+    holding.unused_food_yield = unused_food_yield;
+    crate::card_animal_hold::register(ctx.player, holding);
+    EffectResult::Resolved
 }
 
 // Grant a fixed list of goods to the card owner, skipping zero rows.
@@ -3223,6 +3277,7 @@ pub(crate) fn auto_animal_plan(
         pet: false,
         cook: 0,
         discard: 0,
+        to_cards: vec![],
     };
     let mut remaining = amount;
     // 1. Pastures that already hold this species (or are empty), up to capacity.
@@ -3653,9 +3708,6 @@ fn handle_after_fireplace_upgrade_gain(
     Ok(EffectResult::Resolved)
 }
 
-// D081 屋根梯子 (Roof Ladder): gain `amount` of `good` (printed card: 1
-// stone) at the end of each renovation. The printed gain is fixed and
-// unconditional once the renovation condition holds, so it applies directly.
 fn handle_after_renovation_gain(
     ctx: &mut DispatchContext<'_>,
     good: &Good,

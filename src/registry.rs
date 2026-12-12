@@ -639,7 +639,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
-                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. } => continue,
+                | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::AnimalHolding { .. } => continue,
+                crate::cards::CardEffect::OnPlayGainChoice { .. } => EventKind::CardPlayed,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -705,6 +707,8 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
@@ -747,6 +751,7 @@ impl CardRegistryBuilder {
                                 rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
                             }
                         }
+                        crate::cards::CardEffect::AnimalHolding { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
@@ -826,7 +831,6 @@ impl CardRegistryBuilder {
                             food,
                             ..
                         } => *food,
-                        crate::cards::CardEffect::OnPlayGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainAnimal { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
@@ -1432,6 +1436,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // t_8614b22b: play-time constraint / variable-cost /
         // continuing-penalty chapter (A020/A054/B033/B036/C032/D037/D050/E155).
         crate::cards::verified_play_constraint_cards(),
+        // Common animal-holding infrastructure (see card_animal_hold).
+        crate::cards::verified_animal_holding_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {
@@ -1567,6 +1573,14 @@ fn merge_card_variants(
                 merged_effects = card.effects.clone();
             }
             eligible_players = vec![2, 3, 4];
+        }
+        "A148" | "B148" | "D148" => {
+            // A148 綿羊飼い / B148 ペット仲買人 / D148: 4-player-only cards
+            // (ledger eligible_2=no, eligible_3=no, eligible_4=yes per
+            // consul_dirigens_rule). The single definition is
+            // player-count-independent, so eligibility is pinned here
+            // to match the spec/ledger contract.
+            eligible_players = vec![4];
         }
         _ => {
             // For other cards, check if effects differ by player count

@@ -351,6 +351,7 @@ fn b068_engine_path_creates_vegetable_only_field() {
         &[crate::engine::Plant {
             cell: veg_cell,
             crop: crate::model::Crop::Grain,
+            extra: false,
         }],
     );
     assert!(res.is_err(), "grain sow on vegetable-only field must fail");
@@ -363,6 +364,7 @@ fn b068_engine_path_creates_vegetable_only_field() {
         &[crate::engine::Plant {
             cell: veg_cell,
             crop: crate::model::Crop::Vegetable,
+            extra: false,
         }],
     )
     .unwrap();
