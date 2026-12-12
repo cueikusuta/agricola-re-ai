@@ -54,12 +54,12 @@
             "kind": "buy_animal",
             "animal": [
               "sheep",
-              "wild_boar",
+              "boar",
               "cattle"
             ],
             "food_cost": {
               "sheep": 0,
-              "wild_boar": 1,
+              "boar": 1,
               "cattle": 2
             },
             "requires_capacity": true

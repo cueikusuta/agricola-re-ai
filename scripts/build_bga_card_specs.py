@@ -233,7 +233,7 @@ PREREQ = {
     "E033": [cond("fenced_stable_count", n=1)],
     "E036": [cond("pasture_count", n=1)],
     "E037": [cond("animal_count_at_least", animal="cattle", n=1)],
-    "E039": [cond("animal_count_at_least", animal="wild_boar", n=1)],
+    "E039": [cond("animal_count_at_least", animal="boar", n=1)],
 }
 
 # --- curated card table --------------------------------------------------
@@ -279,15 +279,15 @@ CARDS = {
     "A011": {
         "post": "played_area",
         "effects": [
-            effect("on_play", [gain("wild_boar", 1)]),
-            effect("passive", [capacity(scope="unplanted_field", animal="wild_boar", animal_capacity=1)],
+            effect("on_play", [gain("boar", 1)]),
+            effect("passive", [capacity(scope="unplanted_field", animal="boar", animal_capacity=1)],
                    freq="always", dur="permanent", snap="live_state", order=1),
         ],
         "notes": "Gain 1 wild boar on play; each unplanted field tile holds 1 wild boar.",
         "tests": [
-            case("A011-normal", {"wild_boar": 0}, {"play": "A011"},
-                 {"wild_boar_delta": 1}),
-            case("A011-capacity", {"unplanted_fields": 2, "wild_boar": 1},
+            case("A011-normal", {"boar": 0}, {"play": "A011"},
+                 {"boar_delta": 1}),
+            case("A011-capacity", {"unplanted_fields": 2, "boar": 1},
                  {"play": "A011"}, {"boar_capacity": 2}),
         ],
     },
@@ -579,20 +579,20 @@ CARDS = {
         "post": "played_area",
         "effects": [
             effect("after_animal_acquisition", [points(3)],
-                   cond=[cond("animal_count_at_least", animal="wild_boar", n=5)],
+                   cond=[cond("animal_count_at_least", animal="boar", n=5)],
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "First time after playing that the owner has 5 wild boars: 3 points, once.",
         "implementation_status": "in_progress",
         "tests": [
-            case("A153-normal", {"wild_boar": 4}, {"acquire_wild_boar": 1},
+            case("A153-normal", {"boar": 4}, {"acquire_boar": 1},
                  {"points_delta": 3}),
-            case("A153-boundary", {"wild_boar": 5}, {"acquire_wild_boar": 0},
+            case("A153-boundary", {"boar": 5}, {"acquire_boar": 0},
                  {"points_delta": 3}),
-            case("A153-not-triggered", {"wild_boar": 3}, {"acquire_wild_boar": 1},
+            case("A153-not-triggered", {"boar": 3}, {"acquire_boar": 1},
                  {"points_delta": 0}),
-            case("A153-once", {"wild_boar": 5, "already_scored": True},
-                 {"acquire_wild_boar": 1}, {"points_delta": 0}),
+            case("A153-once", {"boar": 5, "already_scored": True},
+                 {"acquire_boar": 1}, {"points_delta": 0}),
         ],
     },
     "A160": {
@@ -2070,7 +2070,7 @@ CARDS = {
                         "give": [{"resource_group": "building_resources",
                                   "allowed_goods": ["wood", "clay", "reed", "stone"],
                                   "total_count": 3, "allow_mixed": True}],
-                        "receive": [{"good": "wild_boar", "amount": 1}]},
+                        "receive": [{"good": "boar", "amount": 1}]},
                        {"kind": "exchange",
                         "give": [{"resource_group": "building_resources",
                                   "allowed_goods": ["wood", "clay", "reed", "stone"],
@@ -2095,7 +2095,7 @@ CARDS = {
                      {"option": 1, "give": {"wood": 1, "clay": 2}},
                      {"option": 2, "give": {"wood": 1, "clay": 1, "stone": 2}}]},
                  {"wood_delta": -2, "clay_delta": -3, "stone_delta": -2,
-                  "wild_boar_delta": 1, "cattle_delta": 1}),
+                  "boar_delta": 1, "cattle_delta": 1}),
             case("E009-declined", {"wood": 2},
                  {"play": "E009", "exchanges": []},
                  {"wood_delta": 0, "sheep_delta": 0}),
@@ -2524,16 +2524,16 @@ CARDS = {
             "play.cost: the wiki shows only alternative costs (2 food / 1 grain); the base resource cost is not stated"
         ],
         "effects": [
-            effect("after_worker_space", [gain("wild_boar", 1)],
+            effect("after_worker_space", [gain("boar", 1)],
                    cond=[cond("worker_space_used", space="fencing")],
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each Fencing action also gives 1 wild boar. Cost unresolved: the wiki lists only alternative costs.",
         "tests": [
-            case("D083-normal", {"wild_boar": 0}, {"use_space": "fencing"},
-                 {"wild_boar_delta": 1}),
-            case("D083-not-triggered", {"wild_boar": 0}, {"use_space": "forest"},
-                 {"wild_boar_delta": 0}),
+            case("D083-normal", {"boar": 0}, {"use_space": "fencing"},
+                 {"boar_delta": 1}),
+            case("D083-not-triggered", {"boar": 0}, {"use_space": "forest"},
+                 {"boar_delta": 0}),
         ],
     },
     "D084": {
@@ -2803,8 +2803,8 @@ CARDS = {
                 "effects": [
                     effect("passive",
                            [special("buy_animal",
-                                   animal=["sheep", "wild_boar", "cattle"],
-                                   food_cost={"sheep": 0, "wild_boar": 1, "cattle": 2},
+                                   animal=["sheep", "boar", "cattle"],
+                                   food_cost={"sheep": 0, "boar": 1, "cattle": 2},
                                    requires_capacity=True)],
                            optional=True, freq="always", dur="permanent", snap="live_state",
                            notes="When you have capacity for animals, you may buy sheep (0 food), wild boar (1 food), or cattle (2 food). Timing window not specified in source.")
@@ -2813,13 +2813,13 @@ CARDS = {
                 "tests": [
                     case("C009-buy-sheep", {"animal_capacity": {"sheep": 1}, "food": 0}, {"buy_animal": "sheep"},
                          {"sheep_delta": 1, "food_delta": 0}),
-                    case("C009-buy-boar", {"animal_capacity": {"wild_boar": 1}, "food": 1}, {"buy_animal": "wild_boar"},
-                         {"wild_boar_delta": 1, "food_delta": -1}),
+                    case("C009-buy-boar", {"animal_capacity": {"boar": 1}, "food": 1}, {"buy_animal": "boar"},
+                         {"boar_delta": 1, "food_delta": -1}),
                     case("C009-no-capacity", {"animal_capacity": {"sheep": 0}, "food": 5}, {"buy_animal": "sheep"},
                          {"sheep_delta": 0},
                          notes="Without capacity the animal cannot be bought."),
-                    case("C009-no-food-boar", {"animal_capacity": {"wild_boar": 1}, "food": 0}, {"buy_animal": "wild_boar"},
-                         {"wild_boar_delta": 0, "food_delta": 0},
+                    case("C009-no-food-boar", {"animal_capacity": {"boar": 1}, "food": 0}, {"buy_animal": "boar"},
+                         {"boar_delta": 0, "food_delta": 0},
                          notes="1 food is required for a boar; 0 food blocks the purchase."),
                 ],
                 "status": "needs_resolution",
@@ -3323,7 +3323,7 @@ CARDS = {
     "A043": {
         "post": "played_area",
         "effects": [
-            effect("after_stable_construction",
+            effect("after_stable_built",
                    [special("place_on_round_spaces", good="food", amount=1, rounds=3)],
                    freq="every_use", dur="permanent"),
         ],
@@ -3884,9 +3884,9 @@ CARDS = {
             "implementation_status": "in_progress",
             "tests": [
                 case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
-                case("A135-score", {"sheep": 3, "wild_boar": 3, "cattle": 3},
+                case("A135-score", {"sheep": 3, "boar": 3, "cattle": 3},
                      {"end_scoring": True}, {"points_delta": 3}),
-                case("A135-not-triggered", {"sheep": 2, "wild_boar": 3, "cattle": 3},
+                case("A135-not-triggered", {"sheep": 2, "boar": 3, "cattle": 3},
                      {"end_scoring": True}, {"points_delta": 1}),
             ],
         },
@@ -4025,7 +4025,7 @@ CARDS = {
             effect("after_worker_space",
                    [spend("food", 1),
                     gain(table("market_animal", {"sheep_market": "sheep",
-                                                 "pig_market": "wild_boar",
+                                                 "pig_market": "boar",
                                                  "cattle_market": "cattle"}), 1)],
                    cond=[cond("worker_space_used", spaces=["sheep_market", "pig_market", "cattle_market"])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
@@ -4309,15 +4309,15 @@ CARDS = {
     "A165": {
         "post": "played_area",
         "effects": [
-            effect("on_play", [gain("wild_boar", 1)]),
+            effect("on_play", [gain("boar", 1)]),
             effect("round_end", [special("free_breeding_if_room")],
                    cond=[cond("round_in", values=[12])],
                    freq="once_per_game", dur="permanent", order=1),
         ],
         "notes": "Gain 1 wild boar on play (base ledger goods column: 猪); at the end of round 12 breed for free if there is room.",
         "tests": [
-            case("A165-normal", {"wild_boar": 0, "food": 0, "empty_pasture": True},
-                 {"play": "A165"}, {"wild_boar_delta": 1, "food_delta": 0}),
+            case("A165-normal", {"boar": 0, "food": 0, "empty_pasture": True},
+                 {"play": "A165"}, {"boar_delta": 1, "food_delta": 0}),
             case("A165-breed", {"round": 12, "empty_pasture": True}, {"run_round": True},
                  {"breeding_granted": True}),
             case("A165-not-triggered", {"round": 11}, {"run_round": True},
@@ -4328,8 +4328,8 @@ CARDS = {
         "post": "played_area",
         "effects": [
             effect("harvest_end",
-                   [spend("food", table("animal_price", {"sheep": 4, "wild_boar": 4, "cattle": 4})),
-                    gain(table("market_animal", {"sheep": "sheep", "pig": "wild_boar", "cattle": "cattle"}), 1)],
+                   [spend("food", table("animal_price", {"sheep": 4, "boar": 4, "cattle": 4})),
+                    gain(table("market_animal", {"sheep": "sheep", "boar": "boar", "cattle": "cattle"}), 1)],
                    optional=True, freq="every_harvest", dur="permanent", decision="owner",
                    notes="food cost is capped by the number of animals already owned (minimum 0)"),
         ],
@@ -4344,8 +4344,8 @@ CARDS = {
     "A167": {
         "post": "played_area",
         "effects": [
-            effect("after_stable_construction",
-                   [gain(table("house", {"wood": "sheep", "clay": "wild_boar", "stone": "cattle"}), 1)],
+            effect("after_stable_built",
+                   [gain(table("house", {"wood": "sheep", "clay": "boar", "stone": "cattle"}), 1)],
                    cond=[cond("stables_at_least", n=1),
                          cond("house_is", house=["wood", "clay", "stone"])],
                    freq="every_use", dur="permanent"),
@@ -4364,8 +4364,8 @@ CARDS = {
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
-                   [spend("food", table("lessons_food", {"sheep": 0, "wild_boar": 1, "cattle": 2})),
-                    gain(table("lessons_animal", {"sheep": "sheep", "pig": "wild_boar", "cattle": "cattle"}), 1)],
+                   [spend("food", table("lessons_food", {"sheep": 0, "boar": 1, "cattle": 2})),
+                    gain(table("lessons_animal", {"sheep": "sheep", "boar": "boar", "cattle": "cattle"}), 1)],
                    cond=[cond("worker_space_used", space="lessons")],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
@@ -4572,7 +4572,7 @@ CARDS = {
                     "post": "played_area",
                     "effects": [
                         effect("after_worker_space",
-                               [gain("food", per(count("new_wild_boar_gained"), 1))],
+                               [gain("food", per(count("new_boar_gained"), 1))],
                                cond=[cond("worker_space_used", space="pig_market"),
                                      cond("any_player")],
                                freq="every_use", dur="permanent",
@@ -4580,11 +4580,11 @@ CARDS = {
                     ],
                     "notes": "Cost: 1 reed. Printed points: 1. Prerequisite: must have a cooking improvement (wiki: 鍋の進歩 = fireplace or cooking hearth). Encoded as two separate has_improvement prerequisites (fireplace, cooking_hearth). Effect: for each new wild boar gained from an action space effect, gain 1 food. Per-boar granularity confirmed (wiki: 新しい猪ごとに). Source limited to pig_market space in model; source text says 'action space effect' generally. Verified via BGA Wiki (wiki_literature - predicate scope limitation). Source: https://agricola.cloudfree.jp/?p=3037 (ja, 2026-11-16). 条件：鍋の進歩（かまど/調理場）。コスト：1葦。勝利点：1。効果：アクションスペースの効果により得た新しい猪ごとに食料1も得る。プレイエリアに残る。",
                     "tests": [
-                        case("C052-normal", {"food": 0, "wild_boar": 0}, {"other_player_uses": "pig_market"},
+                        case("C052-normal", {"food": 0, "boar": 0}, {"other_player_uses": "pig_market"},
                              {"food_delta": 1}),
-                        case("C052-two-boars", {"food": 0, "wild_boar": 0}, {"other_player_uses": "pig_market", "boars_gained": 2},
+                        case("C052-two-boars", {"food": 0, "boar": 0}, {"other_player_uses": "pig_market", "boars_gained": 2},
                              {"food_delta": 2}),
-                        case("C052-not-triggered", {"food": 0, "wild_boar": 0}, {"other_player_uses": "cattle_market"},
+                        case("C052-not-triggered", {"food": 0, "boar": 0}, {"other_player_uses": "cattle_market"},
                              {"food_delta": 0}),
                     ],
                     "status": "bga_checked",
@@ -4638,7 +4638,7 @@ COST_SPEC_NOTE = (
     "spec; no official resource cost is claimed. This non-Rust-only change includes no "
     "engine code or executable card tests."
 )
-ANIMALS = {"sheep", "wild_boar", "cattle"}
+ANIMALS = {"sheep", "boar", "cattle"}
 
 
 def good_cost(good, amount):

@@ -82,7 +82,7 @@
                 {
                   "op": "count",
                   "args": [
-                    "new_wild_boar_gained"
+                    "new_boar_gained"
                   ]
                 },
                 1

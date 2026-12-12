@@ -52,7 +52,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "日雇い労働者"
+            "space": "day_laborer"
           },
           "negate": false
         }

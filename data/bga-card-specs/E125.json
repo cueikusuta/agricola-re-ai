@@ -71,7 +71,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action_type": "place_person",
+            "action": "place_person",
             "from_stock": 1
           }
         }

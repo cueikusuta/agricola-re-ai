@@ -53,7 +53,7 @@
         "amount": 1
        },
        {
-        "good": "wild_boar",
+        "good": "boar",
         "amount": 1
        },
        {
@@ -122,7 +122,7 @@
      "operation": "gain_resource",
      "target": "owner",
      "params": {
-      "good": "wild_boar",
+      "good": "boar",
       "amount": 1,
       "source": "card"
      }

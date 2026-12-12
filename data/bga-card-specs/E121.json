@@ -44,7 +44,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "小麦の種"
+            "space": "grain_seeds"
           }
         }
       ],
@@ -53,7 +53,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "amount": 2
           }
         }
@@ -71,7 +71,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "野菜の種"
+            "space": "vegetable_seeds"
           }
         }
       ],
@@ -80,7 +80,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "amount": 3
           }
         }

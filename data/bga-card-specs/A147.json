@@ -71,7 +71,7 @@
                 "market_animal",
                 {
                   "sheep_market": "sheep",
-                  "pig_market": "wild_boar",
+                  "pig_market": "boar",
                   "cattle_market": "cattle"
                 }
               ]

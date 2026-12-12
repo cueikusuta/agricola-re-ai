@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [],
       "steps": [
         {

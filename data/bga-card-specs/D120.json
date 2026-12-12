@@ -47,10 +47,10 @@
           "target": "owner",
           "params": {
             "kind": "place_on_round_spaces",
-            "good": "brick",
+            "good": "clay",
             "amount": 1,
             "rounds": [6, 7, 8, 9, 10, 11, 12, 13, 14],
-            "marker_kind": "brick"
+            "marker_kind": "clay"
           }
         }
       ],

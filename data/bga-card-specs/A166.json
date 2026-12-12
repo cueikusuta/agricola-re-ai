@@ -53,7 +53,7 @@
                 "animal_price",
                 {
                   "sheep": 4,
-                  "wild_boar": 4,
+                  "boar": 4,
                   "cattle": 4
                 }
               ]
@@ -70,7 +70,7 @@
                 "market_animal",
                 {
                   "sheep": "sheep",
-                  "pig": "wild_boar",
+                  "boar": "boar",
                   "cattle": "cattle"
                 }
               ]

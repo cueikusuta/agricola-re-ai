@@ -7,7 +7,7 @@
       "scope": "effect_only",
       "setup": {
         "food": 0,
-        "wild_boar": 0
+        "boar": 0
       },
       "action": {
         "other_player_uses": "pig_market"
@@ -21,7 +21,7 @@
       "scope": "effect_only",
       "setup": {
         "food": 0,
-        "wild_boar": 0
+        "boar": 0
       },
       "action": {
         "other_player_uses": "pig_market",
@@ -36,7 +36,7 @@
       "scope": "effect_only",
       "setup": {
         "food": 0,
-        "wild_boar": 0
+        "boar": 0
       },
       "action": {
         "other_player_uses": "cattle_market"

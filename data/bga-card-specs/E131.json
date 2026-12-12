@@ -44,7 +44,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "小劇場"
+            "space": "small_theater"
           }
         },
         {

@@ -66,7 +66,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "sow_and_or_bake_bread"
+            "space": "sow_and_or_bake_bread"
           }
         }
       ],

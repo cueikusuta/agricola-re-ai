@@ -55,7 +55,7 @@
   },
   "effects": [
     {
-      "trigger": "after_brick_accumulation_used",
+      "trigger": "after_clay_accumulation_used",
       "conditions": [],
       "steps": [
         {
@@ -63,11 +63,11 @@
           "target": "owner",
           "params": {
             "give": {
-              "brick": 1
+              "clay": 1
             },
             "receive": {
               "points": 1,
-              "brick_accumulation": 1
+              "clay_accumulation": 1
             }
           }
         }

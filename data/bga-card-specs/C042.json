@@ -52,7 +52,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "野菜の種"
+            "space": "vegetable_seeds"
           },
           "negate": false
         }

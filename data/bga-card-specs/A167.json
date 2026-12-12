@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
           "predicate": "stables_at_least",
@@ -69,7 +69,7 @@
                 "house",
                 {
                   "wood": "sheep",
-                  "clay": "wild_boar",
+                  "clay": "boar",
                   "stone": "cattle"
                 }
               ]

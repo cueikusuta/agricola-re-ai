@@ -14,7 +14,7 @@
     "round_space_card": "vegetable_seeds",
     "card_stack": {
      "vegetable": 1,
-     "wild_boar": 1,
+     "boar": 1,
      "stone": 1,
      "cattle": 1
     }
@@ -56,7 +56,7 @@
     "round_space_card": "cattle_market",
     "card_stack": {
      "vegetable": 1,
-     "wild_boar": 1,
+     "boar": 1,
      "stone": 1,
      "cattle": 1
     }
