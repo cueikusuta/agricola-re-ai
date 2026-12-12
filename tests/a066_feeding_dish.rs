@@ -277,6 +277,7 @@ fn a066_engine_play_market_replay_no_double_grant() {
             pet: true,
             cook: 0,
             discard: 1,
+            to_cards: vec![],
         }),
     );
     assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);

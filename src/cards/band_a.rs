@@ -1228,6 +1228,7 @@ mod verified_band_a_tests {
                     crop,
                     card_field_id: None,
                     pasture_id: None,
+                    extra: false,
                 })
                 .collect(),
             bake: 0,
@@ -1300,6 +1301,7 @@ mod verified_band_a_tests {
                     crop: Crop::Vegetable,
                     card_field_id: None,
                     pasture_id: None,
+                    extra: false,
                 }],
             }),
         );
@@ -1326,6 +1328,7 @@ mod verified_band_a_tests {
                     crop: Crop::Grain,
                     card_field_id: None,
                     pasture_id: None,
+                    extra: false,
                 }],
                 bake: 1,
             }),

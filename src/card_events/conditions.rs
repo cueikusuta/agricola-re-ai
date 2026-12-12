@@ -162,6 +162,7 @@ pub(super) fn effect_condition_holds(
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
+        CardEffect::OnPlayGainChoice { .. } => false,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -179,6 +180,21 @@ pub(super) fn effect_condition_holds(
         // NOT renovations, so neither fires these cards.
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
+        }
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+            min_round,
+            max_round,
+            ..
+        } => {
+            renovation_qualifies(player, trigger)
+                && player.house == crate::model::House::Stone
+                && (*min_round..=*max_round).contains(&round)
+        }
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+            renovation_qualifies(player, trigger) && player.house != House::Wood
+        }
+        CardEffect::AfterFireplaceUpgradeGain { .. } => {
+            fireplace_upgrade_qualifies(player, trigger)
         }
         CardEffect::AfterRenovationInRounds { rounds, house, .. } => {
             renovation_qualifies(player, trigger)
@@ -264,6 +280,7 @@ pub(super) fn effect_condition_holds(
         // bricked every A118-holder harvest — review finding (c) of PR #385.
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
         CardEffect::OnPlayGain { .. } => true,
+        CardEffect::AnimalHolding { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayGainPerCount { .. } => true,
@@ -455,6 +472,9 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
         }
+        CardEffect::SpecialBreed { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
@@ -484,63 +504,6 @@ pub(super) fn effect_condition_holds(
         CardEffect::PendingProbe { .. } => true,
         // Merge resolution (PR #729): conditions for effects kept from the PR branch.
         CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => true,
-        // A120 レンガ大工: the same renovation gate plus the spec's negated
-        // `house_is: wood` condition (the house is no longer wooden after
-        // the event). A material change implies the new material is clay or
-        // stone, so the explicit negated gate documents the spec predicate
-        // instead of relying on the implication alone. Adding rooms to a
-        // clay house is not a renovation, so it never fires.
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
-            renovation_qualifies(player, trigger) && player.house != House::Wood
-        }
-        // A041 キッチンスライサー: a fireplace (Fireplace2/Fireplace3) present
-        // in the pre-action snapshot and gone now, with a cooking hearth
-        // (Hearth4/Hearth5) present now and absent before — the exact
-        // signature of a Fireplace -> Cooking Hearth upgrade. The site is the
-        // shared ClayConstruction scan; the identification lives here and in
-        // the handler so the gate can never disagree with the execution.
-        // C084 ライ麦飼料 family (A084/C084/D167): end of each round WITHOUT
-        // a harvest (e.g. R1,2,3,5,6,8,10,12 — the complement of
-        // HARVEST_ROUNDS). HARVEST_ROUNDS is read from the registry constant
-        // so the engine and this condition can never drift apart.
-        CardEffect::SpecialBreed { .. } => {
-            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
-        }
-        // B160 飲み屋の亭主: end of each work phase, every listed space
-        // occupied (present in the round's used set).
-        // A041 キッチンスライサー: a fireplace (Fireplace2/Fireplace3) present
-        // in the pre-action snapshot and gone now, with a cooking hearth
-        // (Hearth4/Hearth5) present now and absent before — the exact
-        // signature of a Fireplace -> Cooking Hearth upgrade. The site is the
-        // shared ClayConstruction scan; the identification lives here and in
-        // the handler so the gate can never disagree with the execution.
-        CardEffect::AfterFireplaceUpgradeGain { .. } => {
-            fireplace_upgrade_qualifies(player, trigger)
-        }
-        // B134 名家録の編纂者 (Housebook Master): only the renovation that
-        // ends at the stone house qualifies (the wood->clay->stone ladder
-        // makes that once per game), and only inside the definition row's
-        // round range (rounds 1-11 / 12 / 13 partition the axis).
-        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
-            min_round,
-            max_round,
-            ..
-        } => {
-            renovation_qualifies(player, trigger)
-                && player.house == crate::model::House::Stone
-                && (*min_round..=*max_round).contains(&round)
-        }
-        // A120 レンガ大工: the same renovation gate plus the spec's negated
-        // `house_is: wood` condition (the house is no longer wooden after
-        // the event). A material change implies the new material is clay or
-        // stone, so the explicit negated gate documents the spec predicate
-        // instead of relying on the implication alone. Adding rooms to a
-        // clay house is not a renovation, so it never fires.
-        // t_8614b22b chapter: A020's up-to-2 plow is unconditional at
-        // play time; B033/E155 resolve at the CardPlayed site (the
-        // round window and remaining-round count are read in the
-        // handlers, which own the round); A054's payment gates to the
-        // non-harvest round-end (the SpecialBreed condition).
         CardEffect::OnPlayPlowUpToFields { .. } => true,
         CardEffect::RoundEndPayFoodOrBegging { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)

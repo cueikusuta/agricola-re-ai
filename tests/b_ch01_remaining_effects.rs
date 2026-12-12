@@ -213,6 +213,7 @@ fn b054_sow_grants_one_food_per_stable() {
                 crop: Crop::Grain,
                 card_field_id: None,
                 pasture_id: None,
+                extra: false,
             }],
             bake: 0,
         },
@@ -255,6 +256,7 @@ fn b054_zero_stables_grants_nothing() {
                 crop: Crop::Grain,
                 card_field_id: None,
                 pasture_id: None,
+                extra: false,
             }],
             bake: 0,
         },
@@ -360,6 +362,7 @@ fn b054_cultivation_planting_fires_the_after_sow_gain() {
                 crop: Crop::Grain,
                 card_field_id: None,
                 pasture_id: None,
+                extra: false,
             }],
         },
     );

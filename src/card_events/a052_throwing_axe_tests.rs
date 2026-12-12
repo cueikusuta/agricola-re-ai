@@ -353,6 +353,7 @@ fn b068_engine_path_creates_vegetable_only_field() {
             crop: crate::model::Crop::Grain,
             card_field_id: None,
             pasture_id: None,
+            extra: false,
         }],
     );
     assert!(res.is_err(), "grain sow on vegetable-only field must fail");
@@ -367,6 +368,7 @@ fn b068_engine_path_creates_vegetable_only_field() {
             crop: crate::model::Crop::Vegetable,
             card_field_id: None,
             pasture_id: None,
+            extra: false,
         }],
     )
     .unwrap();

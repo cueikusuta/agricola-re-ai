@@ -191,6 +191,7 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
             crop: Crop::Grain,
             card_field_id: None,
             pasture_id: None,
+            extra: false,
         }],
         bake: 0,
     });

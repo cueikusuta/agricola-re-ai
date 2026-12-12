@@ -209,6 +209,7 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
                 crop: Crop::Grain,
                 card_field_id: None,
                 pasture_id: None,
+                extra: false,
             });
             gr -= 1
         } else if ve > 0 {
@@ -217,6 +218,7 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
                 crop: Crop::Vegetable,
                 card_field_id: None,
                 pasture_id: None,
+                extra: false,
             });
             ve -= 1
         }
@@ -765,6 +767,8 @@ fn card_priority(
         value += match effect {
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
+                                | CardEffect::OnPlayGainAnimal { .. }
+                | CardEffect::OnPlayGainChoice { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
@@ -797,6 +801,11 @@ fn card_priority(
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
+                CardEffect::AnimalHolding { .. } => {
+                    // Bounded heuristic: one animal worth ~4 points per
+                    // remaining round (scoring + breeding value).
+                    horizon * 4
+                }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }
@@ -1199,8 +1208,7 @@ fn card_priority(
                                     // conditional arms.
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
-                                CardEffect::OnPlayGainAnimal { animal, amount, .. }
-                                                                | CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
+                                CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
                                                                     card_animal_value(*animal) * i64::from(*amount) * horizon
                                                                 }
                                                                 // A002 移動耕作 / B068 マメ畑 / C017 新しい畑: a free field is

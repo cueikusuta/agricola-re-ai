@@ -1739,6 +1739,7 @@ mod verified_band_d_tests {
                 crop: Crop::Grain,
                 card_field_id: Some("D075".to_string()),
                 pasture_id: None,
+                extra: false,
             }],
         )
         .unwrap();

@@ -45,7 +45,28 @@
     ],
     "prerequisites": [],
     "printed_points": 2,
-    "alternative_cost_notes": "2 木 + 2 レンガ"
+    "alternative_cost_notes": "2 木 + 2 レンガ",
+    "cost_expr": {
+      "type": "all_of",
+      "items": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 2
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -92,6 +113,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "notes": "V08/V04 cost_expr is the BGA-listed alternative/choice cost formalized for this spec; no official resource cost is claimed. This non-Rust-only change includes no engine code or executable card tests."
   }
 }

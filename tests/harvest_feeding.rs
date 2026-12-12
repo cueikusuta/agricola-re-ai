@@ -525,6 +525,7 @@ fn seat_zero_action(game: &Game, legal: &[Space]) -> Action {
                         crop: Crop::Grain,
                         card_field_id: None,
                         pasture_id: None,
+                        extra: false,
                     })
                     .collect(),
                 bake: 0,

@@ -695,7 +695,7 @@ pub(super) fn handle_start_round_collect_own_round_space(
             }
             crate::model::RoundSpacePayload::Animal { animal, amount } => {
                 let plan = auto_animal_plan(ctx.player, animal, amount);
-                crate::engine::place_animals(ctx.player, &plan, amount)?;
+                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
@@ -780,32 +780,5 @@ pub(super) fn handle_round_end_pay_food_or_begging(
     } else {
         p.begging += 1;
     }
-    Ok(EffectResult::Resolved)
-}
-
-// C084 ライ麦飼料 (Perennial Rye) family (A084/C084/D167): at the end of a
-// round WITHOUT a harvest, the owner may pay `grain` grain to breed exactly
-// one eligible species (1 offspring). This is NOT a breeding phase: nothing
-// here goes through the harvest breeding plan machinery and no
-// breeding-phase trigger can fire from it. The condition scan already gated
-// the site to `EventKind::RoundEnd` + a non-harvest round; this handler
-// re-checks both for the chosen-order executor parity, then applies the
-// shared `breeding::special_breed_one` helper (eligibility = same-species
-// >= 2 plus room for one more; species picked in sheep -> boar -> cattle
-// order; grain from the supply, plus field grain only when the card allows
-// it). A failed payment or no eligible species is a silent no-op — the
-// round-end dispatcher cannot represent a player decision, so the card's
-// printed "may" is resolved greedily (breed when able), exactly like every
-// other round-boundary effect in the engine.
-pub(super) fn handle_special_breed(
-    ctx: &mut DispatchContext<'_>,
-    grain: u32,
-    allow_field_grain: bool,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
     Ok(EffectResult::Resolved)
 }

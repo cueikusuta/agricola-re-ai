@@ -986,6 +986,7 @@ fn a119_all_four_spaces_and_non_matching() {
                     crop: Crop::Grain,
                     card_field_id: None,
                     pasture_id: None,
+                    extra: false,
                 }],
                 bake: 0,
             },

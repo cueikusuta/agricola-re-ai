@@ -845,6 +845,7 @@ mod verified_band_e_tests {
                     crop,
                     card_field_id: None,
                     pasture_id: None,
+                    extra: false,
                 })
                 .collect(),
             bake: 0,
@@ -922,12 +923,14 @@ mod verified_band_e_tests {
                         crop: Crop::Grain,
                         card_field_id: None,
                         pasture_id: None,
+                        extra: false,
                     },
                     crate::engine::Plant {
                         cell: 2,
                         crop: Crop::Vegetable,
                         card_field_id: None,
                         pasture_id: None,
+                        extra: false,
                     },
                 ],
             }),
@@ -1296,6 +1299,7 @@ mod verified_band_e_tests {
                 crop: Crop::Vegetable,
                 card_field_id: Some("E080".to_string()),
                 pasture_id: None,
+                extra: false,
             }],
         )
         .unwrap();

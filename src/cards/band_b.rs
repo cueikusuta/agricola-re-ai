@@ -1360,6 +1360,7 @@ mod verified_band_b_tests {
                 crop: Crop::Grain,
                 card_field_id: None,
                 pasture_id: None,
+                extra: false,
             }],
         );
         assert!(
@@ -1396,6 +1397,7 @@ mod verified_band_b_tests {
                 crop: Crop::Vegetable,
                 card_field_id: None,
                 pasture_id: None,
+                extra: false,
             }],
         )
         .unwrap();
@@ -1706,6 +1708,7 @@ mod verified_band_b_tests {
                 crop: Crop::Grain,
                 card_field_id: None,
                 pasture_id: Some(0),
+                extra: false,
             }],
         );
         assert!(res.is_ok());
@@ -1747,6 +1750,7 @@ mod verified_band_b_tests {
                 crop: Crop::Grain,
                 card_field_id: None,
                 pasture_id: Some(0),
+                extra: false,
             }],
         );
         assert!(res.is_ok());
@@ -1796,18 +1800,21 @@ mod verified_band_b_tests {
                     crop: Crop::Grain,
                     card_field_id: None,
                     pasture_id: Some(0),
+                    extra: false,
                 },
                 crate::engine::Plant {
                     cell: 0,
                     crop: Crop::Grain,
                     card_field_id: None,
                     pasture_id: Some(1),
+                    extra: false,
                 },
                 crate::engine::Plant {
                     cell: 0,
                     crop: Crop::Grain,
                     card_field_id: None,
                     pasture_id: Some(2),
+                    extra: false,
                 },
             ],
         );
