@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C125 entry; effect semantics confirmed"
       }
     ]
   },
@@ -66,19 +72,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact list of 'building materials' (wood, clay, reed, stone?)",
-      "effects: whether 'not in your supply' means 0 count or just limited",
-      "effects: timing relative to normal worker placement order",
-      "effects: whether this placement counts against normal worker limits"
+      "effects: before-work-phase extra placement trigger and 'building resource not in owner supply' predicate are not in docs/bga-card-effect-vocabulary.md (rule semantics confirmed in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C125-normal",
       "C125-wood-accumulation",
       "C125-clay-accumulation"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Before each Work Phase, may place 1 person on an accumulation space for a building material not in your supply. Then normal placement proceeds from start player."
+    "notes": "Confirmed via Compendium v4.1: before each work phase, may place 1 person (counts as normal worker) on an accumulation space of a building resource (wood/clay/reed/stone) not in supply. Kept needs_resolution due to missing trigger/predicate."
   }
 }

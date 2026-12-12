@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B167 entry: wild boar (canonical name)."
       }
     ]
   },
@@ -81,7 +87,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "On play: pay food 2 to gain sheep 1, boar 1, cattle 1 (only if all 3 can be kept on farm)."
+      "notes": "On play: pay 2 food to gain 1 sheep, 1 wild boar, 1 cattle (only if all 3 can be accommodated on farm)."
     }
   ],
   "post_play": {
@@ -90,9 +96,12 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B167-normal", "B167-not-triggered"],
+    "test_case_ids": [
+      "B167-normal",
+      "B167-not-triggered"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "On play: pay food 2 to gain sheep1/boar1/cattle1 if all fit on farm. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }

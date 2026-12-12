@@ -41,6 +41,36 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(first["replaced_by"], [2])
         self.assertEqual(second["next"], "check_overlap")
 
+    def listing(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tasks.main(["queue", *args])
+        return json.loads(out.getvalue())
+
+    def test_filtered_queue_preserves_links_to_excluded_pages(self):
+        old = dict(number=1, state="open", title="old", body="Fixes #42", draft=False)
+        new = dict(old, number=2, body="Supersedes #1\nCloses #42")
+        with patch.object(tasks, "gh", return_value=[[old], [new]]):
+            result = self.listing("--pr", "1", "--next", "check_overlap")
+        self.assertEqual([t["pr"] for t in result], [1])
+        self.assertEqual(result[0]["same_issue"], [2])
+        self.assertEqual(result[0]["replaced_by"], [2])
+
+    def test_offline_summary_counts_selected_open_prs(self):
+        row = dict(issue_number=1, state="OPEN", title="a", body="Fixes #42", draft=False)
+        rows = [row, dict(row, issue_number=2, body="Closes #43", draft=True),
+                dict(row, issue_number=3, state="closed")]
+        with tempfile.TemporaryDirectory() as folder, patch.object(tasks, "gh") as gh:
+            path = Path(folder) / "prs.json"
+            path.write_text(json.dumps(rows), encoding="utf-8-sig")
+            source = ("--input", str(path))
+            summary = self.listing(*source, "--issue", "43", "44", "--summary")
+            self.assertEqual(summary, dict(open_prs=2, matched=1,
+                             by_next=dict(check_overlap=0, inspect=0, wait_draft=1)))
+            self.assertEqual(self.listing(*source, "--issue", "43", "--pr", "1"), [])
+            self.assertEqual(self.listing(*source), tasks.queue(rows))
+            gh.assert_not_called()
+
     def test_check_results_remain_distinct(self):
         runs = [dict(id=i, name=str(i), conclusion=result, status="queued", head_sha="x", html_url="url")
                 for i, result in enumerate(["success", "skipped", "neutral", "failure", None])]
@@ -55,16 +85,21 @@ class TaskTests(unittest.TestCase):
     @patch.object(tasks, "inspect", return_value={"conflicts": []})
     @patch.object(tasks.subprocess, "run")
     @patch.object(tasks, "gh")
-    def test_live_snapshot_rejects_changed_pr(self, gh, run, inspect):
+    @patch.object(tasks, "git", return_value="fresh\trefs/heads/main\na\trefs/pull/7/head\n")
+    def test_live_snapshot_rejects_changed_pr(self, git, gh, run, inspect):
         pr = dict(state="open", head=dict(sha="a", ref="feature"), base=dict(sha="b", ref="main"),
                   draft=False, assignees=[])
         pages = [dict(total_count=0, check_runs=[])]
         gh.side_effect = [pr, pages, pr, pr, pages, dict(pr, head=dict(sha="c"))]
         args = tasks.argparse.Namespace(pr=7, commits=None)
         self.assertEqual(tasks.review(args)["checks"], [])
-        inspect.assert_called_once_with("b", "a")
+        inspect.assert_called_once_with("fresh", "a")
         self.assertIn("--no-write-fetch-head", run.call_args.args[0])
         with self.assertRaises(ValueError):
+            tasks.review(args)
+        gh.side_effect = [pr, pages, pr]
+        git.side_effect = [git.return_value, git.return_value.replace("fresh", "new")]
+        with self.assertRaisesRegex(ValueError, "changed"):
             tasks.review(args)
 
     def test_local_merge_preserves_worktree(self):

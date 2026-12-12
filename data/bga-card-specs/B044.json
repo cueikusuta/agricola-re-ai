@@ -57,10 +57,14 @@
             "kind": "place_on_round_spaces",
             "good": "food",
             "amount": 2,
-            "offsets": [
-              3,
-              4
-            ]
+            "schedule": {
+              "mode": "offsets",
+              "offsets": [
+                3,
+                4
+              ],
+              "overflow": "discard"
+            }
           }
         }
       ],
@@ -70,7 +74,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Place 2 food on each of the round spaces current_round+3 and current_round+4."
+      "notes": "Place 2 food on each of the round spaces current+3 and current+4; rounds past 14 are discarded."
     }
   ],
   "post_play": {
@@ -79,16 +83,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "the wiki reports 1 wood / 1 clay as an alternative cost; the printed base resource cost is not stated",
-      "effects[0].steps[0].params: the +3/+4 round-space placement offsets and the round-14 overflow rule need the V09 schedule contract"
+      "play.cost: the wiki shows only the alternative cost (1 wood / 1 clay); the base resource cost is not stated",
+      "effects: V09 offsets (current+3/+4, rounds past 14 discarded) are captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
       "B044-normal",
       "B044-late"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Place 2 food on each of the round spaces current+3 and current+4. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "notes": "Place 2 food on each of the round spaces current+3 and current+4 (rounds past 14 discarded). bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

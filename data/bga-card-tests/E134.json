@@ -11,10 +11,10 @@
       },
       "action": {
         "harvest": {},
-        "place_on_card": "wheat"
+        "place_on_card": "grain"
       },
       "expected": {
-        "card_goods": ["wheat"]
+        "card_goods": ["grain"]
       },
       "notes": "Each harvest, may place 1 harvested crop or animal offspring on card"
     },
@@ -24,13 +24,13 @@
       "setup": {
         "card_played": true,
         "card_goods": [
-          "wheat",
+          "grain",
           "vegetable",
           "sheep"
         ]
       },
       "action": {
-        "end_game_scoring": {},
+        "end_scoring": {},
         "convert_distinct": 3
       },
       "expected": {

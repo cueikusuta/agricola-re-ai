@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -75,7 +81,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "wild_boar",
+            "good": "boar",
             "amount": 2
           }
         }
@@ -117,9 +123,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1 kind 'forbid_family_growth': no established encoding prohibits the owner's family growth (nearest: forbid_renovation / forbid_house_animals)",
-      "effects.1 escape condition: '他のプレイヤー全員が家族を増やさない限り' (unless every other player has already grown their family) needs a formal predicate (nearest: all_other_players_more_family, E014; not identical)",
-      "effects.1 boundary: 'ラウンド11まで' (until round 11) - whether round 11 itself is included is not stated"
+      "effects: 語彙・基盤不足 — R10終了まで家族成長を禁止（R11以降解禁、ただし他全員が成長済みなら例外解禁）する条件付きアクション制限が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E155-round4",
@@ -130,6 +134,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Played in rounds 1-4: 1 stone, 1 vegetable, 2 wild boar. Until round 11 the owner cannot grow the family unless every other player already did. Status: needs_resolution due to the prohibition kind and escape condition. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "解釈確定（Compendium v4.1 / BGA #168788）: ラウンド11以降になるまで家族を増やせない（R10まで制限、R11からは解禁。ただし他の全プレイヤーが家族を増やしていれば解除）。残課題はアクション禁止制約基盤不足のみ。"
   }
 }

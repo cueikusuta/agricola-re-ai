@@ -92,7 +92,7 @@
             ],
             "receive": [
               {
-                "good": "wild_boar",
+                "good": "boar",
                 "amount": 1,
                 "destination": "card"
               }

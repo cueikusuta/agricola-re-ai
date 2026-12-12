@@ -27,6 +27,8 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
+`scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
+
 [Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
 
 ## 実行時間

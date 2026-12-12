@@ -205,6 +205,7 @@ fn round_space_recovered_food_precedes_fence_or_sow_action() {
                 plantings: vec![Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             }
@@ -311,6 +312,7 @@ fn round_space_sow_fires_sow_effect_but_not_worker_effect() {
             plantings: vec![Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             }],
             bake: 0,
         }),

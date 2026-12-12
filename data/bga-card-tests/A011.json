@@ -6,13 +6,13 @@
       "id": "A011-normal",
       "scope": "effect_only",
       "setup": {
-        "wild_boar": 0
+        "boar": 0
       },
       "action": {
         "play": "A011"
       },
       "expected": {
-        "wild_boar_delta": 1
+        "boar_delta": 1
       }
     },
     {
@@ -20,7 +20,7 @@
       "scope": "effect_only",
       "setup": {
         "unplanted_fields": 2,
-        "wild_boar": 1
+        "boar": 1
       },
       "action": {
         "play": "A011"
@@ -28,6 +28,53 @@
       "expected": {
         "boar_capacity": 2
       }
+    },
+    {
+      "id": "A011-sow-shrinks-capacity-and-returns-excess",
+      "scope": "effect_only",
+      "setup": {
+        "unplanted_fields": 2,
+        "boars_on_card": 2
+      },
+      "action": {
+        "sow": 1
+      },
+      "expected": {
+        "boar_capacity": 1,
+        "boar_delta": -1,
+        "excess_returned": "most_recent_first"
+      },
+      "notes": "Sowing one unplanted field shrinks the space by 1; the surplus boar returns to the general supply immediately (deterministic default: most recently placed first, the official rule lets the owner choose)."
+    },
+    {
+      "id": "A011-harvested-field-rejoins-capacity",
+      "scope": "effect_only",
+      "setup": {
+        "unplanted_fields": 0,
+        "fields_harvested_back_to_empty": 1
+      },
+      "action": {
+        "run_harvest": true
+      },
+      "expected": {
+        "boar_capacity": 1
+      },
+      "notes": "A field whose crop is fully harvested becomes unplanted again and counts toward the boar capacity once more."
+    },
+    {
+      "id": "A011-onplay-boar-needs-a-free-slot",
+      "scope": "effect_only",
+      "setup": {
+        "unplanted_fields": 0,
+        "free_farm_slots": 0
+      },
+      "action": {
+        "play": "A011"
+      },
+      "expected": {
+        "boar_delta": 0
+      },
+      "notes": "The on-play boar is accommodated on this card, then the farm, then a free unfenced stable, then as pet; with no free slot anywhere the boar is not gained (it does not enter the general supply)."
     }
   ]
 }

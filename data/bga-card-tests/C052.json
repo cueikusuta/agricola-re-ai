@@ -7,10 +7,10 @@
       "scope": "effect_only",
       "setup": {
         "food": 0,
-        "wild_boar": 0
+        "boar": 0
       },
       "action": {
-        "other_player_uses": "pig_market"
+        "use_space": "pig_market"
       },
       "expected": {
         "food_delta": 1
@@ -21,11 +21,11 @@
       "scope": "effect_only",
       "setup": {
         "food": 0,
-        "wild_boar": 0
+        "boar": 0
       },
       "action": {
-        "other_player_uses": "pig_market",
-        "boars_gained": 2
+        "boars_gained": 2,
+        "use_space": "pig_market"
       },
       "expected": {
         "food_delta": 2
@@ -36,10 +36,10 @@
       "scope": "effect_only",
       "setup": {
         "food": 0,
-        "wild_boar": 0
+        "boar": 0
       },
       "action": {
-        "other_player_uses": "cattle_market"
+        "use_space": "cattle_market"
       },
       "expected": {
         "food_delta": 0

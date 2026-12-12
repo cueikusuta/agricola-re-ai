@@ -9,10 +9,10 @@
       "action": {
         "play": "B156",
         "event": "use_material_market",
-        "choose": "brick"
+        "choose": "clay"
       },
       "expected": {
-        "brick_delta": 1
+        "clay_delta": 1
       },
       "notes": "Using Material Market: gain brick 1 or grain 1 (choosing brick)."
     }

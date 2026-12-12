@@ -1,5 +1,7 @@
 # BGA向けカード実装仕様データ（Issue #202）
 
+> **位置付け更新（#236）**：本書と効果JSONは調査・履歴資料であり、実行正本や完成ゲートではない。Rustを唯一の実行正本とする[設計決定 v2](card-engine-v2-design.md)に従う。以下の「仕様正本」は当時のBGA参照データ内での位置付けを示す。
+
 ## 目的と既存資料
 カード実装の仕様正本となる*構造化データ*を段階的に構築する。ID・日英名称の既存840行は `docs/card-catalog-ae-preliminary.csv` に既に存在するので再入力しない。`docs/card-catalog-ae-audit.csv` は **公式照合専用**であり、本仕様では更新・自動昇格しない。
 
@@ -19,6 +21,7 @@
 | 効果テストの期待値 | `data/bga-card-tests/<ID>.json` | 1カード/ファイル |
 | 効果仕様スキーマ | `schemas/bga-card-spec.schema.json` | v1 |
 | テスト契約スキーマ | `schemas/bga-card-test.schema.json` | v1 |
+| 実装状態の突合 | `scripts/check_bga_card_status_consistency.py` | 台帳・仕様JSON・Rust定義を1回の実行で照合 |
 
 **存在するJSONファイル数＝完成カード数ではない。** 全840IDの基本情報は既存CSVに保持し、個々のJSONファイルは実際に仕様を整理したカードについてのみ作成する。未作成カードは当然 `inventory_only` とみなす。
 
@@ -32,6 +35,7 @@
 - `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
 - `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。
 - `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。
+- `review.implementation_status` は台帳 `data/bga-card-base-ledger.csv` の同名列と同じ値でなければならない。判定方法、CIゲート、移行経緯は [`docs/rust-effect-migration.md`](rust-effect-migration.md) を参照。
 
 `bga_checked` は「BGA向けWikiの仕様データとして手作業で内容確認済み」を意味し、**Lookout公式照合済み `verified` とは別**。この状態だけで既存の `verified_eligible_pool` を通してはならない。BGA実験プールを追加する場合は、明示的なオプトインの専用モードを #105 側で設けること。
 

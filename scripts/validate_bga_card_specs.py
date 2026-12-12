@@ -15,7 +15,9 @@ verification.  It checks that:
 * ``bga_checked`` specs have resolved play fields, effects, a known destination,
   at least one reference and no unresolved fields;
 * coverage is reported in separate buckets (base ledger / specs / BGA checked /
-  tests) so that "record exists" is never confused with "card is ready".
+  tests) so that "record exists" is never confused with "card is ready";
+* the ledger and the spec agree on ``implementation_status`` and that value is
+  supported by the Rust source (``check_bga_card_status_consistency.py``).
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from pathlib import Path
 import re
 import sys
 
+from check_bga_card_status_consistency import check as check_implementation_status
 from validate_json_schema import validate as validate_schema
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +36,7 @@ LEDGER = ROOT / "docs" / "card-catalog-ae-preliminary.csv"
 BASE = ROOT / "data" / "bga-card-base-ledger.csv"
 SPECS = ROOT / "data" / "bga-card-specs"
 TESTS = ROOT / "data" / "bga-card-tests"
+RUST_SCENARIOS = ROOT / "tests" / "card_scenarios"
 SPEC_SCHEMA = ROOT / "schemas" / "bga-card-spec.schema.json"
 TEST_SCHEMA = ROOT / "schemas" / "bga-card-test.schema.json"
 KINDS = {"小進歩": "minor_improvement", "職業": "occupation"}
@@ -58,6 +62,19 @@ REQUIRED = {
     "post_play",
     "review",
 }
+
+
+
+def load_rust_scenario_cards() -> set[str]:
+    """Return card IDs covered by executable Rust scenario tests in tests/card_scenarios/."""
+    covered: set[str] = set()
+    if not RUST_SCENARIOS.exists():
+        return covered
+    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
+            covered.add(match.group(1).upper())
+    return covered
 
 
 def expected_kind(card_type: str) -> str:
@@ -181,6 +198,7 @@ def run() -> int:
 
     test_schema = json.loads(TEST_SCHEMA.read_text(encoding="utf-8"))
     spec_schema = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
+    rust_scenario_cards = load_rust_scenario_cards()
     test_cases: dict[str, set[str]] = {}
     for path in sorted(TESTS.glob("*.json")):
         try:
@@ -215,6 +233,7 @@ def run() -> int:
     statuses: Counter[str] = Counter()
     implemented: Counter[str] = Counter()
     counted_ids: set[str] = set()
+    specs_by_id: dict[str, dict] = {}
     for path in sorted(SPECS.glob("*.json")):
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
@@ -280,8 +299,13 @@ def run() -> int:
             if status not in STATUSES:
                 raise ValueError("unknown review status")
             cases = set(review["test_case_ids"])
-            if not cases.issubset(test_cases.get(card_id, set())):
-                raise ValueError("test case references are not present")
+            has_rust_scenarios = card_id in rust_scenario_cards
+            if card_id in test_cases:
+                if not cases.issubset(test_cases[card_id]):
+                    raise ValueError("test case references are not present")
+            elif not has_rust_scenarios:
+                if cases:
+                    raise ValueError("test case references are not present")
             if status == "bga_checked":
                 # play.cost may stay null only when cost_expr carries the whole cost.
                 # A card that still lists an "alternative cost" has no known base cost
@@ -300,9 +324,10 @@ def run() -> int:
                     raise ValueError("BGA checked card has unresolved play fields")
                 if item["effects"] is None or item["post_play"]["destination"] == "unknown":
                     raise ValueError("BGA checked card has unresolved effect/destination")
-                if not bga["references"] or review["unresolved_fields"] or not cases:
+                if not bga["references"] or review["unresolved_fields"] or (not cases and not has_rust_scenarios):
                     raise ValueError("BGA checked card lacks evidence/tests")
             counted_ids.add(card_id)
+            specs_by_id[card_id] = item
             statuses[status] += 1
             implemented[review.get("implementation_status", "not_started")] += 1
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
@@ -310,6 +335,13 @@ def run() -> int:
 
     for card_id in set(test_cases) - counted_ids:
         errors.append(f"test cases without spec: {card_id}")
+
+    # The two records of a card's implementation state must agree with each other
+    # and with the Rust source (Issue #202, docs/rust-effect-migration.md).  This
+    # is a source-consistency check only: official verification (#115) and the
+    # distributable pool are not evaluated here.
+    implementation = check_implementation_status(base_rows, specs_by_id)
+    errors.extend(implementation["errors"])
 
     base_status = Counter(row.get("review_status", "") for row in base_rows)
     base_eligible4 = Counter(row.get("eligible_4", "") for row in base_rows)
@@ -328,7 +360,9 @@ def run() -> int:
         "without_spec": len(ledger) - len(counted_ids),
         "spec_by_review": dict(sorted(statuses.items())),
         "spec_by_implementation": dict(sorted(implemented.items())),
+        "implementation_status_disagreements": implementation["disagreements"],
         "cards_with_test_contracts": len(test_cases),
+        "cards_with_rust_scenarios": len(rust_scenario_cards),
         "official_verified_cards": "count separately using the official audit ledger",
         "errors": errors,
     }
