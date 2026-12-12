@@ -5538,7 +5538,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 16] = [
+        let count_independent: [Vec<CardDefinition>; 20] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5566,6 +5566,12 @@ mod p1_2_repro_tests {
             // Common animal-holding infrastructure (see card_animal_hold) —
             // mirrors build_default_registry's independent_cards collection.
             verified_animal_holding_cards(),
+            // On-card counter accumulation/refill/spend cards (PR #709) —
+            // mirrors build_default_registry's independent_cards collection.
+            verified_band_b_counter_cards(),
+            verified_band_c_counter_cards(),
+            verified_band_d_counter_cards(),
+            verified_band_e_counter_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {
