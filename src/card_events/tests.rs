@@ -189,6 +189,7 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
         plantings: vec![crate::engine::Plant {
             cell: 1,
             crop: Crop::Grain,
+            extra: false,
         }],
         bake: 0,
     });

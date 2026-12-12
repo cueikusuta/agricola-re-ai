@@ -10,6 +10,8 @@ pub enum BirthDestination {
     Stable(usize),
     Pet,
     Discard,
+    /// Place the newborn on a card holding space (identified by the card's id).
+    Card(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,7 +26,12 @@ pub struct BirthChoice {
 pub struct AnimalRearrangement {
     pub pasture: Vec<(u8, Option<Animal>, u32)>,
     pub stables: Vec<(usize, Animal)>,
+    #[serde(default)]
+    pub stable_extras: Vec<(usize, u32)>,
     pub pet: Option<Animal>,
+    /// Final animal list of every card holding space (`card_animal_hold`).
+    #[serde(default)]
+    pub cards: Vec<crate::engine::CardAnimalState>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +46,12 @@ impl BreedingPlan {
         let mut preview = player.clone();
         let mut births = Vec::new();
         for species in [Animal::Sheep, Animal::Boar, Animal::Cattle] {
-            if preview.animal_count(species) < 2 {
+            let threshold = if species == Animal::Sheep {
+                player.sheep_breeding_threshold()
+            } else {
+                2
+            };
+            if preview.animal_count(species) < threshold {
                 continue;
             }
             let location = preview
@@ -88,9 +100,18 @@ impl BreedingPlan {
     }
 
     pub fn apply(&self, player: &mut Player) -> Result<(), String> {
+        // E084 ドリーの母 lowers the sheep threshold from 2 to 1; other
+        // species keep the base rule.
+        let threshold = |species: Animal| {
+            if species == Animal::Sheep {
+                player.sheep_breeding_threshold()
+            } else {
+                2
+            }
+        };
         let eligible: BTreeSet<_> = [Animal::Sheep, Animal::Boar, Animal::Cattle]
             .into_iter()
-            .filter(|species| player.animal_count(*species) >= 2)
+            .filter(|species| player.animal_count(*species) >= threshold(*species))
             .collect();
         let selected: BTreeSet<_> = self.births.iter().map(|birth| birth.species).collect();
         if selected != eligible || selected.len() != self.births.len() {
@@ -98,11 +119,21 @@ impl BreedingPlan {
         }
         let mut changed = player.clone();
         if let Some(arrange) = &self.before_birth {
+            // Definitions are only needed to re-check a card holding's
+            // capacity; a cardless rearrangement never touches that path.
+            let definitions = if arrange.cards.is_empty() {
+                Vec::new()
+            } else {
+                crate::cards::card_set_full_catalog().definitions
+            };
             crate::engine::rearrange_animals(
                 &mut changed,
                 &arrange.pasture,
                 &arrange.stables,
+                &arrange.stable_extras,
                 arrange.pet,
+                &arrange.cards,
+                &definitions,
             )?;
         }
         for birth in &self.births {
@@ -147,6 +178,11 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
         }
         BirthDestination::Discard => {
             // The newborn is returned to supply, never turned into food here.
+        }
+        BirthDestination::Card(ref card_id) => {
+            let definitions = crate::cards::card_set_full_catalog().definitions;
+            crate::card_animal_hold::place(player, card_id, birth.species, &definitions)
+                .map_err(|e| format!("cannot place newborn on card {card_id}: {e}"))?;
         }
     }
     Ok(())
@@ -260,7 +296,9 @@ mod animal_relocation_before_birth {
             before_birth: Some(AnimalRearrangement {
                 pasture: vec![(0, Some(Animal::Sheep), 1)],
                 stables: vec![(14, Animal::Sheep)],
+                stable_extras: vec![],
                 pet: None,
+                cards: vec![],
             }),
             births: vec![BirthChoice {
                 species: Animal::Sheep,
@@ -284,7 +322,9 @@ mod animal_relocation_before_birth {
             before_birth: Some(AnimalRearrangement {
                 pasture: vec![],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: None,
+                cards: vec![],
             }),
             births: vec![BirthChoice {
                 species: Animal::Sheep,
@@ -306,4 +346,113 @@ mod animal_relocation_before_birth {
         let restored: BreedingPlan = serde_json::from_value(value).unwrap();
         assert_eq!(restored.before_birth, None);
     }
+}
+
+/// 特別繁殖 (special breeding) shared by the A084 / C084 / D167 family
+/// (spec trigger `returning_home_phase`, condition `round_has_no_harvest`):
+/// the owner may pay `grain` grain to breed exactly one animal species once
+/// per call. This is NOT a breeding phase: nothing here reads or triggers
+/// breeding-phase logic, and at most one species is selected.
+///
+/// Eligibility mirrors the normal breeding conditions the printed cards
+/// refer to: at least 2 animals of the species AND room for one more
+/// newborn somewhere (same-species pasture with free capacity, an empty
+/// pasture with capacity, a free stable, or a free pet slot). Species are
+/// considered in the fixed engine order sheep -> boar -> cattle; the first
+/// eligible one breeds.
+///
+/// `grain` is paid from the supply first. When `allow_field_grain` is set
+/// (A084 穀物飼料: the printed text allows spending grain standing in the
+/// fields), any shortfall is deducted from grain fields in farm order.
+/// C084 ライ麦飼料 and D167 純血種の育成者 do not allow field grain.
+///
+/// Returns the species bred, or `None` when the owner cannot pay or no
+/// species is eligible (nothing is paid in that case).
+pub(crate) fn special_breed_one(
+    player: &mut Player,
+    grain: u32,
+    allow_field_grain: bool,
+) -> Option<Animal> {
+    let field_grain: u32 = player
+        .farm
+        .iter()
+        .map(|cell| match cell.tile {
+            Tile::Field {
+                crop: Some(crate::model::Crop::Grain),
+                remaining,
+            } => u32::from(remaining),
+            _ => 0,
+        })
+        .sum();
+    let affordable = player.supply.grain + if allow_field_grain { field_grain } else { 0 };
+    if affordable < grain {
+        return None;
+    }
+    let destination_for = |species: Animal| -> Option<BirthDestination> {
+        if player.animal_count(species) < 2 {
+            return None;
+        }
+        if let Some(pasture) = player
+            .pastures
+            .iter()
+            .find(|p| p.animal == Some(species) && p.quantity < player.pasture_capacity(p))
+        {
+            return Some(BirthDestination::Pasture(pasture.id));
+        }
+        if let Some(pasture) = player
+            .pastures
+            .iter()
+            .find(|p| p.animal.is_none() && p.quantity < player.pasture_capacity(p))
+        {
+            return Some(BirthDestination::Pasture(pasture.id));
+        }
+        if let Some(index) = player.farm.iter().position(|cell| {
+            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+        }) {
+            return Some(BirthDestination::Stable(index));
+        }
+        if player.pet.is_none() {
+            return Some(BirthDestination::Pet);
+        }
+        None
+    };
+    const ORDER: [Animal; 3] = [Animal::Sheep, Animal::Boar, Animal::Cattle];
+    let (species, destination) = ORDER
+        .into_iter()
+        .find_map(|species| destination_for(species).map(|dest| (species, dest)))?;
+    if grain > 0 {
+        let from_supply = player.supply.grain.min(grain);
+        player.supply.grain -= from_supply;
+        let mut remaining = grain - from_supply;
+        for cell in player.farm.iter_mut() {
+            if remaining == 0 {
+                break;
+            }
+            if let Tile::Field {
+                crop: Some(crate::model::Crop::Grain),
+                remaining: field_remaining,
+            } = &mut cell.tile
+            {
+                let take = (*field_remaining as u32).min(remaining);
+                *field_remaining -= take as u8;
+                if *field_remaining == 0 {
+                    cell.tile = Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
+                }
+                remaining -= take;
+            }
+        }
+        debug_assert_eq!(remaining, 0, "field grain was pre-counted");
+    }
+    apply_one(
+        player,
+        &BirthChoice {
+            species,
+            destination,
+        },
+    )
+    .ok()?;
+    Some(species)
 }
