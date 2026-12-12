@@ -320,7 +320,7 @@ fn card_play_detail(
         }
     }
     let mut supply = player.supply.clone();
-    for (good, amount) in crate::cards::card_costs(card, player, obs.public.round, fee) {
+    for (good, amount) in crate::cards::card_costs(card, player, obs.public.round, fee)? {
         supply.pay(good, amount).ok()?;
     }
     let mut selected = None;
@@ -517,51 +517,30 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Fencing => {
-                // A016 踏み粘土: the owner chooses the wood/clay split of the
-                // fence due. The default policy keeps wood first and uses clay
-                // only for the remainder wood cannot cover — clay is never
-                // automatically consumed ahead of wood (mixed payments remain
-                // legal via the explicit `clay_segments` detail input).
-                let fence_clay = |pastures: &[Vec<usize>]| -> u32 {
-                    let new_segments = crate::engine::fence_edges(p, pastures)
-                        .map(|edges| edges.difference(&p.fences).count() as u32)
-                        .unwrap_or(0);
-                    let due = new_segments.saturating_sub(p.free_fence_wood);
-                    if p.fence_material_substitution {
-                        due.saturating_sub(p.supply.wood).min(p.supply.clay)
-                    } else {
-                        0
-                    }
-                };
                 if let Some(group) = small_pasture(p) {
-                    let pastures = vec![group];
-                    let clay_segments = fence_clay(&pastures);
                     Detail::Fence {
-                        pastures,
-                        clay_segments,
+                        pastures: vec![group],
+                        clay_segments: 0,
                     }
                 } else if let Some(pastures) = crate::engine::split_candidate(p) {
-                    let clay_segments = fence_clay(&pastures);
                     Detail::Fence {
                         pastures,
-                        clay_segments,
+                        clay_segments: 0,
                     }
                 } else if let Some((pastures, occupancy)) =
                     crate::engine::split_occupied_candidate(p)
                 {
-                    let clay_segments = fence_clay(&pastures);
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
-                        clay_segments,
+                        clay_segments: 0,
                     }
                 } else {
                     let (pastures, occupancy) = crate::engine::general_split_candidate(p)?;
-                    let clay_segments = fence_clay(&pastures);
                     Detail::FenceDetailed {
                         pastures,
                         occupancy,
-                        clay_segments,
+                        clay_segments: 0,
                     }
                 }
             }
@@ -636,14 +615,6 @@ impl DetailPolicy for SimpleDetails {
                                         obs.public.round,
                                         0,
                                     )
-                                    // C032 張出便所: the any-player 5+-card
-                                    // precondition lives in the engine gate;
-                                    // mirror it so the policy never proposes
-                                    // an unplayable card.
-                                    && !(card.id == "C032"
-                                        && crate::cards::c032_play_blocked(
-                                            &obs.public.players,
-                                        ))
                             })
                         })?
                         .clone();
@@ -779,17 +750,17 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfRoundAtMost { .. }
                                 | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
                                 | CardEffect::RoundEndPayFoodOrBegging { .. }
+                                // A006 納屋: the owned-pair gains are simulated
+                                // exactly by the cards::play projection above.
+                                | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 | CardEffect::AfterWorkerSpaceGrantSow { .. }
                                 | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
-                                // A057 搾乳施設: the animal-threshold gain is
+                                // A057 Dairy Farm: the animal-threshold gain is
                                 // resolved for real by the simulation above.
                                 | CardEffect::OnPlayGainAnimalThreshold { .. } => 0,
-                                // A006 納屋: the owned-pair gains are simulated
-                                // exactly by the cards::play projection above.
-                                | CardEffect::OnPlayGainPerMatchingImprovement { .. }
-                                | CardEffect::PlaceClayOnUnusedFarmyard
+                | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
                 | CardEffect::AfterWorkerBonusPoints { .. }
                 | CardEffect::OpenAirFarmer => 0,
@@ -897,7 +868,7 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
-                // A120 レンガ大工: the renovation half of the round-space
+                // A120 Bricklayer: the renovation half of the round-space
                 // placement family. Its scheduled clay arrives once per
                 // round over the coming rounds (and only once per game), so
                 // it is valued like D081's clay-bonus shape: a single
@@ -909,7 +880,7 @@ fn card_priority(
                                 | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
-                // B134 名家録の編纂者: the printed table pays food + bonus
+                // B134 Housebook Master: the printed table pays food + bonus
                 // points (3/2/1 by renovation round); value each unit like
                 // food and halve like the other renovation follow-ups (at
                 // most one stone renovation per game).
@@ -924,16 +895,16 @@ fn card_priority(
                     // Heuristic: ~1.5 distinct crops per sow action on average
                     card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
                 }
-                // C084 ライ麦飼料 family (A084/C084/D167): one newborn
-                // animal per non-harvest round that fires: average animal
-                // value minus the grain paid each time, for the remaining
-                // horizon (same shape as the other recurring-gain arms).
-                CardEffect::SpecialBreed { grain, .. } => {
-                    (card_animal_value(Animal::Boar)
-                        - card_good_value(Good::Grain) * i64::from(*grain))
-                        * horizon
-                }
-                                // A140 ショベル運搬人: the food amount equals the OTHER
+                                // C084 Rye Feed family (A084/C084/D167): one newborn
+                                // animal per non-harvest round that fires: average animal
+                                // value minus the grain paid each time, for the remaining
+                                // horizon (same shape as the other recurring-gain arms).
+                                CardEffect::SpecialBreed { grain, .. } => {
+                                    (card_animal_value(Animal::Boar)
+                                        - card_good_value(Good::Grain) * i64::from(*grain))
+                                        * horizon
+                                }
+                                // A140                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
                                 // cannot read; approximate with a typical mid-game
                                 // accumulation (2 clay) at the same conditional discount.
@@ -1207,18 +1178,18 @@ fn card_priority(
                                                                 CardEffect::OnPlayPlowField { fields, .. } => {
                                                                     card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
                                                                 }
-                                // A020 畝立て鋤: same free-field valuation as
-                                // the exact-placement sibling.
-                                CardEffect::OnPlayPlowUpToFields { fields, .. } => {
-                                                                    card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
-                                                                }
-                                // B033 暖炉: bonus points carry the same
-                                // heuristic weight as printed points.
-                                CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
-                                                                    i64::from(*points_per_round) * horizon * 6
-                                                                }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
+                                // A020 Furrow Plow: same free-field valuation as
+                                // the exact-placement sibling.
+                                CardEffect::OnPlayPlowUpToFields { fields, .. } => {
+                                    card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
+                                }
+                                // B033 Mantlepiece: bonus points carry the same
+                                // heuristic weight as printed points.
+                                CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+                                    i64::from(*points_per_round) * horizon * 6
+                                }
                                 CardEffect::OnPlayChoiceGain { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
                                 // C008: the fertilized goods are simulated by the
@@ -1345,7 +1316,7 @@ fn card_priority(
                                     })
                                     .sum(),
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
-                                // A041 キッチンスライサー: 2 wood + 1 vegetable per
+                                // A041 Kitchen Slicer: 2 wood + 1 vegetable per
                                 // fireplace -> hearth upgrade. The heuristic cannot
                                 // count upgrades, so value one upgrade's bundle at
                                 // the conditional half-weight the sibling
@@ -1431,10 +1402,6 @@ fn preferred_card(
             let card = set.definition(id)?;
             if card.kind != kind
                 || !crate::cards::can_play(&set, card, player, obs.public.round, fee)
-                // C032 張出便所: skip while any player has 5+ cards in
-                // front (engine gate parity).
-                || (card.id == "C032"
-                    && crate::cards::c032_play_blocked(&obs.public.players))
             {
                 return None;
             }

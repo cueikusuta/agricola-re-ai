@@ -1,0 +1,744 @@
+use super::*;
+
+pub(super) fn handle_on_play_gain(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// C006 石取り作業 (Stone Clearing): on play, place `amount` stones on each
+// of the owner's EMPTY fields. The stones are collected at the next field
+// phase (`cards::harvest_field_stones`); until then those fields count as
+// cultivated. Mirrors the legacy `cards::apply_on_play_effects` arm so the
+// production path and the legacy API agree.
+pub(super) fn handle_on_play_add_stone_to_empty_fields(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for cell in &mut p.farm {
+        if matches!(cell.tile, crate::model::Tile::Field { crop: None, .. }) {
+            cell.field_stones = cell.field_stones.saturating_add(amount);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_gain_per_stored(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    stored: &Good,
+    divisor: u32,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let bonus = (p.supply.get(*stored) / divisor)
+        .checked_mul(amount)
+        .ok_or("on-play bonus overflow")?;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(bonus)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_gain_if_house(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    house: &House,
+    rooms: u8,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.house == *house && p.rooms() == usize::from(rooms) {
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// B073 贈り物かご (Gift Basket): one table row of the on-play room-count
+// gain. The generic scan (effect_condition_holds) only routes the row whose
+// `rooms` matches the owner exactly, so this handler applies the gain
+// unconditionally for the routed row and the other rows never reach it.
+pub(super) fn handle_on_play_gain_if_room_count(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    rooms: u8,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    debug_assert_eq!(
+        p.rooms(),
+        usize::from(rooms),
+        "handler must only run for the row matching the room count"
+    );
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// Completed harvests before `round`: the number of `HARVEST_ROUNDS`
+// ([4, 7, 9, 11, 13, 14]) harvests whose round is strictly below `round`.
+fn completed_harvests(round: u8) -> u32 {
+    crate::model::HARVEST_ROUNDS
+        .iter()
+        .filter(|&&r| r < round)
+        .count() as u32
+}
+
+// On-play resource exchange handler.
+// - If `give_is_cost` is true, the `give` resources were already paid as the card's play cost
+//   and are not deducted again.
+// - If `give_is_cost` is false, the `give` resources are deducted now (A036).
+// - `cap` limits the exchange amount for optional variable exchanges (A036:
+//   completed harvests).
+//
+// UNITS, NOT ELEMENTS: the `give` bundle lists one entry per unit of each
+// resource ONE exchange costs, so duplicate entries of the same resource
+// multiply the per-unit price (D009 pays `[Sheep, Sheep]` = 2 sheep per
+// exchange unit; A036 pays `[Food]` = 1 food per unit). The exchange amount is
+// the largest number of units for which every DISTINCT give resource can
+// still be paid from the same pool at once; paying per element would demand
+// 2x the sheep per unit and fail every play (Round 1 review P1-1). Each
+// receive entry grants `exchange_amount` of that resource.
+pub(super) fn handle_on_play_exchange(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    give: &[crate::cards::ExchangeResource],
+    receive: &[crate::cards::ExchangeResource],
+    give_is_cost: bool,
+    optional: bool,
+    cap: Option<u32>,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let round = ctx.round;
+
+    // A036's dynamic cap: "exchange any number of food for points, capped at
+    // the number of completed harvests" (spec `count: completed_harvest`).
+    // Derived from the dispatch round + HARVEST_ROUNDS — no new Player field
+    // and no new CardEffect variant (Round 1 review P1-2 / 補足).
+    let effective_cap = match cap {
+        Some(value) => Some(value),
+        None if optional => Some(completed_harvests(round)),
+        None => None,
+    };
+
+    let mut exchange_amount: u32 = 0;
+    if give_is_cost {
+        // The cost was already paid, so the exchange is a single fixed unit.
+        exchange_amount = 1;
+    } else {
+        // Non-cost give: units limited by every distinct give resource.
+        let mut settled: Vec<crate::cards::ExchangeResource> = Vec::new();
+        for give_res in give {
+            if settled.contains(give_res) {
+                continue;
+            }
+            settled.push(*give_res);
+            let per_unit = give.iter().filter(|other| *other == give_res).count() as u32;
+            let available = match give_res {
+                crate::cards::ExchangeResource::Good(g) => p.supply.get(*g),
+                crate::cards::ExchangeResource::Animal(a) => p.animal_count(*a),
+                crate::cards::ExchangeResource::Points => u32::MAX, // never held
+            };
+            let possible = available / per_unit.max(1);
+            if exchange_amount == 0 || possible < exchange_amount {
+                exchange_amount = possible;
+            }
+        }
+    }
+    if let Some(cap) = effective_cap {
+        exchange_amount = exchange_amount.min(cap);
+    }
+
+    // Optional exchange the player cannot fund resolves to nothing.
+    if optional && exchange_amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+
+    // Deduct give resources (unless they were already paid as the cost).
+    // Each DISTINCT resource is paid once (the duplicate [Sheep, Sheep]
+    // entries are one 2-sheep price, not two separate payments).
+    if !give_is_cost && exchange_amount > 0 {
+        let mut settled: Vec<crate::cards::ExchangeResource> = Vec::new();
+        for give_res in give {
+            if settled.contains(give_res) {
+                continue;
+            }
+            settled.push(*give_res);
+            let per_unit = give.iter().filter(|other| *other == give_res).count() as u32;
+            let total_give = per_unit
+                .checked_mul(exchange_amount)
+                .ok_or("exchange overflow")?;
+            match give_res {
+                crate::cards::ExchangeResource::Good(g) => {
+                    p.supply.pay(*g, total_give)?;
+                }
+                crate::cards::ExchangeResource::Animal(a) => {
+                    // Deduct animals from pastures
+                    p.remove_animals(*a, total_give)?;
+                }
+                crate::cards::ExchangeResource::Points => {
+                    // Points are not deducted from player
+                }
+            }
+        }
+    }
+
+    // Grant receive resources
+    for receive_res in receive {
+        let total_receive = exchange_amount;
+        match receive_res {
+            crate::cards::ExchangeResource::Good(g) => {
+                let next = p
+                    .supply
+                    .get(*g)
+                    .checked_add(total_receive)
+                    .ok_or("resource overflow")?;
+                p.supply.set(*g, next);
+            }
+            crate::cards::ExchangeResource::Animal(a) => {
+                // Place through the canonical animal-placement vocabulary
+                // (auto_animal_plan + engine::place_animals, the same route as
+                // OnPlayGainAnimal / the animal market): a received animal must
+                // never manufacture a pasture with no farm cells (capacity 0),
+                // which would violate the pasture invariant (Round 1 review P2).
+                let plan = crate::card_events::auto_animal_plan(p, *a, total_receive);
+                crate::engine::place_animals(p, &plan, total_receive)
+                    .map_err(|e| format!("on-play exchange animal placement failed: {e}"))?;
+            }
+            crate::cards::ExchangeResource::Points => {
+                let next = p
+                    .card_points
+                    .checked_add(total_receive as i32)
+                    .ok_or("card points overflow")?;
+                p.card_points = next;
+            }
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// A135 家畜官 (Animal Reeve): one table row of the on-play remaining-rounds
+// gain. The generic scan (effect_condition_holds) only routes the row whose
+// `remaining_rounds` matches the owner exactly (15 - round), so this handler
+// applies the gain unconditionally for the routed row and the other rows
+// never reach it.
+pub(super) fn handle_on_play_gain_if_remaining_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    remaining_rounds: u8,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    // The condition scan already verified that 15 - round == remaining_rounds.
+    // We can assert this in debug builds for safety.
+    debug_assert_eq!(
+        15u8.saturating_sub(ctx.round),
+        remaining_rounds,
+        "handler must only run for the row matching the remaining rounds"
+    );
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// B071 収穫小屋 (Harvest House): on play, when the number of completed
+// harvests equals the number of occupations the owner has played, gain
+// `amount` of `good`. The completed-harvest count is derived from
+// `HARVEST_ROUNDS` strictly before the current round (rounds 4 and 7, so
+// at round 5 completed=1, at round 8 completed=2, at round 12 completed=2
+// since 14 is not strictly before 12). The occupation count excludes this
+// minor improvement itself.
+pub(super) fn handle_on_play_gain_if_harvests_equal_occupations(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+    round: u8,
+) -> Result<EffectResult, String> {
+    let completed = crate::cards::completed_harvest_count(round);
+    let occupations = crate::cards::occupation_count(ctx.card_set, ctx.player) as u32;
+    if completed == occupations {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_gain_per_improvement_played(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let count = crate::cards::improvement_count_in_front(ctx.card_set, ctx.player);
+    let bonus = count
+        .checked_mul(amount)
+        .ok_or("on-play card bonus overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(bonus)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_gain_per_count(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    count_kind: &crate::cards::CountKind,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let count = match count_kind {
+        crate::cards::CountKind::Occupations => {
+            crate::cards::occupation_count(ctx.card_set, ctx.player) as u32
+        }
+        crate::cards::CountKind::ClayRooms => crate::cards::clay_room_count(ctx.player) as u32,
+        crate::cards::CountKind::Improvements => {
+            crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
+        }
+        crate::cards::CountKind::FamilyMembers => ctx.player.family as u32,
+        crate::cards::CountKind::MajorImprovementsBottomRow => {
+            crate::cards::major_improvements_bottom_row(ctx.player) as u32
+        }
+        crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+    };
+    let bonus = count
+        .checked_mul(amount)
+        .ok_or("on-play card bonus overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(bonus)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// Handle on-play animal gain (C083 若牛): the gain is an explicit AnimalPlan
+// applied through `engine::place_animals` — the same path the animal market
+// uses — never a Supply good (animals are not `Good`s). The play executor
+// cannot represent a play-time pause (Issue #268 R2-P0-2), so the placement
+// plan is derived from the board: free capacity first, overflow discarded.
+pub(super) fn handle_on_play_gain_animal(
+    ctx: &mut DispatchContext<'_>,
+    animal: &Animal,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let plan = auto_animal_plan(ctx.player, *animal, amount);
+    crate::engine::place_animals(ctx.player, &plan, amount)
+        .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    // A153/B154: an on-play animal acquisition is an acquisition too — the
+    // spec trigger evaluates after every `place_animals` completion.
+    crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    Ok(EffectResult::Resolved)
+}
+
+// Handle on-play plow field (A002 移動耕作 / B068 マメ畑 / C017 新しい畑):
+// plow `fields` field(s) deterministically via [`crate::engine::auto_plow_fields`].
+// Instantaneous play-time effect — never pauses.
+pub(super) fn handle_on_play_plow_field(
+    ctx: &mut DispatchContext<'_>,
+    fields: u32,
+    adjacent: bool,
+    vegetable_only: bool,
+) -> Result<EffectResult, String> {
+    let _placed = crate::engine::auto_plow_fields(ctx.player, fields, adjacent, vegetable_only)?;
+    // Budget is consumed by the caller; the placement itself is recorded by
+    // the board mutation. Returning Resolved keeps the play chain atomic.
+    Ok(EffectResult::Resolved)
+}
+
+// A001 雨除け (Shelter) / C002 厩 (Stable) / E001 簡易納屋 (Pole Barns):
+// on play, build up to `amount` stables, paying `wood_cost` wood per stable
+// (0 for these cards: the stable itself is free while the card cost is
+// still paid). Each stable must stand on a legal site within `scope` (A001:
+// the cell of a fenced one-cell pasture only). The printed effect leaves
+// placement to the player; the play executor cannot represent a play-time
+// pause (Issue #268 R2-P0-2), so sites are picked deterministically: first
+// legal cell in farm order, stopping when no legal site remains (E001's
+// printed "up to 3" therefore degrades to the number of legal sites). No
+// legal site: the effect does nothing (the play itself still succeeds).
+pub(super) fn handle_on_play_build_stable(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    amount: u32,
+    wood_cost: u32,
+    scope: crate::cards::StablePlacementScope,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for _ in 0..amount {
+        let Some(cell) = crate::engine::free_stable_site_candidates(p, scope)
+            .into_iter()
+            .next()
+        else {
+            break;
+        };
+        crate::engine::build_free_stable(p, cell, wood_cost)
+            .map_err(|e| format!("on-play stable build failed: {e}"))?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// B002 小牧場 (Mini Pasture): on play, fence `spaces` empty farmyard cell(s)
+// into a pasture at no wood cost. The printed effect leaves the placement to
+// the player; the play executor cannot represent a play-time pause (Issue
+// #268 R2-P0-2), so the cell is picked deterministically: first legal cell in
+// farm order among empty, unstabled cells touching an existing pasture —
+// or any empty, unstabled cell when the player owns no pasture yet. No legal
+// cell: the effect does nothing (the play itself still succeeds).
+pub(super) fn handle_on_play_build_pasture(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    spaces: u8,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for _ in 0..spaces {
+        let Some(cell) = crate::engine::free_single_cell_pasture_candidates(p)
+            .into_iter()
+            .next()
+        else {
+            break;
+        };
+        crate::engine::build_free_single_cell_pasture(p, cell)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// B003 密造酒 (Moonshine): on play, take one occupation from the owner's hand
+// and either play it immediately by paying `food_cost` food, or pass it to the
+// left neighbour. Spec leaves the draw random (decision_owner=random); for
+// deterministic replay the draw takes the ID-sorted-first occupation (same
+// policy as the A-deck's A003, documented in the PR). The 2-food payment
+// replaces the drawn occupation's own play cost in this implementation; the
+// official wording ambiguity is recorded in the PR body.
+//
+// Hand-dependent: this handler needs `ctx.cards.hands`, so the hand-less
+// `cards::play` projection path intentionally never fires it.
+pub(super) fn handle_on_play_draw_play_or_pass_occupation(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    food_cost: u32,
+    num_players: usize,
+) -> Result<EffectResult, String> {
+    handle_moonshine(ctx, food_cost, num_players, MoonshineDecision::Auto)
+}
+
+// Moonshine resolution shared by the dispatcher path (Auto) and the spec
+// test contract (explicit Pay/Pass).
+pub fn handle_moonshine(
+    ctx: &mut DispatchContext<'_>,
+    food_cost: u32,
+    num_players: usize,
+    decision: MoonshineDecision,
+) -> Result<EffectResult, String> {
+    let actor = ctx.actor;
+    // 1. Deterministic draw: ID-sorted-first occupation still in hand.
+    let mut occupations: Vec<String> = ctx.cards.hands[actor]
+        .iter()
+        .filter(|id| {
+            ctx.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+        })
+        .cloned()
+        .collect();
+    if occupations.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    occupations.sort();
+    let chosen = occupations.remove(0);
+    // 2. Resolve the pay-or-pass choice.
+    let pay = match decision {
+        MoonshineDecision::Pay => true,
+        MoonshineDecision::Pass => false,
+        MoonshineDecision::Auto => ctx.player.supply.food >= food_cost,
+    };
+    if pay {
+        ctx.player.supply.pay(Good::Food, food_cost)?;
+        // Zone move: hand -> played (2016 Lookout p.6), then apply the played
+        // card's own Before-phase effects and points.
+        crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
+            .map_err(|e| e.to_string())?;
+        crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+        if let Some(card) = ctx.card_set.definition(&chosen) {
+            crate::cards::update_card_points_on_play(ctx.player, card.points)?;
+        }
+    } else {
+        // Pass the drawn occupation to the left neighbour's hand.
+        // In a 1-player game, there is no left neighbour; the card stays in hand.
+        if num_players >= 2 {
+            let left = (actor + 1) % num_players;
+            // Canonical zone move: hand -> left neighbour's hand (Issue #266).
+            // Fail-closed: a card that vanished from the hand errors instead of
+            // being silently dropped.
+            crate::card_zones::hand_to_hand(&mut ctx.cards.hands, actor, left, &chosen)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_gain_each_with_at_least(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    goods: &[Good],
+    threshold: u32,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    for good in goods {
+        if p.supply.get(*good) >= threshold {
+            let next = p
+                .supply
+                .get(*good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            p.supply.set(*good, next);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// A006 納屋 (Storage Barn): on play, gain 1 of the good paired with each
+// paired major improvement the owner already owns (spec
+// `gain_matching_improvement` pairs: Well→stone, Joinery→wood, Pottery→clay,
+// Basketmaker's Workshop→reed). Each owned pair grants exactly 1; unowned
+// pairs and improvements outside the pair list grant nothing. The
+// owned-pair judgement needs `Player::improvements`, which the generic
+// condition scan does not carry (E111/A140 pattern), so it happens here.
+// Mandatory printed effect (spec `optional: false`), no player decision.
+pub(super) fn handle_on_play_gain_per_matching_improvement(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    pairs: &[(crate::model::Improvement, Good)],
+) -> Result<EffectResult, String> {
+    crate::cards::gain_per_matching_improvement(ctx.player, pairs, "resource overflow")?;
+    Ok(EffectResult::Resolved)
+}
+
+// B005 経験の蓄積 (Store of Experience): on play, gain 1 of the good paired
+// with the first band whose threshold covers the number of occupations still
+// in the owner's hand. Bands are ascending `(max_count, good)` pairs; a count
+// above every threshold grants nothing. Hand-dependent: needs
+// `ctx.cards.hands`, so the hand-less projection path never fires it.
+pub(super) fn handle_on_play_gain_by_hand_occupation_count(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    bands: &[(u32, Good)],
+) -> Result<EffectResult, String> {
+    let actor = ctx.actor;
+    let count = ctx.cards.hands[actor]
+        .iter()
+        .filter(|id| {
+            ctx.card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+        })
+        .count() as u32;
+    let Some((_, good)) = bands.iter().find(|(max, _)| count <= *max) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let good = *good;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(good)
+        .checked_add(1)
+        .ok_or("on-play hand-count gain overflow")?;
+    p.supply.set(good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// B008 露店 (Market Stall): on play, exchange `give_amount` of `give` for
+// `receive_amount` of `receive`. No payment resource: no exchange, and the
+// play itself still succeeds (the effect-only spec contract expects exactly
+// that no-op shape).
+pub(super) fn handle_on_play_exchange_gain(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    give: &Good,
+    give_amount: u32,
+    receive: &Good,
+    receive_amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.supply.get(*give) >= give_amount {
+        p.supply.pay(*give, give_amount)?;
+        let next = p
+            .supply
+            .get(*receive)
+            .checked_add(receive_amount)
+            .ok_or("on-play exchange overflow")?;
+        p.supply.set(*receive, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// B009 むち (Beating Rod): on play, gain `gain_amount` of `gain_good`, or pay
+// `pay_amount` of `pay_good` to gain one `animal`. The printed effect is the
+// owner's choice; the play executor cannot represent a play-time pause, so
+// the engine deterministically exchanges whenever the payment resource is
+// available (exchange yields the strictly larger reward) and gains otherwise.
+// The animal is placed through the derived AnimalPlan (same vocabulary as
+// C083's OnPlayGainAnimal).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_on_play_gain_or_exchange_animal(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    gain_good: &Good,
+    gain_amount: u32,
+    pay_good: &Good,
+    pay_amount: u32,
+    animal: &Animal,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.supply.get(*pay_good) >= pay_amount {
+        p.supply.pay(*pay_good, pay_amount)?;
+        let plan = auto_animal_plan(p, *animal, 1);
+        crate::engine::place_animals(p, &plan, 1)
+            .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    } else {
+        let next = p
+            .supply
+            .get(*gain_good)
+            .checked_add(gain_amount)
+            .ok_or("on-play gain overflow")?;
+        p.supply.set(*gain_good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `on_play` + `predicate: round_in` handler.
+pub(super) fn handle_on_play_gain_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    rounds: &crate::cards::RoundFilter,
+    goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    grant_goods_and_points(ctx.player, goods, points)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋
+/// (spec `place_on_round_spaces`): write the card's payload(s) into the
+/// owner's round-space schedule.
+///
+/// The target rounds are OFFSETS from the round in which the card is played
+/// (offset 1 = the next round), which is what the source texts describe for
+/// A019 ("現在のラウンドに5を足し"), B020 ("7、8、9を足す"), A044/A047 ("これ以降
+/// の3ラウンド" / "この先のラウンド") and D043 ("この先4ラウンド"). A047's
+/// count is the number of fences the owner has already built at play time, so
+/// it is resolved here once instead of per round.
+///
+/// The schedule is the owner's public state
+/// ([`crate::model::Player::round_space_deliveries`]) and never carries a
+/// round past 14 (the game ends there) or a zero-amount payload: nothing is
+/// stored for a round that never starts or grants nothing. Multiple cards
+/// may target the same round; each entry names its own card, so collection
+/// ([`handle_start_round_collect_own_round_space`]) stays per card.
+pub(super) fn handle_on_play_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &[crate::model::RoundSpacePayload],
+    action: Option<&crate::model::RoundSpaceAction>,
+    from_supply: bool,
+) -> Result<EffectResult, String> {
+    if payloads.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    if action.is_none() && from_supply {
+        return Err("stock-funded round-space placement requires an action".into());
+    }
+    if matches!(
+        targets,
+        crate::cards::RoundSpaceTargets::ChooseOffsets { .. }
+            | crate::cards::RoundSpaceTargets::ChooseConsecutive { .. }
+            | crate::cards::RoundSpaceTargets::ChooseFutureOdd { .. }
+    ) {
+        return Err("round-space placement requires an explicit play-time selection".into());
+    }
+    let mut player = ctx.player.clone();
+    let rounds = targets.resolve(ctx.round, &player);
+    for (index, round) in rounds.into_iter().enumerate() {
+        let Some(round) = round else { continue };
+        let payload = if payloads.len() == 1 {
+            payloads[0]
+        } else {
+            match payloads.get(index) {
+                Some(payload) => *payload,
+                // A payload list shorter than the target list: the card
+                // definition is malformed, so place nothing rather than
+                // guessing a payload for a round it never named.
+                None => continue,
+            }
+        };
+        if let Some(action) = action {
+            if from_supply {
+                player.reserve_round_space_action(
+                    ctx.round,
+                    round,
+                    card_id,
+                    payload,
+                    action.clone(),
+                )?;
+            } else {
+                player.schedule_round_space_grant_action(
+                    ctx.round,
+                    round,
+                    card_id,
+                    payload,
+                    action.clone(),
+                )?;
+            }
+        } else {
+            player.schedule_round_space_delivery(round, card_id, payload);
+        }
+    }
+    *ctx.player = player;
+    Ok(EffectResult::Resolved)
+}
