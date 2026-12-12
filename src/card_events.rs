@@ -28,7 +28,7 @@ mod dispatch;
 pub use dispatch::{
     dispatch_after_clay_construction, dispatch_after_harvest_bake, dispatch_after_harvest_complete,
     dispatch_after_sow, dispatch_after_worker, dispatch_after_worker_with_board_context,
-    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play,
+    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play, dispatch_round_end,
     dispatch_start_round, dispatch_work_phase_end, dispatch_work_phase_start,
 };
 
@@ -74,6 +74,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainChoice { .. } => TriggerPhase::Before,
+        // Animal-holding spaces are continuous, like other passives — Before.
+        CardEffect::AnimalHolding { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -1304,8 +1307,35 @@ fn handle_passive(
         crate::cards::PassiveRule::NoRenovation => {}
         crate::cards::PassiveRule::BlockedRounds12to14 => {}
         crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+        crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
+            p.pasture_without_stable_bonus += n
+        }
+        crate::cards::PassiveRule::LawnFertilizerSizeOne => p.lawn_fertilizer_size_one = true,
+        crate::cards::PassiveRule::UnfencedStableBonus(n) => p.unfenced_stable_bonus += n,
+        crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
+        crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
+        crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
+            p.sheep_breeding_requirement = Some(*n)
+        }
     }
     Ok(EffectResult::Resolved)
+}
+
+/// Register an animal-holding space when its card is played (Before phase),
+/// mirroring `cards::apply_on_play_effects` so both dispatch paths agree.
+/// Idempotent per card id, so a duplicated zone move cannot stack spaces.
+fn handle_animal_holding(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    kind: &crate::card_animal_hold::SlotKind,
+    capacity: &crate::card_animal_hold::SlotCapacity,
+    unused_food_yield: bool,
+) -> EffectResult {
+    let mut holding = crate::card_animal_hold::CardAnimalHolding::new(card_id, *kind, *capacity);
+    holding.unused_food_yield = unused_food_yield;
+    crate::card_animal_hold::register(ctx.player, holding);
+    EffectResult::Resolved
 }
 
 // Grant a fixed list of goods to the card owner, skipping zero rows.
@@ -1343,6 +1373,7 @@ pub(crate) fn auto_animal_plan(
         pet: false,
         cook: 0,
         discard: 0,
+        to_cards: vec![],
     };
     let mut remaining = amount;
     // 1. Pastures that already hold this species (or are empty), up to capacity.
@@ -1667,9 +1698,6 @@ fn renovation_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerDat
             .is_some_and(|prev| prev.house != player.house)
 }
 
-// D081 屋根梯子 (Roof Ladder): gain `amount` of `good` (printed card: 1
-// stone) at the end of each renovation. The printed gain is fixed and
-// unconditional once the renovation condition holds, so it applies directly.
 fn handle_after_renovation_gain(
     ctx: &mut DispatchContext<'_>,
     good: &Good,
@@ -2213,83 +2241,6 @@ fn handle_round_end_pay_food_or_begging(
         p.begging += 1;
     }
     Ok(EffectResult::Resolved)
-}
-
-// Dispatch the round-end trigger (`EventKind::RoundEnd`) for EVERY player
-// once the round is fully resolved (all workers placed, harvest resolved if
-// the round had one) — the "帰宅フェイズ" boundary C084 ライ麦飼料 and the
-// other non-harvest round-end cards trigger on. Fires in every round; each
-// card's own condition (e.g. `round_has_no_harvest`) gates whether it does
-// anything. Matches the work-phase-end dispatcher: unconditional gains
-// only, never a decision this dispatcher cannot represent.
-#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
-pub fn dispatch_round_end(
-    card_set: &CardSet,
-    cards: &mut crate::cards::CardState,
-    players: &mut [Player],
-    improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    event_budget: &mut u32,
-    card_uses: &mut BTreeMap<String, u32>,
-    card_uses_game: &mut BTreeMap<String, u32>,
-    card_use_limits: &BTreeMap<String, u32>,
-    pending: &mut Option<PendingDecision>,
-) -> Result<Transition, String> {
-    let all_players = players.to_vec();
-    let trigger = PhaseTriggerData {
-        space: None,
-        improvement: None,
-        baked: false,
-        previous_player: None,
-        used_spaces: used_spaces.clone(),
-        site: EventKind::RoundEnd,
-        event_kind: EventKind::RoundEnd,
-        revealed_round_cards: Vec::new(),
-        c066_take_food_instead: false,
-        sow_detail: None,
-    };
-    // The context borrows several `players` fields at once (`player` plus
-    // the `all_players` snapshot below), so an indexed loop is the only
-    // shape the borrow checker accepts here.
-    #[allow(clippy::needless_range_loop)]
-    for player in 0..players.len() {
-        let mut ctx = DispatchContext {
-            card_set,
-            player: &mut players[player],
-            cards,
-            improvement_market,
-            delayed_well,
-            round,
-            used_spaces,
-            accumulations: None,
-            well_food_schedule: None,
-            start_player: player,
-            animal_accumulations: None,
-            event_budget,
-            card_uses,
-            card_uses_game,
-            card_use_limits,
-            pending,
-            actor: player,
-            card_owner: player,
-            beneficiary: player,
-            pause_permitted: false,
-            previous_accumulations: None,
-            previous_animal_accumulations: None,
-            worker_ordinal: 0,
-        };
-        resolve_phase(
-            &mut ctx,
-            player,
-            TriggerPhase::After,
-            &trigger,
-            &all_players,
-            false, // the round-end chain is not the post-work chain
-        )?;
-    }
-    Ok(Transition::Completed)
 }
 
 // Legacy compatibility functions (kept for equivalence testing).

@@ -40,7 +40,7 @@ REVIEW_STATES = {"unverified", "reviewed-needs-official", "verified", "rejected"
 SOURCES = {"secondary_catalog", "official_pdf", "official_print", "official_other", "wiki_verified", "wiki_literature"}
 OFFICIAL_SOURCES = {"official_pdf", "official_print", "official_other"}
 WIKI_SOURCES = {"wiki_verified", "wiki_literature"}
-# 検証カテゴリ（台帳スキーム拡張設計で追加予定。現行CSVには未実装のためオプショナル扱い）
+# 2026-11-15: 台帳スキームで採用する監査カテゴリ
 VERIFICATION_CATEGORIES = {"simple", "multiplayer_effect", "complex", "unresolved"}
 LITERATURE_RESOLUTIONS = {"resolved", "unresolved", "not_applicable"}
 AUDIT_FIELDS = (
@@ -179,8 +179,20 @@ def review_ledger(
         reference_counts[reference] += 1
         if reference not in SOURCES:
             fail("provenance", f"{card_id}: unknown reference type {reference!r}")
-        # verification_category はスキーム拡張で追加予定。現行では存在すれば検証のみ
         vcat = row.get("verification_category", "")
+        literature_resolution = row.get("literature_resolution", "")
+        checklist_issue_url = row.get("checklist_issue_url", "")
+        if literature_resolution and literature_resolution not in LITERATURE_RESOLUTIONS:
+            fail("provenance", f"{card_id}: unknown literature_resolution {literature_resolution!r}")
+        if vcat in {"complex", "unresolved"} and not literature_resolution:
+            fail("provenance", f"{card_id}: {vcat} requires literature_resolution")
+        if vcat == "unresolved":
+            if literature_resolution != "unresolved":
+                fail("provenance", f"{card_id}: unresolved category requires unresolved literature_resolution")
+            if not re.match(r"^https://", checklist_issue_url):
+                fail("provenance", f"{card_id}: unresolved category requires checklist_issue_url")
+        elif checklist_issue_url:
+            fail("provenance", f"{card_id}: checklist_issue_url is only valid for unresolved category")
         if vcat:
             if vcat not in VERIFICATION_CATEGORIES:
                 fail("provenance", f"{card_id}: unknown verification_category {vcat!r}")
@@ -374,12 +386,12 @@ def main() -> int:
         preliminary = load_rows(args.preliminary)
         audit = load_rows(args.audit)
         missing_fields = set(AUDIT_FIELDS) - set(audit[0]) if audit else set(AUDIT_FIELDS)
-        # 新列はスキーム拡張で追加予定。現行では欠けていてもエラーにしない
         required_fields = {
             "card_id", "card_type_normalized", "eligible_at_2", "eligible_at_3",
             "eligible_at_4", "review_status", "reference_type",
             "primary_reference_id", "primary_reference_url", "source_language",
             "ruleset_version", "reviewed_by", "reviewed_on", "review_note",
+            "verification_category", "source_summary_ja", "literature_resolution", "checklist_issue_url",
         }
         actually_missing = required_fields - set(audit[0]) if audit else required_fields
         if actually_missing:

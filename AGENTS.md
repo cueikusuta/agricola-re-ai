@@ -30,7 +30,7 @@
 
 ## 役割別規約
 
-- Issue作成・PRの重複確認・競合解消・AI間の引き継ぎは [作業手順](docs/agents/ai-tasks.md) を参照。まず `python scripts/ai_tasks.py queue`、対象を絞ったら `python scripts/ai_tasks.py review <PR番号>`。GitHub CLIなしでの手順も同文書に記載。
+- Issue作成・PRの重複確認・競合解消・AI間の引き継ぎは [作業手順](docs/agents/ai-tasks.md) を参照。まず `python scripts/ai_tasks.py queue --summary` で件数を確認し、`queue --next check_overlap` や `queue --issue <Issue番号>` で候補を絞る。個別確認は `python scripts/ai_tasks.py review <PR番号>`。GitHub CLIなしでの手順も同文書に記載。
 - AI実験・大量試合運用（第10〜13項）：[`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md)
 - 独立レビュー・再レビュー（第14〜16項）：[`docs/agents/reviewer.md`](docs/agents/reviewer.md)
 - レーンBカード量産ワーカー最小規則：[`docs/agents/card-worker.md`](docs/agents/card-worker.md)

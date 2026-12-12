@@ -99,3 +99,10 @@
 - [ ] 第5章 E帯（9枚）
 
 再開するときは、この「現在地」と `result-deepai-impl-spec-audit.md` の末尾の章から続ける。
+
+## arena/66541a89-agricola-re-ai — Issue #399 base rules specification
+
+- Scope: create `docs/base-rules-spec.md`; no code, test, or protected-path changes.
+- Current location: full first-draft specification written. It distinguishes confirmed rules from items requiring direct official-source verification; unresolved details are explicitly listed rather than inferred.
+- Local checks: Markdown structure/links and changed-file scope checked before PR; no Rust/Cargo checks run (documentation-only task).
+- Final verification: GitHub Actions checks on the PR HEAD are authoritative and must be checked after PR creation. Record check names, conclusions, and run URLs in the PR description.

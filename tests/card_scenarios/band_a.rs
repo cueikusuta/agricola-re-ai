@@ -984,6 +984,7 @@ fn a119_all_four_spaces_and_non_matching() {
                 plantings: vec![Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             },
@@ -1525,6 +1526,7 @@ fn a057_play_and_grant_survive_save_load_and_replay() {
                     animal: Animal::Sheep,
                     to_pastures: vec![],
                     to_stables: vec![],
+                    to_cards: vec![],
                     pet: true,
                     cook: 0,
                     discard: available - 1,

@@ -1252,6 +1252,7 @@ mod verified_band_b_tests {
             &[crate::engine::Plant {
                 cell: veg_field_idx,
                 crop: Crop::Grain,
+                extra: false,
             }],
         );
         assert!(
@@ -1286,6 +1287,7 @@ mod verified_band_b_tests {
             &[crate::engine::Plant {
                 cell: veg_field_idx,
                 crop: Crop::Vegetable,
+                extra: false,
             }],
         )
         .unwrap();

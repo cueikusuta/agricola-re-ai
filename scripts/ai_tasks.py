@@ -68,6 +68,30 @@ def queue(rows):
     return sorted(tasks.values(), key=lambda t: t["pr"])
 
 
+NEXT_STEPS = ("check_overlap", "wait_draft", "inspect")
+
+
+def list_tasks(args):
+    if args.input:
+        rows = json.loads(args.input.read_text(encoding="utf-8-sig"))
+    else:
+        pages = gh("pulls?state=open&per_page=100", "--paginate", "--slurp")
+        rows = [row for page in pages for row in page]
+    # Compute links across the entire snapshot before selecting work.
+    tasks = queue(rows)
+    selected = [
+        task for task in tasks
+        if (not args.pr or task["pr"] in args.pr)
+        and (not args.issue or set(args.issue).intersection(task["issues"]))
+        and (not args.step or task["next"] == args.step)
+    ]
+    if not args.summary:
+        return selected
+    return dict(open_prs=len(tasks), matched=len(selected), by_next={
+        step: sum(t["next"] == step for t in selected) for step in NEXT_STEPS
+    })
+
+
 def git(*args, cwd=None):
     return subprocess.check_output(["git", *args], cwd=cwd).decode("utf-8")
 
@@ -99,22 +123,36 @@ def checks(pages, head):
                  url=r["html_url"]) for r in runs]
 
 
+def live_refs(base_ref, pull_ref):
+    output = git("ls-remote", "--refs", "origin", base_ref, pull_ref)
+    refs = {ref: sha for sha, ref in (line.split("\t") for line in output.splitlines())}
+    if set(refs) != {base_ref, pull_ref}:
+        raise ValueError("missing or ambiguous remote refs")
+    return refs[base_ref], refs[pull_ref]
+
+
 def review(args):
     if args.commits:
         return dict(inspect(*args.commits), pr=args.pr, checks=None, source="offline")
     endpoint = f"pulls/{args.pr}"
     pr = gh(endpoint)
-    base, head = pr["base"]["sha"], pr["head"]["sha"]
     if pr["state"] != "open":
         raise ValueError("PR is closed")
+    base_ref = "refs/heads/" + pr["base"]["ref"]
+    pull_ref = f"refs/pull/{args.pr}/head"
+    base, head = live_refs(base_ref, pull_ref)
+    if head != pr["head"]["sha"]:
+        raise ValueError("PR head differs from origin")
     # Do not change local branches, remote tracking refs or another worker's FETCH_HEAD.
     subprocess.run(["git", "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=",
-                    "origin", f"refs/pull/{args.pr}/head", "refs/heads/" + pr["base"]["ref"]],
+                    "origin", pull_ref, base_ref],
                    check=True)
     report = inspect(base, head)
     pages = gh(f"commits/{head}/check-runs?per_page=100", "--paginate", "--slurp")
     latest = gh(endpoint)
-    if any(latest[key]["sha"] != pr[key]["sha"] for key in ("head", "base")) or latest["state"] != "open":
+    if (latest["state"] != "open" or latest["head"]["sha"] != head
+            or latest["base"]["ref"] != pr["base"]["ref"]
+            or live_refs(base_ref, pull_ref) != (base, head)):
         raise ValueError("PR changed during inspection")
     return dict(report, pr=args.pr, draft=latest["draft"], checks=checks(pages, head),
                 source="github", branch=latest["head"]["ref"], base_branch=latest["base"]["ref"],
@@ -134,9 +172,11 @@ def main(argv=None):
     draft.set_defaults(run=issue)
     listing = commands.add_parser("queue", help="find possible duplicate work across open PRs")
     listing.add_argument("--input", type=Path, help="offline JSON array of PRs")
-    listing.set_defaults(run=lambda a: queue(
-        json.loads(a.input.read_text(encoding="utf-8-sig")) if a.input else
-        [r for page in gh("pulls?state=open&per_page=100", "--paginate", "--slurp") for r in page]))
+    listing.add_argument("--pr", type=int, nargs="+", help="select any of these PRs")
+    listing.add_argument("--issue", type=int, nargs="+", help="select any of these closing issues")
+    listing.add_argument("--next", dest="step", choices=NEXT_STEPS)
+    listing.add_argument("--summary", action="store_true", help="return counts only")
+    listing.set_defaults(run=list_tasks)
     detail = commands.add_parser("review", help="inspect changed paths, conflicts and check runs")
     detail.add_argument("pr", type=int)
     detail.add_argument("--commits", nargs=2, metavar=("BASE", "HEAD"), help="offline, no CI")

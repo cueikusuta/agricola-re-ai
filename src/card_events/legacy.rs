@@ -187,7 +187,26 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::NoRenovation => {}
                 crate::cards::PassiveRule::BlockedRounds12to14 => {}
                 crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
+                crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
+                    player.pasture_without_stable_bonus += n
+                }
+                crate::cards::PassiveRule::LawnFertilizerSizeOne => {
+                    player.lawn_fertilizer_size_one = true
+                }
+                crate::cards::PassiveRule::UnfencedStableBonus(n) => {
+                    player.unfenced_stable_bonus += n
+                }
+                crate::cards::PassiveRule::PastureWithStableBonus(n) => {
+                    player.pasture_with_stable_bonus += n
+                }
+                crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
+                    player.extra_sow_crop_per_field += n
+                }
+                crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
+                    player.sheep_breeding_requirement = Some(*n)
+                }
             },
+            CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}
         }
     }

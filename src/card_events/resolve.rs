@@ -42,6 +42,17 @@ pub(super) fn resolve_effect(
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
+        CardEffect::OnPlayGainChoice { options } => {
+            if let Some((good, amount)) = options.first() {
+                handle_on_play_gain(ctx, player, good, *amount)?;
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AnimalHolding {
+            kind,
+            capacity,
+            unused_food_yield,
+        } => handle_animal_holding(ctx, player, card_id, kind, capacity, *unused_food_yield),
         CardEffect::OnPlayGainPerStored {
             stored,
             divisor,
@@ -92,7 +103,7 @@ pub(super) fn resolve_effect(
             vegetable_only,
         } => handle_on_play_plow_field(ctx, *fields, *adjacent, *vegetable_only)?,
         CardEffect::OnPlayGainAnimal { animal, amount } => {
-            handle_on_play_gain_animal(ctx, animal, *amount)?
+            handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
         }
         // A057 Dairy Farm: the highest reached stage of the animal
         // threshold table, applied once.
@@ -856,7 +867,7 @@ pub(super) fn resolve_effect(
             handle_on_play_gain(ctx, player, good, *amount)?
         }
         CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
-            handle_on_play_gain_animal(ctx, animal, *amount)?
+            handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
         }
         CardEffect::RoundEndPayFoodOrBegging { amount } => {
             handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
