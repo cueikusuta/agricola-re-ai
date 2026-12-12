@@ -27,6 +27,21 @@
       "expected": {
         "rounds_with_food": 0
       }
+    },
+    {
+      "id": "A045-once-per-game",
+      "scope": "effect_only",
+      "setup": {
+        "house": "wood"
+      },
+      "action": {
+        "renovate_to": "clay",
+        "then_renovate_to": "stone"
+      },
+      "expected": {
+        "rounds_with_food": 6
+      },
+      "notes": "once_per_game: the clay -> stone renovation must not add a second batch of deliveries"
     }
   ]
 }
