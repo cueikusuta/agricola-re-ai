@@ -34,7 +34,7 @@
       "id": "C025-points",
       "scope": "effect_only",
       "setup": {
-        "final_scoring": true
+        "end_scoring": true
       },
       "action": {},
       "expected": {

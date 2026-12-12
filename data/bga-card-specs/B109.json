@@ -58,7 +58,7 @@
       ],
       "optional": true,
       "frequency": "per_occupation_played",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",

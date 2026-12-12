@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B147 entry: wild boar (canonical name), permanent."
       }
     ]
   },
@@ -76,11 +82,11 @@
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Whenever a wood cumulative space is used, pay 1 grain to gain 1 boar."
+      "notes": "Whenever a wood accumulation space is used, may pay 1 grain to gain 1 wild boar."
     }
   ],
   "post_play": {
@@ -89,9 +95,12 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B147-normal", "B147-not-triggered"],
+    "test_case_ids": [
+      "B147-normal",
+      "B147-not-triggered"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Wood cumulative space used: pay grain 1 to gain boar 1. Ban status weak (from ledger). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }

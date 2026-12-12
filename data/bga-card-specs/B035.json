@@ -26,7 +26,7 @@
   },
   "effects": [
     {
-      "trigger": "scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {

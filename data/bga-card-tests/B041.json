@@ -24,13 +24,13 @@
             "wood": 2
           },
           {
-            "wild_boar": 1
+            "boar": 1
           },
           {
             "wood": 2
           },
           {
-            "wild_boar": 1
+            "boar": 1
           }
         ]
       }
@@ -54,13 +54,13 @@
         ],
         "goods_per_space": [
           {
-            "wild_boar": 1
+            "boar": 1
           },
           {
             "wood": 2
           },
           {
-            "wild_boar": 1
+            "boar": 1
           },
           {
             "wood": 2
@@ -105,7 +105,7 @@
         ],
         "goods_per_space": [
           {
-            "wild_boar": 1
+            "boar": 1
           }
         ]
       }

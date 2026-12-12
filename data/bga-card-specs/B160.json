@@ -59,7 +59,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "end_of_work_phase",
+      "trigger": "after_work_phase",
       "conditions": [
         {
           "predicate": "all_cumulative_spaces_occupied",
