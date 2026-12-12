@@ -11,48 +11,107 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3217", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3217",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B040 entry; confirms -1 VP, Req 2 Occs, Fishing or Reed Bank -> +1 grain and +1 wood"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=82681",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "BGA bug #82681; developer confirms -1 printed VP is intentional"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [ { "predicate": "occupation_count_gte", "params": { "count": 2 }, "negate": false } ],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": -1,
     "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "on_use_fishing_or_reed_accumulation",
-      "conditions": [],
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "fishing",
+              "reed_bank"
+            ]
+          }
+        }
+      ],
       "steps": [
-        { "operation": "gain_resource", "target": "owner", "params": { "good": "grain", "amount": 1 } },
-        { "operation": "gain_resource", "target": "owner", "params": { "good": "wood", "amount": 1 } }
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": 1
+          }
+        }
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time using Fishing or Reed accumulation space: gain 1 grain and 1 wood"
+      "notes": "Each time using Fishing or Reed Bank accumulation space, gain 1 grain and 1 wood."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area"
+  },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "prerequisites[0]: occupation_count_gte predicate needs implementation",
-      "effects[0].trigger: on_use_fishing_or_reed_accumulation needs formal trigger definition",
-      "play.printed_points: -1 (negative points) needs confirmation"
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B040-fishing",
+      "B040-reed"
     ],
-    "test_case_ids": ["B040-fishing", "B040-reed"],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: free. Prereq: 2+ occupations. -1 printed point (negative). Effect: each Fishing/Reed use -> +1 grain +1 wood. Negative printed points and trigger need formalization."
+    "notes": "Confirmed -1 printed VP, Req 2 occupations, and Fishing/Reed Bank trigger granting +1 grain and +1 wood using established vocabulary. See docs/rule-decisions.md."
   }
 }

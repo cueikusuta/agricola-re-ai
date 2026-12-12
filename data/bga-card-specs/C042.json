@@ -30,6 +30,12 @@
         "checked_on": "2026-11-24",
         "page_version": null,
         "note": "English list page cross-check"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C042 entry: after using Vegetable Seeds, may place another person on an accumulation space and get 1 additional good of the accumulating type."
       }
     ]
   },
@@ -47,14 +53,13 @@
   },
   "effects": [
     {
-      "trigger": "action_space_used",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_name",
+          "predicate": "worker_space_used",
           "params": {
             "space": "vegetable_seeds"
-          },
-          "negate": false
+          }
         }
       ],
       "steps": [
@@ -62,7 +67,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "space": "野菜の種",
+            "space": "accumulation_any",
             "additional_worker": true
           }
         },
@@ -81,7 +86,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you use '野菜の種' action space, may place 1 additional person there and gain 1 additional good of the accumulating type"
+      "notes": "Immediately after using Vegetable Seeds, may place another person on an accumulation space and gain 1 additional good of the accumulating type."
     }
   ],
   "post_play": {
@@ -95,7 +100,7 @@
       "C042-legal-play"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3047"
   }

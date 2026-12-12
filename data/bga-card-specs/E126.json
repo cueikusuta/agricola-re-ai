@@ -28,20 +28,19 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
   "play": {
     "action": "occupation",
     "cost": [],
-    "prerequisites": [
-      {
-        "predicate": "house_is",
-        "params": {
-          "house": "stone"
-        }
-      }
-    ],
+    "prerequisites": [],
     "printed_points": 0
   },
   "effects": [
@@ -60,95 +59,31 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "wood",
-            "amount": 2
+            "choice": [
+              {
+                "good": "wood",
+                "amount": 2
+              },
+              {
+                "good": "clay",
+                "amount": 2
+              },
+              {
+                "good": "reed",
+                "amount": 1
+              },
+              {
+                "good": "stone",
+                "amount": 1
+              }
+            ],
+            "mutually_exclusive": true
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "once_per_round",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner"
-    },
-    {
-      "trigger": "round_start",
-      "conditions": [
-        {
-          "predicate": "house_is",
-          "params": {
-            "house": "stone"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "clay",
-            "amount": 2
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_round",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner"
-    },
-    {
-      "trigger": "round_start",
-      "conditions": [
-        {
-          "predicate": "house_is",
-          "params": {
-            "house": "stone"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "reed",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_round",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner"
-    },
-    {
-      "trigger": "round_start",
-      "conditions": [
-        {
-          "predicate": "house_is",
-          "params": {
-            "house": "stone"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "stone",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_round",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner"
@@ -158,16 +93,14 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: whether player chooses ONE of the four options per round, or can take multiple - wiki says '以下の選択肢から1つを選んで獲得できる' meaning choose 1 of the 4 options per round"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E126-normal"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Once in stone house: each round start, choose 1 of: 2 wood, 2 brick, 1 reed, or 1 stone. Occupations stay in play area."
+    "notes": "Occupation has no play prerequisite (can be played before renovating to stone). Once living in a stone house, at the start of each round choose exactly 1 of: 2 wood, 2 clay, 1 reed, or 1 stone. Verified against Compendium v4.1."
   }
 }

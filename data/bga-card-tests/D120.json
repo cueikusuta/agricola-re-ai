@@ -14,17 +14,35 @@
       },
       "expected": {
         "round_markers": {
-          "6": {"clay": 1},
-          "7": {"clay": 1},
-          "8": {"clay": 1},
-          "9": {"clay": 1},
-          "10": {"clay": 1},
-          "11": {"clay": 1},
-          "12": {"clay": 1},
-          "13": {"clay": 1},
-          "14": {"clay": 1}
+          "6": {
+            "clay": 1
+          },
+          "7": {
+            "clay": 1
+          },
+          "8": {
+            "clay": 1
+          },
+          "9": {
+            "clay": 1
+          },
+          "10": {
+            "clay": 1
+          },
+          "11": {
+            "clay": 1
+          },
+          "12": {
+            "clay": 1
+          },
+          "13": {
+            "clay": 1
+          },
+          "14": {
+            "clay": 1
+          }
         },
-        "notes": "Play at round 1, place 1 brick on each round 6-14 (9 bricks total)"
+        "notes": "Play at round 1, place 1 clay on each round 6-14 (9 clay total)"
       }
     },
     {
@@ -33,7 +51,11 @@
       "setup": {
         "round": 5,
         "clay": 0,
-        "round_markers": {"6": {"clay": 1}}
+        "round_markers": {
+          "6": {
+            "clay": 1
+          }
+        }
       },
       "action": {
         "trigger": "round_start",
@@ -42,7 +64,7 @@
       "expected": {
         "clay_delta": 1,
         "round_6_markers_cleared": true,
-        "notes": "At start of round 6, gain 1 brick from marker"
+        "notes": "At start of round 6, gain 1 clay from marker"
       }
     },
     {
@@ -57,12 +79,20 @@
       },
       "expected": {
         "round_markers": {
-          "11": {"clay": 1},
-          "12": {"clay": 1},
-          "13": {"clay": 1},
-          "14": {"clay": 1}
+          "11": {
+            "clay": 1
+          },
+          "12": {
+            "clay": 1
+          },
+          "13": {
+            "clay": 1
+          },
+          "14": {
+            "clay": 1
+          }
         },
-        "notes": "Play at round 10, rounds 6-10 already played, only place on rounds 11-14 (4 bricks)"
+        "notes": "Play at round 10, rounds 6-10 already played, only place on rounds 11-14 (4 clay)"
       }
     }
   ]

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -71,9 +77,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact condition '2/3以上の家畜の子を農場に新しく飼う' - whether it's per animal type (e.g., if you have 3 sheep and breed 2, that's 2/3) or total animals",
-      "effects: whether bonus is 0.5 points per qualifying animal or 1/2 point per animal type",
-      "effects: how fractional points are handled"
+      "effects: 語彙・基盤不足 — 繁殖フェイズで農場に配置された新生家畜頭数（newborn_animals_placed: 2頭→1点 / 3頭以上→2点）のカウントトリガーが語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E133-normal"
@@ -81,6 +85,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "During harvest breeding: for each animal type where 2/3+ of that type were newly bred, gain 0.5 points per such animal. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: 繁殖フェイズで新たに生まれて農場に配置された家畜の頭数が2頭ならボーナス1点、3頭以上ならボーナス2点（分数2/3や種類数ではない）。残課題は新生家畜頭数トリガー基盤不足のみ。"
   }
 }

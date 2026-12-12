@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -49,8 +55,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "which future rounds",
-      "whether placement is immediate on play"
+      "effects: 語彙・基盤不足 — 所有羊数と同数の連続する次ラウンドスペース（最大R14）へ食料1を自動予約配置する操作が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D045-cost-prereq"
@@ -58,6 +63,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Place 1 food on future round spaces up to the number of sheep you own. At the start of those rounds, gain that food."
+    "notes": "解釈確定（Compendium v4.1）: プレイ時、所有する羊の数と同じ数だけ次の連続するラウンドスペース（最大R14まで、選択不可）に食料1を置く。各ラウンド開始時に獲得。残課題は語彙・エンジン基盤不足のみ。"
   }
 }

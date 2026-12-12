@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -75,7 +81,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact mechanics of resource stacking and usage - wiki says resources are placed on card in specific order (down to up: stone, brick, stone, reed, wood, brick), can use topmost resources when building room/improvement/renovating"
+      "effects: 語彙・基盤不足 — カード上への順序付き資材スタック保管（下から石・レンガ・石・葦・木・レンガ）と部屋/進歩/改築時の最上位1個消費機構（card_resource_stack）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E123-normal"
@@ -83,6 +89,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Resources stacked on card in fixed order. When building room, playing/building improvement, or renovating, may use topmost resources from stack. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に下から石・レンガ・石・葦・木・レンガの順でスタックを積み、部屋建設・進歩・改築の支払い時に最上位1個を使用できる。残課題は順序付きスタック基盤不足のみ。"
   }
 }
