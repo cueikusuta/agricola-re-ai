@@ -1328,6 +1328,7 @@ CARDS = {
                    optional=True, decision="owner"),
         ],
         "notes": "Gain 3 food or 1 food per sheep owned (sheep are kept); pass left.",
+        "implementation_status": "tested",
         "tests": [
             case("C007-flat", {"sheep": 1}, {"play": "C007", "choose": "flat"},
                  {"food_delta": 3, "sheep_delta": 0}),
@@ -1535,6 +1536,7 @@ CARDS = {
                    freq="every_use", dur="permanent"),
         ],
         "notes": "Each use of a wood accumulation space (Forest, Copse or Grove) grants 2 extra wood. Cost 3 wood; prerequisite 3 occupations played. Engine definition: src/cards/band_c.rs verified_band_c_cards().",
+        "implementation_status": "tested",
         "tests": [
             case("C076-normal", {"wood_available": 3}, {"use_space": "forest"},
                  {"wood_delta": 2}),
@@ -5277,6 +5279,34 @@ CARDS["C056"]["unresolved"] = ["effects (V02 remaining)"]
 CARDS["C056"]["notes"] = (
     "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02."
 )
+
+
+# PR #729 merge: implementation statuses for cards implemented on this branch
+# (aligned with the src/cards registry extraction; the sync script verifies).
+for _pr729_cid, _pr729_status in {
+    "A015": "implemented",
+    "A018": "implemented",
+    "A021": "implemented",
+    "A023": "implemented",
+    "A024": "implemented",
+    "A041": "implemented",
+    "A049": "implemented",
+    "A050": "implemented",
+    "A052": "implemented",
+    "A068": "implemented",
+    "A140": "implemented",
+    "A146": "implemented",
+    "A157": "in_progress",
+    "A163": "implemented",
+    "B005": "implemented",
+    "B017": "implemented",
+    "B071": "implemented",
+    "D007": "implemented",
+    "D054": "implemented",
+    "D061": "implemented",
+}.items():
+    if _pr729_cid in CARDS:
+        CARDS[_pr729_cid]["implementation_status"] = _pr729_status
 
 
 def build_spec(row: dict) -> dict:

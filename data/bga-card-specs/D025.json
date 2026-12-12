@@ -29,7 +29,7 @@
     "action": "special",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0,
+    "printed_points": null,
     "alternative_cost_notes": null
   },
   "effects": [
@@ -84,8 +84,10 @@
     "notes": "Stays in the played area as an ongoing field, occupation, and big-improvement oven (multi-type card)."
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "partial",
+    "unresolved_fields": [
+      "play.printed_points: not yet checked against the base ledger (unknown)"
+    ],
     "test_case_ids": [
       "D025-multi-role"
     ],
