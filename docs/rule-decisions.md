@@ -103,28 +103,30 @@
 
 ### 未反映の実装差分（本決定に対する実装の現状。`src/` は本 PR で変更しない）
 
-基準コミット `dfa59e7`（2026-12-12）。A109 の判定は `dispatch_play` の `is_improvement_action`（`src/card_events/dispatch.rs:275`、Phase 4b は同 460 行）で行う。
+行番号は `main` のマージ（2026-12-12、`18bf9aa`）を取り込んだ後の実測値。以後の変更でずれるため、探すときは括弧内のアンカーを使う。
 
-| 呼び出し箇所 | 現在のフラグ | 決定との差 |
-|---|---|---|
-| `Space::MajorImprovement` + `PlayMinor`（`src/engine.rs:2821-2837`） | true | 一致 |
-| `Space::MajorImprovement` + `PlayMinorChoice`（`src/engine.rs:2898-2914`） | false | **不一致**（発火すべき） |
-| `Space::MeetingPlace` + `PlayMinor`（`src/engine.rs:2375-2391`） | true | **不一致**（不発とすべき） |
-| `Space::MeetingPlace` + `PlayMinorChoice`（`src/engine.rs:2448-2464`） | false | 一致 |
-| `GrowWithMinor`（`src/engine.rs:2679-2695`） | false | 一致 |
-| `Lessons` / `ExtraLessons` の `PlayOccupation`（`src/engine.rs:2570-2586`） | false | 一致 |
-| カード付与の **Minor のみ**のアクション（`RoundSpaceAction::ChooseAction` → `Space::MajorImprovement` 経由、`src/engine.rs:2063-2088` と 2775 以降） | true | **不一致**（不発とすべき）。ただし現時点でこの形を出す実装済みカードは無い（`RoundSpaceGrantedAction::MinorImprovement` を本番コードで使うカードが 0 件、B093/B096 は仕様のみ） |
-| 改築併用（`Space::HouseRedevelopment` の `bonus_improvement`、`src/engine.rs:2999-3059`） | 経路なし | **未実装**。`bonus_improvement` は `Option<Improvement>`（市場の大進歩10種）で、手札の小進歩を出す道が無い。決定どおり発火させるには詳細形の拡張が必要 |
-| 大進歩購入（`Detail::Buy` 系、`src/engine.rs:3452` の `buy_improvement`） | `dispatch_play` を通らない | 一致（不発） |
-| 農場再開発（`src/engine.rs:3060-3092`） | 進歩アクションなし | 一致（不発） |
+A109 の判定は `dispatch_play` の `is_improvement_action` 引数（`src/card_events/dispatch.rs:275`、Phase 4b は同 460 行）で行う。**特に断らない限り、経路は正しいがフラグだけが違う。**
 
-**B049 天秤との結合（重要）**: B049 の `AfterPlacementGainIfImprovementsEqualOccupations` は A109 と同じ Phase 4b スキャン内（`src/card_events/dispatch.rs:487-505`）で同じ `is_improvement_action` に従う。B049 の文面は「進歩か職業をあなたの前に置くたびに」であり、**アクション種別に依存しない**。したがって集会所のフラグを false にすると B049 が集会所経路で発火しなくなる（退行）。実装時は A109 用の「アクション種別」ゲートと B049 用の「配置された」ゲートを分離する必要がある。
+| 経路 | 位置 | 現在のフラグ | 決定との差 |
+|---|---|---|---|
+| `Space::MeetingPlace` + `Detail::PlayMinor` | `src/engine.rs` 2401 の `Space::MeetingPlace` 腕 → 2450 の `dispatch_play` | true | **不一致**（不発とすべき） |
+| `Space::MeetingPlace` + `Detail::PlayMinorChoice` | `src/engine.rs` 2486 の腕 → 2973 の `dispatch_play` | false | 一致 |
+| `Space::MajorImprovement` + `Detail::PlayMinor` | `src/engine.rs` 2896 の `dispatch_play` | true | 一致 |
+| `Space::MajorImprovement` + `Detail::PlayMinorChoice` | `src/engine.rs` 2932 の腕 → 2973 の `dispatch_play` | false | **不一致**（発火すべき） |
+| 家族成長 + `Detail::GrowWithMinor` | `src/engine.rs` 2731 以降 → 2755 の `dispatch_play` | false | 一致 |
+| レッスン + `Detail::PlayOccupation` | `src/engine.rs` 2645 の `dispatch_play` | false | 一致 |
+| カード付与の `RoundSpaceAction::ChooseAction` → `RoundSpaceGrantedAction::MinorImprovement` → `execute_work(Space::MajorImprovement, …)` | `src/engine.rs` 2131 の `ChooseAction` 腕（2142-2150 で `MinorImprovement` / `Space::MajorImprovement` に対応づけ）→ `execute_work` → 2896 の `dispatch_play` | **true**（同じ 2896 行を通るため） | **不一致**（不発とすべき）。経路自体は正しいが、盤面の `MajorImprovement` と区別が付かない |
+| 改築併用（`Space::HouseRedevelopment` の `Detail::Renovate { bonus_improvement, .. }`） | `src/engine.rs` 3074-3100（`bonus_improvement` → 3571 `buy_improvement`） | 手札の小進歩を出す経路なし | **未実装**。`bonus_improvement` は `Option<Improvement>`（市場の大進歩10種、`src/model.rs`）で、手札の小進歩を出す道が無い |
+| 大進歩購入（`Detail::Buy` 系、`buy_improvement`） | `src/engine.rs` 3571 | `dispatch_play` を通らない | 一致（不発） |
+| 農場再開発（`Space::FarmRedevelopment`） | `src/engine.rs` 3135 以降 | 進歩アクションなし | 一致（不発） |
+
+**B049 天秤との結合（重要）**: B049 の `AfterPlacementGainIfImprovementsEqualOccupations` ハンドラは `src/card_events/dispatch.rs:433` にあり、A109 と同じ `if is_improvement_action`（同 460-505 行）の内側で呼ばれる。B049 の文面は「進歩か職業をあなたの前に置くたびに」であり、**アクション種別に依存しない**。したがって集会所のフラグを false にすると B049 が集会所経路で発火しなくなる（退行）。実装時は A109 用の「アクション種別」ゲートと B049 用の「配置された」ゲートを分離する必要がある。
 
 ### 後続の作業（本 PR の範囲外）
 
-1. `src/engine.rs` の 2 箇所（`MajorImprovement` + `PlayMinorChoice` を true、`MeetingPlace` + `PlayMinor` を false）を直し、B049 のゲートを分離する。
-2. カード付与の Minor Improvement アクションが A109 を発火しないよう、付与経路のフラグを false にする（B049 は別ゲートで維持）。
-3. 改築併用で手札の小進歩を出せる詳細形を追加し、その経路だけ true にする（`docs/vocab-design/improvement-action-remapping.md` の設計と接続）。
+1. `src/engine.rs` の 2 箇所（`MajorImprovement` + `PlayMinorChoice`（2932 の腕）を true、`MeetingPlace` + `PlayMinor`（2450 の `dispatch_play`）を false）を直し、B049 のゲートを分離する。
+2. カード付与の Minor Improvement アクションが A109 を発火しないよう、付与経路を盤面の `MajorImprovement` と区別してフラグを false にする（B049 は別ゲートで維持）。
+3. 改築併用で手札の小進歩を出せる詳細形（`Detail::Renovate` の `bonus_improvement` 拡張）を追加し、その経路だけ true にする（`docs/vocab-design/improvement-action-remapping.md` の設計と接続）。
 4. `tests/ch04_after_improvement_played.rs` に、集会所・付与アクションの不発、`PlayMinorChoice` の発火、改築併用の発火を追加する。
 
 ## 2026-12-04 プロジェクト方針（人間の決定）：出典間の食い違いは BGA を優先
