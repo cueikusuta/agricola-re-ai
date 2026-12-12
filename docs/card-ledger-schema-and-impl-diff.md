@@ -87,15 +87,15 @@ python3 scripts/card_impl_diff.py --sample-size 40
 | 項目 | 値 |
 |---|---:|
 | 台帳の行数 | 840 |
-| コードが定義するカードID | 216 |
-| 定義の総数（人数別バリアントを含む） | 222 |
+| コードが定義するカードID | 229 |
+| 定義の総数（人数別バリアントを含む） | 235 |
 | コードにあり台帳に無いID | 0 |
 | 一次台帳が実装済みと主張してコードに無いID | 0 |
 | コードにあるが一次台帳が未実装と主張するID | 182 |
 | 既定レジストリに未接続のID | 2（A036, D009） |
-| 差分が1件以上あるカード | 190 |
+| 差分が1件以上あるカード | 203 |
 | うち**重い差分** | **8** |
-| 情報提供の差分だけのカード | 181 |
+| 情報提供の差分だけのカード | 194 |
 | パーサ限界だけのカード | 1（B121） |
 
 重い差分 8 枚（いずれも `src/cards` を直接読んで確認した）。
@@ -132,14 +132,43 @@ python3 scripts/card_impl_diff.py --sample-size 40
 一致率について何も言えなかったため。選ばれたカードは
 `docs/card-implementation-diff.md` の 5 節に分類付きで並ぶ。
 
-## 3. この変更が主張しないこと
+## 3. main との統合（2026-12-11）
+
+`main` 側でも同じスキーム拡張が別 PR で入っていた（18列・全行空欄）。競合は
+次の方針で解消した。
+
+- **列は両方を残す**: main の 18 列 + 本 PR の `review_origin` = 19 列。
+- **値は本 PR の 6 枚を残す**: main は全 840 行を空欄で開始したが、本 PR は
+  `docs/card-verification-blockers.json` で区分が既に決まっていた 6 枚
+  （A005, A060, D025, D059, D060, D159）を転記した。推測ではなく既存記録の移行。
+- **検証は main の規則を土台に本 PR を加算**: main の
+  「`unresolved` は `checklist_issue_url` 必須」はそのまま。
+  main の「`checklist_issue_url` は `unresolved` 以外で禁止」だけは、
+  `docs/card-catalog-audit-method.md` の表が「unresolved で必須」と定めるのみで
+  他区分での保持を禁じていないため、**「文献照合が済んだのに URL が残る」
+  場合だけを失敗**させる規則に置き換えた。
+- 統合時に判明した 2 件のバグを修正した（いずれも回帰テストを追加）。
+  1. main の区分別 reference_type 検査が `elif` の下で到達不能になっていた。
+  2. その検査が未照合行にも適用され、区分だけ決まっている 6 枚を落としていた。
+     「`verified` を支えられる出典か」の検査であり、`unverified` 行の
+     分類ラベルを縛るものではない。
+
+また main は仕様JSONの費用語彙を `cost`（配列）から `cost_expr`
+（`item` / `all_of` / `one_of` / `by_round`）へ広げていた。差分スクリプトは
+`cost_expr` を読むようにし、`one_of`（選択）と `by_round`（スケジュール）は
+単一の配列で表せないため `spec-cost-not-comparable` として
+**「比較不能」と「未記録」を区別**する。動物費用（D009 の羊2）は
+`item.kind = animal` として読めるため、従来どおり
+`cost-modelled-as-requirement` になる。
+
+## 4. この変更が主張しないこと
 
 - カード効果が公式ルールと一致すること（公式一次資料が無い）
 - 台帳の `review_status` を `verified` に上げてよいこと（`verified` は 0 件のまま）
 - 重い差分の解消方法（`src/` の変更は本 PR の範囲外）
 - 差分の無いカードが正しいこと（三者が同じ誤りを持つ可能性は排除できない）
 
-## 4. 再現手順
+## 5. 再現手順
 
 ```sh
 python3 scripts/validate_card_catalog.py --report /tmp/catalog-report.json

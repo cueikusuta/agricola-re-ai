@@ -23,6 +23,7 @@ from scripts.card_impl_diff import (
     SourceIndex,
     build_report,
     compare_cards,
+    spec_cost,
     parse_cost,
     parse_points,
     render_markdown,
@@ -520,6 +521,41 @@ class ComparisonTests(unittest.TestCase):
         self.assertIn("points-differ-from-spec", findings)
         self.assertEqual(report["cards"][0]["cost_code"], [{"good": "wood", "amount": 1}])
         self.assertEqual(report["cards"][0]["cost_spec"], [{"good": "wood", "amount": 2}])
+
+    def test_the_richer_cost_expr_is_read(self):
+        # 2026-12: specs also spell the cost as `cost_expr`. An animal cost has
+        # no goods equivalent, so it must not be read as an empty cost.
+        self.assertEqual(
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "item",
+                "item": {"kind": "animal", "animal": "sheep", "amount": 2},
+            }}}),
+            [{"good": "sheep", "amount": 2}],
+        )
+        self.assertEqual(
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "all_of",
+                "items": [
+                    {"type": "item", "item": {"kind": "good", "good": "wood", "amount": 1}},
+                    {"type": "item", "item": {"kind": "good", "good": "reed", "amount": 2}},
+                ],
+            }}}),
+            [{"good": "reed", "amount": 2}, {"good": "wood", "amount": 1}],
+        )
+
+    def test_an_alternative_cost_is_not_compared_as_a_sum(self):
+        # `one_of` is a choice, not a total; reading it as a list would make
+        # every such card look mispriced.
+        from scripts.card_impl_diff import _CostNotComparable
+
+        with self.assertRaises(_CostNotComparable):
+            spec_cost({"play": {"cost": None, "cost_expr": {
+                "type": "one_of",
+                "options": [
+                    {"type": "item", "item": {"kind": "good", "good": "food", "amount": 2}},
+                    {"type": "item", "item": {"kind": "good", "good": "grain", "amount": 1}},
+                ],
+            }}})
 
     def test_a_hook_family_difference_is_reported(self):
         spec = {

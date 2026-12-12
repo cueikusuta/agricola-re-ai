@@ -77,9 +77,12 @@
 | `verification_category` | `simple` / `multiplayer_effect` / `complex` / `unresolved` | `verified` または `reviewed-needs-official` のとき必須 | 上記 (a)〜(d) の分類 |
 | `source_summary_ja` | 文字列（任意長） | `reference_type` が `wiki_verified` / `wiki_literature` のとき必須 | 根拠記述の日本語要約 |
 | `literature_resolution` | `resolved` / `unresolved` / `not_applicable` | `verification_category` が `complex` / `unresolved` のとき必須 | 文献照合で解決したか |
-| `checklist_issue_url` | URL（文字列） | `verification_category = unresolved` のとき必須 | 人間チェックリストのIssue/コメントURL |
+| `checklist_issue_url` | URL（文字列） | `verification_category = unresolved` のとき必須。他の区分でも `literature_resolution = unresolved`（未決の論点が残っている）間は保持できる | 人間チェックリストのIssue/コメントURL |
+| `review_origin` | `preliminary` / `reviewed` | 常に必須（2026-12-11 追加） | 行の由来。`preliminary` は自動一次分類の引き継ぎのみで人手の照合記録が無い行、`reviewed` は監査者が実際に出典に当たった行。`preliminary` は `review_status = unverified` 固定 |
 
 既存列（`review_status`、`reference_type`、`primary_reference_id`、`primary_reference_url`、`source_language`、`reviewed_by`、`reviewed_on`、`review_note`、`eligible_at_*`）は**変更しない**。新列は空欄（デフォルト）から始め、後続の仕分けカードが新体系に沿って書き込む。
+
+2026-12-11（#115）時点で、`verification_category`・`literature_resolution`・`source_summary_ja`・`checklist_issue_url` を埋めたのは `docs/card-verification-blockers.json` で区分が既に決まっていた 6 枚（A005, A060, D025, D059, D060, D159）のみ。**残り 834 行の区分は推測で埋めない**（空欄は「未分類」であり `simple` ではない）。
 
 ## 構造検証と公式照合進捗を分ける
 

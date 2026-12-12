@@ -136,6 +136,9 @@ INFORMATIONAL_FINDINGS = {
     # A cost the engine cannot express as goods is carried as a consumed
     # animal prerequisite; the diff reports the shape, not a mismatch.
     "cost-modelled-as-requirement",
+    # The spec writes the cost as `one_of` / `by_round`, which has no single
+    # comparable list. Reported so the gap is visible, not as an error.
+    "spec-cost-not-comparable",
 }
 # Neither a card gap nor vocabulary noise: the parser could not read the
 # expression, so the report states no opinion about the hook.
@@ -910,7 +913,22 @@ def spec_players(spec: dict) -> list[int] | None:
 
 
 def spec_cost(spec: dict) -> list[dict[str, object]] | None:
-    cost = (spec.get("play") or {}).get("cost")
+    """The spec's play cost, from either `cost` or the richer `cost_expr`.
+
+    2026-12 に仕様JSONの語彙が `cost`（単純な配列）から `cost_expr`
+    （`all_of` / `one_of` / `by_round` / `item`）へ広がった。`one_of` のように
+    1 つの配列では表せない形は `None` を返し、「記録なし」と区別する。
+    値が読めないことを「未記録」と混同すると、実装側の誤りに見えてしまう。
+    """
+    play = spec.get("play") or {}
+    expression = play.get("cost_expr")
+    if expression:
+        items = _cost_expr_items(expression)
+        if items is None:
+            # A shape with no single comparable cost (`one_of`, `by_round`).
+            raise _CostNotComparable()
+        return items
+    cost = play.get("cost")
     if cost is None:
         return None
     entries = [
@@ -919,6 +937,46 @@ def spec_cost(spec: dict) -> list[dict[str, object]] | None:
         if isinstance(item, dict)
     ]
     return sorted(entries, key=lambda item: (str(item["good"]), int(item["amount"])))
+
+
+class _CostNotComparable(Exception):
+    """`cost_expr` exists but has no single comparable cost list."""
+
+
+def _cost_expr_items(expression) -> list[dict[str, object]] | None:
+    """Flatten `cost_expr` to goods when it has one unambiguous shape."""
+    if not isinstance(expression, dict):
+        return None
+    kind = expression.get("type")
+    if kind == "item":
+        item = expression.get("item") or {}
+        if item.get("kind") == "animal":
+            # Animals cannot appear in `Vec<(Good, u32)>`; the card carries
+            # them as a consumed prerequisite (see cost-modelled-as-requirement).
+            return [
+                {
+                    "good": str(item.get("animal", "")).lower(),
+                    "amount": int(item.get("amount", 0)),
+                }
+            ]
+        return [
+            {
+                "good": str(item.get("good", "")).lower(),
+                "amount": int(item.get("amount", 0)),
+            }
+        ]
+    if kind == "all_of":
+        entries: list[dict[str, object]] = []
+        for part in expression.get("items") or []:
+            items = _cost_expr_items(part)
+            if items is None:
+                return None
+            entries.extend(items)
+        return sorted(entries, key=lambda item: (str(item["good"]), int(item["amount"])))
+    # `one_of` (an alternative, not a sum) and `by_round` (a schedule) have no
+    # single comparable list; the report says "not comparable" instead of
+    # guessing one branch.
+    return None
 
 
 def spec_points(spec: dict) -> int | None:
@@ -1074,6 +1132,7 @@ def compare_cards(
             for entry in entries
             for requirement in entry.get("animal_requirements", [])
         ]
+        not_comparable = False
         spec_kind = spec_families = spec_cost_value = spec_points_value = None
         spec_player_list = None
         if spec is None:
@@ -1081,7 +1140,11 @@ def compare_cards(
         else:
             spec_kind = (spec.get("identity") or {}).get("kind")
             spec_families = spec_effect_families(spec)
-            spec_cost_value = spec_cost(spec)
+            try:
+                spec_cost_value = spec_cost(spec)
+            except _CostNotComparable:
+                spec_cost_value = None
+                not_comparable = True
             spec_points_value = spec_points(spec)
             spec_player_list = spec_players(spec)
             if spec_kind and spec_kind != primary["kind"]:
@@ -1102,7 +1165,9 @@ def compare_cards(
                     findings.append("effect-hook-unresolved-in-code")
                 elif code_hooks and spec_hooks and code_hooks != spec_hooks:
                     findings.append("effect-hook-differs-from-spec")
-            if spec_cost_value is None:
+            if not_comparable:
+                findings.append("spec-cost-not-comparable")
+            elif spec_cost_value is None:
                 findings.append("spec-cost-unrecorded")
             elif primary["cost"] is not None and spec_cost_value != primary["cost"]:
                 # Some costs (animals) cannot be a `Vec<(Good, u32)>` in this
@@ -1149,6 +1214,7 @@ def compare_cards(
                 "kind_spec": spec_kind,
                 "cost_code": primary["cost"],
                 "cost_spec": spec_cost_value,
+                "cost_spec_comparable": not not_comparable,
                 "points_code": primary["points"],
                 "points_spec": spec_points_value,
                 "hooks_code": sorted(
@@ -1510,6 +1576,8 @@ def render_markdown(report: dict) -> str:
             "",
             "## 6. このレポートが主張しないこと",
             "",
+            "- `verification_category` が未記入の 834 行を分類したこと"
+            "（空欄は「未分類」であり `simple` ではない）",
             "- カードの効果が公式ルールと一致すること（一次資料が無い）",
             "- 台帳の `review_status` を `verified` に上げてよいこと",
             "- 差分の解消方法（効果エンジンの変更は本PRの範囲外）",

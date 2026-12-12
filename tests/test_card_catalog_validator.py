@@ -221,11 +221,10 @@ class LedgerSchemaExtensionTests(unittest.TestCase):
             row = audit(
                 verification_category=category,
                 source_summary_ja="文献の該当箇所を読んだ記録",
-                checklist_issue_url="https://github.com/cueikusuta/agricola-re-ai/issues/319",
             )
             _, errors = review_ledger([prelim()], [row], require_full=False)
             self.assertTrue(
-                any(f"{category} category requires literature_resolution" in m for m in errors),
+                any(f"{category} requires literature_resolution" in m for m in errors),
                 (category, errors),
             )
 
@@ -240,10 +239,20 @@ class LedgerSchemaExtensionTests(unittest.TestCase):
         row["checklist_issue_url"] = "https://github.com/cueikusuta/agricola-re-ai/issues/319"
         _, errors = review_ledger([prelim()], [row], require_full=False)
         self.assertEqual(errors, [])
+        # An unresolved card is a question for a human, so it cannot be
+        # promoted to `verified` while the question stands.
         row["review_origin"] = "reviewed"
         row["review_status"] = "verified"
+        row["reference_type"] = "official_print"
+        row["primary_reference_id"] = "printed-card:A001:edition-2016"
+        row["source_language"] = "ja"
+        row["reviewed_by"] = "reviewer"
+        row["reviewed_on"] = "2026-12-11"
+        row["eligible_at_2"] = row["eligible_at_3"] = row["eligible_at_4"] = "yes"
         _, errors = review_ledger([prelim()], [row], require_full=False)
-        self.assertTrue(any("unresolved category must have unverified status" in m for m in errors))
+        self.assertTrue(
+            any("unresolved category cannot be verified" in m for m in errors), errors
+        )
 
     def test_resolved_literature_cannot_stay_unresolved(self):
         row = audit(
@@ -275,7 +284,7 @@ class LedgerSchemaExtensionTests(unittest.TestCase):
             checklist_issue_url="http://example.com/319",
         )
         _, errors = review_ledger([prelim()], [row], require_full=False)
-        self.assertTrue(any("must be a GitHub URL" in m for m in errors))
+        self.assertTrue(any("checklist_issue_url" in m for m in errors), errors)
 
     def test_a_simple_card_cannot_be_verified_from_secondary_catalog(self):
         row = reviewed_row(verification_category="simple",
@@ -287,9 +296,14 @@ class LedgerSchemaExtensionTests(unittest.TestCase):
                            reviewed_on="2026-12-11", eligible_at_2="yes",
                            eligible_at_3="yes", eligible_at_4="yes")
         _, errors = review_ledger([prelim()], [row], require_full=False)
+        # A `secondary_catalog` source can never carry `verified`; the generic
+        # check fires before the per-category one.
         self.assertTrue(
-            any("simple category cannot be verified" in m for m in errors), errors
+            any("verified without official or wiki reference" in m for m in errors),
+            errors,
         )
+        report = review_ledger([prelim()], [row], require_full=False)[0]
+        self.assertEqual(report["coverage"]["verified_rows"], 0)
 
     def test_a_simple_card_may_be_verified_from_wiki_verified(self):
         row = reviewed_row(verification_category="simple",
@@ -317,6 +331,37 @@ class LedgerSchemaExtensionTests(unittest.TestCase):
                            eligible_at_3="yes", eligible_at_4="yes")
         _, errors = review_ledger([prelim()], [row], require_full=False)
         self.assertTrue(any("cannot be verified" in m for m in errors), errors)
+
+    def test_a_complex_card_may_be_classified_before_it_is_verified(self):
+        # Regression: the per-category reference-type rule constrains what can
+        # *support* `verified`. It must not reject a row that is still
+        # unverified but already classified (the blocker register holds six).
+        row = audit(
+            verification_category="complex",
+            literature_resolution="unresolved",
+            source_summary_ja="文献の該当箇所を読んだが決まらない",
+            checklist_issue_url="https://github.com/cueikusuta/agricola-re-ai/issues/319",
+        )
+        _, errors = review_ledger([prelim()], [row], require_full=False)
+        self.assertEqual(errors, [])
+
+    def test_a_complex_card_cannot_be_verified_from_a_wiki_verified_source(self):
+        # Regression: this rule used to be unreachable (nested under an
+        # `elif` that never ran for classified rows).
+        row = reviewed_row(verification_category="complex",
+                           literature_resolution="resolved",
+                           review_status="verified",
+                           reference_type="wiki_verified",
+                           primary_reference_id="wiki:bga:A001",
+                           primary_reference_url="https://boardgamearena.com/A001",
+                           source_language="ja", reviewed_by="reviewer",
+                           reviewed_on="2026-12-11", eligible_at_2="yes",
+                           eligible_at_3="yes", eligible_at_4="yes")
+        _, errors = review_ledger([prelim()], [row], require_full=False)
+        self.assertTrue(
+            any("complex category requires official or wiki_literature" in m for m in errors),
+            errors,
+        )
 
     def test_structure_and_audit_coverage_are_reported_separately(self):
         entries = [
