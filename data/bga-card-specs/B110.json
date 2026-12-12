@@ -46,6 +46,13 @@
           "params": {
             "minimum": 1
           }
+        },
+        {
+          "predicate": "round_is",
+          "params": {
+            "round": 14
+          },
+          "negate": true
         }
       ],
       "steps": [
@@ -64,7 +71,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each setup phase end: if 1+ stone in stock, gain 1 food"
+      "notes": "Each setup phase end other than round 14: if 1+ stone in stock, gain 1 food. Round 14 is resolved by the vegetable effect below instead, so this effect must not also pay food there."
     },
     {
       "trigger": "setup_phase_end",

@@ -40,7 +40,7 @@ PR作成・push前に、次のローカル必須ゲート4本をすべて通過�
 3. **対象テスト実行**: `tests/<arg>.rs` があれば `cargo test --locked --test <arg>`、なければ `cargo test --locked --lib <arg>`
 3. **対象テスト実行**: `tests/<arg>.rs` があれば `cargo test --locked --test <arg>`、なければ `cargo test --locked --lib <arg>`。後者は大文字小文字を区別する部分一致。実行結果で対象テスト名を確認する。
 4. **Python仕様・台帳・ブロッカーゲート（3本一式）**:
-   - `python3 scripts/validate_bga_card_specs.py`
+   - `python3 scripts/validate_bga_card_specs.py`（2026-12-11以降、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するかの突合も含む。詳細は [Rust効果移行](rust-effect-migration.md)）
    - `python3 scripts/card_verification_blockers.py`
    - `python3 scripts/validate_card_catalog.py`
 

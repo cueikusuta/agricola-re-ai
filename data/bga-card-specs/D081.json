@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Each renovation costs 1 less reed and gives 1 stone at the end of the action."
   }
 }

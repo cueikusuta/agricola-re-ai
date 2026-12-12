@@ -925,6 +925,47 @@ mod verified_band_a_tests {
     use crate::model::{Improvement, Pasture};
 
     #[test]
+    fn a057_definition_costs_two_wood_and_prints_one_point() {
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A057")
+            .expect("A057 must exist in band A");
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(card.points, 1);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumUnusedFarmyardSpaces(4)
+            }
+        )));
+        let thresholds: Vec<(Animal, Vec<(u32, u32)>)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGainAnimalThreshold {
+                    animal,
+                    thresholds,
+                    good: Good::Food,
+                } => Some((
+                    *animal,
+                    thresholds
+                        .iter()
+                        .map(|stage| (stage.threshold, stage.amount))
+                        .collect(),
+                )),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            thresholds,
+            vec![
+                (Animal::Sheep, vec![(1, 2), (3, 3), (4, 4)]),
+                (Animal::Cattle, vec![(1, 2), (2, 3), (3, 4)]),
+            ]
+        );
+    }
+
+    #[test]
     fn a099_two_points_per_large_pasture() {
         let set = CardSet {
             definitions: verified_band_a_cards(),

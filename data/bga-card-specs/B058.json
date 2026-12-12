@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Gain 1 food on play; each vegetable taken from a field in the field phase gives 1 extra food."
   }
 }
