@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "card_id": "E086",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "檻作り",
+    "name_en": "Pen Builder"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2667",
+        "language": "ja",
+        "checked_on": "2026-11-20",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-20",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "any_time",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "action": "discard_1_wood_from_supply"
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "action": "card_can_hold_2x_discarded_wood_as_animals"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "E086-normal",
+      "E086-capacity"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1 / BGA #102014）: 木材は破棄ではなくこのカード上に不可逆配置し、カード上の木材1個につき任意種（混在可）の家畜2頭を収容できる。Resolved 2026-12-05: the formerly missing vocabulary now exists in src/card_animal_hold.rs — store_wood() places the discarded wood irreversibly on the card (stored_wood) and SlotCapacity::TwoPerWoodOnCard gives the mixed-species 2x capacity, recomputed from live state; animals on the card count as accommodated on the farm."
+  }
+}

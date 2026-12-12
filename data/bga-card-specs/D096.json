@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "card_id": "D096",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "家具調達人",
+    "name_en": "Furnisher"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2825",
+        "language": "ja",
+        "checked_on": "2026-11-20",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-20",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0,
+    "alternative_cost_notes": null
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "after_room_construction",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "discount_cost",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": 1,
+            "scope": "minor_improvement",
+            "segment_cap": 1,
+            "notes": "部屋を建てるたび、進歩1つを木材1安く出せる"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 1,
+      "decision_owner": "owner"
+    }
+  ],
+  "post_play": {
+    "destination": "played_area",
+    "notes": "出した時木材2。継続効果: 部屋建設ごとに小進歩1つを木材1安く出せる"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: 語彙・基盤不足 — 部屋建設後トリガー（after_room_construction）での大小進歩1枚の木材1割引（discount_cost scope=any_improvement）が語彙・エンジンに未定義"
+    ],
+    "test_case_ids": [
+      "D096-on-play-gain-wood-2",
+      "D096-build-room-discount-minor-improvement",
+      "D096-build-room-discount-major-improvement"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-20",
+    "implementation_status": "not_started",
+    "notes": "解釈確定（Compendium v4.1 / BGA #51078）: プレイ時に木2獲得。部屋を1つ建てるたび、大進歩・小進歩のいずれか1枚を木1安く出せる（1部屋につき1回）。残課題は部屋建設トリガーと割引基盤不足のみ。"
+  }
+}

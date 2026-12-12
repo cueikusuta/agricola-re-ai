@@ -1,6 +1,7 @@
 pub mod api;
 pub mod benchmark;
 pub mod breeding;
+pub mod card_animal_hold;
 pub mod card_events;
 pub mod card_pool;
 pub mod card_zones;
@@ -12,6 +13,7 @@ pub mod draft_ai;
 pub mod draft_game;
 pub mod engine;
 pub mod episode_data;
+pub mod eval_harness;
 pub mod evaluation;
 pub mod harvest;
 pub mod hints;

@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "card_id": "D086",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "羊仲介者",
+    "name_en": "Sheep Agent"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2835",
+        "language": "ja",
+        "checked_on": "2026-11-20",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-20",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-02",
+        "note": "third-party BGA wiki card list row used to cross-check the card id and effect"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0,
+    "alternative_cost_notes": null
+  },
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "capacity",
+            "scope": "card",
+            "animal": "sheep",
+            "per_type": true,
+            "amount": {
+              "op": "count",
+              "args": [
+                "occupations_cannot_hold_animals"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "1 sheep on each occupation in front of the owner (including this card) that cannot already hold animals.",
+      "steps": [
+        {
+          "operation": "modify_capacity",
+          "target": "board",
+          "params": {
+            "scope": "card",
+            "animal": "sheep",
+            "per": "occupation_without_animal_ability",
+            "animal_capacity": 1
+          }
+        }
+      ]
+    }
+  ],
+  "post_play": {
+    "destination": "played_area",
+    "notes": "職業: stays in play area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "D086-0-such-occupations",
+      "D086-1-such-occupation",
+      "D086-3-such-occupations",
+      "D086-normal",
+      "D086-capacity",
+      "D086-holding-occupations-excluded"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "Cost: none. Prereq: none. Effect: 1 sheep on this card per occupation card in front of the owner that cannot itself hold animals. Resolved 2026-12-05: the dynamic count is now formally defined as SlotCapacity::PerOccupationWithoutHolding in src/card_animal_hold.rs (own occupations in front without an AnimalHolding effect), recomputed from live state; sheep on the card count as accommodated on the farm, and a shrinking count returns surplus sheep to the general supply immediately (deterministic default removes the most recently placed animal first). post_play 'played_area' confirmed for an occupation with an ongoing effect."
+  }
+}

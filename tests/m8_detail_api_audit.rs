@@ -140,11 +140,13 @@ fn plow_accepts_any_legal_first_field_and_rejects_a_detached_second_field() {
 /* ------------------------------------------------------------------- sow */
 
 #[test]
+// Fixtures set tiles by farm-grid cell index; keep the explicit index form.
+#[allow(clippy::needless_range_loop)]
 fn sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips() {
     let mut game = new_game(2, 11, false);
     let owner = actor(&game);
     reveal(&mut game, RoundCard::GrainUtilization);
-    for cell in game.public.players[owner].farm.iter_mut().skip(1).take(3) {
+    for cell in game.public.players[owner].farm.iter_mut().take(4).skip(1) {
         cell.tile = empty_field();
     }
     game.public.players[owner].supply.grain = 1;
@@ -160,10 +162,12 @@ fn sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips() {
             Plant {
                 cell: 1,
                 crop: Crop::Vegetable,
+                extra: false,
             },
             Plant {
                 cell: 2,
                 crop: Crop::Grain,
+                extra: false,
             },
         ],
         bake: 0,
@@ -200,11 +204,13 @@ fn sow_accepts_partial_and_crop_mixed_allocations_the_default_policy_skips() {
 }
 
 #[test]
+// Fixtures set tiles by farm-grid cell index; keep the explicit index form.
+#[allow(clippy::needless_range_loop)]
 fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
     let mut game = new_game(2, 12, false);
     let owner = actor(&game);
     reveal(&mut game, RoundCard::GrainUtilization);
-    for cell in game.public.players[owner].farm.iter_mut().skip(1).take(2) {
+    for cell in game.public.players[owner].farm.iter_mut().take(3).skip(1) {
         cell.tile = empty_field();
     }
     game.public.players[owner].supply.grain = 1;
@@ -216,10 +222,12 @@ fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 },
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 },
             ],
             bake: 0,
@@ -233,10 +241,12 @@ fn sow_rejects_missing_seed_and_duplicate_targets_atomically() {
                 Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 },
                 Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 },
             ],
             bake: 0,
@@ -419,6 +429,7 @@ fn animal_plan_accepts_pasture_stable_pet_cooking_and_discard_together() {
         pet: true,
         cook: 1,
         discard: 1,
+        to_cards: vec![],
     };
     // Without a cooking improvement the market cannot be cooked.
     let before = game.state_hash();
@@ -474,6 +485,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&mixed).is_err());
@@ -486,6 +498,7 @@ fn animal_plan_rejects_mixed_species_and_quantity_mismatches_atomically() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&short).is_err());
@@ -779,7 +792,9 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
         FreeAction::RearrangeAnimals {
             pasture: vec![(0, Some(Animal::Sheep), 2)],
             stables: vec![],
+            stable_extras: vec![],
             pet: None,
+            cards: vec![],
         },
     )
     .unwrap();
@@ -798,7 +813,9 @@ fn free_actions_accept_cooking_conversion_and_rearrangement() {
             FreeAction::RearrangeAnimals {
                 pasture: vec![(0, Some(Animal::Sheep), 3)],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: Some(Animal::Sheep),
+                cards: vec![],
             },
         )
         .is_err());
@@ -937,6 +954,7 @@ fn cultivation_accepts_sowing_without_plowing_and_planting_the_new_field() {
                 plantings: vec![Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
             },
         })
@@ -970,6 +988,7 @@ fn cultivation_accepts_sowing_without_plowing_and_planting_the_new_field() {
             plantings: vec![Plant {
                 cell: 2,
                 crop: Crop::Grain,
+                extra: false,
             }],
         },
     })

@@ -20,14 +20,22 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3053",
         "language": "ja",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-11-24",
+        "page_version": null,
         "note": "third-party BGA wiki card page"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-11-24",
+        "page_version": null,
         "note": "English list page cross-check"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C036 entry: Immediately after each time you use a clay accumulation space, exchange 1 clay for 1 bonus point and place the clay on the space."
       }
     ]
   },
@@ -41,9 +49,9 @@
     ],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "occupation_count",
         "params": {
-          "text": "職業1"
+          "n": 1
         }
       }
     ],
@@ -52,53 +60,62 @@
   },
   "effects": [
     {
-      "trigger": "end_scoring",
-      "conditions": [],
-      "steps": [
+      "trigger": "after_worker_space",
+      "conditions": [
         {
-          "operation": "gain_points",
-          "target": "owner",
+          "predicate": "worker_space_used",
           "params": {
-            "points": {
-              "op": "per",
-              "args": [
-                {
-                  "op": "count",
-                  "args": [
-                    "unknown_metric"
-                  ]
-                },
-                1
-              ]
-            }
+            "spaces": [
+              "clay_pit",
+              "hollow"
+            ]
           }
         }
       ],
-      "optional": false,
-      "frequency": "end_of_game",
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "clay",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "points",
+                "amount": 1
+              }
+            ],
+            "return_to": "accumulation_space"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "per_use",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "Effect details pending BGA verification"
+      "decision_owner": "owner",
+      "notes": "After using a clay accumulation space, may exchange 1 clay for 1 bonus point; the clay is placed on the accumulation space."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "inventory_only",
-    "unresolved_fields": [
-      "effects.full",
-      "bga.eligibility"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C036-normal",
-      "C036-edge"
+      "C036-brick-exchange",
+      "C036-prereq-occupation",
+      "C036-legal-play"
     ],
-    "checked_by": "AI ledger import",
-    "checked_on": "2026-11-13",
+    "checked_by": "primary source verification (agricola.cloudfree.jp)",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Inventory-only from base ledger; full BGA verification pending"
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3053"
   }
 }

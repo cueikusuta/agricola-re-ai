@@ -60,6 +60,7 @@ fn animal_market_sheep_and_food_can_be_held_as_pet() {
             pet: true,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .unwrap();
@@ -79,7 +80,9 @@ fn rearranging_livestock_cannot_create_new_animals() {
             FreeAction::RearrangeAnimals {
                 pasture: vec![],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: None,
+                cards: vec![],
             }
         )
         .is_err());
@@ -103,8 +106,14 @@ fn fencing_rejects_a_no_op_without_spending_a_worker() {
         .unwrap();
 
         // Allow another fencing turn in this fixed test without advancing rounds.
+        // The hand-rolled reset must also roll back the A025/A026 occupancy
+        // ledger (`space_occupants` / `space_occupant_owner`), which a real
+        // round start clears together with `used` — otherwise the placement
+        // invariant (occupants == workers_placed) fails in `validate`.
         g.public.used.remove(&Space::Fencing);
         g.public.workers_placed[id] -= 1;
+        g.public.space_occupants.remove(&Space::Fencing);
+        g.public.space_occupant_owner.remove(&Space::Fencing);
         g.public.active_player = id;
         g.validate().unwrap();
 

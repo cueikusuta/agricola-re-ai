@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "card_id": "C109",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "シュナップス蒸留者",
+    "name_en": "Schnapps Distiller"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2980",
+        "language": "ja",
+        "checked_on": "2026-11-23",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-23",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C109 entry; confirms feeding phase of each harvest (not field phase)"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=72527",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "BGA bug #72527 confirming feeding phase timing"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "harvest_feeding",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "vegetable",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 5
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_harvest",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "C109-normal",
+      "C109-edge"
+    ],
+    "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
+    "checked_on": "2026-12-04",
+    "implementation_status": "not_started",
+    "notes": "Phase discrepancy resolved (Compendium v4.1 & BGA #72527): triggers in the feeding phase of each harvest (same as C059). See docs/rule-decisions.md."
+  }
+}
