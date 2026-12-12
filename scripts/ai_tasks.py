@@ -123,22 +123,36 @@ def checks(pages, head):
                  url=r["html_url"]) for r in runs]
 
 
+def live_refs(base_ref, pull_ref):
+    output = git("ls-remote", "--refs", "origin", base_ref, pull_ref)
+    refs = {ref: sha for sha, ref in (line.split("\t") for line in output.splitlines())}
+    if set(refs) != {base_ref, pull_ref}:
+        raise ValueError("missing or ambiguous remote refs")
+    return refs[base_ref], refs[pull_ref]
+
+
 def review(args):
     if args.commits:
         return dict(inspect(*args.commits), pr=args.pr, checks=None, source="offline")
     endpoint = f"pulls/{args.pr}"
     pr = gh(endpoint)
-    base, head = pr["base"]["sha"], pr["head"]["sha"]
     if pr["state"] != "open":
         raise ValueError("PR is closed")
+    base_ref = "refs/heads/" + pr["base"]["ref"]
+    pull_ref = f"refs/pull/{args.pr}/head"
+    base, head = live_refs(base_ref, pull_ref)
+    if head != pr["head"]["sha"]:
+        raise ValueError("PR head differs from origin")
     # Do not change local branches, remote tracking refs or another worker's FETCH_HEAD.
     subprocess.run(["git", "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=",
-                    "origin", f"refs/pull/{args.pr}/head", "refs/heads/" + pr["base"]["ref"]],
+                    "origin", pull_ref, base_ref],
                    check=True)
     report = inspect(base, head)
     pages = gh(f"commits/{head}/check-runs?per_page=100", "--paginate", "--slurp")
     latest = gh(endpoint)
-    if any(latest[key]["sha"] != pr[key]["sha"] for key in ("head", "base")) or latest["state"] != "open":
+    if (latest["state"] != "open" or latest["head"]["sha"] != head
+            or latest["base"]["ref"] != pr["base"]["ref"]
+            or live_refs(base_ref, pull_ref) != (base, head)):
         raise ValueError("PR changed during inspection")
     return dict(report, pr=args.pr, draft=latest["draft"], checks=checks(pages, head),
                 source="github", branch=latest["head"]["ref"], base_branch=latest["base"]["ref"],
