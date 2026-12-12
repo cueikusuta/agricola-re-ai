@@ -36,7 +36,14 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "3 木/3 レンガ"
+    "alternative_cost_notes": "3 木/3 レンガ",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 3 } },
+        { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 3 } }
+      ]
+    }
   },
   "effects": [
     {

@@ -33,16 +33,7 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "clay",
-        "amount": 3
-      },
-      {
-        "good": "reed",
-        "amount": 1
-      }
-    ],
+    "cost": null,
     "prerequisites": [
       {
         "predicate": "house_is",
@@ -52,7 +43,14 @@
       }
     ],
     "printed_points": 0,
-    "alternative_cost_notes": "3 レンガ, 1_葦"
+    "alternative_cost_notes": "3 レンガ, 1_葦",
+    "cost_expr": {
+      "type": "all_of",
+      "items": [
+        { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 3 } },
+        { "type": "item", "item": { "kind": "good", "good": "reed", "amount": 1 } }
+      ]
+    }
   },
   "effects": [
     {
@@ -81,8 +79,10 @@
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "the wiki reports 3 clay + 1 reed as an alternative cost; the printed base resource cost is not stated"
+    ],
     "test_case_ids": [
       "E002-normal",
       "E002-rejected"
@@ -90,6 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "notes": "Immediately renovate to a clay house at no cost; pass left."
   }
 }
