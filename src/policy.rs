@@ -1358,7 +1358,34 @@ fn card_priority(
                                         + i64::from(*points) * 6;
                                     per_hit * remaining
                                 }
-                                                                                            };
+                                CardEffect::OnPlayPlaceOnCard { .. }
+                                | CardEffect::AfterWorkerPlaceOnCard { .. }
+                                | CardEffect::AfterWorkerGainFromCard { .. }
+                                | CardEffect::AfterRenovationRestockCard { .. }
+                                | CardEffect::CardEmptyTrigger { .. }
+                                | CardEffect::CardThresholdTrigger { .. }
+                                | CardEffect::EndGameScoreFromCard { .. }
+                                | CardEffect::OnPlayOccupationGainAllFromCard { .. }
+                                | CardEffect::StartRoundGainFromCard { .. }
+                                | CardEffect::FeedingPhaseGainFromCard { .. }
+                                | CardEffect::AfterHarvestPlaceOnCard { .. }
+                                | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
+                                | CardEffect::AfterWorkerPlowExtraFromCard { .. }
+                                | CardEffect::OnPlayPlaceFencesOnCard { .. }
+                                | CardEffect::BuildFenceFreeFromCard { .. }
+                                | CardEffect::StartRoundCardChoice { .. }
+                                | CardEffect::AfterCardPlayGainFromCard { .. }
+                                | CardEffect::AfterMajorImprovementPlaceOnCard { .. }
+                                | CardEffect::AfterAnyWorkerPlaceOnCard { .. }
+                                | CardEffect::MajorImprovementFreeFromCard { .. }
+                                | CardEffect::AfterRoomBuildPlaceOnCard { .. }
+                                | CardEffect::BeforeCookingImprovementMoveFromCard { .. }
+                                | CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+                                | CardEffect::FeedingPhaseGainPerCardCounter { .. }
+                                | CardEffect::GrowFamilyNoRoom
+                                | CardEffect::MoveAllCardCounterToSupply { .. }
+                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                            };
     }
     Some(value)
 }

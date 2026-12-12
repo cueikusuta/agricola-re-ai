@@ -24,12 +24,24 @@ mod harvest;
 use harvest::*;
 mod round;
 use round::*;
+mod counters;
+use counters::*;
+#[cfg(test)]
+mod counter_card_tests;
 mod dispatch;
 pub use dispatch::{
-    dispatch_after_clay_construction, dispatch_after_harvest_bake, dispatch_after_harvest_complete,
-    dispatch_after_sow, dispatch_after_worker, dispatch_after_worker_with_board_context,
-    dispatch_after_worker_with_previous, dispatch_harvest_field, dispatch_play, dispatch_round_end,
-    dispatch_start_round, dispatch_work_phase_end, dispatch_work_phase_start,
+    dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
+    dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
+    dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
+    dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_worker,
+    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
+    dispatch_after_worker_with_board_context_and_accumulations,
+    dispatch_after_worker_with_previous, dispatch_harvest_field,
+    dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
+    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
+    dispatch_start_round_with_accumulations, dispatch_work_phase_end,
+    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
+    dispatch_work_phase_start_with_accumulations,
 };
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
@@ -264,6 +276,34 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
         CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
+        // Card counter effects — phase depends on trigger
+        CardEffect::OnPlayPlaceOnCard { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainFromCard { .. } => TriggerPhase::After,
+        CardEffect::AfterRenovationRestockCard { .. } => TriggerPhase::After,
+        CardEffect::CardEmptyTrigger { .. } => TriggerPhase::After,
+        CardEffect::CardThresholdTrigger { .. } => TriggerPhase::After,
+        CardEffect::EndGameScoreFromCard { .. } => TriggerPhase::After,
+        CardEffect::OnPlayOccupationGainAllFromCard { .. } => TriggerPhase::Replace,
+        CardEffect::StartRoundGainFromCard { .. } => TriggerPhase::After,
+        CardEffect::FeedingPhaseGainFromCard { .. } => TriggerPhase::After,
+        CardEffect::AfterHarvestPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPlowExtraFromCard { .. } => TriggerPhase::After,
+        CardEffect::OnPlayPlaceFencesOnCard { .. } => TriggerPhase::Before,
+        CardEffect::BuildFenceFreeFromCard { .. } => TriggerPhase::Replace,
+        CardEffect::StartRoundCardChoice { .. } => TriggerPhase::After,
+        CardEffect::AfterCardPlayGainFromCard { .. } => TriggerPhase::After,
+        CardEffect::AfterMajorImprovementPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::AfterAnyWorkerPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::MajorImprovementFreeFromCard { .. } => TriggerPhase::After,
+        CardEffect::AfterRoomBuildPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::BeforeCookingImprovementMoveFromCard { .. } => TriggerPhase::After,
+        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::FeedingPhaseGainPerCardCounter { .. } => TriggerPhase::After,
+        CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
+        CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
+        CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
     }
 }
 
@@ -271,6 +311,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 pub struct DispatchContext<'a> {
     pub card_set: &'a CardSet,
     pub player: &'a mut Player,
+    pub card_accumulations: &'a mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
     pub cards: &'a mut crate::cards::CardState,
     pub improvement_market: &'a mut Vec<crate::model::Improvement>,
     pub delayed_well: &'a mut BTreeMap<u8, Vec<usize>>,
@@ -638,6 +679,7 @@ fn resolve_phase_scan(
             let mut exec_ctx = DispatchContext {
                 card_set: ctx.card_set,
                 player: ctx.player,
+                card_accumulations: ctx.card_accumulations,
                 cards: ctx.cards,
                 improvement_market: ctx.improvement_market,
                 delayed_well: ctx.delayed_well,

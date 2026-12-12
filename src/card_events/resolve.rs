@@ -867,5 +867,179 @@ pub(super) fn resolve_effect(
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
         }
+        // Card counter effects
+        CardEffect::OnPlayPlaceOnCard { good, amount } => {
+            handle_on_play_place_on_card(ctx, player, card_id, good, *amount)?
+        }
+        CardEffect::AfterWorkerPlaceOnCard {
+            space,
+            good,
+            amount,
+        } => handle_after_worker_place_on_card(
+            ctx,
+            player,
+            card_id,
+            *space,
+            good,
+            *amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerGainFromCard {
+            space,
+            good,
+            amount,
+        } => handle_after_worker_gain_from_card(
+            ctx,
+            player,
+            card_id,
+            *space,
+            good,
+            *amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterRenovationRestockCard { good, refill_to } => {
+            handle_after_renovation_restock_card(ctx, player, card_id, good, *refill_to)?
+        }
+        CardEffect::CardEmptyTrigger { good, effect } => {
+            handle_card_empty_trigger(ctx, player, card_id, good, effect, trigger_data)?
+        }
+        CardEffect::CardThresholdTrigger {
+            good,
+            threshold,
+            effect,
+        } => handle_card_threshold_trigger(
+            ctx,
+            player,
+            card_id,
+            good,
+            *threshold,
+            effect,
+            trigger_data,
+        )?,
+        CardEffect::EndGameScoreFromCard {
+            good,
+            exclude_counts,
+            points_per,
+        } => handle_end_game_score_from_card(
+            ctx,
+            player,
+            card_id,
+            good,
+            exclude_counts,
+            *points_per,
+        )?,
+        CardEffect::OnPlayOccupationGainAllFromCard { good } => {
+            handle_on_play_occupation_gain_all_from_card(ctx, player, card_id, good)?
+        }
+        CardEffect::StartRoundGainFromCard {
+            good,
+            amount,
+            condition,
+        } => handle_start_round_gain_from_card(ctx, player, card_id, good, *amount, *condition)?,
+        CardEffect::FeedingPhaseGainFromCard { good } => {
+            handle_feeding_phase_gain_from_card(ctx, player, card_id, good)?
+        }
+        CardEffect::AfterHarvestPlaceOnCard {
+            good,
+            amount,
+            optional,
+        } => handle_after_harvest_place_on_card(ctx, player, card_id, good, *amount, *optional)?,
+        CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => {
+            handle_on_play_place_field_tiles_on_card(ctx, player, card_id, *amount)?
+        }
+        CardEffect::AfterWorkerPlowExtraFromCard { space, max } => {
+            handle_after_worker_plow_extra_from_card(
+                ctx,
+                player,
+                card_id,
+                *space,
+                *max,
+                trigger_data,
+            )?
+        }
+        CardEffect::OnPlayPlaceFencesOnCard { amount } => {
+            handle_on_play_place_fences_on_card(ctx, player, card_id, *amount)?
+        }
+        CardEffect::BuildFenceFreeFromCard { max } => {
+            handle_build_fence_free_from_card(ctx, player, card_id, *max, trigger_data)?
+        }
+        CardEffect::StartRoundCardChoice {
+            food_move_amount,
+            food_discard_amount,
+        } => handle_start_round_card_choice(
+            ctx,
+            player,
+            card_id,
+            *food_move_amount,
+            *food_discard_amount,
+        )?,
+        CardEffect::AfterCardPlayGainFromCard { .. } => EffectResult::Resolved,
+        CardEffect::GrowFamilyNoRoom
+        | CardEffect::MoveAllCardCounterToSupply { .. }
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectResult::Resolved,
+        CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
+            handle_after_major_improvement_place_on_card(
+                ctx,
+                player,
+                card_id,
+                good,
+                *amount,
+                trigger_data,
+            )?
+        }
+        CardEffect::AfterAnyWorkerPlaceOnCard {
+            good,
+            amount,
+            until_round,
+        } => handle_after_any_worker_place_on_card(
+            ctx,
+            player,
+            card_id,
+            good,
+            *amount,
+            *until_round,
+            trigger_data,
+        )?,
+        CardEffect::MajorImprovementFreeFromCard { food_amount } => {
+            handle_major_improvement_free_from_card(
+                ctx,
+                player,
+                card_id,
+                *food_amount,
+                trigger_data,
+            )?
+        }
+        CardEffect::AfterRoomBuildPlaceOnCard { good, amount } => {
+            handle_after_room_build_place_on_card(
+                ctx,
+                player,
+                card_id,
+                good,
+                *amount,
+                trigger_data,
+            )?
+        }
+        CardEffect::BeforeCookingImprovementMoveFromCard { max } => {
+            handle_before_cooking_improvement_move_from_card(
+                ctx,
+                player,
+                card_id,
+                *max,
+                trigger_data,
+            )?
+        }
+        CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } => {
+            handle_after_any_improvement_place_on_card(
+                ctx,
+                player,
+                card_id,
+                good,
+                *amount,
+                trigger_data,
+            )?
+        }
+        CardEffect::FeedingPhaseGainPerCardCounter { from, to } => {
+            handle_feeding_phase_gain_per_card_counter(ctx, player, card_id, from, to)?
+        }
     })
 }

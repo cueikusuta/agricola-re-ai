@@ -23,6 +23,7 @@ mod band_b;
 mod band_c;
 mod band_d;
 mod band_e;
+mod counter_cards;
 mod presets;
 
 pub use after_worker_space::*;
@@ -32,6 +33,7 @@ pub use band_b::*;
 pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
+pub use counter_cards::*;
 pub use presets::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1313,6 +1315,157 @@ pub enum CardEffect {
     OnPlayGainChoice {
         options: Vec<(Good, u32)>,
     },
+    /// Place a single-type counter (food, wood, clay, reed, stone) on this card
+    /// when the card is played. Uses `card_accumulations` ledger.
+    OnPlayPlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
+    /// Place a counter on this card each time a specific worker space is used.
+    /// The counter comes from the general supply (not the player's supply).
+    AfterWorkerPlaceOnCard {
+        space: Space,
+        good: Good,
+        amount: u32,
+    },
+    /// Gain a counter from this card each time a specific worker space is used.
+    /// The counter is moved from the card to the player's supply.
+    AfterWorkerGainFromCard {
+        space: Space,
+        good: Good,
+        amount: u32,
+    },
+    /// Restock a counter on this card to a target amount when a renovation occurs.
+    AfterRenovationRestockCard {
+        good: Good,
+        refill_to: u32,
+    },
+    /// Trigger an effect when a specific counter on this card reaches zero.
+    /// The nested effect is executed once per game when the counter becomes empty.
+    CardEmptyTrigger {
+        good: Good,
+        effect: Box<CardEffect>,
+    },
+    /// Trigger an effect when a specific counter on this card reaches a threshold.
+    /// The nested effect is executed each time the threshold is reached.
+    CardThresholdTrigger {
+        good: Good,
+        threshold: u32,
+        effect: Box<CardEffect>,
+    },
+    /// Score points at end of game based on a counter on this card.
+    /// Excludes specific counts (e.g., 1st, 4th, 7th, 10th wood for E038).
+    EndGameScoreFromCard {
+        good: Good,
+        exclude_counts: Vec<u32>,
+        points_per: u32,
+    },
+    /// Before playing an occupation, gain all of a specific counter from this card.
+    OnPlayOccupationGainAllFromCard {
+        good: Good,
+    },
+    /// Gain a counter from this card at the start of each round (with conditions).
+    StartRoundGainFromCard {
+        good: Good,
+        amount: u32,
+        condition: RoundStartCardCondition,
+    },
+    /// Gain a counter from this card at each feeding phase.
+    FeedingPhaseGainFromCard {
+        good: Good,
+    },
+    /// E110 歯医者 (Dentist): at each feeding phase, gain 1 of `to` per 1 of
+    /// `from` on this card (the `from` counter itself stays on the card).
+    FeedingPhaseGainPerCardCounter {
+        from: Good,
+        to: Good,
+    },
+    /// Place a counter on this card at the start of each harvest (optional).
+    AfterHarvestPlaceOnCard {
+        good: Good,
+        amount: u32,
+        optional: bool,
+    },
+    /// Place field tiles on this card when played.
+    OnPlayPlaceFieldTilesOnCard {
+        amount: u32,
+    },
+    /// Plow additional fields from field tiles on this card when using a space.
+    AfterWorkerPlowExtraFromCard {
+        space: Space,
+        max: u32,
+    },
+    /// Place fence materials on this card when played (from player's supply).
+    OnPlayPlaceFencesOnCard {
+        amount: u32,
+    },
+    /// When building fences, consume fence materials from this card for free.
+    BuildFenceFreeFromCard {
+        max: u32,
+    },
+    /// Complex choice at round start: move food to card or discard from card,
+    /// then gain a building resource type not currently held.
+    StartRoundCardChoice {
+        food_move_amount: u32,
+        food_discard_amount: u32,
+    },
+    /// D118 唐変木 (Bonehead): each time the owner plays a card from hand
+    /// (this card included, per the printed effect), gain `amount` of `good`
+    /// from this card.
+    AfterCardPlayGainFromCard {
+        good: Good,
+        amount: u32,
+    },
+    /// C115 種まき人 (Sower): each time the owner builds a major improvement,
+    /// place `amount` of `good` on this card from the general supply.
+    AfterMajorImprovementPlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
+    /// D158 マメな会計士 (Bean Counter): each time the owner uses an action
+    /// space, place `amount` of `good` on this card.
+    AfterAnyWorkerPlaceOnCard {
+        good: Good,
+        amount: u32,
+        until_round: Option<u8>,
+    },
+    /// E027 貯金箱 (Piggy Bank): when the owner builds a major improvement,
+    /// discard `food_amount` food from this card to build it for free.
+    MajorImprovementFreeFromCard {
+        food_amount: u32,
+    },
+    /// E052 小部屋 (Cubbyhole): each time the owner builds rooms, place
+    /// `amount` of `good` on this card per room built.
+    AfterRoomBuildPlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
+    /// C075 薪 (Firewood): before the owner builds a cooking improvement
+    /// (fireplace, cooking hearth or kiln), move up to `max` wood from this
+    /// card to the owner's supply.
+    BeforeCookingImprovementMoveFromCard {
+        max: u32,
+    },
+    /// E031 室内装飾品 (Upholstery): each time the owner plays or builds an
+    /// improvement, place `amount` of `good` on this card.
+    AfterAnyImprovementPlaceOnCard {
+        good: Good,
+        amount: u32,
+        points_per: u32,
+    },
+    /// Nested effect of `CardEmptyTrigger`: grow the family by one member
+    /// without needing a free room (B021 干し草小屋).
+    GrowFamilyNoRoom,
+    /// Nested effect of `CardThresholdTrigger`: move the whole counter of
+    /// `good` from this card to the owner's supply (D158 マメな会計士).
+    MoveAllCardCounterToSupply {
+        good: Good,
+    },
+    /// Nested effect of `CardThresholdTrigger`: exchange the whole counter of
+    /// `good` on this card for one boar kept on this card (C148 泥だらけの入居者).
+    ExchangeCardCounterForBoarOnCard {
+        good: Good,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1742,8 +1895,57 @@ impl CardEffect {
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
+            CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
+            CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
+            CardEffect::AfterWorkerGainFromCard { .. } => "after_worker_gain_from_card",
+            CardEffect::AfterRenovationRestockCard { .. } => "after_renovation_restock_card",
+            CardEffect::CardEmptyTrigger { .. } => "card_empty_trigger",
+            CardEffect::CardThresholdTrigger { .. } => "card_threshold_trigger",
+            CardEffect::EndGameScoreFromCard { .. } => "end_game_score_from_card",
+            CardEffect::OnPlayOccupationGainAllFromCard { .. } => {
+                "on_play_occupation_gain_all_from_card"
+            }
+            CardEffect::StartRoundGainFromCard { .. } => "start_round_gain_from_card",
+            CardEffect::FeedingPhaseGainFromCard { .. } => "feeding_phase_gain_from_card",
+            CardEffect::FeedingPhaseGainPerCardCounter { .. } => {
+                "feeding_phase_gain_per_card_counter"
+            }
+            CardEffect::AfterHarvestPlaceOnCard { .. } => "after_harvest_place_on_card",
+            CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => "on_play_place_field_tiles_on_card",
+            CardEffect::AfterWorkerPlowExtraFromCard { .. } => "after_worker_plow_extra_from_card",
+            CardEffect::OnPlayPlaceFencesOnCard { .. } => "on_play_place_fences_on_card",
+            CardEffect::BuildFenceFreeFromCard { .. } => "build_fence_free_from_card",
+            CardEffect::StartRoundCardChoice { .. } => "start_round_card_choice",
+            CardEffect::AfterCardPlayGainFromCard { .. } => "after_card_play_gain_from_card",
+            CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
+                "after_major_improvement_place_on_card"
+            }
+            CardEffect::AfterAnyWorkerPlaceOnCard { .. } => "after_any_worker_place_on_card",
+            CardEffect::MajorImprovementFreeFromCard { .. } => "major_improvement_free_from_card",
+            CardEffect::AfterRoomBuildPlaceOnCard { .. } => "after_room_build_place_on_card",
+            CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
+                "before_cooking_improvement_move_from_card"
+            }
+            CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
+                "after_any_improvement_place_on_card"
+            }
+            CardEffect::GrowFamilyNoRoom => "grow_family_no_room",
+            CardEffect::MoveAllCardCounterToSupply { .. } => "move_all_card_counter_to_supply",
+            CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
+                "exchange_card_counter_for_boar_on_card"
+            }
         }
     }
+}
+
+/// Condition for StartRoundGainFromCard effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundStartCardCondition {
+    /// No condition - always trigger.
+    None,
+    /// Only trigger if the player is last in turn order.
+    LastInTurnOrder,
 }
 
 /// Where a card-driven free stable build (A001 雨除け / C002 厩 /
@@ -2506,6 +2708,40 @@ impl CardSet {
                         CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
                             *give_amount
                         }
+                        CardEffect::OnPlayPlaceOnCard { amount, .. }
+                        | CardEffect::AfterWorkerPlaceOnCard { amount, .. }
+                        | CardEffect::AfterWorkerGainFromCard { amount, .. }
+                        | CardEffect::AfterRenovationRestockCard {
+                            refill_to: amount, ..
+                        }
+                        | CardEffect::StartRoundGainFromCard { amount, .. }
+                        | CardEffect::AfterHarvestPlaceOnCard { amount, .. }
+                        | CardEffect::OnPlayPlaceFieldTilesOnCard { amount }
+                        | CardEffect::AfterWorkerPlowExtraFromCard { max: amount, .. }
+                        | CardEffect::OnPlayPlaceFencesOnCard { amount }
+                        | CardEffect::BuildFenceFreeFromCard { max: amount, .. }
+                        | CardEffect::StartRoundCardChoice {
+                            food_move_amount: amount,
+                            ..
+                        }
+                        | CardEffect::AfterCardPlayGainFromCard { amount, .. }
+                        | CardEffect::AfterMajorImprovementPlaceOnCard { amount, .. }
+                        | CardEffect::AfterAnyWorkerPlaceOnCard { amount, .. }
+                        | CardEffect::MajorImprovementFreeFromCard {
+                            food_amount: amount,
+                        }
+                        | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
+                        | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
+                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. } => *amount,
+                        CardEffect::CardEmptyTrigger { .. }
+                        | CardEffect::CardThresholdTrigger { .. }
+                        | CardEffect::EndGameScoreFromCard { .. }
+                        | CardEffect::OnPlayOccupationGainAllFromCard { .. }
+                        | CardEffect::FeedingPhaseGainFromCard { .. }
+                        | CardEffect::FeedingPhaseGainPerCardCounter { .. }
+                        | CardEffect::GrowFamilyNoRoom
+                        | CardEffect::MoveAllCardCounterToSupply { .. }
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -5302,7 +5538,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 16] = [
+        let count_independent: [Vec<CardDefinition>; 20] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5330,6 +5566,12 @@ mod p1_2_repro_tests {
             // Common animal-holding infrastructure (see card_animal_hold) —
             // mirrors build_default_registry's independent_cards collection.
             verified_animal_holding_cards(),
+            // On-card counter accumulation/refill/spend cards (PR #709) —
+            // mirrors build_default_registry's independent_cards collection.
+            verified_band_b_counter_cards(),
+            verified_band_c_counter_cards(),
+            verified_band_d_counter_cards(),
+            verified_band_e_counter_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {

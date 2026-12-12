@@ -43,13 +43,20 @@ WIKI_SOURCES = {"wiki_verified", "wiki_literature"}
 # 2026-11-15: 台帳スキームで採用する監査カテゴリ
 VERIFICATION_CATEGORIES = {"simple", "multiplayer_effect", "complex", "unresolved"}
 LITERATURE_RESOLUTIONS = {"resolved", "unresolved", "not_applicable"}
+# 2026-12-11（#115）: 「未照合」を 2 種類に分ける記録列。
+#   preliminary = 自動一次分類から引き継いだだけで、人手の照合記録が無い
+#   reviewed    = 監査者が何らかの出典（公式または認められた二次資料）に当たった
+# preliminary の行は review_status=unverified 固定。
+REVIEW_ORIGINS = {"preliminary", "reviewed"}
 AUDIT_FIELDS = (
     "card_id", "card_type_normalized", "eligible_at_2", "eligible_at_3",
     "eligible_at_4", "review_status", "reference_type",
     "primary_reference_id", "primary_reference_url", "source_language",
     "ruleset_version", "reviewed_by", "reviewed_on", "review_note",
-    # 以下はスキーム拡張設計で追加予定（現行では任意）
+    # 2026-11-15 に設計し、台帳へ実装済みの拡張列
     "verification_category", "source_summary_ja", "literature_resolution", "checklist_issue_url",
+    # 2026-12-11（#115）: 行の由来
+    "review_origin",
 )
 DEFAULT_SAMPLE_SIZE = 12
 # Records the independent review already flagged as risky (Issue #115).
@@ -135,6 +142,9 @@ def review_ledger(
         str(n): {"occupation": 0, "minor_improvement": 0} for n in (2, 3, 4)
     }
     verification_category_counts: Counter[str] = Counter()
+    literature_counts: Counter[str] = Counter()
+    origin_counts: Counter[str] = Counter()
+    audited_count = 0
     for row_number, row in enumerate(preliminary, 2):
         card_id = row.get("card_id", "")
         deck = row.get("deck", "")
@@ -191,21 +201,67 @@ def review_ledger(
                 fail("provenance", f"{card_id}: unresolved category requires unresolved literature_resolution")
             if not re.match(r"^https://", checklist_issue_url):
                 fail("provenance", f"{card_id}: unresolved category requires checklist_issue_url")
-        elif checklist_issue_url:
-            fail("provenance", f"{card_id}: checklist_issue_url is only valid for unresolved category")
+        elif checklist_issue_url and literature_resolution != "unresolved":
+            # 2026-12-11（#115）: チェックリスト行きの論点が残っている間は、
+            # 分類が complex / multiplayer_effect でも Issue URL を持ってよい
+            # （docs/card-catalog-audit-method.md の表は unresolved で「必須」と
+            # 定めるだけで、他区分での保持を禁じていない）。禁じるのは
+            # 文献照合が済んだのに URL が残る「宙に浮いた参照」だけ。
+            fail(
+                "provenance",
+                f"{card_id}: checklist_issue_url needs literature_resolution=unresolved",
+            )
+        origin = row.get("review_origin", "")
+        origin_counts[origin] += 1
+        if origin not in REVIEW_ORIGINS:
+            fail("provenance", f"{card_id}: unknown review_origin {origin!r}")
+        if origin == "preliminary" and status != "unverified":
+            fail(
+                "provenance",
+                f"{card_id}: preliminary origin cannot be {status} without a review record",
+            )
+        if origin == "reviewed":
+            audited_count += 1
+        if literature_resolution:
+            literature_counts[literature_resolution] += 1
         if vcat:
             if vcat not in VERIFICATION_CATEGORIES:
                 fail("provenance", f"{card_id}: unknown verification_category {vcat!r}")
             verification_category_counts[vcat] += 1
-            # カテゴリと reference_type の整合性チェック
-            if vcat == "simple" and reference not in {"wiki_verified"}:
-                fail("provenance", f"{card_id}: simple category requires wiki_verified reference")
-            if vcat == "multiplayer_effect" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
-                fail("provenance", f"{card_id}: multiplayer_effect category requires official or wiki_literature reference")
-            if vcat == "complex" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
-                fail("provenance", f"{card_id}: complex category requires official or wiki_literature reference")
-            if vcat == "unresolved" and status != "unverified":
-                fail("provenance", f"{card_id}: unresolved category must have unverified status")
+            if vcat in {"simple", "multiplayer_effect", "complex"} and not row.get(
+                "source_summary_ja", ""
+            ).strip():
+                fail("provenance", f"{card_id}: {vcat} category requires source_summary_ja")
+            if vcat == "simple" and literature_resolution not in {
+                "",
+                "not_applicable",
+            }:
+                fail(
+                    "provenance",
+                    f"{card_id}: simple category must use literature_resolution=not_applicable",
+                )
+            if vcat == "unresolved" and literature_resolution == "resolved":
+                fail(
+                    "provenance",
+                    f"{card_id}: unresolved category cannot be literature_resolution=resolved",
+                )
+            # カテゴリと reference_type の整合性チェック。
+            # 2026-12-11（#115）: これは「その出典で verified を支えられるか」の
+            # 検査であって、分類ラベル自体を縛るものではない。ブロッカー台帳の
+            # 6 枚は二次資料しか無いまま区分だけ決まっている（unverified）し、
+            # reviewed-needs-official は定義上まだ公式出典を持たない。
+            if status == "verified":
+                if vcat == "simple" and reference not in {"wiki_verified"}:
+                    fail("provenance", f"{card_id}: simple category requires wiki_verified reference")
+                if vcat == "multiplayer_effect" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
+                    fail("provenance", f"{card_id}: multiplayer_effect category requires official or wiki_literature reference")
+                if vcat == "complex" and reference not in {"official_print", "official_pdf", "official_other", "wiki_literature"}:
+                    fail("provenance", f"{card_id}: complex category requires official or wiki_literature reference")
+            # `unresolved` は人間への問いなので、問いが残っている間は verified にしない。
+            if vcat == "unresolved" and status == "verified":
+                fail("provenance", f"{card_id}: unresolved category cannot be verified")
+        elif status in {"verified", "reviewed-needs-official"}:
+            fail("provenance", f"{card_id}: {status} row requires verification_category")
         flags = {}
         for n in (2, 3, 4):
             key = f"eligible_at_{n}"
@@ -331,7 +387,32 @@ def review_ledger(
         "deck_counts": dict(sorted(deck_counts.items())),
         "review_status_counts": dict(sorted(verified_count.items())),
         "reference_type_counts": dict(sorted(reference_counts.items())),
+        "review_origin_counts": dict(sorted(origin_counts.items())),
         "verification_category_counts": dict(sorted(verification_category_counts.items())),
+        "literature_resolution_counts": dict(sorted(literature_counts.items())),
+        # 「構造検証済み」と「公式照合済み」を別の分母で示す（#115 受入条件）。
+        # audited_share は人が何らかの出典に当たった行の割合であり、
+        # 公式照合の完了率ではない。
+        "coverage": {
+            "rows": len(audit),
+            "structure_validated": max(0, len(audit) - structural_errors),
+            "structure_validated_share": round(
+                max(0, len(audit) - structural_errors) / len(audit), 4
+            )
+            if audit
+            else 0.0,
+            "audited_rows": audited_count,
+            "audited_share": round(audited_count / len(audit), 4) if audit else 0.0,
+            "verified_rows": valid_verified_count,
+            "verified_share": round(valid_verified_count / len(audit), 4)
+            if audit
+            else 0.0,
+            "note": (
+                "structure_validated は列挙値・ID・必須列の検査を通過した行、"
+                "audited は review_origin=reviewed の行（公式照合の完了ではない）、"
+                "verified は出典・人数適格が揃った行。"
+            ),
+        },
         "structure_validation": {
             "ok": structural_errors == 0 and len(audit) == len(preliminary),
             "row_count": len(audit),
@@ -392,6 +473,7 @@ def main() -> int:
             "primary_reference_id", "primary_reference_url", "source_language",
             "ruleset_version", "reviewed_by", "reviewed_on", "review_note",
             "verification_category", "source_summary_ja", "literature_resolution", "checklist_issue_url",
+            "review_origin",
         }
         actually_missing = required_fields - set(audit[0]) if audit else required_fields
         if actually_missing:
