@@ -73,14 +73,14 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "end_game_scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": -1,
+            "points": -1,
             "per_resource": "wood"
           }
         },
@@ -88,7 +88,7 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": -1,
+            "points": -1,
             "per_resource": "stone"
           }
         }
@@ -106,17 +106,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 資材の任意破棄禁止制約（forbid_discard: wood/stone、コスト支払いは可）および終了時の個人ストック木・石1個につき-1点計算が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E124-normal",
       "E124-scoring"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に木2・石2獲得。木と石は任意破棄不可（コストとしての支払いは可）。ゲーム終了時、個人ストックに残る木・石1個につき-1点。残課題は語彙・基盤不足のみ。"
+    "implementation_status": "tested",
+    "notes": "印刷カード（agricola.cloudfree.jp ?p=2629）と本仕様は一致: プレイ時に木2・石2を獲得し、得点計算時に自分のストックの木・石1個につき-1点。main では CardEffect::OnPlayGain(wood 2) + OnPlayGain(stone 2) + ScoreBonusRule::WoodStoneSupplyPenalty として実装（src/cards/band_e.rs、採点は src/cards/mod.rs の end_game_bonus_for_definitions）。木・石の任意破棄禁止はエンジンに対応機構が無く（物資が供給から出るのはコスト支払いのみ）、違反経路が存在しないため状態を持たない。PR #506 から移植。シナリオ: tests/card_scenarios/band_e.rs (e124_*)。"
   }
 }

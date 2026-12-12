@@ -471,6 +471,94 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
     Ok(EffectResult::Resolved)
 }
 
+// C084 ライ麦飼料 (Perennial Rye) family (A084/C084/D167): at the end of a
+// round WITHOUT a harvest, the owner may pay `grain` grain to breed exactly
+// one eligible species (1 offspring). This is NOT a breeding phase: nothing
+// here goes through the harvest breeding plan machinery and no
+// breeding-phase trigger can fire from it. The condition scan already gated
+// the site to `EventKind::RoundEnd` + a non-harvest round; this handler
+// re-checks both for the chosen-order executor parity, then applies the
+// shared `breeding::special_breed_one` helper (eligibility = same-species
+// >= 2 plus room for one more; species picked in sheep -> boar -> cattle
+// order; grain from the supply, plus field grain only when the card allows
+// it). A failed payment or no eligible species is a silent no-op — the
+// round-end dispatcher cannot represent a player decision, so the card's
+// printed "may" is resolved greedily (breed when able), exactly like every
+// other round-boundary effect in the engine.
+pub(super) fn handle_special_breed(
+    ctx: &mut DispatchContext<'_>,
+    grain: u32,
+    allow_field_grain: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
+    Ok(EffectResult::Resolved)
+}
+
+// A054 信用貸し (Credit): at the end of each round WITHOUT a harvest,
+// pay `amount` food or take one begging marker when the stock cannot
+// cover it (spec `otherwise: begging_marker`; the payment is forced, so
+// no decision is needed and the round-end dispatcher resolves it, the
+// same greedy rule every round-boundary effect uses). The condition
+// scan already gated the site to `EventKind::RoundEnd` + a non-harvest
+// round; re-checked here for chosen-order executor parity.
+pub(super) fn handle_round_end_pay_food_or_begging(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    if p.supply.food >= amount {
+        p.supply.pay(Good::Food, amount)?;
+    } else {
+        p.begging += 1;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// A033 新しい土地 (Big Country) / B033 暖炉 (Mantlepiece): on play, gain
+// `points_per_round` bonus points per complete round that has not started yet
+// (`cards::remaining_rounds(round) = 14 - round`; current round excluded).
+// Points accumulate in `Player::bonus_points` (B132 precedent) and count at
+// final scoring; printed card points stay in `card_points`.
+pub(super) fn handle_on_play_gain_points_per_remaining_round(
+    ctx: &mut DispatchContext<'_>,
+    points_per_round: u32,
+    round: u8,
+) -> Result<EffectResult, String> {
+    let remaining_rounds = crate::cards::remaining_rounds(round);
+    let gain = points_per_round
+        .checked_mul(u32::from(remaining_rounds))
+        .ok_or("bonus points overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .bonus_points
+        .checked_add(i32::try_from(gain).map_err(|_| "bonus points overflow")?)
+        .ok_or("bonus points overflow")?;
+    p.bonus_points = next;
+    Ok(EffectResult::Resolved)
+}
+
+// A020 畝立て鋤 (Double-Turn Plow): plow UP TO `fields` fields,
+// stopping when no legal cell remains (「畑2つまで耕せる」). The
+// exact-placement sibling (`auto_plow_fields`) fails instead when the
+// farm runs out of legal cells; this card's printed "up to" keeps the
+// play alive.
+pub(super) fn handle_on_play_plow_up_to_fields(
+    ctx: &mut DispatchContext<'_>,
+    fields: u32,
+    adjacent: bool,
+) -> Result<EffectResult, String> {
+    crate::engine::auto_plow_up_to_fields(ctx.player, fields, adjacent)?;
+    Ok(EffectResult::Resolved)
+}
+
 // B160 飲み屋の亭主 (Pub Owner): the end-of-work-phase gain. The condition
 // scan already gated the site to `EventKind::WorkPhaseEnd` and required
 // every listed space inside the round's used set (the handler threads the
@@ -757,4 +845,88 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
         .ok_or("resource overflow")?;
     ctx.player.supply.set(good, next);
     Ok(())
+}
+
+// --- Public Dispatcher Entry Points ---
+// Dispatch all phases for a card play action.
+//
+// Returns `Ok(Transition::Completed)` when the play's Replace/Before phases
+// fully resolved. A play-time interrupt (a choice in a card's Before phase)
+// canNOT be represented here — the cost/zone move prerequisites are already
+// mid-flight on the caller's working clone — so it is aborted with a precise
+// `Err` rather than silently dropping a `Transition::Paused` (Issue #268
+// R2-P0-2). Test-only probes pause via `dispatch_after_worker` instead; the
+// resume contract covers the post-work chain.
+// Only the newly played card's Replace/Before effects are resolved (prerequisites gate the play,
+// on-play gains/passives apply once). Already-played cards' effects are NOT re-fired.
+//
+// `is_improvement_action` indicates whether this play originates from a "Major or Minor
+// Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
+// action to play an improvement from your hand, you also get 3 food."). Only when true does
+// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
+// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
+// Lessons/ExtraLessons + PlayOccupation (occupation action).
+///
+/// Dispatch the field-gain event for `player`.
+///
+/// Fires once per field-gaining event after all field tiles in that event
+/// have been placed. `DispatchContext::fields_gained_this_event` is set to
+/// `fields_gained` so listening effects can grant per-tile rewards/costs
+/// (e.g. `custom(["count", "fields_gained_this_event"])`).
+///
+/// - The `FieldGained` site always fires (any field gain: plow or card-placed
+///   field/card field).
+/// - When `is_plow` is true, the `FieldPlowed` site fires too, so
+///   plow-only triggers (`after_field_plowed`, E164) can distinguish plowing
+///   from non-plowing field gains (`after_field_gained`, D104).
+///
+/// Returns `Transition::Paused` if a listening effect requests a player
+/// decision (the generic PendingDecision channel); the engine resumes via
+/// `resolve_pending_and_resume`.
+pub fn dispatch_field_gained(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    fields_gained: u32,
+    is_plow: bool,
+    all_players: &[Player],
+) -> Result<Transition, String> {
+    ctx.fields_gained_this_event = fields_gained;
+    let trigger_data = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: std::collections::BTreeSet::new(),
+        site: EventKind::FieldGained,
+        event_kind: EventKind::FieldGained,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+    };
+    // All field gains (plow or card-placed) fire `after_field_gained`.
+    let mut result = resolve_phase(
+        ctx,
+        player,
+        TriggerPhase::After,
+        &trigger_data,
+        all_players,
+        false, // field-gain dispatch is not part of the post-work chain
+    )?;
+    if is_plow {
+        // Plowing also fires `after_field_plowed` for plow-only triggers.
+        let plowed_trigger = PhaseTriggerData {
+            site: EventKind::FieldPlowed,
+            event_kind: EventKind::FieldPlowed,
+            ..trigger_data
+        };
+        result = resolve_phase(
+            ctx,
+            player,
+            TriggerPhase::After,
+            &plowed_trigger,
+            all_players,
+            false,
+        )?;
+    }
+    Ok(result)
 }

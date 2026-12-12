@@ -484,6 +484,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
     let trigger = PhaseTriggerData {
         space: None,

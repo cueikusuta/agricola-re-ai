@@ -136,6 +136,12 @@ pub fn apply_on_play_effects_legacy(
                 }
                 crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
+                // A016 踏み粘土 (Rammed Clay): the continuous half is
+                // stamped here too, so this legacy path matches the
+                // engine path and `handle_passive`.
+                crate::cards::PassiveRule::FenceMaterialSubstitution => {
+                    player.fence_material_substitution = true
+                }
                 crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
@@ -176,6 +182,11 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
+                // B033 / D050 / E155: continuous rules read live by
+                // the engine gates; Path 3 sets no player state.
+                crate::cards::PassiveRule::NoRenovation => {}
+                crate::cards::PassiveRule::BlockedRounds12to14 => {}
+                crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 => {}
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
@@ -475,6 +486,14 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     // accumulation-count rules.
                     crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                     | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    // D038 搾乳台: tiers reached at 1/3/5 cattle, highest
+                    // reached tier only (the same shared helper as the
+                    // dispatcher handler).
+                    crate::cards::HarvestFieldRule::CattleThresholds => {
+                        crate::cards::cattle_threshold_steps(
+                            player.animal_count(crate::model::Animal::Cattle),
+                        )
+                    }
                 };
                 let gain = multiplier
                     .checked_mul(*amount)

@@ -316,6 +316,13 @@ pub struct Player {
     pub has_homekeeper: bool,
     #[serde(default)]
     pub has_conservator: bool,
+    /// A016 踏み粘土 (Rammed Clay), continuous half: the owner may pay the
+    /// fence-building wood cost in clay instead. Derived from the played-card
+    /// definitions (the passive flag is stamped when the card is played), so
+    /// it is deliberately NOT part of [`PlayerHashMaterialV5`]: v5
+    /// `state_hash` values stay identical and legacy saves load with `false`.
+    #[serde(default)]
+    pub fence_material_substitution: bool,
     /// C013: first wooden-house renovation may skip clay and go straight to
     /// stone at a stone discount. `#[serde(default)]` keeps pre-C013 saves
     /// loadable; the field is deliberately excluded from `PlayerHashMaterialV5`
@@ -416,6 +423,19 @@ pub struct Player {
     /// Round numbers above 14 (the last round) are never stored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub round_space_deliveries: BTreeMap<u8, Vec<RoundSpaceDelivery>>,
+    /// Granted extra actions (e.g. A073 農業用肥料's "sow") the owner may
+    /// execute on a later turn without placing a worker. A card grants an
+    /// action when its trigger resolves; the store is consulted at execution
+    /// time and one entry is consumed per granted action.
+    ///
+    /// Serialization follows the `round_space_deliveries` pattern: skipped
+    /// when empty so existing saves keep byte-identical JSON, and the field
+    /// is deliberately NOT part of `PlayerHashMaterialV5` so LOG_VERSION=5
+    /// `state_hash` values stay stable for games that never grant an action.
+    /// The granted action's *effect* (supply/farm changes at execution) is
+    /// captured by `state_hash`, keeping save/load/replay reproducible.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_actions: Vec<GrantedAction>,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
@@ -506,6 +526,17 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// A single extra action a card has granted to a player. `kind` identifies
+/// the action (e.g. `"sow"`); `source_card` names the card that granted it
+/// (for traceability and per-source accounting). The actual payload (sow
+/// plantings) is supplied at execution time and validated against `can_sow`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct GrantedAction {
+    pub kind: String,
+    pub source_card: String,
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -543,6 +574,7 @@ impl Player {
             has_sleeping_corner: false,
             has_homekeeper: false,
             has_conservator: false,
+            fence_material_substitution: false,
             first_renovation_stone: None,
             renovation_reed_discount: 0,
             begging: 0,
@@ -563,6 +595,7 @@ impl Player {
             field_goods_before_final_harvest: None,
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
+            granted_actions: Vec::new(),
             card_animal_holdings: Vec::new(),
             feeding_phases_completed: 0,
             pasture_without_stable_bonus: 0,
@@ -2695,6 +2728,7 @@ impl Game {
                             previous_accumulations: None,
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
+                            fields_gained_this_event: 0,
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -2845,6 +2879,7 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        fields_gained_this_event: 0,
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -2973,6 +3008,7 @@ impl Game {
                         previous_accumulations: placement.map(|p| &p.accumulations),
                         previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
                         worker_ordinal: placement.map_or(0, |p| p.ordinal),
+                        fields_gained_this_event: 0,
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -3399,6 +3435,7 @@ impl Game {
                     previous_accumulations: placement.map(|p| &p.accumulations),
                     previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
                     worker_ordinal: placement.map_or(0, |p| p.ordinal),
+                    fields_gained_this_event: 0,
                 };
 
                 // Execute in chosen order

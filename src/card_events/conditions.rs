@@ -67,6 +67,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        #[cfg(test)]
+        CardEffect::FieldGainedProbe { .. } => {
+            trigger.site == EventKind::FieldGained || trigger.site == EventKind::FieldPlowed
+        }
         CardEffect::AfterWorkerGainIfUsed {
             space,
             required_space,
@@ -181,6 +185,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        // B134 名家録の編纂者 (Housebook Master): only the renovation that
+        // ends at the stone house qualifies (the wood->clay->stone ladder
+        // makes that once per game), and only inside the definition row's
+        // round range (rounds 1-11 / 12 / 13 partition the axis).
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,
@@ -190,9 +198,21 @@ pub(super) fn effect_condition_holds(
                 && player.house == crate::model::House::Stone
                 && (*min_round..=*max_round).contains(&round)
         }
+        // A120 レンガ大工: the same renovation gate plus the spec's negated
+        // `house_is: wood` condition (the house is no longer wooden after
+        // the event). A material change implies the new material is clay or
+        // stone, so the explicit negated gate documents the spec predicate
+        // instead of relying on the implication alone. Adding rooms to a
+        // clay house is not a renovation, so it never fires.
         CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
+        // A041 キッチンスライサー: a fireplace (Fireplace2/Fireplace3) present
+        // in the pre-action snapshot and gone now, with a cooking hearth
+        // (Hearth4/Hearth5) present now and absent before — the exact
+        // signature of a Fireplace -> Cooking Hearth upgrade. The site is the
+        // shared ClayConstruction scan; the identification lives here and in
+        // the handler so the gate can never disagree with the execution.
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)
         }
@@ -299,23 +319,42 @@ pub(super) fn effect_condition_holds(
         // room count exactly resolves; rows for other room counts grant
         // nothing (no double grant, no rounding).
         CardEffect::OnPlayGainIfRoomCount { rooms, .. } => player.rooms() == usize::from(*rooms),
-        // A135 家畜官: only the table row matching the owner's current
-        // remaining rounds (including current round) exactly resolves.
+        // A135 家畜官 and siblings: cumulative tier table evaluated against the
+        // shared `cards::remaining_rounds(ctx.round)` inside the handler.
+        CardEffect::OnPlayGainByRemainingRounds { .. } => trigger.site == EventKind::CardPlayed,
+        // A001/C002/E001: the fence/pasture-size restrictions live inside the
+        // scope (A001: one-cell pasture only) and the handler simply finds no
+        // legal site when the farm cannot take the stable, so the scan always
+        // reports the effect triggerable.
         CardEffect::OnPlayGainIfRemainingRounds {
             remaining_rounds, ..
         } => {
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
         }
-        // A001/C002/E001: the fence/pasture-size restrictions live inside the
-        // scope (A001: one-cell pasture only) and the handler simply finds no
-        // legal site when the farm cannot take the stable, so the scan always
-        // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
+        // t_8614b22b chapter: A020's up-to-2 plow is unconditional at
+        // play time; B033/E155 resolve at the CardPlayed site (the
+        // round window and remaining-round count are read in the
+        // handlers, which own the round); A054's payment gates to the
+        // non-harvest round-end (the SpecialBreed condition).
+        CardEffect::OnPlayPlowUpToFields { .. } => true,
+        CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::OnPlayGainIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        CardEffect::RoundEndPayFoodOrBegging { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         // A019/A044/A047/B020/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
         // 14 are dropped by the schedule helper), so the scan reports it
@@ -384,6 +423,27 @@ pub(super) fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // A073 農業用肥料: after any action that made >= n unused farmyard
+        // spaces used. The differential is read from the pre-action player
+        // snapshot threaded through `PhaseTriggerData::previous_player`.
+        CardEffect::AfterWorkerSpaceGrantSow { n } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    let became_used = crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player));
+                    became_used >= *n
+                })
+        }
+        // C048 農園: after any action that made at least one unused farmyard
+        // space used.
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player))
+                        >= 1
+                })
+        }
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -420,6 +480,7 @@ pub(super) fn effect_condition_holds(
         // On-play effects always trigger when played — condition holds immediately.
         CardEffect::OnPlayChoiceGain { .. } => true,
         CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
+        CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => true,
         CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
         // A006 納屋: whether any pair matches needs the owner's built majors,
         // which this scan does not carry; the handler performs the owned-pair
@@ -472,6 +533,10 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
         }
+        // C084 ライ麦飼料 family (A084/C084/D167): end of each round WITHOUT
+        // a harvest (e.g. R1,2,3,5,6,8,10,12 — the complement of
+        // HARVEST_ROUNDS). HARVEST_ROUNDS is read from the registry constant
+        // so the engine and this condition can never drift apart.
         CardEffect::SpecialBreed { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }

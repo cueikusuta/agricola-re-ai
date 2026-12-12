@@ -251,6 +251,12 @@ pub(super) fn handle_harvest_field_gain(
                 three_or_more
             }
         }
+        // D038 搾乳台: tiers reached at 1/3/5 cattle, highest reached tier
+        // only; the shared helper keeps this arm and the legacy projection
+        // (`cards::harvest_field_rewards`) identical.
+        crate::cards::HarvestFieldRule::CattleThresholds => {
+            crate::cards::cattle_threshold_steps(p.animal_count(Animal::Cattle))
+        }
     };
     let gain = multiplier
         .checked_mul(amount)

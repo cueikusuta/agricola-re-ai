@@ -678,6 +678,7 @@ fn a088_fence_wood_discount_and_unplayed() {
         s.must_apply(
             Space::Fencing,
             Detail::Fence {
+                clay_segments: 0,
                 pastures: vec![vec![2]],
             },
         );
@@ -692,6 +693,7 @@ fn a088_fence_wood_discount_and_unplayed() {
         s.must_apply(
             Space::Fencing,
             Detail::Fence {
+                clay_segments: 0,
                 pastures: vec![vec![2]],
             },
         );
@@ -708,6 +710,7 @@ fn a088_fence_wood_discount_and_unplayed() {
         s.must_apply(
             Space::Fencing,
             Detail::Fence {
+                clay_segments: 0,
                 pastures: vec![vec![2], vec![3]],
             },
         );

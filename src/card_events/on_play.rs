@@ -16,6 +16,25 @@ pub(super) fn handle_on_play_gain(
     Ok(EffectResult::Resolved)
 }
 
+/// テスト用: FieldGainedProbe のハンドラ。`DispatchContext::fields_gained_this_event`
+/// だけを `good` としてプレイヤー供給に加算し、フィールド獲得イベントの
+/// ディスパッチとイベント内獲得枚数がエフェクトに到達することを observable にする。
+#[cfg(test)]
+pub(super) fn handle_field_gained_probe(
+    ctx: &mut DispatchContext<'_>,
+    good: Good,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let amount = ctx.fields_gained_this_event;
+    let next = p
+        .supply
+        .get(good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // C006 石取り作業 (Stone Clearing): on play, place `amount` stones on each
 // of the owner's EMPTY fields. The stones are collected at the next field
 // phase (`cards::harvest_field_stones`); until then those fields count as
@@ -244,26 +263,22 @@ pub(super) fn handle_on_play_exchange(
     Ok(EffectResult::Resolved)
 }
 
-// A135 家畜官 (Animal Reeve): one table row of the on-play remaining-rounds
-// gain. The generic scan (effect_condition_holds) only routes the row whose
-// `remaining_rounds` matches the owner exactly (15 - round), so this handler
-// applies the gain unconditionally for the routed row and the other rows
-// never reach it.
-pub(super) fn handle_on_play_gain_if_remaining_rounds(
+// A135 家畜官 (Animal Reeve) and its printed siblings: one cumulative tier
+// table of goods for complete rounds that have not started yet
+// (`cards::remaining_rounds`). Only the highest reached threshold applies
+// (rows never stack); 0 is granted when below every threshold.
+pub(super) fn handle_on_play_gain_by_remaining_rounds(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
-    remaining_rounds: u8,
     good: &Good,
-    amount: u32,
+    rows: &[(u8, u32)],
 ) -> Result<EffectResult, String> {
+    let remaining = crate::cards::remaining_rounds(ctx.round);
+    let amount = crate::cards::remaining_rounds_gain(rows, remaining);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
     let p = &mut ctx.player;
-    // The condition scan already verified that 15 - round == remaining_rounds.
-    // We can assert this in debug builds for safety.
-    debug_assert_eq!(
-        15u8.saturating_sub(ctx.round),
-        remaining_rounds,
-        "handler must only run for the row matching the remaining rounds"
-    );
     let next = p
         .supply
         .get(*good)
@@ -341,6 +356,9 @@ pub(super) fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::RemainingRounds => {
+            u32::from(crate::cards::remaining_rounds(ctx.round))
+        }
     };
     let bonus = count
         .checked_mul(amount)
@@ -396,6 +414,10 @@ pub(super) fn handle_on_play_plow_field(
     vegetable_only: bool,
 ) -> Result<EffectResult, String> {
     let _placed = crate::engine::auto_plow_fields(ctx.player, fields, adjacent, vegetable_only)?;
+    // 畑獲得イベントを発火（on-play 耕耘も「耕す」獲得）。after_field_gained と
+    // after_field_plowed の両方をリスンするエフェクトが反応する。
+    let player = ctx.actor;
+    crate::card_events::dispatch_field_gained(ctx, player, fields, true, &[])?;
     // Budget is consumed by the caller; the placement itself is recorded by
     // the board mutation. Returning Resolved keeps the play chain atomic.
     Ok(EffectResult::Resolved)
@@ -455,6 +477,59 @@ pub(super) fn handle_on_play_build_pasture(
         crate::engine::build_free_single_cell_pasture(p, cell)?;
     }
     Ok(EffectResult::Resolved)
+}
+
+/// C008 植物性肥料 (Plant Fertilizer): on play, every field of the owner that
+/// holds exactly one good immediately gets one more good of the SAME type
+/// (BGA spec `add_good_to_single_good_fields`, `same_type: true`).
+///
+/// Scope decisions (recorded because the printed card leaves them to the
+/// rules): a field "holds exactly one good" when it carries a crop whose
+/// standing goods count is exactly 1 (`Tile::Field { crop: Some(_),
+/// remaining: 1 }`); fallow fields (`crop: None`) and fields holding 2+ goods
+/// are never touched. The added good is the field's own crop, so the tile's
+/// `remaining` counter rises by `amount` (the engine's per-field goods
+/// counter, the same one sowing writes and harvesting consumes). The owner's
+/// own farm is the only state read, so no player decision is needed and the
+/// hand-less `cards::apply_on_play_effects` projection applies the identical
+/// arithmetic.
+pub(super) fn handle_on_play_add_good_to_single_good_fields(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    add_good_to_single_good_fields(&mut ctx.player.farm, amount)?;
+    Ok(EffectResult::Resolved)
+}
+
+/// Shared C008 arithmetic: every field holding exactly one good gets `amount`
+/// more goods of its own crop. Fail-closed on per-field counter overflow so a
+/// corrupt save cannot silently wrap the goods count; a farm with no
+/// single-good field is a legal no-op (the spec's C008-zero contract case).
+pub(crate) fn add_good_to_single_good_fields(
+    farm: &mut [crate::model::Cell],
+    amount: u32,
+) -> Result<(), String> {
+    if amount == 0 {
+        return Ok(());
+    }
+    for cell in farm.iter_mut() {
+        if let Tile::Field {
+            crop: Some(_),
+            ref mut remaining,
+        } = cell.tile
+        {
+            if *remaining == 1 {
+                let grown = u32::from(*remaining)
+                    .checked_add(amount)
+                    .ok_or("plant fertilizer: field goods overflow")?;
+                if grown > u32::from(u8::MAX) {
+                    return Err("plant fertilizer: field goods exceed the per-field cap".into());
+                }
+                *remaining = grown as u8;
+            }
+        }
+    }
+    Ok(())
 }
 
 // B003 密造酒 (Moonshine): on play, take one occupation from the owner's hand
@@ -520,7 +595,8 @@ pub fn handle_moonshine(
         // Pass the drawn occupation to the left neighbour's hand.
         // In a 1-player game, there is no left neighbour; the card stays in hand.
         if num_players >= 2 {
-            let left = (actor + 1) % num_players;
+            let left = crate::card_zones::left_neighbor_seat(actor, num_players)
+                .expect("num_players >= 2 checked above");
             // Canonical zone move: hand -> left neighbour's hand (Issue #266).
             // Fail-closed: a card that vanished from the hand errors instead of
             // being silently dropped.
@@ -752,5 +828,29 @@ pub(super) fn handle_on_play_place_on_round_spaces(
         }
     }
     *ctx.player = player;
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_gain_if_remaining_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    remaining_rounds: u8,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    // The condition scan already verified that 15 - round == remaining_rounds.
+    // We can assert this in debug builds for safety.
+    debug_assert_eq!(
+        15u8.saturating_sub(ctx.round),
+        remaining_rounds,
+        "handler must only run for the row matching the remaining rounds"
+    );
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }

@@ -11,15 +11,34 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3227", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3227",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "food", "amount": 1 } ],
+    "cost": [
+      {
+        "good": "food",
+        "amount": 1
+      }
+    ],
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
@@ -48,14 +67,20 @@
       "notes": "When building fences on farm perimeter edges, may pay 2 wood from supply instead of fence pieces. Each 2 wood so paid gives 1 bonus point at scoring."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area"
+  },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B030-wood-fence", "B030-bonus-points"],
+    "test_case_ids": [
+      "B030-wood-fence",
+      "B030-bonus-points"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Cost: 1 food. 0 points. Effect: perimeter fence edges can use 2 wood instead of fence piece; each substitution = 1 bonus point. Requires fence edge geometry (perimeter vs interior)."
   }
 }

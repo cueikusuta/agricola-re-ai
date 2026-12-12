@@ -199,6 +199,7 @@ fn round_space_recovered_food_precedes_fence_or_sow_action() {
         let detail = if fence {
             Detail::Fence {
                 pastures: vec![vec![2]],
+                clay_segments: 0,
             }
         } else {
             Detail::Sow {

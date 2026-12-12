@@ -133,7 +133,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1 / BGA #168788）: ラウンド11以降になるまで家族を増やせない（R10まで制限、R11からは解禁。ただし他の全プレイヤーが家族を増やしていれば解除）。残課題はアクション禁止制約基盤不足のみ。"
   }
 }

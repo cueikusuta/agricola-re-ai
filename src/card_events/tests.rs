@@ -70,6 +70,7 @@ fn resolution_routes_preserve_special_cases() {
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
     let trigger = serde_json::from_value(serde_json::json!({
         "baked": false, "used_spaces": []
@@ -285,6 +286,7 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            fields_gained_this_event: 0,
         };
         // `_all_players` is unused by execute_chosen_triggers; pass an
         // empty slice to avoid aliasing the mutably-borrowed player.
@@ -6317,4 +6319,124 @@ fn c066_grain_five_capped() {
         "C066 grain=5 default: +1 grain only (5 -> 6), not +2"
     );
     assert!(pending.is_none());
+}
+
+// ---- field_gain_tests (PR #754 stack, formerly inline mod at end of monolith) ----
+use crate::cards::{card_set_for_game, CardEffect, PostPlayDestination};
+use crate::engine::{Action, Detail};
+use crate::model::{Config, Game};
+
+/// テスト用プローブカード。`after_field_gained` / `after_field_plowed` サイトで
+/// `fields_gained_this_event` 枚分の食料をプレイヤー供給に加算する。
+fn probe_card() -> CardDefinition {
+    CardDefinition {
+        id: "PROBE_FIELD".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::FieldGainedProbe { good: Good::Food }],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    }
+}
+
+/// プローブカードをプレイ済みにした 2 人ゲームを構築する。
+/// プローブ定義は `Game::with_cards` の検証後に `card_set` へ直接追加する
+///（検証対象の実カードに含めないため）。
+fn probe_game() -> Game {
+    let set = card_set_for_game(2, true);
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 42,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .expect("game setup");
+    game.public.active_player = 0;
+    game.public.start_player = 0;
+    let p = &mut game.public.players[0];
+    p.played_cards.push("PROBE_FIELD".into());
+    std::sync::Arc::make_mut(&mut game.card_set)
+        .definitions
+        .push(probe_card());
+    game
+}
+
+/// `dispatch_field_gained` が `fields_gained_this_event` をエフェクトにスレッドすること。
+/// (P0 プレイヤーはスタートプレイヤーで食料 2 から開始)
+#[test]
+fn dispatch_field_gained_threads_fields_gained_this_event() {
+    let mut game = probe_game();
+    game.dispatch_field_gained(0, 3, false)
+        .expect("dispatch ok");
+    let p = &game.public.players[0];
+    assert_eq!(
+        p.supply.get(Good::Food),
+        5,
+        "開始食料 2 + fields_gained_this_event=3 = 5"
+    );
+}
+
+/// 1 枚耕耘 → after_field_gained と after_field_plowed の両方が発火し、
+/// 両方をリスンするプローブが 2 枚分獲得すること。
+/// (P0 プレイヤーはスタートプレイヤーで食料 2 から開始)
+#[test]
+fn dispatch_field_gained_plow_fires_both_sites() {
+    let mut game = probe_game();
+    game.apply(Action {
+        space: Space::Farmland,
+        detail: Detail::Plow { cell: 2 },
+    })
+    .expect("plow applies");
+    let p = &game.public.players[0];
+    assert_eq!(
+        p.supply.get(Good::Food),
+        4,
+        "開始食料 2 + after_field_gained(1) + after_field_plowed(1) = 4"
+    );
+}
+
+/// 2 回のフィールド獲得イベント → 各イベントで fields_gained_this_event がスレッドされ、
+/// 累計 4 枚分獲得すること。
+/// (同一アクションスペースはラウンドに1回なので、直接ディスパッチを2回使う)
+#[test]
+fn dispatch_field_gained_repeated_events_accumulate() {
+    let mut game = probe_game();
+    game.dispatch_field_gained(0, 2, false)
+        .expect("1st dispatch");
+    game.dispatch_field_gained(0, 2, false)
+        .expect("2nd dispatch");
+    let p = &game.public.players[0];
+    assert_eq!(
+        p.supply.get(Good::Food),
+        6,
+        "開始食料 2 + 2回 × fields_gained_this_event=2 = 6"
+    );
+}
+
+/// 基本ゲームでは畑の耕耘・配置にコストは発生しない（フックは既定で空）。
+#[test]
+fn field_placement_cost_default_is_free() {
+    let p = Player::new(0, 0);
+    let cost = crate::engine::field_placement_cost(&p, 5).expect("コストフックは常に Ok");
+    assert!(cost.is_empty(), "基本ゲームの畑配置コストは空であるべき");
+}
+
+/// 汎用 PendingDecision チャネル：apply_with_decisions が Transition を返し、
+/// pending なしの状態では has_pending / pending が一貫すること。
+#[test]
+fn pending_decision_channel_types_consistent() {
+    let mut game = probe_game();
+    let result = game.apply_with_decisions(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    });
+    assert!(
+        matches!(result, Ok(Transition::Completed)),
+        "DayLaborer は即時完了: {result:?}"
+    );
+    assert!(!game.has_pending());
+    assert!(game.pending().is_none());
 }

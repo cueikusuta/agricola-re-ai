@@ -11,10 +11,24 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "no", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "no",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=2957", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page; cost, prerequisite, points and effect" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row used to cross-check the card id and name" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2957",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row used to cross-check the card id and name"
+      }
     ]
   },
   "play": {
@@ -72,14 +86,20 @@
       "notes": "At scoring, gain 1 bonus point per stone house room that has wood placed on it (from this card's effect)."
     }
   ],
-  "post_play": { "destination": "played_area" },
+  "post_play": {
+    "destination": "played_area"
+  },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["C132-normal", "C132-renovation", "C132-scoring"],
+    "test_case_ids": [
+      "C132-normal",
+      "C132-renovation",
+      "C132-scoring"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "When renovating to stone house, may place up to 1 wood from personal supply on each room. At scoring, gain 1 bonus point per stone house room with wood. Not available in 2-player games. Wood comes from personal supply (not common supply)."
   }
 }

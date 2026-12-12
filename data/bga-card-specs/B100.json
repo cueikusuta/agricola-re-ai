@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "game_end_scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
@@ -52,7 +52,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once",
+      "frequency": "end_of_game",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -71,7 +71,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Verified against BGA wiki card page. At scoring: 1 point per card played after this with 'cumulative space' text."
   }
 }
