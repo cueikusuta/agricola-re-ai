@@ -3,7 +3,7 @@
 共通原則はルート直下の [`AGENTS.md`](../../AGENTS.md) を参照する。本書は、既存エンジン語彙のみで完結するカード実装（レーンB）を担当するワーカーの最小規則を定義する。
 
 ## 1. 対象カードの正本と選定条件
-- 正本は `data/bga-card-specs/{ID}.json` とする。実装前に必ず対象カードのJSON全文を確認する。
+- `data/bga-card-specs/{ID}.json` は調査資料として実装前に全文を確認する。実行正本はRustであり、JSONやBGA照合は公式確認・実動作合格の代わりにならない。[設計決定 v2](../card-engine-v2-design.md)に従い、未確認事項は保留する。
 - レーンBで実装してよいカードは、次のすべてを満たすものに限定する：
   - `review.status == "bga_checked"` かつ `review.unresolved_fields` が空である。
   - 既存の `CardEffect`（および既存の `PassiveRule` / `HarvestFieldRule` / `CardRequirement` / `ScoreBonusRule` / `CountKind` 等）の組み合わせのみで、仕様のすべての前提条件・効果・`post_play` を正確に表現できる。
