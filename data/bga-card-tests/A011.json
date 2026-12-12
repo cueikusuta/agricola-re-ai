@@ -41,7 +41,7 @@
       },
       "expected": {
         "boar_capacity": 1,
-        "wild_boar_delta": -1,
+        "boar_delta": -1,
         "excess_returned": "most_recent_first"
       },
       "notes": "Sowing one unplanted field shrinks the space by 1; the surplus boar returns to the general supply immediately (deterministic default: most recently placed first, the official rule lets the owner choose)."
@@ -72,7 +72,7 @@
         "play": "A011"
       },
       "expected": {
-        "wild_boar_delta": 0
+        "boar_delta": 0
       },
       "notes": "The on-play boar is accommodated on this card, then the farm, then a free unfenced stable, then as pet; with no free slot anywhere the boar is not gained (it does not enter the general supply)."
     }

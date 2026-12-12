@@ -9,8 +9,9 @@
 ## 1. 結論
 
 - 仕様JSON・テスト契約のうち、**名前の揺れだけで意味が変わらないもの**を正本表記へ統一した。
-  対象語彙の出現数は **271箇所 / 147ファイル → 0箇所 / 0ファイル**（spec 171箇所・105ファイル、
-  test contract 100箇所・42ファイル）。実際に書き換えたのは 173ファイル・351行（`git diff --numstat`）。
+  対象語彙の出現数は **256箇所 / 149ファイル → 0箇所 / 0ファイル**（`origin/main` の 2026-12-11 時点。
+  分岐後に `main` が進み 340 ファイルが更新されたため、最新 `main` を取り込んだうえで数え直した値）。
+  実差分は `git diff origin/main --numstat` のとおり（仕様118ファイル・テスト55ファイル）。
 - `scripts/build_bga_card_specs.py` の生成値も同じ表記へ更新した。CI の再生成一致テスト
   （`tests/test_bga_card_specs_builder.py`）は同一結果を返す。
 - 意味が一意に決まらない値、エンジン側の型・語彙が無いものは**置換せず残した**（§4）。
@@ -39,6 +40,10 @@
 | `羊市場` / `柵の建設` / `小麦の種` / `野菜の種` / `日雇い労働者` / `小劇場` | `sheep_market` / `fencing` / `grain_seeds` / `vegetable_seeds` / `day_laborer` / `small_theater` | スペース述語の `params` 値 |
 | `gain_points` の `amount` | `points` | `steps[].params` キー |
 | `grant_action` の `action_type` | `action` | `steps[].params` キー（`actions`（配列）は複数付与として残す） |
+
+テスト契約側は、`action` ブロックの裸のイベントキー（`{"scoring": true}` など）と `event` の値を
+同じ正本へ揃えた（`end_scoring` / `after_work_phase`）。`setup` / `expected` の品物・家畜キーも
+エンジン名（`boar` / `clay` / `grain`）に合わせている。
 
 `schema` は `trigger` / `frequency` / `duration` を自由文字列で受けるため、この統一はスキーマ違反を
 生まない（`schemas/bga-card-spec.schema.json` は変更していない）。
@@ -84,7 +89,7 @@
 python3 scripts/validate_bga_card_specs.py                      # errors: []
 python3 -m unittest discover -s tests -p "test_bga_card_specs_builder.py"   # OK (3 tests)
 python3 -m unittest discover -s tests -p "test_bga_card_vocabulary.py"      # OK (9 tests)
-python3 scripts/run_script_tests.py                             # OK (352 tests)
+python3 scripts/run_script_tests.py                             # OK (356 tests)
 python3 -c 'import json; ...'  # 全1680ファイルのJSONパース確認
 ```
 

@@ -55,7 +55,7 @@
             "kind": "pay_animal",
             "animals": [
               "sheep",
-              "wild_boar",
+              "boar",
               "cattle"
             ],
             "count": 1

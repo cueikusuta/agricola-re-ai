@@ -64,7 +64,7 @@
                 ],
                 "receive": [
                   {
-                    "good": "wild_boar",
+                    "good": "boar",
                     "amount": 1
                   }
                 ]
@@ -79,7 +79,7 @@
                 ],
                 "receive": [
                   {
-                    "good": "wild_boar",
+                    "good": "boar",
                     "amount": 2
                   }
                 ]
@@ -94,7 +94,7 @@
                 ],
                 "receive": [
                   {
-                    "good": "wild_boar",
+                    "good": "boar",
                     "amount": 3
                   }
                 ]
