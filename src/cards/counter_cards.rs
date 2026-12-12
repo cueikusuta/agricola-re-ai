@@ -185,7 +185,7 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "C115".to_owned(),
-            kind: minor,
+            kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterMajorImprovementPlaceOnCard {
@@ -199,7 +199,7 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "C120".to_owned(),
-            kind: minor,
+            kind: CardKind::Occupation,
             cost: vec![(Good::Food, 1)],
             points: 0,
             effects: vec![
@@ -336,7 +336,7 @@ pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "D158".to_owned(),
-            kind: minor,
+            kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
             effects: vec![
@@ -517,7 +517,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "E162".to_owned(),
-            kind: minor,
+            kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::StartRoundCardChoice {
