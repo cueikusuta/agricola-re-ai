@@ -10,7 +10,7 @@
         "stables_built": 0
       },
       "action": {
-        "trigger": "after_stable_construction",
+        "trigger": "after_stable_built",
         "stable_number": 1
       },
       "expected": {
@@ -28,7 +28,7 @@
         "stables_built": 1
       },
       "action": {
-        "trigger": "after_stable_construction",
+        "trigger": "after_stable_built",
         "stable_number": 2
       },
       "expected": {
@@ -46,7 +46,7 @@
         "stables_built": 2
       },
       "action": {
-        "trigger": "after_stable_construction",
+        "trigger": "after_stable_built",
         "stable_number": 3
       },
       "expected": {
@@ -64,7 +64,7 @@
         "stables_built": 3
       },
       "action": {
-        "trigger": "after_stable_construction",
+        "trigger": "after_stable_built",
         "stable_number": 4
       },
       "expected": {
@@ -82,7 +82,7 @@
         "stables_built": 2
       },
       "action": {
-        "trigger": "after_stable_construction",
+        "trigger": "after_stable_built",
         "stable_number": 3
       },
       "expected": {

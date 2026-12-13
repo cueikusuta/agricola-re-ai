@@ -314,7 +314,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.stables_committed() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -691,7 +691,7 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
+                || player.stables_committed() > 4
                 || player.fences.len() > 15
                 || player.family < 2
                 || player.family > 5
@@ -1705,8 +1705,16 @@ mod tests {
             game.apply(action).unwrap();
             let post_candidate = game.clone();
             let mover = pre_candidate.public.active_player;
-            if !post_candidate.public.players[mover].played_cards.is_empty()
-                && check_incremental(&post_candidate, &pre_candidate) == Verdict::Pass
+            let has_zero_point = post_candidate.public.players[mover]
+                .played_cards
+                .iter()
+                .any(|id| {
+                    post_candidate
+                        .card_set
+                        .definition(id)
+                        .is_some_and(|c| c.points == 0)
+                });
+            if has_zero_point && check_incremental(&post_candidate, &pre_candidate) == Verdict::Pass
             {
                 pre = pre_candidate;
                 post = post_candidate;

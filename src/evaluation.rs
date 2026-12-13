@@ -473,7 +473,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 fee,
             )?;
         }
-        (Space::MeetingPlace | Space::MajorImprovement, Detail::PlayMinor { card_id }) => {
+        (
+            Space::MeetingPlace | Space::MajorImprovement,
+            Detail::PlayMinor { card_id } | Detail::PlayMinorRoundSpaceOrder { card_id, .. },
+        ) => {
             project_play_card(
                 obs,
                 &mut p,

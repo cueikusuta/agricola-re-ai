@@ -70,7 +70,10 @@ fn chapter_set() -> CardSet {
 /// Play `card_id` for `player` through `dispatch_play` (the round the card is
 /// played in is `round`), returning the resulting schedule.
 fn play_card(player: &Player, card_id: &str, round: u8) -> Player {
-    let set = chapter_set();
+    play_card_with_set(player, card_id, round, &chapter_set())
+}
+
+fn play_card_with_set(player: &Player, card_id: &str, round: u8, set: &CardSet) -> Player {
     let mut players = vec![player.clone(), Player::new(1, 0)];
     players[0].played_cards.push(card_id.to_owned());
     let mut cards = Default::default();
@@ -82,7 +85,7 @@ fn play_card(player: &Player, card_id: &str, round: u8) -> Player {
     let mut pending: Option<PendingDecision> = None;
     let used = BTreeSet::new();
     dispatch_play(
-        &set,
+        set,
         0,
         card_id,
         0,
@@ -100,6 +103,85 @@ fn play_card(player: &Player, card_id: &str, round: u8) -> Player {
     )
     .expect("dispatch_play must resolve the placement");
     players[0].clone()
+}
+
+#[test]
+fn fixture_b018_target_uses_stock_snapshot_and_b014_uses_absolute_round() {
+    use agricola_re_ai::cards::CardEffect;
+
+    let mut set = chapter_set();
+    let card = set.definitions.iter_mut().find(|c| c.id == "A019").unwrap();
+    let effect = card
+        .effects
+        .iter_mut()
+        .find(|e| matches!(e, CardEffect::OnPlayPlaceOnRoundSpaces { .. }))
+        .unwrap();
+    if let CardEffect::OnPlayPlaceOnRoundSpaces {
+        targets, payloads, ..
+    } = effect
+    {
+        *targets = RoundSpaceTargets::Absolute(vec![2, 12, 15]);
+        *payloads = vec![
+            RoundSpacePayload::Good {
+                good: Good::Wood,
+                amount: 1,
+            },
+            RoundSpacePayload::FieldTile,
+            RoundSpacePayload::FieldTile,
+        ];
+    }
+    let player = play_card_with_set(&empty_player(), "A019", 3, &set);
+    assert_eq!(scheduled_rounds(&player, "A019"), vec![12]);
+    assert_eq!(
+        scheduled_kind(&player, "A019", 12),
+        Some(RoundSpacePayload::FieldTile)
+    );
+
+    let card = set.definitions.iter_mut().find(|c| c.id == "A019").unwrap();
+    let effect = card
+        .effects
+        .iter_mut()
+        .find(|e| matches!(e, CardEffect::OnPlayPlaceOnRoundSpaces { .. }))
+        .unwrap();
+    if let CardEffect::OnPlayPlaceOnRoundSpaces {
+        targets, payloads, ..
+    } = effect
+    {
+        *targets = RoundSpaceTargets::ConstructionMaterialsInStock;
+        *payloads = vec![RoundSpacePayload::FieldTile];
+    }
+    let mut owner = empty_player();
+    owner.supply.wood = 2;
+    owner.supply.clay = 1;
+    owner.supply.reed = 1;
+    owner.supply.stone = 1;
+    owner.supply.food = 20;
+    let mut scheduled = play_card_with_set(&owner, "A019", 3, &set);
+    assert_eq!(scheduled_rounds(&scheduled, "A019"), vec![8]);
+    scheduled.supply.wood = 0;
+    assert_eq!(scheduled_rounds(&scheduled, "A019"), vec![8]);
+    assert!(play_card_with_set(&owner, "A019", 10, &set)
+        .round_space_deliveries
+        .is_empty());
+    owner.supply.wood = u32::MAX;
+    assert!(play_card_with_set(&owner, "A019", 3, &set)
+        .round_space_deliveries
+        .is_empty());
+}
+
+#[test]
+fn round_space_selection_validates_consecutive_and_odd_targets() {
+    let consecutive = RoundSpaceTargets::ChooseConsecutive { min: 2, max: 4 };
+    assert!(consecutive.validate_selection(4, &[5, 6]).is_ok());
+    assert!(consecutive.validate_selection(4, &[5, 6, 7, 8]).is_ok());
+    assert!(consecutive.validate_selection(4, &[5, 7]).is_err());
+    assert!(consecutive.validate_selection(4, &[5]).is_err());
+    assert!(consecutive.validate_selection(13, &[14, 15]).is_err());
+    let odd = RoundSpaceTargets::ChooseFutureOdd { min: 2, max: 2 };
+    assert!(odd.validate_selection(4, &[5, 9]).is_ok());
+    assert!(odd.validate_selection(4, &[5, 6]).is_err());
+    assert!(odd.validate_selection(4, &[9, 5]).is_err());
+    assert!(odd.validate_selection(4, &[5, 5]).is_err());
 }
 
 /// Run the round-start collection for `round`, returning the owner.
@@ -156,7 +238,7 @@ fn scheduled_amount(player: &Player, card_id: &str, round: u8) -> Option<u32> {
         .find(|entry| entry.card_id == card_id)
         .map(|entry| match entry.payload {
             RoundSpacePayload::Good { amount, .. } => amount,
-            RoundSpacePayload::FieldTile => 1,
+            _ => 1,
         })
 }
 
@@ -261,7 +343,7 @@ fn ch04_d043_amounts_are_0_1_2_3() {
         .iter()
         .map(|payload| match payload {
             RoundSpacePayload::Good { amount, .. } => *amount,
-            RoundSpacePayload::FieldTile => panic!("D043 places goods, not tiles"),
+            _ => panic!("D043 places goods, not tiles"),
         })
         .collect();
     assert_eq!(amounts, vec![0, 1, 2, 3]);

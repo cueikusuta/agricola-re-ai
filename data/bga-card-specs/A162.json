@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3263",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A162 entry: gap between Forest and Clay Pit when both are occupied gives 2 clay and 3 wood."
       }
     ]
   },
@@ -46,7 +52,7 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "combine_reed_bank_and_clay_pit"
+            "kind": "combine_forest_and_clay_pit"
           }
         }
       ],
@@ -63,7 +69,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "combined_reed_clay"
+            "space": "combined_forest_clay"
           }
         }
       ],
@@ -103,8 +109,8 @@
       "A162-normal"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Reed Bank and Clay Pit merge into one space giving 2 clay and 3 wood."
+    "notes": "When both Forest and Clay Pit are occupied, may use the gap between them for 2 clay and 3 wood."
   }
 }

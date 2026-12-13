@@ -61,7 +61,7 @@
 `scripts/validate_card_catalog.py` は構造と来歴の記入漏れだけを検証する。**URLの内容やカードルールの真偽は自動証明しない。**
 
 - 構造検証：ID重複・欠番、名称、列挙値、種別、840行の一致。
-- 来歴検証：`verified` に公式出典種別・個別参照ID・言語・監査者・照合日（二次資料ならURL＋日本語要約）が揃うこと。
+- 来歴検証：`verified` に公式出典種別または許容された二次資料種別・個別参照ID・言語・監査者・照合日（二次資料ならURL＋日本語要約）が揃うこと。
 - 適格検証：`verified` 以外の行で `eligible_at_*` が `yes` にならないこと。
 - 集計：`verified_eligible_by_players` / `verified_4p_card_count_gate` / `g2_target_4p_80_each`。
 

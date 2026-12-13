@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -39,14 +45,12 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects",
-      "post_play.destination"
+      "effects: 語彙・基盤不足 — プレイ時（R7以前）にレンガまたは葦を選択し個人ストックの保有数を2倍にする動的獲得操作（double_resource_count）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E145-play"
@@ -54,6 +58,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.00. Goods hint: レンガ葦. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "解釈確定（Compendium v4.1）: R7以前にプレイしたとき、レンガまたは葦を選び個人ストックの所持数を2倍にする。残課題は動的資源倍増操作の基盤不足のみ。"
   }
 }
