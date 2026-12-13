@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 1 || -z "$1" ]]; then
-  echo "Usage: $0 <test_target_or_card_id>" >&2
+  echo "Usage: $0 <test_target_or_lib_filter>" >&2
   exit 2
 fi
 
@@ -18,27 +18,4 @@ else
   exit 1
 fi
 
-echo "[1/6] cargo fmt --all -- --check"
-cargo fmt --all -- --check
-
-echo "[2/6] cargo clippy --locked --all-targets --all-features -- -D warnings"
-cargo clippy --locked --all-targets --all-features -- -D warnings
-
-if [[ -f "tests/${TARGET}.rs" ]]; then
-  echo "[3/6] cargo test --locked --test ${TARGET}"
-  cargo test --locked --test "${TARGET}"
-else
-  echo "[3/6] cargo test --locked --lib ${TARGET}"
-  cargo test --locked --lib "${TARGET}"
-fi
-
-echo "[4/6] ${PYTHON} scripts/validate_bga_card_specs.py"
-"${PYTHON}" scripts/validate_bga_card_specs.py
-
-echo "[5/6] ${PYTHON} scripts/card_verification_blockers.py"
-"${PYTHON}" scripts/card_verification_blockers.py
-
-echo "[6/6] ${PYTHON} scripts/validate_card_catalog.py"
-"${PYTHON}" scripts/validate_card_catalog.py
-
-echo "All pre-PR local gates passed for '${TARGET}'."
+exec "$PYTHON" "$(dirname "$0")/pre_pr_gate.py" "$TARGET"

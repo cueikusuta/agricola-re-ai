@@ -13,8 +13,10 @@
     "base_2016": "yes",
     "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3233", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      { "url": "https://agricola.cloudfree.jp/?p=3233", "language": "ja", "checked_on": "2026-12-05", "note": "third-party BGA wiki card page" },
+      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" },
+      { "url": "https://db.agricolajp.dev/AG2/card/B024/", "language": "ja", "checked_on": "2026-12-05", "note": "AgricolaDB card entry confirming no pass-left instruction" },
+      { "url": "https://www.lookout-spiele.de/upload/en_15yearsofagricolaanniversarybox.html_Argicola_Aniversery_Appendix_155_EN_WEB.pdf", "language": "en", "checked_on": "2026-12-05", "note": "Lookout official Appendix confirming only traveling cards (arrow icon, 001-009) pass left and defining consecutive two-person placement" }
     ]
   },
   "play": {
@@ -26,34 +28,34 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
-          "params": { "description": "Place 2 family members consecutively. At least 1 must be placed on Sheep Market, Boar Market, or Cattle Market." }
+          "params": { "description": "Optional ongoing rule modifier: on owner's turn, may place exactly 2 people consecutively (without skipping the next turn) provided at least 1 uses Sheep, Pig, or Cattle Market." }
         }
       ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Place 2 people; at least 1 on livestock market space"
+      "notes": "Ongoing optional ability (not a one-shot on_play trigger): place 2 people consecutively on a turn if at least 1 occupies a livestock market accumulation space."
     }
   ],
-  "post_play": { "destination": "left_neighbor_hand", "notes": "Minor improvement passes to left neighbor" },
+  "post_play": { "destination": "played_area", "notes": "Not a traveling card (only 001-009 pass left); remains face-up in front of owner" },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].operation: double placement with market constraint needs formalization"
+      "effects[0].steps[0].operation: permanent optional consecutive placement of 2 people with livestock-market constraint needs formalization (V05 place_multiple_persons)"
     ],
     "test_case_ids": ["B024-valid-placement", "B024-invalid-placement"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-05",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 reed. 0 points. Effect: place 2 family members consecutively; at least 1 on Sheep/Boar/Cattle Market. Constraint needs formalization."
+    "notes": "Cost: 1 reed, 0 printed points. Corrected post_play from left_neighbor_hand to played_area and effects[0] from mandatory instant on_play to optional permanent passive rule modifier (PR #681 review follow-up; see Issue #714 / #715 / PR #716)."
   }
 }

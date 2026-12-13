@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2599",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -90,7 +96,11 @@
               "op": "custom",
               "args": [
                 "count",
-                "wood_or_clay_house_players"
+                "players_with_house_type",
+                [
+                  "wood",
+                  "clay"
+                ]
               ]
             }
           }
@@ -102,7 +112,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring: 1 bonus point per player living in a wood or clay house."
+      "notes": "Requires owner to live in a stone house. At scoring: 1 bonus point per player living in a wood or clay house."
     }
   ],
   "post_play": {
@@ -115,11 +125,12 @@
       "E154-renovation-food",
       "E154-own-renovation",
       "E154-scoring",
-      "E154-not-stone"
+      "E154-not-stone",
+      "E154-scoring-not-stone"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-06",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "4p occupation. Once living in a stone house: +2 food on each renovation by any player (including owner's renovation into stone) and +1 bonus pt per player in a wood or clay house at scoring."
   }
 }

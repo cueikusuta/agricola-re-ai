@@ -46,7 +46,14 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [],
+      "conditions": [
+        {
+          "predicate": "rounds_remaining",
+          "params": {
+            "min": 1
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "gain_resource",
@@ -69,7 +76,7 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "once",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -109,11 +116,12 @@
       "C135-normal",
       "C135-early-play",
       "C135-late-play",
+      "C135-zero-rounds",
       "C135-scoring-no-negatives"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-06",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "Confirmed via Compendium v4.1: 1/3/6/9 complete rounds left -> 1/2/3/4 wood; at scoring each player with zero negative points (post-B133, including begging, excluding E159 family-rate override) receives 3 bonus points."
   }
 }

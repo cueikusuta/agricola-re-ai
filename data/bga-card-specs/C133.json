@@ -94,7 +94,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-06",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "Confirmed via Compendium v4.1: +1 bonus pt per stone+wood pair in supply; scored resources excluded from other scoring (Joinery optimal allocation implemented)."
   }
 }

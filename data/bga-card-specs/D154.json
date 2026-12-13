@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-06",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "4p occupation. Passive: renovating to stone costs 2 stone less. Scoring: +1 bonus pt per other player living in a stone house."
   }
 }

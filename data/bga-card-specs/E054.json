@@ -71,7 +71,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "every_occurrence",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,

@@ -21,75 +21,75 @@
 - PR: 未作成。
 - 次の作業: 第4章（10-7ドラフトの評価）を書く。
 - 自己レビュー時の修正予定: 第1章「ルール engines」→「ルールエンジン」、第2章「学習Data」→「学習データ」、第3章§3.1表の「§3.6 の10秒観測」→「§3.5」（表記ゆれ・相互参照）。
+## docs/deepai-test-audit-deck-b — B帯54枚のテスト網羅性監査（文書のみ）
 
-## docs/pr-overlap-map — オープンPRの重複・競合マップ（2026-12-06 開始）
+- **目的**: 現在の main で Rust 実装済みの B帯54枚について、カード定義（`src/cards/*.rs`）・イベント配線（`src/card_events.rs` / `src/engine.rs`）・`src/cards/` 単体テスト・`tests/` 統合テスト・`data/bga-card-tests/` テスト契約の5点を突き合わせ、発動・非発動・コスト・前提条件・人数制限・境界条件のテスト抜け漏れを監査し、`docs/audit/deepai-test-audit-deck-b.md` にまとめる。ソースと `data/` は変更しない。1タスク＝1PR、マージしない。
+- **現在地**: 対象54枚の実測（`extract_implemented_card_ids` ＋収穫3枚、台帳の `implementation_status` は不使用）を確定し、5点突合の抽出スクリプトを書いている。基準コミットは main `2cd95f77`。
+- **次の一歩**: 抽出結果（定義・契約ケース・Rustテスト関数名）からカードごとの判定表を作り、不足の種類（シナリオなし／境界なし／前提条件なし等）と優先度を付けて文書化する。Pythonゲート3本を確認して push/PR。
 
-- 目的: オープンPRの重複・競合を4観点（同一カード / 同一ファイル / 取り込み・前提崩れ / 実装状況同期）で地図化し、`docs/pr-overlap-map.md` 1本にまとめる。**コード・データ・テストは変更しない。個別PRへのコメントもしない。PRは作成まで、マージしない。**
-- 基準時点: 2026-12-06、`origin/main` = `6618219`（PR #704 マージ後）。オープンPR **142本**（#292〜#731）。
-- ブランチ: `docs/pr-overlap-map`。章ごとに commit + push。
-- 触らない範囲: Hermes ボードで進行中の作業、PR #704 の検証作業（#704 は 12-06 にマージ済み）。
-- 成果物: `docs/pr-overlap-map.md`（第0〜9章）、結果ログ `result-pr-overlap-map.md`。
+### 結果（2026-11-21 完了）
 
-| 章 | 内容 | 状態 |
-|---|---|---|
-| 0 | 目的・範囲・方法・限界 | 完了 |
-| 1 | 全体像（baseの積み方・ファイル集中・mergeable） | 完了 |
-| 2 | 全142本の一覧表 | 完了 |
-| 3 | 観点1: 同一カード | 完了 |
-| 4 | 観点2: 同一ファイル | 完了 |
-| 5 | 観点3: 取り込み済み・前提崩れ | 完了 |
-| 6 | 観点4: 実装状況だけを触るPR | 完了 |
-| 7 | 処分の提案と不明の切り分け | 完了 |
-| 8 | 触らない範囲・検証・限界 | 完了 |
+- 成果物: `docs/audit/deepai-test-audit-deck-b.md`（新規、文書のみ。ソースと `data/` は変更なし）。
+- 分類内訳（54枚）: 十分22／部分的6／単体のみ15／単体（発動経路）6／単体のみ（薄い）4／Rustテストなし1（B162）。
+- 主な指摘: (1) B162 は契約3ケースのみで Rust テスト皆無。(2) ラウンド開始発動の B057・B118・B107・B114 と収穫発動の B050・B061 は本番経路（`Game::start_round` / 実際の収穫）を通す統合テストがなく、配線確認の水準まで（A157型の不発リスク）。(3) B077 は単体1件のみで前提未満・代価不足の独立ケースなし。(4) 契約ケース1件のみのカード7枚（B010・B013・B068・B095・B098・B099・B126）。
+- 未確定事項として5件を文書化（B106 の数え方 #817、B107 の配置方式 #785、B114 の野菜選択 #619、B007・B037 の partial 仕様）。断定せず選択肢と影響を記載。
+- Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py --report /tmp/catalog-report.json`）はいずれも errors 0 を確認。
+- 次の作業: 本章のコミットを push し、PR を作成する（マージしない）。
 
-## 課題B：Freebuff — 難易度4〜5 の文献調査（担当ブランチ `research/freebuff-070-120`）
+## DeepAI — 実装×仕様JSON 突合監査（ブランチ `research/deepai-impl-spec-audit`）
 
-統合 prompt（`アグリコラ-DeepAI-Freebuff-継続-prompt.md`）の現在地。章ごとに更新する。
-このファイルは**課題B（Freebuff）**が管理する。課題A（DeepAI）の現在地は各PR（#311〜#318 系）に記す。
+対象 `origin/main` = `89c38ab`。main にマージ済みの実装カード **77枚**（A29/B21/C10/D8/E9）を
+`registry::build_default_registry()` から同定し、仕様JSON・実装・テスト契約を突き合わせる。
 
-| 章 | 範囲 | 状態 | 成果物 |
-|---|---|---|---|
-| 1 | C デッキ 070〜120（9枚） | 完了（PR #310） | `FREEBBUFF_RESEARCH.md` §2 |
-| 2 | D デッキ 070〜120（11枚） | 完了 | 同 §3 |
-| 3 | E デッキ 070〜120（13枚、難度5＝E081/E095） | 完了 | 同 §4 |
-| 4 | A デッキ 070〜120（15枚） | 完了 | 同 §5 |
-| 5 | B デッキ 070〜120（13枚） | 完了 | 同 §6 |
+- 監査方針・対象同定手順・判定基準・全77枚のサマリ・横断所見・人間チェックリスト:
+  `docs/impl-spec-audit.md`
+- 章ごとの結果: `result-deepai-impl-spec-audit.md`（区切りごとに追記）
+- 章ブランチ（すべて基底 `research/deepai-impl-spec-audit` から分岐）:
+  - 第1章 A帯: `research/deepai-impl-spec-audit-A`
+  - 第2章 B帯: `research/deepai-impl-spec-audit-B`
+  - 第3章 C帯: `research/deepai-impl-spec-audit-C`
+  - 第4章 D帯: `research/deepai-impl-spec-audit-D`
+  - 第5章 E帯: `research/deepai-impl-spec-audit-E`
 
-- 方針: 原文・画像・カード原文データは転載しない。日本語要約と出典URLのみ。
-- 文献で決まらない点は本文の「未確定」と §8 の確認リストに分離し、推測で埋めない。
-- 状態: 070〜120 帯の難易度4〜5（C/D/E/A/B の61枚）は**全件調査完了**。
-- 次にやる: なし（本タスクの範囲は完了）。121〜168 帯は範囲外。
+### 現在地
 
-## audit/cde-card-effect-audit — C/D/E帯 実装効果 監査（2026-12-06 開始）
+- [x] 基底: 監査方針・対象同定（77枚）・全体サマリ・横断所見・質問チェックリスト
+- [ ] 第1章 A帯（29枚）
+- [x] 第2章 B帯（21枚）: B050（印刷点1）・B061（前提 職業3）を修正（PR作成）
+- [ ] 第3章 C帯（10枚）
+- [ ] 第4章 D帯（8枚）
+- [ ] 第5章 E帯（9枚）
 
-- 目的: `src/registry.rs` と `src/cards/` に定義と効果処理がある C/D/E 帯58枚について、実装・仕様JSON・印刷カードを突き合わせ、出典で確定できる不一致だけを直す。
-- ブランチ: `audit/cde-card-effect-audit`（基点 `origin/main` = `66182194`）。PR は作成まで、マージ禁止。
-- 正本: 台帳 `card_text`（BGA wiki、`source_url` 付き）と各仕様JSONの `bga.references`。D035/C005 は BGA 英語一覧と Unofficial Compendium で再確認。
-- 触らない範囲: A/B帯、オープンPRが対象のカード（C006/C007/C059/C083/C116/C147/D004/D034/D100/D105/D109）、Hermes ボード（特定不能）。
+再開するときは、この「現在地」と `result-deepai-impl-spec-audit.md` の末尾の章から続ける。
 
-| 作業 | 内容 | 状態 |
-|---|---|---|
-| 1 | 対象特定（コードから58枚）・除外集合の確定 | 完了 |
-| 2 | C帯18枚の照合 | 完了 |
-| 3 | D帯21枚の照合 | 完了 |
-| 4 | E帯19枚の照合 | 完了 |
-| 5 | 実装修正7枚（C002/C004/C005/D005/E001/E007/E008） | 完了 |
-| 6 | 仕様JSON修正5枚（C005/C058/D035/D050/D143）・テスト契約1枚（D035） | 完了 |
-| 7 | テスト追加・fmt/clippy/lib test・Pythonゲート | 完了 |
-| 8 | PR 作成（本文に監査一覧） | 完了（#756） |
+## arena/99a73ccf — Issue #390: A109 小商人 の決定記録（非Rust）
 
-- 結果ログ: `result-cde-effect-audit.md`（監査一覧・残件・検証）。
-- PR: #756（base `main`、head `audit/cde-card-effect-audit`）。**マージしない。**
-- 残件（D012/D026/C066/D061/D164/D050仕様/E113/E118 ほか）は `result-cde-effect-audit.md` と PR 本文の一覧に記載済み。
-## Freebuff — 実装済みカードの文献照合 第2次（ブランチ `research/freebuff-impl-source-check-2`）
+- **目的**: Issue #390 の未確定2点（改築併用・大進歩購入）と、同 Issue 内で割れていた集会所経路を人間の決定として記録し、仕様JSON・テスト契約・語彙表・決定記録を同じ判断に揃える。`src/` は変更しない。
+- **決定（2026-12-12・ユーザー確認済み）**: 改築併用=発火 / 集会所=不発 / 大進歩購入=不発 / `implementation_status` は implemented へ更新。
+  - 根拠: 2016年改訂版 Lookout 付録第6節のアクション名（Major Improvement マス = "Major or Minor Improvement"、House Redevelopment = "1 Renovation and afterward Major or Minor Improvement"、Meeting Place = "...Minor Improvement"）。
+- **変更**: `data/bga-card-specs/A109.json`（notes・参照追加・test_case_ids・implementation_status）、`data/bga-card-tests/A109.json`（集会所の不発ケース追加、改築併用の注記更新）、`docs/rule-decisions.md`（Issue #390 節）、`docs/bga-card-effect-vocabulary.md`（述語の限定）、`docs/vocab-design/improvement-action-remapping.md`（U6 の部分確定）、`docs/audit/deepai-test-audit-deck-a.md`、`docs/outband-unimplemented-records.md`。
+- **未追随（本PRの範囲外）**: `src/engine.rs` の `is_improvement_action`（集会所 + `PlayMinor` が true、`MajorImprovement` + `PlayMinorChoice` が false）、カード付与アクションのフラグ、改築併用の手札小進歩経路、B049 天秤のゲート分離。詳細は `docs/rule-decisions.md` の「未反映の実装差分」。
+- **検証**: Rust 変更なし。ローカルは Python ゲート3本（`validate_bga_card_specs.py` / `card_verification_blockers.py` / `validate_card_catalog.py`）と `run_script_tests.py`。Rust CI は Actions で確認する。
+- **追記**: `main` の #1122（`check_bga_card_status_consistency.py`）で台帳と仕様JSONの status 一致がゲート化されたため、`data/bga-card-base-ledger.csv` の A109 行も `not_started` → `implemented` に揃えた（変更は当該セルのみ）。
 
-- 基点: `origin/main` = `d267be8`。成果物: `docs/impl-source-check-2.md`。コード・`data/`・`tests/` は変更しない。
-- 対象: `src/cards.rs` のIDリテラル77件 − #387 の75枚 = **C083, C147 の2枚**。差分は PR #384 のみ。
-  帯別 A29 / B21 / C10 / D8 / E9 = 77 で、今回の対象は C帯のみ。
-- 現在地: 全章完了。PR を作成。**マージしない。** 独立レビュー待ち。
-- 第A/B/D/E章: 対象0枚（追加実装なし、前回 #387 の照合から変化なし）。
-- 第C章: 一致2。C083 は仕様テスト `C083-capacity-full` の「容量0でプレイ拒否」が文献と食い違い（重大度 中）。
-  C083 の自動配置・調理なし（実装側、重大度 中）、C147 の2人戦適格がレジストリに未反映（実装側、重大度 低）。
-- 食い違い3件、仕様の表現不足2件、未確定1件、人間への質問4件（Q-1〜Q-4）。
-- 検証: 対象集合の差集合2件、帯表2行、判定合計2。src/data/tests は無変更。
-- 再開はこの節の「現在地」から。章ごとに commit と push を行う。
+## arena/66541a89-agricola-re-ai — Issue #399 base rules specification
+
+- Scope: create `docs/base-rules-spec.md`; no code, test, or protected-path changes.
+- Current location: full first-draft specification written. It distinguishes confirmed rules from items requiring direct official-source verification; unresolved details are explicitly listed rather than inferred.
+- Local checks: Markdown structure/links and changed-file scope checked before PR; no Rust/Cargo checks run (documentation-only task).
+- Final verification: GitHub Actions checks on the PR HEAD are authoritative and must be checked after PR creation. Record check names, conclusions, and run URLs in the PR description.
+
+## arena/4462fe69-agricola-re-ai — Issue #552 基本ルール仕様書の静的レビュー指摘対応（文書のみ）
+
+- **目的**: Issue #552 の指摘（集会所の手番順、and/or の実行順、非隣接牧場、職業コスト、準備フェイズ順序、井戸の予定品物、品物タイル数、家族増員の人数）を `docs/base-rules-spec.md` に反映し、公式確認が済んでいない論点は §15 の未確定表へ分離する。`src/`・`tests/`・`data/` は変更しない。
+- **成果物**: `docs/base-rules-spec.md`（§2 用語、§3.3、§4/§4.1–4.3、§5.1、§6、§8、§11、§12.1、§14、§15、§16）、`docs/reviews/issue-552-base-rules-spec.md`（指摘ごとの対応表と実装差分の切り分け）。
+- **判断**: 公式原本を独立確認できない論点は断定しない（AGENTS.md 第3項）。コード側の変更が必要な3点（準備フェイズ順序・種まきとパン焼きの逆順・非隣接牧場）は本PRの範囲外として記録した。
+- **検証**: Rust 変更なし。ローカルは `git diff --check`、Markdown リンク・表の検査、Python ゲート3本。最終検証は PR の GitHub Actions 全緑。
+
+## arena/a949ae6f-agricola-re-ai — Issue #622: 終了時採点コンテキスト設計（非Rust）
+
+- **目的**: C035 ランタンの家へ終了時の手札枚数を渡す `ScoringInput<'a>`（A案）と、採点・AI/MCTS・保存互換・B133 境界の設計を `docs/vocab-design/end-scoring-context.md` に記録する。`src/`・`tests/`・保護パス・カード JSON は変更しない。
+- **基準・成果物**: `origin/main` `f7c5676c47b6af2f8afe0c1302843c713dc638c3`。新設計書に加え、`docs/design.md` / `docs/card-engine-v2-design.md` へ導線を追加。現行 `Player.hand_size` の同期欠落と C035 の未配線・契約不足を現状監査として記録し、Rust 実装と5ケース化は後続の複数カードバッチへ分離。
+- **検証**: `cargo` は未実行。Markdown リンク・コード参照、静的呼び出し棚卸し、`git diff --check`、Python の spec / catalog / blockers / status consistency ゲートはすべて合格。
+- **PR・現在地**: [PR #1148](https://github.com/cueikusuta/agricola-re-ai/pull/1148) 作成済み（マージしない）。実装担当の非 Rust 検証と PR HEAD の必須 Actions 確認を行い、結果は PR 本文へ記録する。設計・秘匿・保存/AI 境界に関わるため、次は別セッションの独立レビュー待ち。
+- **次の作業**: 後続実装 PR で `standings_for_game` / `ActionProjection` へ全呼び出し元を移行し、`Player.hand_size` を廃止する。C035 の Registry 配線・残りの印刷効果・5ケース契約はプール不変の移行と分けた複数カードバッチで完成させる。#699 / #726 / #778 / #1128 との統合順に注意する。

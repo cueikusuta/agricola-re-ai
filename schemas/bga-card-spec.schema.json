@@ -176,7 +176,7 @@
             "array",
             "null"
           ],
-          "description": "null = unknown; [] = confirmed free. AND-combined fixed resource costs. Mutually exclusive with cost_expr (V08).",
+          "description": "null = unknown; [] = confirmed free",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -195,17 +195,6 @@
               }
             }
           }
-        },
-        "cost_expr": {
-          "description": "Structured V08 play cost expression. Mutually exclusive with cost; cost_expr wins when present. See docs/bga-card-effect-vocabulary.md V08.",
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/cost_expr"
-            }
-          ]
         },
         "prerequisites": {
           "type": [
@@ -228,6 +217,17 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "cost_expr": {
+          "description": "Structured V08 cost expression; unknown kinds and fields are rejected.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/costExpr"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -398,22 +398,12 @@
         "unknown"
       ]
     },
-    "cost_quantity_source": {
-      "enum": [
-        "family_count",
-        "remaining_harvests",
-        "room_count",
-        "current_round",
-        "completed_harvests",
-        "harvested_grain_count"
-      ]
-    },
-    "cost_quantity": {
-      "description": "A fixed quantity (>= 1) or a dynamic quantity source.",
+    "quantityExpr": {
+      "description": "A non-negative fixed amount or a dynamic quantity source/expression.",
       "oneOf": [
         {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
         },
         {
           "type": "object",
@@ -423,14 +413,53 @@
           ],
           "properties": {
             "source": {
-              "$ref": "#/$defs/cost_quantity_source"
+              "enum": [
+                "family_count",
+                "remaining_harvests",
+                "room_count",
+                "current_round",
+                "completed_harvests",
+                "harvested_grain_count"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "per"
+          ],
+          "properties": {
+            "per": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "factor"
+              ],
+              "properties": {
+                "source": {
+                  "enum": [
+                    "family_count",
+                    "remaining_harvests",
+                    "room_count",
+                    "current_round",
+                    "completed_harvests",
+                    "harvested_grain_count"
+                  ]
+                },
+                "factor": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
             }
           }
         }
       ]
     },
-    "cost_item": {
-      "description": "One atomic payment unit of a V08 cost expression.",
+    "paymentItem": {
       "oneOf": [
         {
           "type": "object",
@@ -446,17 +475,17 @@
             },
             "good": {
               "enum": [
-                "food",
                 "wood",
                 "clay",
                 "reed",
                 "stone",
+                "food",
                 "grain",
                 "vegetable"
               ]
             },
             "amount": {
-              "$ref": "#/$defs/cost_quantity"
+              "$ref": "#/$defs/quantityExpr"
             }
           }
         },
@@ -480,7 +509,74 @@
               ]
             },
             "amount": {
-              "$ref": "#/$defs/cost_quantity"
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "options"
+          ],
+          "properties": {
+            "kind": {
+              "const": "return_improvement"
+            },
+            "options": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "fireplace_2",
+                  "fireplace_3",
+                  "hearth_4",
+                  "hearth_5",
+                  "clay_oven",
+                  "stone_oven",
+                  "well",
+                  "joinery",
+                  "pottery",
+                  "basketry"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "amount"
+          ],
+          "properties": {
+            "kind": {
+              "const": "return_stable"
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "amount"
+          ],
+          "properties": {
+            "kind": {
+              "const": "spend_fence"
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 0
             }
           }
         },
@@ -505,80 +601,13 @@
             },
             "amount": {
               "type": "integer",
-              "minimum": 1
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "amount"
-          ],
-          "properties": {
-            "kind": {
-              "const": "return_stable"
-            },
-            "amount": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "amount"
-          ],
-          "properties": {
-            "kind": {
-              "const": "spend_fence"
-            },
-            "amount": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "kind",
-            "options"
-          ],
-          "properties": {
-            "kind": {
-              "const": "return_improvement"
-            },
-            "options": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "enum": [
-                  "fireplace2",
-                  "fireplace3",
-                  "hearth4",
-                  "hearth5",
-                  "clay_oven",
-                  "stone_oven",
-                  "well",
-                  "joinery",
-                  "pottery",
-                  "basketry"
-                ]
-              }
+              "minimum": 0
             }
           }
         }
       ]
     },
-    "cost_expr": {
-      "description": "Recursive V08 play cost expression: item / all_of / one_of / by_round.",
+    "costExpr": {
       "oneOf": [
         {
           "type": "object",
@@ -592,7 +621,7 @@
               "const": "item"
             },
             "item": {
-              "$ref": "#/$defs/cost_item"
+              "$ref": "#/$defs/paymentItem"
             }
           }
         },
@@ -611,7 +640,7 @@
               "type": "array",
               "minItems": 1,
               "items": {
-                "$ref": "#/$defs/cost_expr"
+                "$ref": "#/$defs/costExpr"
               }
             }
           }
@@ -631,7 +660,7 @@
               "type": "array",
               "minItems": 2,
               "items": {
-                "$ref": "#/$defs/cost_expr"
+                "$ref": "#/$defs/costExpr"
               }
             }
           }
@@ -651,33 +680,36 @@
               "type": "array",
               "minItems": 1,
               "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "min_round",
-                  "max_round",
-                  "cost"
-                ],
-                "properties": {
-                  "min_round": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 14
-                  },
-                  "max_round": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 14
-                  },
-                  "cost": {
-                    "$ref": "#/$defs/cost_expr"
-                  }
-                }
+                "$ref": "#/$defs/roundCostBand"
               }
             }
           }
         }
       ]
+    },
+    "roundCostBand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min_round",
+        "max_round",
+        "cost"
+      ],
+      "properties": {
+        "min_round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14
+        },
+        "max_round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14
+        },
+        "cost": {
+          "$ref": "#/$defs/costExpr"
+        }
+      }
     },
     "condition": {
       "type": "object",

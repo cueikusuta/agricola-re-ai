@@ -200,6 +200,7 @@ fn remove_from_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
         CardZone::Hand { player } => {
             if let Some(pos) = ctx.cards.hands[player].iter().position(|x| x == id) {
                 ctx.cards.hands[player].remove(pos);
+                ctx.players[player].hand_size = ctx.cards.hands[player].len() as u32;
             }
         }
         CardZone::Played { player } => {
@@ -220,7 +221,10 @@ fn remove_from_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
 fn add_to_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
     match zone {
         CardZone::Undealt => ctx.cards.undealt.push(id.to_string()),
-        CardZone::Hand { player } => ctx.cards.hands[player].push(id.to_string()),
+        CardZone::Hand { player } => {
+            ctx.cards.hands[player].push(id.to_string());
+            ctx.players[player].hand_size = ctx.cards.hands[player].len() as u32;
+        }
         CardZone::Played { player } => {
             let played = &mut ctx.players[player].played_cards;
             debug_assert!(

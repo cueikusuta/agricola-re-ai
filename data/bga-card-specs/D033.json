@@ -110,7 +110,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-06",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "Cost 3 wood + 1 stone, 0 VP, Req: Wood house. At scoring: if living in a stone house, +2 bonus pts per unused space orthogonally adjacent to a room."
   }
 }

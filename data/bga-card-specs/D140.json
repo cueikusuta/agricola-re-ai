@@ -61,7 +61,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -90,7 +90,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
@@ -116,7 +116,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Cost 0, no prereqs, 0 VP. Effect: When taking 4+ building materials OR 4+ livestock from an accumulation space, gain 1 food. Weak ban. Effect formalization needs resolution."
   }
 }

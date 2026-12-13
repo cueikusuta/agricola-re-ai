@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-06",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "Cost 1 wood, 0 VP. At scoring: +1 bonus pt for each species held in exactly 1 unfenced stable (max 3 pts; 0 or 2+ unfenced stables of a species scores 0 for that species)."
   }
 }

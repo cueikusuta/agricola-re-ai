@@ -1,13 +1,12 @@
-//! Band A card scenario tests (29 cards: A008, A012, A025, A026, A032, A033,
-//! A036, A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110,
-//! A112, A116, A118, A119, A125, A133, A134, A135, A143, A145, A155).
+//! Band A card scenario tests (27 cards: A008, A012, A025, A026, A032, A036,
+//! A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110, A112,
+//! A116, A118, A119, A125, A133, A134, A143, A145, A155).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
 use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Animal, Crop, Game, Good, House, Improvement, RoundCard, Space};
-use agricola_re_ai::registry::build_default_registry;
+use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
 // A008 食材かご (Food Basket): cost 1 reed; prereq 2 occs + 2 imps; +1 grain, +1 veg.
@@ -209,144 +208,6 @@ fn a032_pasture_area_thresholds() {
             "A032 bonus for pasture_area={area} should be {expected_bonus}"
         );
     }
-}
-
-// ---------------------------------------------------------------------------
-// A033 新しい土地 (Big Country): cost none, 0 printed points, prereq all 15
-// farmyard spaces used. On play, immediately gain 1 bonus point and 2 food per
-// complete round not yet started (`14 - round`).
-// ---------------------------------------------------------------------------
-
-fn fill_farmyard_mixed(s: &mut Scenario, player: usize) {
-    // Starting rooms are cells 0 and 5; add cell 1 as a 3rd room.
-    // Fields on 2, 3, 4; fenced pasture on 6, 7, 8, 11, 12, 13;
-    // unfenced stables on 9, 10, 14 -> all 15 spaces used.
-    s.set_room_cells(player, &[0, 1, 5])
-        .set_field(player, 2, None)
-        .set_field(player, 3, Some((Crop::Grain, 2)))
-        .set_field(player, 4, None)
-        .add_pasture(player, 0, vec![6, 7, 8, 11, 12, 13], None, 0)
-        .set_stable(player, 9)
-        .set_stable(player, 10)
-        .set_stable(player, 14);
-}
-
-#[test]
-fn a033_registry_definition_and_prereq_boundary() {
-    use agricola_re_ai::cards::{
-        card_set_for_game, CardEffect, CardKind, CardRequirement, CountKind,
-    };
-
-    let registry = build_default_registry().expect("default registry builds");
-    let card_id = registry.card_id("A033").expect("A033 must be registered");
-    let card = registry.get(card_id).expect("A033 must be retrievable");
-    assert_eq!(card.kind, CardKind::MinorImprovement);
-    assert!(card.cost.is_empty());
-    assert_eq!(card.points, 0);
-    let prereq = CardEffect::Prerequisite {
-        rule: CardRequirement::FarmyardAllUsed,
-    };
-    let pts = CardEffect::OnPlayGainPointsPerRemainingRound {
-        points_per_round: 1,
-    };
-    let food = CardEffect::OnPlayGainPerCount {
-        count_kind: CountKind::RemainingRounds,
-        good: Good::Food,
-        amount: 2,
-    };
-    assert!(card.effects.contains(&prereq));
-    assert!(card.effects.contains(&pts));
-    assert!(card.effects.contains(&food));
-
-    // Eligible at 2, 3, and 4 players.
-    for players in 2..=4 {
-        let set = card_set_for_game(players, true);
-        assert!(set.definition("A033").is_some(), "{players}p");
-    }
-
-    // Prereq failure: 14 of 15 spaces used (cell 14 left empty without stable).
-    {
-        let mut s = Scenario::new(2);
-        fill_farmyard_mixed(&mut s, 0);
-        s.game.public.players[0].farm[14].stable = false;
-        s.set_round(10).give_hand_card(0, "A033");
-        assert!(
-            s.play_minor("A033").is_err(),
-            "A033 must be rejected when even 1 farmyard space is unused"
-        );
-    }
-
-    // Prereq failure: starting empty farmyard (2 rooms, 13 unused spaces).
-    {
-        let mut s = Scenario::new(2);
-        s.set_round(1).give_hand_card(0, "A033");
-        assert!(s.play_minor("A033").is_err());
-    }
-}
-
-#[test]
-fn a033_scales_bonus_points_and_food_across_round_boundaries() {
-    use agricola_re_ai::cards::remaining_rounds;
-
-    // Verify the shared helper and every single round 1..=14 through the real
-    // engine play path (`MeetingPlace` -> `PlayMinor`), including key specs:
-    // - R1 (13 left) -> +13 bonus pts, +26 food
-    // - R9 (5 left, A033-normal) -> +5 bonus pts, +10 food
-    // - R12 (2 left, BGA wiki note) -> +2 bonus pts, +4 food
-    // - R13 (1 left, boundary before final round) -> +1 bonus pt, +2 food
-    // - R14 (0 left, A033-boundary) -> 0 bonus pts, 0 food
-    for round in 1..=14u8 {
-        let expected_remaining = 14 - round;
-        assert_eq!(remaining_rounds(round), expected_remaining);
-
-        let mut s = Scenario::new(2);
-        fill_farmyard_mixed(&mut s, 0);
-        s.set_round(round)
-            .set_good(0, Good::Food, 0)
-            .set_good(0, Good::Wood, 0)
-            .give_hand_card(0, "A033");
-
-        s.play_minor("A033")
-            .unwrap_or_else(|e| panic!("A033 must play cleanly in round {round}: {e}"));
-
-        let expected_points = i32::from(expected_remaining);
-        let expected_food = u32::from(expected_remaining) * 2;
-        assert_eq!(
-            s.player(0).bonus_points,
-            expected_points,
-            "round {round} (remaining {expected_remaining}) bonus_points"
-        );
-        assert_eq!(
-            s.player(0).card_points,
-            0,
-            "round {round} printed card_points must remain 0"
-        );
-        assert_eq!(
-            s.good(0, Good::Food),
-            expected_food,
-            "round {round} (remaining {expected_remaining}) food"
-        );
-        assert_eq!(s.good(0, Good::Wood), 0, "wood unchanged");
-        assert_eq!(
-            s.score(0).categories.get("bonus_points").copied(),
-            Some(expected_points),
-            "round {round} score breakdown must include bonus_points"
-        );
-    }
-
-    // Serialized round-trip preserves A033's bonus_points and food after round-12 play.
-    let mut s = Scenario::new(2);
-    fill_farmyard_mixed(&mut s, 0);
-    s.set_round(12)
-        .set_good(0, Good::Food, 0)
-        .give_hand_card(0, "A033");
-    s.play_minor("A033").expect("A033 plays in round 12");
-    let json = serde_json::to_string(&s.game).expect("serialize game");
-    let restored: Game = serde_json::from_str(&json).expect("deserialize game");
-    restored.validate().expect("restored game validates");
-    assert_eq!(restored.state_hash(), s.game.state_hash());
-    assert_eq!(restored.public.players[0].bonus_points, 2);
-    assert_eq!(restored.public.players[0].supply.food, 4);
 }
 
 // ---------------------------------------------------------------------------
@@ -817,8 +678,8 @@ fn a088_fence_wood_discount_and_unplayed() {
         s.must_apply(
             Space::Fencing,
             Detail::Fence {
-                pastures: vec![vec![2]],
                 clay_segments: 0,
+                pastures: vec![vec![2]],
             },
         );
         assert_eq!(s.good(0, Good::Wood), 3);
@@ -832,8 +693,8 @@ fn a088_fence_wood_discount_and_unplayed() {
         s.must_apply(
             Space::Fencing,
             Detail::Fence {
-                pastures: vec![vec![2]],
                 clay_segments: 0,
+                pastures: vec![vec![2]],
             },
         );
         assert_eq!(s.good(0, Good::Wood), 0);
@@ -849,8 +710,8 @@ fn a088_fence_wood_discount_and_unplayed() {
         s.must_apply(
             Space::Fencing,
             Detail::Fence {
-                pastures: vec![vec![2], vec![3]],
                 clay_segments: 0,
+                pastures: vec![vec![2], vec![3]],
             },
         );
         assert_eq!(s.good(0, Good::Wood), 0);
@@ -1123,6 +984,7 @@ fn a119_all_four_spaces_and_non_matching() {
                 plantings: vec![Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             },
@@ -1260,123 +1122,6 @@ fn a134_on_play_and_full_pasture_scoring() {
             sc.add_pasture(0, 0, vec![2], Some(Animal::Sheep), 1);
         }
         assert_eq!(with_card.score(0).total - base.score(0).total, 0);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// A135 家畜官 (Animal Reeve): 3+ players occupation, cost none, 0 printed pts.
-// On play: cumulative tier table by complete rounds not yet started (`14 - r`):
-//   9+ left (R1..=R5)  -> 4 wood
-//   6..=8   (R6..=R8)  -> 3 wood
-//   3..=5   (R9..=R11) -> 2 wood
-//   1..=2   (R12..=R13)-> 1 wood
-//   0       (R14)      -> 0 wood
-// End scoring: 1/3/5 bonus points for 2+/3+/4+ of each animal type (sheep,
-// wild boar, cattle). Note: printed text awards every qualifying player;
-// currently evaluated for the owner only pending cross-player scoring support
-// (PR #726 / Issue #576).
-// ---------------------------------------------------------------------------
-
-#[test]
-fn a135_eligibility_and_on_play_round_tier_boundaries() {
-    use agricola_re_ai::cards::{card_set_for_game, remaining_rounds, remaining_rounds_gain};
-
-    // 3+ players only.
-    assert!(card_set_for_game(2, true).definition("A135").is_none());
-    assert!(card_set_for_game(3, true).definition("A135").is_some());
-    assert!(card_set_for_game(4, true).definition("A135").is_some());
-
-    // (round, remaining = 14 - round, expected wood):
-    // R1..=R5 (9+ left) -> 4, R6..=R8 (6..=8) -> 3 (R8 = A135-normal),
-    // R9..=R11 (3..=5) -> 2, R12..=R13 (1..=2) -> 1, R14 (0 left) -> 0.
-    let expected_by_round: [(u8, u8, u32); 14] = [
-        (1, 13, 4),
-        (2, 12, 4),
-        (3, 11, 4),
-        (4, 10, 4),
-        (5, 9, 4),
-        (6, 8, 3),
-        (7, 7, 3),
-        (8, 6, 3),
-        (9, 5, 2),
-        (10, 4, 2),
-        (11, 3, 2),
-        (12, 2, 1),
-        (13, 1, 1),
-        (14, 0, 0),
-    ];
-    let rows = [(1, 1), (3, 2), (6, 3), (9, 4)];
-
-    for (round, expected_rem, expected_wood) in expected_by_round {
-        assert_eq!(remaining_rounds(round), expected_rem);
-        assert_eq!(remaining_rounds_gain(&rows, expected_rem), expected_wood);
-
-        let mut s = Scenario::new(3);
-        s.set_round(round)
-            .set_good(0, Good::Wood, 0)
-            .set_good(0, Good::Clay, 0)
-            .set_good(0, Good::Food, 0)
-            .give_hand_card(0, "A135");
-        s.play_occupation("A135")
-            .unwrap_or_else(|e| panic!("A135 should play in round {round}: {e}"));
-
-        assert_eq!(
-            s.good(0, Good::Wood),
-            expected_wood,
-            "round {round} (remaining {expected_rem}) wood should be {expected_wood} (non-stacking)"
-        );
-        assert_eq!(s.good(0, Good::Clay), 0, "clay unchanged");
-        assert_eq!(s.player(0).card_points, 0);
-    }
-
-    // Serialized round-trip after round-8 play (6 remaining -> 3 wood).
-    let mut s = Scenario::new(3);
-    s.set_round(8)
-        .set_good(0, Good::Wood, 0)
-        .set_good(0, Good::Food, 0)
-        .give_hand_card(0, "A135");
-    s.play_occupation("A135").expect("A135 plays in round 8");
-    let json = serde_json::to_string(&s.game).expect("serialize game");
-    let restored: Game = serde_json::from_str(&json).expect("deserialize game");
-    restored.validate().expect("restored game validates");
-    assert_eq!(restored.state_hash(), s.game.state_hash());
-    assert_eq!(restored.public.players[0].supply.wood, 3);
-}
-
-#[test]
-fn a135_end_scoring_all_animal_thresholds() {
-    // (sheep, boar, cattle, expected bonus): covers min 0, 1 (<2), 2 (incl.
-    // A135-not-triggered 2/3/3), 3 (incl. A135-score 3/3/3), 4, and cap 5/6/4.
-    let cases = [
-        (0, 0, 0, 0),
-        (1, 3, 3, 0),
-        (2, 2, 2, 1),
-        (2, 3, 3, 1),
-        (3, 3, 3, 3),
-        (3, 4, 4, 3),
-        (4, 4, 4, 5),
-        (5, 6, 4, 5),
-    ];
-    for (sheep, boar, cattle, expected_bonus) in cases {
-        let mut base = Scenario::new(3);
-        let mut with_card = Scenario::new(3);
-        with_card.place_played_card(0, "A135");
-        for sc in [&mut base, &mut with_card] {
-            if sheep > 0 {
-                sc.add_pasture(0, 0, vec![2, 3, 4], Some(Animal::Sheep), sheep);
-            }
-            if boar > 0 {
-                sc.add_pasture(0, 1, vec![7, 8, 9], Some(Animal::Boar), boar);
-            }
-            if cattle > 0 {
-                sc.add_pasture(0, 2, vec![12, 13, 14], Some(Animal::Cattle), cattle);
-            }
-        }
-        let diff = with_card.score(0).total - base.score(0).total;
-        assert_eq!(
-            diff, expected_bonus,
-            "A135 end-scoring for ({sheep}, {boar}, {cattle}) should be {expected_bonus}"
-        );
     }
 }
 

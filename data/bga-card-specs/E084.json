@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "During harvest breeding, only 1 sheep needed for breeding; this card can hold 1 sheep. Stays in played area (permanent effect plus 1 printed point)."
   }
 }
