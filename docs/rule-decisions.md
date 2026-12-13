@@ -773,3 +773,65 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+
+## 2026-12-14 Lane-C Batch C2-5：D129 / D130 / D131 / D133 / D140 一次出典・BGA照合と仕様整理
+
+対象5枚（いずれも D帯 3人以上用職業・コストなし・印刷0点・場に残る）について、Lookout Games 2016年改訂版公式ルール、Agricola Revised Edition Unofficial Compendium v4.1、BGA Wiki（`agricola.cloudfree.jp`）、および BGA バグ報告・フォーラムを照合した。**D131 のみ既存登録語彙で近似なく表現可能なため `bga_checked` へ昇格し、残り4枚（D129 / D130 / D133 / D140）は未解決論点または未登録語彙・エンジン基盤不足（V01/V02/V03/V05）のため `needs_resolution` を維持（fail-closed）**した。
+
+### 1. D131 職人技術奨励者（Craftsmanship Promoter）— **`bga_checked` へ昇格**
+
+- **確定仕様**：
+  - プレイ時即時（`on_play`）：石材1を獲得する（`gain_resource(good="stone", amount=1)`）。
+  - 常時効果（`passive`）：「小さい進歩」アクションを行うとき、サプライボード下段の大きい進歩5種（`clay_oven` / `stone_oven` / `joinery` / `pottery` / `basketry`）のいずれかを通常コストを支払って建設できる。
+- **語彙適合**：既存登録語彙 `on_play` + `gain_resource` および `passive` + `other(kind="allow_major_via_minor", improvements=["clay_oven", "stone_oven", "joinery", "pottery", "basketry"])`（`D026` 大工の敷地と同型）で近似なく表現可能。
+- **根拠**：
+  - 公式2016年改訂版ルールブック（`Rules_Agricola-RE_EN.pdf`）：基本大進歩10枚はサプライボード上段5枚（かまど2・かまど3・調理場4・調理場5・井戸）と下段5枚（レンガ窯・石窯・家具製作所・製陶所・カゴ製作所）に配置される。
+  - Unofficial Compendium v4.1：D131 本文および D030（職人地区：下段大進歩3/4/5枚で2/5/8点）の枚数一致。
+  - BGA バグ報告 `#103994`（`https://br.boardgamearena.com/bug?id=103994`）：井戸（`well`）は上段であり D131 の対象外であることを明記。
+  - BGA バグ報告 `#73640`（`https://br.boardgamearena.com/bug?id=73640`、開発者 Acerbic 2022-10-17）：D131 は「Minor Improvement アクション」にのみ適用され、「小さい進歩を1枚プレイする（play a minor improvement）」効果（例：装備品揃え B131）には適用されないと確定。
+
+### 2. D129 材木の名手（Lumber Virtuoso）— **`needs_resolution` 維持**
+
+- **確定した意味論**：
+  - 任意発動（`optional: true`, `decision_owner: "owner"`）、各収穫につき最大1回。
+  - ストックに木材が5以上ある収穫において、木材がちょうど5になるまで余剰木材を捨て（ちょうど5個で収穫に入った場合は0個捨てて発動可：Compendium v4.1）、通常コストを支払って「厩の建設」または「木の部屋の建設」の**いずれか一方のみ**を実行できる（両方は不可：BGA バグ報告 `#162615` 開発者 alexwjb 2026-08-02 修正）。
+  - 収穫中の手番外イベントであるため、自分の手番中のみ反応する厩トリガー（例：厩の並木 A074）は発火しない（BGA フォーラム `t=51060`）。
+- **残る未解決論点・語彙ブロッカー（fail-closed）**：
+  - **収穫内サブフェイズの厳密なタイミング**：
+    - 案A：`harvest_start`（畑フェイズ開始前。Compendium v4.1 の「enter the harvest with exactly 5 wood」と整合）。
+    - 案B：収穫中の任意時点または畑フェイズ後（畑から木材を得るカードとの順序に影響）。
+    - 公式ルール・BGA 開発者回答による明示的確定が未取得のため保留。
+  - **家の材質制約**：「木の部屋の建設」が標準ルールどおり木の家在住時に限られるかの BGA 明示確認が未取得。
+  - **語彙・基盤不足**：`discard_down_to(wood, 5)` 操作、および収穫中の排他選択アクション付与（V01/V05）が未登録・未実装。
+
+### 3. D130 日曜大工（Recreational Carpenter）— **`needs_resolution` 維持**
+
+- **確定した意味論**：
+  - 任意発動（`optional: true`, `decision_owner: "owner"`）、各ラウンドの労働フェイズ終了時（`after_work_phase`）。
+  - 当該ラウンドの労働フェイズ中にアクションスペース「集会所（`meeting_place`）」を使用しなかった場合、人物を配置せずに通常の「部屋の建設」アクション（現在の家の材質に応じた通常コストを支払い）を行える。
+  - アーチ道（D051）の人物移動で日曜大工をプレイしたラウンドは発火しない（BGA バグ報告 `#196177`・BGA Wiki 注記：労働フェイズ終了→帰宅フェイズの境界）。
+- **残る未解決論点・語彙ブロッカー（fail-closed）**：
+  - **語彙・基盤不足**：ラウンド履歴の否定述語（今ラウンド `meeting_place` 未使用、V02 `game_history_constraint` 案）および `after_work_phase` での人物非配置アクション付与窓（V05 `grant_action(without_person=true)` 案）・複数プレイヤー同時保有時の解決順が未登録・未実装。
+  - **フェイズ境界**：アーチ道（D051）との正確なフェイズ境界契約。
+
+### 4. D133 ビール露店経営者（Beer Tent Operator）— **`needs_resolution` 維持**
+
+- **確定した意味論**：
+  - 任意発動（`optional: true`, `decision_owner: "owner"`）、各収穫の食料供給フェイズ中に最大1回（`once_per_harvest`：改訂版の「use this card」定型表現で、ビール樽 A062 や工芸大進歩、石の彫刻家 E153 と同様）。
+  - 木材1＋小麦1を支払い、ボーナス1点＋食料2を得る（食料が足りている場合でもボーナス点目的で任意使用可）。
+- **残る未解決論点・語彙ブロッカー（fail-closed）**：
+  - **語彙・基盤不足**：食料供給フェイズ変換トリガー（V01 `harvest_feeding_start` 案）、`once_per_harvest` 頻度管理、および資源＋ボーナス点同時出力の給餌フェイズ任意選択窓が未登録・未実装。
+
+### 5. D140 大口たたき（Loudmouth）— **`needs_resolution` 維持**
+
+- **確定した意味論**：
+  - 強制発動（`optional: false`, `decision_owner: "none"`）、常時有効、`frequency: "every_use"`、BGA 弱禁止（weak banlist）。
+  - 累積スペースから建設資材（`wood`/`clay`/`reed`/`stone`、食料・小麦・野菜は含まない）を合計4つ以上取るか、家畜（`sheep`/`boar`/`cattle`）を合計4頭以上取るたび、追加で食料1を得る。
+  - 旧仕様 JSON にあった非標準語彙（`on_take_from_accumulation` / `per_use` / `snapshot: "after_event"` / 二重発火し得る2効果分割）を撤去し、語彙整備まで `effects: null` の fail-closed に整理した。
+- **残る未解決論点・語彙ブロッカー（fail-closed）**：
+  - **語彙・基盤不足**：V01 `after_take_from_accumulation`（`snapshot: "before_event"`）およびカテゴリ合算取得数述語（V02/V03）が未登録・未実装。
+  - **エッジケース**：
+    - 案A：1回の累積スペース取得で建設資材4以上かつ家畜4以上が同時に成立した場合（他カードで累積スペースへ品物が置かれた稀少ケース）、1回のみ食料1（単一OR条件）。
+    - 案B：条件別に2回発火（食料2）。
+    - また、人物配置を伴わないカード効果による累積スペース取得が対象に含まれるかも含め、V01/V02/V03 基盤設計時に確定する。
