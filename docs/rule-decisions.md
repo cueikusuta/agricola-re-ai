@@ -773,3 +773,41 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+
+## 2026-12-14 Lane-C Batch C2-9（E116 / E157 / E158 / E163 / E165）
+
+一次出典（Lookout Games 2016年改訂版公式ルールブック／公式付録、Unofficial Agricola (Revised Edition) Compendium v4.1）および BGA Wiki 台帳（`data/bga-card-base-ledger.csv`）を照合し、未着手 `needs_resolution` 5枚（`E116`・`E157`・`E158`・`E163`・`E165`）のルール解釈を確定・整理した。いずれも `docs/bga-card-effect-vocabulary.md` の 2026-12-04 追補（V01〜V03 提案語彙・エンジン未実装）に依存するため、フェイルクローズ方針に従い全5枚とも `review.status: "needs_resolution"` を維持し、確定済み仕様と残る語彙・エンジン不足を分離した。
+
+### 共通出典
+- Lookout Games Official Rules (2016 Revised Edition): https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+- Lookout Games Official Appendix (2016 Revised Edition): https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+- Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+- BGA Wiki 各カードページ: `E116` (`?p=2637`) / `E157` (`?p=2596`) / `E158` (`?p=2595`) / `E163` (`?p=2590`) / `E165` (`?p=2588`)
+
+### カード別の確定結果と残課題（全5枚 `needs_resolution` 維持）
+
+- **E116 もみの木切り（Fir Cutter）**：
+  - **確定仕様**：プレイ時即座に食料1。以後、自分のそのラウンドにおける 1/2/3/4/5 番目の人物で家畜累積スペース（羊市場・猪市場・牛市場、公式付録 p.4）を使用した後にそれぞれ木 1/1/2/2/3 を得る（序数はラウンドごとにリセット）。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：`effects[1-5]` の条件を V02 `worker_placement_ordinal` (`scope: "owner"`)・V03 `worker_space_used(space: "any_animal_accumulation")` に揃え、テスト契約 `E116.json` のスペース名を標準ID（`sheep_market` / `boar_market` / `cattle_market` / `forest`）に正規化し 2・4 番目人物ケースを追加。
+  - **残ブロッカー**：V02 `worker_placement_ordinal`（1〜5番目）および V03 `any_animal_accumulation` のエンジン未登録・未実装。
+
+- **E157 使用権利人（Usufructuary）**：
+  - **確定仕様**：プレイ前提条件はない。自分の1枚目の職業として出した場合のみ、すでに場に出ている他の職業（全プレイヤー合計、自身を除く）1枚につき食料1を即座に得る（最大7食料）。2枚目以降の職業として出すことも合法だが食料は0。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：`effects[0].snapshot` を `after_event` → `before_event` に修正し（場に出る前の自職業数 0 判定と自身除外を整合）、カウント源を V02 `all_occupations_in_play_excluding_this` に揃えた。テスト契約 `E157.json` に他職業0枚境界ケースを追加。
+  - **残ブロッカー**：V02 `all_occupations_in_play_excluding_this` カウント源および `on_play` における `before_event` の `occupation_count(n=0)` 評価のエンジン未実装。
+
+- **E158 石材保管人（Stone Custodian）**：
+  - **確定仕様**：各労働フェイズの終了時、石材が1個以上置かれている公開済み石材累積スペース1か所につき食料1を得る（石の総個数ではなくスペース数）。なお旧 `unresolved_fields` にあった「2人戦1か所・3–4人戦2か所」の記述は誤りであり、2016年改訂版公式ルール p.2–3 の通り西の石切り場（ステージ2）と東の石切り場（ステージ4）は1〜4人戦すべてでラウンドカードとして登場するため、公開状況に応じて 0/1/2 か所となる。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：`unresolved_fields` と `notes` の人数依存誤記を訂正し、テスト契約 `E158.json` に「1スペースに石3個でも食料1」の境界ケースを追加。
+  - **残ブロッカー**：V02/V03 `stone_accumulation_spaces_with_stone`（`any_stone_accumulation` + `accumulation_resource_count`）のエンジン未実装。
+
+- **E163 女パトロン（Patroness）**：
+  - **確定仕様**：このカードを出した後で自分が職業を出すたびに、建築資材（木・レンガ・葦・石、公式ルール p.2）から好きな1つを得る。E163 自身・E163 より前に出した職業・他プレイヤーの職業では発動しない。BGA Wiki と Compendium v4.1 は完全一致（補足：BGA バグ報告 `#158035` https://br.boardgamearena.com/bug?id=158035 は E097 との1手番2職業同時プレイ時の挙動報告だが開発者回答なしのため傍証扱い）。
+  - **仕様・テスト整理**：テスト契約 `E163.json` に自身プレイ（`E163-self-play`）および他プレイヤー職業プレイ（`E163-other-player`）の非発火ケースを追加。
+  - **残ブロッカー**：V02 述語 `occupation_played_from_hand(after_this_card=true)` および `after_occupation` 内の所有者4択選択チャネルのエンジン未実装。
+
+- **E165 熟練猟師（Master Huntsman）**：
+  - **確定仕様**：このカードを出したとき、および自分が大きい進歩を建設するたびに猪1を得る。大きい進歩は市場ボードから建設するものであり（公式付録 p.3）、大進歩スペース・改築併用（House Redevelopment）・カード効果付与のどの合法経路でも発動する（小進歩では不発）。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：旧 `E165.json` は `improvement_played_from_hand(via_major_or_minor_action=true)` を誤用していたが、Issue #390（2026-12-12 決定）により同述語は市場からの大進歩購入を除外する定義であるため、V02 述語 `improvement_matches(kind="major")` へ修正した。テスト契約 `E165.json` に改築経由の大進歩建設ケース（`E165-major-via-renovation`）を追加。
+  - **残ブロッカー**：V02 述語 `improvement_matches(kind="major")` のエンジン未登録・未実装。
