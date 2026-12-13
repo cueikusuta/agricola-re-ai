@@ -53,6 +53,7 @@ TRIGGER_ALIASES: dict[str, str] = {
 SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
     {
         "on_play",
+        "before_worker_space",
         "after_worker_space",
         "passive",
         "round_start",

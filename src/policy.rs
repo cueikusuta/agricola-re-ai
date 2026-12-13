@@ -1143,6 +1143,25 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                CardEffect::BeforeWorkerSpaceGain { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 3
+                                }
+                                CardEffect::BeforeWorkerSpaceOptionalExchange {
+                                    give,
+                                    give_amount,
+                                    receive,
+                                    receive_amount,
+                                    ..
+                                } => {
+                                    let net = card_good_value(*receive) * i64::from(*receive_amount)
+                                        - card_good_value(*give) * i64::from(*give_amount);
+                                    net.max(1) * horizon / 3
+                                }
+                                CardEffect::BeforeWorkerSpaceBuildStable { wood_cost, .. } => {
+                                    // Free/discounted stable before an animal market space
+                                    let saving = 2i64.saturating_sub(i64::from(*wood_cost)) + 1;
+                                    saving * horizon / 2
+                                }
                                 CardEffect::AfterWorkerSpaceBuildRooms {
                                     reed_discount_per_room,
                                     ..

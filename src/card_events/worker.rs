@@ -998,6 +998,131 @@ pub(super) fn handle_after_worker_space_build_stable(
     Ok(EffectResult::Pending(decision))
 }
 
+// Mandatory resource gain immediately before the owner uses one of `spaces`.
+pub(super) fn handle_before_worker_space_gain(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    good: Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::BeforeWorkerSpace {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = ctx
+        .player
+        .supply
+        .get(good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// C112 脱穀者 (Thresher): immediately before the owner uses Grain Utilization,
+// Farmland, or Cultivation, optionally buy 1 grain for 1 food.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_before_worker_space_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    give: Good,
+    give_amount: u32,
+    receive: Good,
+    receive_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::BeforeWorkerSpace {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::OptionalExchange {
+        source_card: card_id.to_string(),
+        give,
+        give_amount,
+        receive,
+        receive_amount,
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "give": give,
+            "give_amount": give_amount,
+            "receive": receive,
+            "receive_amount": receive_amount,
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+// D016 木製ホエイ桶 (Wooden Whey Bucket): immediately before the owner uses
+// Sheep Market (cost 1 wood) or Cattle Market (free), optionally build 1 stable.
+pub(super) fn handle_before_worker_space_build_stable(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    wood_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::BeforeWorkerSpace {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.wood < wood_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let valid_sites: Vec<usize> = (0..crate::model::FARM_CELLS)
+        .filter(|&i| crate::engine::stable_site_available(ctx.player, i))
+        .collect();
+    if valid_sites.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::BuildStable {
+        source_card: card_id.to_string(),
+        valid_sites: valid_sites.clone(),
+        wood_cost,
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "valid_sites": valid_sites,
+            "wood_cost": wood_cost,
+        }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 // A018 車輪鋤 (Wheel Plow): once per game, when first person of round uses
 // Farmland or Cultivation, plow 2 fields. Creates a typed pending decision for
 // choosing which fields to plow. Enforces `first_person_of_round` (actor is the

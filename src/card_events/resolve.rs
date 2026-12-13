@@ -284,6 +284,31 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
         }
+        // BeforeWorkerSpace triggers (C112 脱穀者, D016 木製ホエイ桶, etc.)
+        CardEffect::BeforeWorkerSpaceGain {
+            spaces,
+            good,
+            amount,
+        } => handle_before_worker_space_gain(ctx, spaces, *good, *amount, trigger_data)?,
+        CardEffect::BeforeWorkerSpaceOptionalExchange {
+            spaces,
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+        } => handle_before_worker_space_optional_exchange(
+            ctx,
+            card_id,
+            spaces,
+            *give,
+            *give_amount,
+            *receive,
+            *receive_amount,
+            trigger_data,
+        )?,
+        CardEffect::BeforeWorkerSpaceBuildStable { spaces, wood_cost } => {
+            handle_before_worker_space_build_stable(ctx, card_id, spaces, *wood_cost, trigger_data)?
+        }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,
