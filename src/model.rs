@@ -1627,6 +1627,14 @@ pub struct PublicState {
     /// Consumed by `next_worker_or_round` and cleared at round start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub immediate_extra_turn_player: Option<usize>,
+    /// B5 turn-flow and anytime free-action state (V05/V10).
+    /// Skipped when empty and excluded from `PublicStateHashMaterialV5` so
+    /// LOG_VERSION=5 `state_hash` values and pre-B5 saves stay compatible.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::turn_flow::TurnFlowState::is_empty"
+    )]
+    pub turn_flow: crate::turn_flow::TurnFlowState,
 }
 
 impl PublicState {
@@ -2074,6 +2082,7 @@ impl Game {
             workers_on_cards: BTreeMap::new(),
             dual_space_uses: 0,
             immediate_extra_turn_player: None,
+            turn_flow: crate::turn_flow::TurnFlowState::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2553,6 +2562,7 @@ impl Game {
         // Per-card use limits use the round as their period, so the ledger is
         // cleared when a new round opens.
         self.public.card_uses.clear();
+        self.public.turn_flow.on_round_start();
         self.public.start_player = self.public.start_player.min(self.public.players.len() - 1);
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
@@ -3975,6 +3985,10 @@ impl Game {
                 }
                 self.execute_round_space_delivery(pending.player, delivery, detail.as_ref())
             }
+            (
+                PendingKind::GrantedAction { action, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => self.execute_granted_action(pending.player, *action, detail.as_ref()),
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player

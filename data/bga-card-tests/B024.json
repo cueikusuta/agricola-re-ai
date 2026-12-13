@@ -5,18 +5,45 @@
     {
       "id": "B024-valid-placement",
       "scope": "effect_only",
-      "setup": {},
-      "action": { "place_family": ["sheep_market", "day_laborer"] },
-      "expected": { "placements_allowed": true },
-      "notes": "1 on sheep market (livestock market), 1 on day laborer - valid"
+      "setup": {
+        "workers_remaining_after_play": 2,
+        "revealed": [
+          "sheep_market"
+        ]
+      },
+      "action": {
+        "play": "B024",
+        "consecutive_placements": [
+          "forest",
+          "sheep_market"
+        ]
+      },
+      "expected": {
+        "placements_allowed": true,
+        "passed_to_left_neighbor": true
+      },
+      "notes": "1st placement on Forest forces 2nd placement onto a livestock market (Sheep Market)."
     },
     {
       "id": "B024-invalid-placement",
       "scope": "legal_play",
-      "setup": {},
-      "action": { "place_family": ["day_laborer", "fishing"] },
-      "expected": { "placements_allowed": false },
-      "notes": "Neither on livestock market - invalid"
+      "setup": {
+        "workers_remaining_after_play": 2,
+        "revealed": [
+          "sheep_market"
+        ]
+      },
+      "action": {
+        "play": "B024",
+        "consecutive_placements": [
+          "forest",
+          "day_laborer"
+        ]
+      },
+      "expected": {
+        "rejected": true
+      },
+      "notes": "2nd placement on non-livestock-market space is rejected when 1st was not a livestock market."
     }
   ]
 }

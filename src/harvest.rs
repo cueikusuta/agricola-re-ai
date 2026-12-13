@@ -216,6 +216,9 @@ impl Game {
             }
         }
         for p in 0..self.public.players.len() {
+            if self.public.turn_flow.is_harvest_skipped(p) {
+                continue;
+            }
             // Route the harvest trigger through the dispatcher so the event
             // budget and per-card use limits apply.
             if carded {
@@ -290,7 +293,10 @@ impl Game {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
-        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+        for (id, (player, plan)) in self.public.players.iter_mut().zip(plans).enumerate() {
+            if self.public.turn_flow.is_harvest_skipped(id) {
+                continue;
+            }
             feed(player, plan)?;
         }
         Ok(())
@@ -316,7 +322,7 @@ impl Game {
         let mut c063_field_cell = vec![None; self.public.players.len()];
         if self.card_set.enabled() {
             for (id, plan) in feeding.iter().enumerate() {
-                if !plan.c063_brew {
+                if self.public.turn_flow.is_harvest_skipped(id) || !plan.c063_brew {
                     continue;
                 }
                 let owns_c063 = self.public.players[id]
@@ -461,6 +467,9 @@ impl Game {
         // dispatcher granted the printed fixed wood. The plan count is
         // validated (<= 2) and bounded by the food actually available.
         for (id, plan) in feeding.iter().enumerate() {
+            if self.public.turn_flow.is_harvest_skipped(id) {
+                continue;
+            }
             for _ in 0..plan.a118_wood_buys {
                 let p = &mut self.public.players[id];
                 let owns_a118 = p.played_cards.iter().any(|c| c == "A118");
@@ -479,14 +488,18 @@ impl Game {
         // feeding so converted food can cover the feeding cost. Every choice
         // is plan-driven and best-effort: an unaffordable or not-owned choice
         // resolves to nothing (spec tests A062-not-enough / D062-not-enough).
-        execute_harvest_feeding_exchanges(
+        execute_harvest_feeding_exchanges_with_skips(
             &mut self.public.players,
             feeding,
             &c063_field_cell,
             &self.card_set.definitions,
+            &self.public.turn_flow.skip_next_harvest,
         )?;
         self.feed_after_fields(feeding)?;
-        for (player, plan) in self.public.players.iter_mut().zip(breeding) {
+        for (id, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate() {
+            if self.public.turn_flow.is_harvest_skipped(id) {
+                continue;
+            }
             plan.apply(player)?;
         }
         // A153/B154: breeding births are animal acquisitions too — the spec
@@ -494,6 +507,9 @@ impl Game {
         // route as well as on the market / card-granted routes.
         if self.card_set.enabled() {
             for p in 0..self.public.players.len() {
+                if self.public.turn_flow.is_harvest_skipped(p) {
+                    continue;
+                }
                 crate::card_events::award_animal_acquisition_bonuses(
                     &self.card_set,
                     &mut self.public.players[p],
@@ -506,6 +522,9 @@ impl Game {
         if self.card_set.enabled() {
             self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
             for p in 0..self.public.players.len() {
+                if self.public.turn_flow.is_harvest_skipped(p) {
+                    continue;
+                }
                 let take_food_instead = feeding
                     .get(p)
                     .map(|plan| plan.c066_take_food_instead)
@@ -538,6 +557,9 @@ impl Game {
             if food > 0 {
                 player.supply.gain(Good::Food, food);
             }
+        }
+        for id in 0..self.public.players.len() {
+            self.public.turn_flow.consume_skip_next_harvest(id);
         }
         Ok(())
     }
@@ -740,11 +762,28 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
 /// secures 1 grain from a standing grain field before the fields yield.
 /// For C063 indivisible exchange: if supply grain is unavailable, the field
 /// grain is restored using the stored cell index on the current player.
+#[cfg(test)]
 fn execute_harvest_feeding_exchanges(
     players: &mut [Player],
     plans: &[FeedingPlan],
     c063_field_cell: &[Option<usize>],
     card_definitions: &[CardDefinition],
+) -> Result<()> {
+    execute_harvest_feeding_exchanges_with_skips(
+        players,
+        plans,
+        c063_field_cell,
+        card_definitions,
+        &std::collections::BTreeSet::new(),
+    )
+}
+
+fn execute_harvest_feeding_exchanges_with_skips(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    c063_field_cell: &[Option<usize>],
+    card_definitions: &[CardDefinition],
+    skipped_players: &std::collections::BTreeSet<usize>,
 ) -> Result<()> {
     // Build a map from card_id to its effects for quick lookup.
     let card_effects: std::collections::HashMap<&str, &Vec<CardEffect>> = card_definitions
@@ -753,6 +792,9 @@ fn execute_harvest_feeding_exchanges(
         .collect();
 
     for (id, (player, plan)) in players.iter_mut().zip(plans.iter()).enumerate() {
+        if skipped_players.contains(&id) {
+            continue;
+        }
         let owns =
             |card_id: &str, played_cards: &[String]| played_cards.iter().any(|c| c == card_id);
         // Collect automatic harvest feeding gains (D012 food) first

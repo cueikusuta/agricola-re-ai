@@ -47,6 +47,7 @@ fn card_accumulations_field_exists_and_serializes() {
         workers_on_cards: std::collections::BTreeMap::new(),
         dual_space_uses: 0,
         immediate_extra_turn_player: None,
+        turn_flow: Default::default(),
     };
 
     // Test serde round-trip
