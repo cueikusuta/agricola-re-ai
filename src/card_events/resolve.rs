@@ -117,6 +117,11 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayRenovate {
+            cost,
+            optional,
+            target_house,
+        } => handle_on_play_renovate(ctx, *cost, *optional, *target_house)?,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009)
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?

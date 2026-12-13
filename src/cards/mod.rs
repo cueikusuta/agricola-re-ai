@@ -642,6 +642,20 @@ pub enum CardEffect {
         wood_cost: u32,
         scope: StablePlacementScope,
     },
+    /// Card-triggered `operation: renovate` on play (e.g., A013 Renovation
+    /// Company, B088 Established Person, E002 Renovation Materials, E094
+    /// Prophet). Mandatory (`optional: false`) renovations execute immediately
+    /// in `TriggerPhase::Before`; optional (`optional: true`) renovations pause
+    /// right after the card play (`ChainStep::AfterCardPlay`) with
+    /// `PendingKind::Renovate` before `AfterClayConstruction` so the owner can
+    /// choose whether to renovate (and confirming triggers all
+    /// `AfterRenovation*` cards).
+    OnPlayRenovate {
+        cost: RenovateCost,
+        optional: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_house: Option<House>,
+    },
     /// A066 餌皿 (Feeding Dish): after the owner uses a sheep/pig/cattle
     /// market, if the owner already keeps that animal type
     /// (`player.animal_count(kind) > 0` after the event resolves — animals
@@ -1813,6 +1827,7 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
+            CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
                 "after_any_worker_gain_by_count_if_not_actor"
@@ -2249,6 +2264,27 @@ pub enum CardRequirement {
     /// C035 ランタンの家 (Lantern House): the player must not have discarded
     /// any unplayed cards from hand.
     NoHandDiscard,
+    /// Prerequisite `house_is`: the player's house must have this exact material
+    /// (e.g., A013 Renovation Company requires a wooden house).
+    HouseIs(House),
+    /// Prerequisite `room_count`: the player must have exactly `n` rooms
+    /// (e.g., A013 Renovation Company requires exactly 2 rooms).
+    ExactRoomCount(u8),
+}
+
+/// How a card-triggered `operation: renovate` pays for the renovation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenovateCost {
+    /// Normal renovation payment (1 clay/stone per room + 1 reed, honoring
+    /// passive discounts such as StoneDiscount, C013, and D081).
+    Normal,
+    /// Pay no building resources (0 clay/stone and 0 reed), e.g., A013
+    /// Renovation Company, B088 Established Person, E002 Renovation Materials.
+    FreeBuildingResources,
+    /// Normal renovation payment minus 1 building resource (1 clay/stone if
+    /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
+    DiscountOneBuildingResource,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2541,6 +2577,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -3419,6 +3456,8 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MinimumRound(min) => round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(round),
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
+            CardRequirement::HouseIs(house) => player.house == *house,
+            CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -3575,6 +3614,19 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         break;
                     };
                     crate::engine::build_free_stable(player, cell, *wood_cost)?;
+                }
+            }
+            CardEffect::OnPlayRenovate {
+                cost,
+                optional,
+                target_house,
+            } => {
+                if *optional {
+                    if crate::engine::can_renovate_with_cost(player, *cost, *target_house) {
+                        crate::engine::renovate_with_cost(player, *cost, *target_house)?;
+                    }
+                } else {
+                    crate::engine::renovate_with_cost(player, *cost, *target_house)?;
                 }
             }
             CardEffect::OnPlayGainEachWithAtLeast {

@@ -1,9 +1,9 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, RenovateCost, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Improvement, Space};
+use crate::model::{Animal, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -16,6 +16,36 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A013 改築事業所 (Renovation Company): minor improvement, cost 4 wood,
+        // prerequisites: wooden house + exactly 2 rooms, 0 points. On play,
+        // gain 3 clay; immediately afterward, may renovate without paying any
+        // building resources. Spec: data/bga-card-specs/A013.json,
+        // tests: data/bga-card-tests/A013.json, wiki: agricola.cloudfree.jp/?p=3412.
+        CardDefinition {
+            use_limit: None,
+            id: "A013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 4)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactRoomCount(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 3,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::FreeBuildingResources,
+                    optional: true,
+                    target_house: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {

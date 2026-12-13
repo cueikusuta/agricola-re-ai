@@ -411,6 +411,23 @@ pub(super) fn handle_on_play_plow_field(
 // legal cell in farm order, stopping when no legal site remains (E001's
 // printed "up to 3" therefore degrades to the number of legal sites). No
 // legal site: the effect does nothing (the play itself still succeeds).
+// Card-triggered `operation: renovate` on play. Mandatory (`optional: false`)
+// renovations execute immediately here; optional (`optional: true`)
+// renovations defer to `ChainStep::AfterCardPlay` in the post-work chain so
+// the owner gets an interactive `PendingKind::Renovate` choice (and confirming
+// triggers `AfterClayConstruction` / `AfterRenovation*` hooks).
+pub(super) fn handle_on_play_renovate(
+    ctx: &mut DispatchContext<'_>,
+    cost: crate::cards::RenovateCost,
+    optional: bool,
+    target_house: Option<House>,
+) -> Result<EffectResult, String> {
+    if !optional {
+        crate::engine::renovate_with_cost(ctx.player, cost, target_house)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_build_stable(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
