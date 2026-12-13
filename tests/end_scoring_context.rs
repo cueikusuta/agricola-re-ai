@@ -222,7 +222,10 @@ fn c035_scores_from_authoritative_hands_across_play_paths_and_legacy_json() {
 
     // Verify legacy save JSON containing a stale `hand_size` field still loads cleanly,
     // ignores the stale value in favor of `cards.hands`, and drops `hand_size` on re-save.
-    let saved = game.save_json().unwrap();
+    let save_game = game_with_c035(2);
+    let save_hash = save_game.state_hash();
+    let expected_st = standings_for_game(&save_game).unwrap();
+    let saved = save_game.save_json().unwrap();
     assert!(
         !saved.contains("\"hand_size\""),
         "new save JSON must not emit removed hand_size field"
@@ -231,9 +234,13 @@ fn c035_scores_from_authoritative_hands_across_play_paths_and_legacy_json() {
     legacy_val["public"]["players"][0]["hand_size"] = serde_json::json!(9);
     let legacy_json = serde_json::to_string(&legacy_val).unwrap();
     let restored = Game::load_json(&legacy_json).unwrap();
-    assert_eq!(restored.state_hash(), hash_before);
+    assert_eq!(restored.state_hash(), save_hash);
+    assert_eq!(
+        restored.cards.hands[0].len(),
+        save_game.cards.hands[0].len()
+    );
     let restored_st = standings_for_game(&restored).unwrap();
-    assert_eq!(restored_st.scores[0].categories["card_bonus"], -3);
+    assert_eq!(restored_st, expected_st);
     let resaved = restored.save_json().unwrap();
     assert!(!resaved.contains("\"hand_size\""));
 }
