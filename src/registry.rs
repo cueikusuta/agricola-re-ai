@@ -702,7 +702,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
+                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                | crate::cards::CardEffect::HarvestStartOnceGrantAction { .. } => continue,
+                crate::cards::CardEffect::OnPlayGrantAction { .. }
+                | crate::cards::CardEffect::OnPlayFieldPhase => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterWorkerGrantAction { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerWorkerGrantAction { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay => EventKind::CardPlayed,
                     crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
@@ -820,7 +827,12 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
-                        | crate::cards::CardEffect::AnimalHolding { .. } => 1,
+                        | crate::cards::CardEffect::AnimalHolding { .. }
+                        | crate::cards::CardEffect::OnPlayGrantAction { .. }
+                        | crate::cards::CardEffect::OnPlayFieldPhase
+                        | crate::cards::CardEffect::AfterWorkerGrantAction { .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+                        | crate::cards::CardEffect::HarvestStartOnceGrantAction { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
@@ -1607,6 +1619,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // (A076/A096/B070/B089/B110/B116/C103/E102).
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
+        crate::cards::verified_band_c_grant_action_cards(),
         crate::cards::verified_band_d_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),

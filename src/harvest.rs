@@ -171,6 +171,34 @@ impl HarvestDetailPolicy for SimpleHarvestDetails {
 impl Game {
     /// Only an internal preview copy is used to query policies at the
     /// beginning of the harvest. The real field phase happens in harvest().
+    /// Execute one player's crop harvest immediately (C072 収穫祭計画).
+    pub(crate) fn yield_fields_now(p: &mut Player) -> Result<()> {
+        for cell in &mut p.farm {
+            if let Tile::Field {
+                crop: Some(kind),
+                remaining,
+            } = &mut cell.tile
+            {
+                if *remaining > 0 {
+                    let good = if *kind == Crop::Grain {
+                        Good::Grain
+                    } else {
+                        Good::Vegetable
+                    };
+                    p.supply.gain(good, 1);
+                    *remaining -= 1;
+                    if *remaining == 0 {
+                        cell.tile = Tile::Field {
+                            crop: None,
+                            remaining: 0,
+                        };
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn harvest_fields(&mut self) -> Result<()> {
         // Cardless games have no harvest effects at all, so skip the dispatch
         // entirely: this is the hot path for the cardless baseline.
@@ -280,6 +308,54 @@ impl Game {
         }
         if breeding.len() != self.public.players.len() {
             return Err("breeding plan per player required".into());
+        }
+        // Harvest-start one-shot `grant_action` effects (e.g. C024 小麦畑のベッド):
+        // fire at the first harvest after playing the card, consume the one-shot
+        // marker regardless of whether the condition (e.g. free room) was met so
+        // later harvests do not re-trigger, and apply the granted action.
+        if self.card_set.enabled() {
+            let num_players = self.public.players.len();
+            for id in 0..num_players {
+                let played = self.public.players[id].played_cards.clone();
+                for cid in played {
+                    let grants: Vec<crate::model::OnPlayGrant> = self
+                        .card_set
+                        .definition(&cid)
+                        .map(|def| {
+                            def.effects
+                                .iter()
+                                .filter_map(|e| match e {
+                                    crate::cards::CardEffect::HarvestStartOnceGrantAction {
+                                        grant,
+                                    } => Some(*grant),
+                                    _ => None,
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if grants.is_empty() {
+                        continue;
+                    }
+                    let use_key = format!("harvest_once:{id}:{cid}");
+                    if self
+                        .public
+                        .card_uses_game
+                        .get(&use_key)
+                        .copied()
+                        .unwrap_or(0)
+                        > 0
+                    {
+                        continue;
+                    }
+                    self.public.card_uses_game.insert(use_key, 1);
+                    for grant in grants {
+                        if let crate::model::OnPlayGrant::FamilyGrowth { requires_room } = grant {
+                            let _ =
+                                crate::engine::grow(&mut self.public.players[id], requires_room);
+                        }
+                    }
+                }
+            }
         }
         // C063 クラフトビール醸造所: the brewery takes 1 grain from a
         // standing grain field at the start of the field phase, before the

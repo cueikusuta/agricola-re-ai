@@ -706,6 +706,18 @@ pub(super) fn effect_condition_holds(
             | crate::cards::SpendResourceTrigger::HarvestFieldPhase
             | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
         },
+        CardEffect::OnPlayGrantAction { .. } | CardEffect::OnPlayFieldPhase => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::AfterWorkerGrantAction {
+            spaces, min_round, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && round >= *min_round
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+        | CardEffect::HarvestStartOnceGrantAction { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

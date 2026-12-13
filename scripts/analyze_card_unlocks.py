@@ -90,6 +90,7 @@ SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
         "plow_field",
         "renovate",
         "spend_resource",
+        "grant_action",
         "other",  # Checked further via other.kind.
     }
 )

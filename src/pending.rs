@@ -356,6 +356,32 @@ pub enum PendingKind {
         options: Vec<crate::cards::ResolvedSpendOption>,
         optional: bool,
     },
+    /// Unified `grant_action` pending decision (C072 / A139 / B092 / C024 /
+    /// C151 / D002 / D003).
+    GrantAction {
+        source_card: String,
+        action_type: GrantActionType,
+    },
+}
+
+/// Kind of action granted by `PendingKind::GrantAction`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantActionType {
+    /// A Major Improvement action.
+    MajorImprovement,
+    /// A Major Improvement action restricted to Fireplace2 / Fireplace3 (A139).
+    MajorImprovementFireplaceOnly,
+    /// A Minor Improvement action.
+    MinorImprovement,
+    /// Either a Major or Minor Improvement action (C072).
+    MajorOrMinorImprovement,
+    /// A Renovation action (D002).
+    Renovation,
+    /// A Sow action (`fields == 0` = unlimited empty fields; `fields > 0` = max `fields`, e.g. D003).
+    Sow { fields: u8 },
+    /// A Family Growth action (`requires_room = true` requires an empty room, e.g. C024, B092).
+    FamilyGrowth { requires_room: bool },
 }
 
 /// A single gain option.
@@ -483,6 +509,36 @@ pub enum PendingResolution {
     SpendResource {
         option_index: Option<usize>,
     },
+    GrantAction {
+        chosen_action: GrantActionResolution,
+    },
+}
+
+/// Player's resolution for `PendingKind::GrantAction`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GrantActionResolution {
+    /// Decline or skip the granted action.
+    Decline,
+    /// Buy a Major Improvement from the market (`None` = decline).
+    MajorImprovement {
+        #[serde(default)]
+        improvement: Option<crate::model::Improvement>,
+    },
+    /// Play a Minor Improvement from hand (`None` = decline).
+    MinorImprovement {
+        #[serde(default)]
+        card_id: Option<String>,
+    },
+    /// Take a Renovation action (normal cost & legality).
+    Renovation,
+    /// Take a Sow action with the chosen plantings (empty = decline).
+    Sow {
+        #[serde(default)]
+        plantings: Vec<crate::engine::Plant>,
+    },
+    /// Take a Family Growth action (respecting `requires_room`).
+    FamilyGrowth,
 }
 
 impl PendingKind {
@@ -569,6 +625,13 @@ impl PendingKind {
                     None
                 }
             }
+            // GrantAction: on the one-shot headless path (`apply`), decline
+            // safely because `default_resolution` does not inspect player
+            // resources/market availability. Interactive callers and scenario
+            // tests use `apply_with_plans` + `resolve_pending_and_resume`.
+            Self::GrantAction { .. } => Some(PendingResolution::GrantAction {
+                chosen_action: GrantActionResolution::Decline,
+            }),
             _ => None,
         }
     }
@@ -768,6 +831,48 @@ impl PendingDecision {
                 PendingKind::AfterRoomConstructionFamilyGrowth { .. },
                 PendingResolution::AfterRoomConstructionFamilyGrowth { .. },
             ) => Ok(()),
+            (
+                PendingKind::GrantAction { action_type, .. },
+                PendingResolution::GrantAction { chosen_action },
+            ) => match (action_type, chosen_action) {
+                (_, GrantActionResolution::Decline) => Ok(()),
+                (
+                    GrantActionType::MajorOrMinorImprovement | GrantActionType::MajorImprovement,
+                    GrantActionResolution::MajorImprovement { .. },
+                ) => Ok(()),
+                (
+                    GrantActionType::MajorImprovementFireplaceOnly,
+                    GrantActionResolution::MajorImprovement { improvement },
+                ) => {
+                    if let Some(imp) = improvement {
+                        if !matches!(
+                            imp,
+                            crate::model::Improvement::Fireplace2
+                                | crate::model::Improvement::Fireplace3
+                        ) {
+                            return Err(
+                                "granted major improvement is restricted to a fireplace".into()
+                            );
+                        }
+                    }
+                    Ok(())
+                }
+                (
+                    GrantActionType::MajorOrMinorImprovement | GrantActionType::MinorImprovement,
+                    GrantActionResolution::MinorImprovement { .. },
+                ) => Ok(()),
+                (GrantActionType::Renovation, GrantActionResolution::Renovation) => Ok(()),
+                (GrantActionType::Sow { fields }, GrantActionResolution::Sow { plantings }) => {
+                    if *fields > 0 && plantings.len() > *fields as usize {
+                        return Err("granted sow exceeds field limit".into());
+                    }
+                    Ok(())
+                }
+                (GrantActionType::FamilyGrowth { .. }, GrantActionResolution::FamilyGrowth) => {
+                    Ok(())
+                }
+                _ => Err("chosen action does not match granted action type".into()),
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

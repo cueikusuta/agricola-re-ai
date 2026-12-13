@@ -590,8 +590,85 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C072 収穫祭計画 (Harvest Festival Planning): minor improvement,
+        // cost 1 food, prerequisite 2 occupations; on play immediately
+        // execute the harvest field phase for the owner, then gain a Major
+        // or Minor Improvement action (BGA spec C072, p=3017).
+        CardDefinition {
+            use_limit: None,
+            id: "C072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayFieldPhase,
+                CardEffect::OnPlayGrantAction {
+                    grant: crate::model::OnPlayGrant::MajorOrMinorImprovement,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
+
+/// Additional C-deck `grant_action` cards kept in a separate builder so
+/// existing 3-player tests tied directly to `verified_band_c_cards()` (which
+/// project that slice for 3 players) remain unaffected by 4-player-only cards:
+/// - C024 小麦畑のベッド (Bed in the Grain Field, minor improvement, 0 VP)
+/// - C151 種まきの指導者 (Sowing Director, 4+ player occupation, 0 VP)
+pub fn verified_band_c_grant_action_cards() -> Vec<CardDefinition> {
+    vec![
+        // C024 小麦畑のベッド (Bed in the Grain Field): minor improvement,
+        // prerequisite 1 grain field, cost 0, 0 VP. At the start of the next
+        // harvest, with room for a newborn, get a Family Growth action (once
+        // after play) (BGA spec C024, p=3065).
+        CardDefinition {
+            use_limit: None,
+            id: "C024".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: crate::model::Crop::Grain,
+                        number: 1,
+                    },
+                },
+                CardEffect::HarvestStartOnceGrantAction {
+                    grant: crate::model::OnPlayGrant::FamilyGrowth {
+                        requires_room: true,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C151 種まきの指導者 (Sowing Director): 4+p occupation. Each time after
+        // another player uses the Grain Utilization action space, you get a Sow
+        // action (BGA spec C151, p=2938).
+        CardDefinition {
+            use_limit: None,
+            id: "C151".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerWorkerGrantAction {
+                    spaces: vec![Space::GrainUtilization],
+                    grant: crate::model::OnPlayGrant::Sow { fields: 0 },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod verified_band_c_tests {
     use super::super::*;

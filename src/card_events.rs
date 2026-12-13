@@ -345,6 +345,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             }
         },
         CardEffect::SpendResource { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGrantAction { .. } | CardEffect::OnPlayFieldPhase => TriggerPhase::Before,
+        CardEffect::AfterWorkerGrantAction { .. }
+        | CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+        | CardEffect::HarvestStartOnceGrantAction { .. } => TriggerPhase::After,
     }
 }
 
