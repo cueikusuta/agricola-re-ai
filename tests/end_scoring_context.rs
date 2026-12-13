@@ -33,6 +33,15 @@ fn c035_card_set() -> CardSet {
             use_limit: None,
             post_play: PostPlayDestination::PlayedArea,
         });
+        defs.push(CardDefinition {
+            id: format!("DUMMY_MIN_{i:02}"),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        });
     }
     CardSet { definitions: defs }
 }
