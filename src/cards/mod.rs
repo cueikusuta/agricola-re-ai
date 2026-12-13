@@ -5942,7 +5942,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_multiplayer_passive_cards(players));
             insert_cards(players, &v05_v10_turn_flow_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 21] = [
+        let count_independent: [Vec<CardDefinition>; 22] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5977,6 +5977,10 @@ mod p1_2_repro_tests {
             verified_band_c_counter_cards(),
             verified_band_d_counter_cards(),
             verified_band_e_counter_cards(),
+            // B6 (V12 + V06): cross-player targeting, aggregation, and extended scoring
+            // cards (B035/D031/E135/E160/E167/B136/C134/C136/D132/D135/D136).
+            // Mirrors build_default_registry's independent_cards collection.
+            verified_player_scoring_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {
