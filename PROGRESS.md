@@ -78,3 +78,11 @@
 - Current location: full first-draft specification written. It distinguishes confirmed rules from items requiring direct official-source verification; unresolved details are explicitly listed rather than inferred.
 - Local checks: Markdown structure/links and changed-file scope checked before PR; no Rust/Cargo checks run (documentation-only task).
 - Final verification: GitHub Actions checks on the PR HEAD are authoritative and must be checked after PR creation. Record check names, conclusions, and run URLs in the PR description.
+
+## arena/a949ae6f-agricola-re-ai — Issue #622: 終了時採点コンテキスト設計（非Rust）
+
+- **目的**: C035 ランタンの家へ終了時の手札枚数を渡す `ScoringInput<'a>`（A案）と、採点・AI/MCTS・保存互換・B133 境界の設計を `docs/vocab-design/end-scoring-context.md` に記録する。`src/`・`tests/`・保護パス・カード JSON は変更しない。
+- **基準・成果物**: `origin/main` `f7c5676c47b6af2f8afe0c1302843c713dc638c3`。新設計書に加え、`docs/design.md` / `docs/card-engine-v2-design.md` へ導線を追加。現行 `Player.hand_size` の同期欠落と C035 の未配線・契約不足を現状監査として記録し、Rust 実装と5ケース化は後続の複数カードバッチへ分離。
+- **検証**: `cargo` は未実行。Markdown リンク・コード参照、静的呼び出し棚卸し、`git diff --check`、Python の spec / catalog / blockers / status consistency ゲートはすべて合格。
+- **PR・現在地**: [PR #1148](https://github.com/cueikusuta/agricola-re-ai/pull/1148) 作成済み。本節を含む最新 HEAD の必須 Actions 完了後に結果を PR 本文へ記録する。設計・秘匿・保存/AI 境界に関わるため、マージ前には別セッションの独立レビューを受ける。
+- **次の作業**: 後続実装 PR で `standings_for_game` / `ActionProjection` へ全呼び出し元を移行し、`Player.hand_size` を廃止する。C035 の Registry 配線・残りの印刷効果・5ケース契約はプール不変の移行と分けた複数カードバッチで完成させる。#699 / #726 / #778 / #1128 との統合順に注意する。
