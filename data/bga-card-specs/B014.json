@@ -43,9 +43,8 @@
       {
         "predicate": "round_lte",
         "params": {
-          "round": 7
-        },
-        "negate": false
+          "n": 7
+        }
       }
     ],
     "printed_points": 0,
@@ -88,7 +87,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "prerequisites[0]: round_lte predicate needs implementation",
       "effects: V09 fixed_remaining placement on round 12 is captured as a data contract; the conditional free stone-room build at the round start is not shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
@@ -96,7 +94,7 @@
       "B014-no-stone-house"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "Cost: 2 clay. Prereq: must be played by round 7. 0 points. Effect: place a stone-room marker on round 12; at the round 12 start, if the owner lives in a stone house, build it for free, otherwise discard it. V09 placement is captured; the conditional build remains open."
   }

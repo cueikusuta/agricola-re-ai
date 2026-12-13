@@ -42,7 +42,7 @@
       "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
             "n": 1
           }
@@ -70,7 +70,7 @@
       "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
             "n": 2
           }
@@ -98,7 +98,7 @@
       "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
             "n": 3
           }
@@ -126,7 +126,7 @@
       "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
             "n": 4
           }
@@ -155,12 +155,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0-3].conditions: predicate 'stable_number_built' is custom; engine must track ordinal stable count per player",
-      "effects[0-3].frequency: 'once_per_play' means each ordinal (1st/2nd/3rd/4th) triggers only once; already-built stables at play time do not count (per wiki note)",
-      "effects[0-3].trigger: 'after_stable_construction' used provisionally; exact vocabulary name TBD"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E114-first-stable-grain",
       "E114-second-stable-grain",
@@ -169,8 +165,8 @@
       "E114-preexisting-stables-ignored"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
-    "implementation_status": "not_started",
-    "notes": "1st and 2nd stable built grant 1 grain each; 3rd and 4th grant 1 vegetable each. Stables already built before this card is played do not trigger the effect. Maximum 2 grain + 2 vegetable."
+    "checked_on": "2026-12-13",
+    "implementation_status": "implemented",
+    "notes": "1st and 2nd stable built grant 1 grain each; 3rd and 4th grant 1 vegetable each. Stables already built before this card is played do not trigger the effect. Maximum 2 grain + 2 vegetable. [B1 V01/V02 implemented & tested]"
   }
 }

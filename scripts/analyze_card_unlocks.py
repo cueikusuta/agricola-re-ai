@@ -69,6 +69,22 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "after_animal_accommodation",
         "before_sow",
+        # V01 event_foundation triggers
+        "after_work_phase",
+        "after_returning_home",
+        "on_turn_end",
+        "before_worker_placement",
+        "before_worker_space",
+        "after_field_phase",
+        "harvest_feeding_start",
+        "harvest_feeding_end",
+        "harvest_breeding_phase",
+        "before_final_harvest",
+        "after_renovation",
+        "after_cooking_conversion",
+        "after_good_gain",
+        "after_field_plowed",
+        "after_stable_built",
     }
 )
 
@@ -133,6 +149,18 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "all_accumulated_animals_accommodated",
         "sow_unconditional",
         "right_neighbor_last_used",
+        # V01/V02/V03 event_foundation predicates
+        "round_lte",
+        "space_unoccupied",
+        "occupies_accumulation_space",
+        "accumulation_space_unoccupied",
+        "is_cumulative_space",
+        "worker_on_space",
+        "has_cooking_improvement",
+        "good_is",
+        "exclude_sources",
+        "stable_ordinal_built",
+        "renovated_to",
     }
 )
 

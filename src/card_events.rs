@@ -342,6 +342,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerTargetedGain { .. } => TriggerPhase::After,
         CardEffect::SpaceUseTax { .. } => TriggerPhase::Replace,
         CardEffect::OnPlayAffectedPlayerChoice { .. } => TriggerPhase::After,
+        CardEffect::EventRule(rule) => match rule.timing {
+            crate::event_foundation::EventTiming::OnPlay
+            | crate::event_foundation::EventTiming::BeforeWorkerPlacement
+            | crate::event_foundation::EventTiming::BeforeRenovation
+            | crate::event_foundation::EventTiming::BeforeImprovement
+            | crate::event_foundation::EventTiming::BeforePayOccupationCost
+            | crate::event_foundation::EventTiming::BeforeFinalHarvest => TriggerPhase::Before,
+            _ => TriggerPhase::After,
+        },
     }
 }
 
@@ -1270,6 +1279,16 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
+        crate::cards::CardRequirement::MaximumRound(max) => ctx.round <= *max,
+        crate::cards::CardRequirement::PastureSpacesAtLeastCompletedRounds => {
+            let pasture_spaces = p
+                .farm
+                .iter()
+                .filter(|cell| matches!(cell.tile, crate::model::Tile::Pasture { .. }))
+                .count();
+            pasture_spaces >= usize::from(ctx.round.saturating_sub(1))
+        }
+        crate::cards::CardRequirement::Condition(_) => true,
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),

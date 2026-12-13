@@ -313,6 +313,20 @@ impl Game {
         if breeding.len() != self.public.players.len() {
             return Err("breeding plan per player required".into());
         }
+        self.public.card_uses_harvest.clear();
+        if self.card_set.enabled() && self.public.round == 14 {
+            for p in 0..self.public.players.len() {
+                let payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::BeforeFinalHarvest,
+                    p,
+                );
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
+            }
+        }
         // C063 クラフトビール醸造所: the brewery takes 1 grain from a
         // standing grain field at the start of the field phase, before the
         // fields yield. Recorded per player so the feeding step knows the
@@ -432,9 +446,13 @@ impl Game {
             })
             .collect();
         self.harvest_fields()?;
-        // V14 post-field-phase optional hooks (C070 Lettuce Patch, E070 Crop Rotation Field).
+        // V14 post-field-phase optional hooks (C070 Lettuce Patch, E070 Crop Rotation Field)
+        // and B1 V01 AfterFieldPhase / HarvestFeedingStart triggers.
         if self.card_set.enabled() {
             for (id, plan) in feeding.iter().enumerate() {
+                if self.public.turn_flow.is_harvest_skipped(id) {
+                    continue;
+                }
                 if c070_will_harvest[id]
                     && plan.c070_convert_food
                     && self.public.players[id].supply.vegetable >= 1
@@ -461,6 +479,34 @@ impl Game {
                         }
                     }
                 }
+            }
+            for p in 0..self.public.players.len() {
+                if self.public.turn_flow.is_harvest_skipped(p) {
+                    continue;
+                }
+                let payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterFieldPhase,
+                    p,
+                );
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
+            }
+            for p in 0..self.public.players.len() {
+                if self.public.turn_flow.is_harvest_skipped(p) {
+                    continue;
+                }
+                let payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::HarvestFeedingStart,
+                    p,
+                );
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
             }
         }
         // A118 樹木庭師: plan-driven optional exchanges, run after the field
@@ -496,11 +542,66 @@ impl Game {
             &self.public.turn_flow.skip_next_harvest,
         )?;
         self.feed_after_fields(feeding)?;
+        if self.card_set.enabled() {
+            for p in 0..self.public.players.len() {
+                if self.public.turn_flow.is_harvest_skipped(p) {
+                    continue;
+                }
+                let payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::HarvestFeedingEnd,
+                    p,
+                );
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
+            }
+        }
+        let animals_before: Vec<(u32, u32, u32)> = self
+            .public
+            .players
+            .iter()
+            .map(|p| {
+                (
+                    p.animal_count(Animal::Sheep),
+                    p.animal_count(Animal::Boar),
+                    p.animal_count(Animal::Cattle),
+                )
+            })
+            .collect();
         for (id, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate() {
             if self.public.turn_flow.is_harvest_skipped(id) {
                 continue;
             }
             plan.apply(player)?;
+        }
+        if self.card_set.enabled() {
+            #[allow(clippy::needless_range_loop)]
+            for p in 0..self.public.players.len() {
+                let (s0, b0, c0) = animals_before[p];
+                let player = &self.public.players[p];
+                let s1 = player.animal_count(Animal::Sheep);
+                let b1 = player.animal_count(Animal::Boar);
+                let c1 = player.animal_count(Animal::Cattle);
+                let ds = s1.saturating_sub(s0);
+                let db = b1.saturating_sub(b0);
+                let dc = c1.saturating_sub(c0);
+                let babies = ds + db + dc;
+                let types = u32::from(ds > 0) + u32::from(db > 0) + u32::from(dc > 0);
+                let mut payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::HarvestBreedingPhase,
+                    p,
+                );
+                payload.baby_animals_gained = babies;
+                payload.animal_types_bred = types;
+                payload.from_harvest_breeding = true;
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
+            }
         }
         // A153/B154: breeding births are animal acquisitions too — the spec
         // trigger `after_animal_acquisition` evaluates after every birth
@@ -521,6 +622,7 @@ impl Game {
         // by the PR #385 review-fix round (review finding (a)).
         if self.card_set.enabled() {
             self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            #[allow(clippy::needless_range_loop)]
             for p in 0..self.public.players.len() {
                 if self.public.turn_flow.is_harvest_skipped(p) {
                     continue;
@@ -545,6 +647,15 @@ impl Game {
                     &mut self.pending,
                     take_food_instead,
                 )?;
+                let payload = crate::event_foundation::EventPayload::new(
+                    crate::event_foundation::EventTiming::AfterHarvest,
+                    p,
+                );
+                crate::event_foundation::dispatch_event_rules(
+                    &self.card_set,
+                    &mut self.public,
+                    &payload,
+                );
             }
         }
         // After the breeding phase, a shrinking space has already returned its

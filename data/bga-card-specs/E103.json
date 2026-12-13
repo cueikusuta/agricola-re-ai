@@ -103,7 +103,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1].trigger: 'each time you get a good matching the top item' is a generic gain event, but the vocabulary only defines good-specific gain triggers (after_wood_gain, cf. A048/B021/E047); the trigger name for a generic gain (and its scope: action spaces, harvests, other cards) needs a vocabulary decision",
       "effects[1].conditions: predicate 'gained_good_matches_top_of_card' has no precedent; no existing predicate compares a gained good with the pile's top item (take_top_good_from_card exists only as an operation, cf. E040/A102)"
     ],
     "test_case_ids": [
@@ -113,8 +112,8 @@
       "E103-next-top-after-move"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-30",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Pile 1 clay, 1 wood and 1 grain on this card (bottom to top). Each time you gain a good matching the top item, you may move that item to your supply and gain 1 wild boar. Stays in played area."
+    "notes": "Pile 1 clay, 1 wood and 1 grain on this card (bottom to top). Each time you gain a good matching the top item, you may move that item to your supply and gain 1 wild boar. Stays in played area. [B1 V01 resolved: after_good_gain]"
   }
 }

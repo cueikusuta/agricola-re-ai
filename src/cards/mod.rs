@@ -27,6 +27,7 @@ mod band_e;
 mod counter_cards;
 mod player_scoring_cards;
 mod presets;
+mod v01_v02_v03;
 mod v05_v10_turn_flow;
 
 pub use after_worker_space::*;
@@ -39,6 +40,7 @@ pub use band_e::*;
 pub use counter_cards::*;
 pub use player_scoring_cards::*;
 pub use presets::*;
+pub use v01_v02_v03::*;
 pub use v05_v10_turn_flow::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1659,6 +1661,9 @@ pub enum CardEffect {
         options: Vec<crate::player_scoring::PlayerChoiceOption>,
         owner_extra_animal: Option<(Animal, u32)>,
     },
+    /// Unified V01 + V02 + V03 declarative event rule. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    EventRule(Box<crate::event_foundation::EventRuleSpec>),
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2186,6 +2191,7 @@ impl CardEffect {
             CardEffect::AfterWorkerTargetedGain { .. } => "after_worker_targeted_gain",
             CardEffect::SpaceUseTax { .. } => "space_use_tax",
             CardEffect::OnPlayAffectedPlayerChoice { .. } => "on_play_affected_player_choice",
+            CardEffect::EventRule(_) => "event_rule",
         }
     }
 }
@@ -2523,6 +2529,12 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// Maximum round in which the card may be played (V02).
+    MaximumRound(u8),
+    /// B052 成育農場: pasture spaces >= completed rounds (V02).
+    PastureSpacesAtLeastCompletedRounds,
+    /// Generic V02 condition prerequisite.
+    Condition(Box<crate::event_foundation::ConditionExpr>),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3078,7 +3090,8 @@ impl CardSet {
                         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
-                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::EventRule(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3752,6 +3765,16 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
+            CardRequirement::MaximumRound(max) => round <= *max,
+            CardRequirement::PastureSpacesAtLeastCompletedRounds => {
+                let pasture_spaces = player
+                    .farm
+                    .iter()
+                    .filter(|cell| matches!(cell.tile, Tile::Pasture { .. }))
+                    .count();
+                pasture_spaces >= usize::from(round.saturating_sub(1))
+            }
+            CardRequirement::Condition(_) => true,
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -5919,7 +5942,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_multiplayer_passive_cards(players));
             insert_cards(players, &v05_v10_turn_flow_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 20] = [
+        let count_independent: [Vec<CardDefinition>; 21] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5935,6 +5958,7 @@ mod p1_2_repro_tests {
             verified_band_c_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
+            verified_v01_v02_v03_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
             // (B017/B047/B051/B060/B063) — mirrors build_default_registry's
             // independent_cards collection (not in the verified 2p preset).

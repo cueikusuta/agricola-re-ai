@@ -48,6 +48,13 @@ fn card_accumulations_field_exists_and_serializes() {
         dual_space_uses: 0,
         immediate_extra_turn_player: None,
         turn_flow: Default::default(),
+        card_uses_work_phase: std::collections::BTreeMap::new(),
+        card_uses_harvest: std::collections::BTreeMap::new(),
+        card_uses_turn: std::collections::BTreeMap::new(),
+        card_played_round: std::collections::BTreeMap::new(),
+        farmyard_goods_placed_this_phase: vec![],
+        space_extra_goods: std::collections::BTreeMap::new(),
+        space_occupant_players: std::collections::BTreeMap::new(),
     };
 
     // Test serde round-trip
