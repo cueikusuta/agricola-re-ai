@@ -6,11 +6,11 @@
       "id": "C058-normal",
       "scope": "effect_only",
       "setup": {
-        "wood": 4
+        "wood": 2
       },
       "action": {
         "use_space": "forest",
-        "wood_gained": 1
+        "wood_gained": 3
       },
       "expected": {
         "wood": 5,
@@ -18,35 +18,52 @@
       }
     },
     {
+      "id": "C058-copse",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 3
+      },
+      "action": {
+        "use_space": "copse",
+        "wood_gained": 1
+      },
+      "expected": {
+        "wood": 4,
+        "food_delta": 1
+      },
+      "notes": "Triggers on any wood accumulation space (Forest, Copse, or Grove), not only Forest."
+    },
+    {
       "id": "C058-boundary",
       "scope": "effect_only",
       "setup": {
-        "wood": 5
+        "wood": 4
       },
       "action": {
-        "use_space": "forest",
-        "wood_gained": 0
+        "use_space": "grove",
+        "wood_gained": 1
       },
       "expected": {
         "wood": 5,
         "food_delta": 1
       },
-      "notes": "At most 5 wood after the use still grants the food."
+      "notes": "Exactly 5 wood in supply immediately after taking wood still grants 1 food."
     },
     {
       "id": "C058-not-triggered",
       "scope": "effect_only",
       "setup": {
-        "wood": 6
+        "wood": 4
       },
       "action": {
         "use_space": "forest",
         "wood_gained": 2
       },
       "expected": {
-        "wood": 8,
+        "wood": 6,
         "food_delta": 0
-      }
+      },
+      "notes": "6 wood in supply immediately after taking wood exceeds the <= 5 threshold."
     },
     {
       "id": "C058-other-space",
@@ -76,7 +93,7 @@
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Fail-closed: 'immediately after the use, own stock at most 5 wood' has no established predicate; engine implementation must not run this effect until the vocabulary is extended."
+      "notes": "Fail-closed: V02 resource_at_most and immediately-after trigger priority (before 'after' cards like C102) are not yet implemented in core vocabulary/engine."
     }
   ]
 }
