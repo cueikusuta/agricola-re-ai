@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -66,8 +72,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: whether this applies to ALL major improvements or only specific ones",
-      "effects: can pay 1 food multiple times for multiple fields per major improvement"
+      "effects: 語彙・基盤不足 — 大進歩建設後トリガー（after_major_improvement_built）での任意「食料1→畑1耕作」が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E128-normal"
@@ -75,6 +80,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "When building a major improvement, may pay 1 food to plow 1 field. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: 大進歩を建てるたび任意で食料1を支払い畑1を耕せる。残課題は大進歩建設トリガー語彙不足のみ。"
   }
 }

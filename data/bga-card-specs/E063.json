@@ -103,9 +103,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'before_bake_bread' needs formal definition to intercept bake bread action",
-      "exchange operation replaces normal bake bread conversion - needs engine to recognize this card modifies the bake bread action",
-      "wiki: 'パンを焼く アクション:小麦 =1x=> 6食料' - this modifies the bake bread action permanently while card is in play"
+      "effects (V01/V05 remaining)"
     ],
     "test_case_ids": [
       "E063-on-play-bake",
@@ -114,6 +112,6 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "V04 (exchange representation) resolved via cost_exchange; remaining gaps: V01/V05."
   }
 }

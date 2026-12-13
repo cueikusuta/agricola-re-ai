@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Before the start of each round, if you have food equal to or higher than the current round number (e.g., 8+ food in round 8), you get 1 food."
   }
 }

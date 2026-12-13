@@ -10,7 +10,7 @@
         "play": "E165"
       },
       "expected": {
-        "wild_boar_delta": 1
+        "boar_delta": 1
       }
     },
     {
@@ -21,7 +21,7 @@
         "build_major_improvement": true
       },
       "expected": {
-        "wild_boar_delta": 1
+        "boar_delta": 1
       }
     },
     {
@@ -32,7 +32,7 @@
         "play_minor_improvement": true
       },
       "expected": {
-        "wild_boar_delta": 0
+        "boar_delta": 0
       },
       "notes": "Minor improvements do not trigger the card"
     }

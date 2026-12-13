@@ -14,7 +14,7 @@
       "expected": {
         "stone_delta": 1,
         "vegetable_delta": 1,
-        "wild_boar_delta": 2
+        "boar_delta": 2
       }
     },
     {
@@ -29,7 +29,7 @@
       "expected": {
         "stone_delta": 0,
         "vegetable_delta": 0,
-        "wild_boar_delta": 0
+        "boar_delta": 0
       }
     },
     {

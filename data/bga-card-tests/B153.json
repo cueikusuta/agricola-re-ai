@@ -8,7 +8,7 @@
       "setup": {},
       "action": {
         "play": "B153",
-        "event": "final_scoring",
+        "event": "end_scoring",
         "major_improvement_scores": [2, 3, 4]
       },
       "expected": {
