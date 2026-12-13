@@ -2435,6 +2435,11 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes are unchanged.
     MostTotalVegetables,
+    /// C135 村長 (Mayor): at end-game scoring, 3 bonus points to all players
+    /// who have never had negative points. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    NoNegativePoints,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4345,6 +4350,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // `compute_cross_player_end_game_bonuses`, which compares
                     // all players; the per-player bonus is 0 here to avoid
                     // double-counting.
+                    0
+                }
+                ScoreBonusRule::NoNegativePoints => {
+                    // C135 村長: at end-game scoring, 3 bonus points to all players
+                    // who have never had negative points. This is computed
+                    // cross-player when all player states are available.
+                    // Currently 0 as this hand-less function only accesses
+                    // the owner's state; cross-player scoring is pending.
                     0
                 }
             },
