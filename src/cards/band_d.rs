@@ -1271,8 +1271,7 @@ mod verified_band_d_tests {
         // the real game pool excludes them via eligibility, so drop
         // them here as the pool would.
         definitions.retain(|c| {
-            c.effects.is_empty()
-                || !project_effects_for_players(&c.effects, players).is_empty()
+            c.effects.is_empty() || !project_effects_for_players(&c.effects, players).is_empty()
         });
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
