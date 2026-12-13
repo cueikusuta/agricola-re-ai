@@ -743,6 +743,9 @@ fn card_priority(
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                                | CardEffect::AfterWorkerTargetedGain { .. }
+                                | CardEffect::SpaceUseTax { .. }
+                                | CardEffect::OnPlayAffectedPlayerChoice { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                 | CardEffect::PlaceClayOnUnusedFarmyard

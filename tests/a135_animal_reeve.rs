@@ -229,7 +229,7 @@ fn a135_band_definition_matches_printed_table() {
         .effects
         .iter()
         .filter_map(|effect| match effect {
-            CardEffect::EndGameBonus { rule } => Some(*rule),
+            CardEffect::EndGameBonus { rule } => Some(rule.clone()),
             _ => None,
         })
         .collect();

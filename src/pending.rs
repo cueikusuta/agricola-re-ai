@@ -128,6 +128,22 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// B6 (V12): Sequential independent choices across a queue of affected players
+    /// (`decision_owner: affected_player`), followed by optional owner extra animal
+    /// and the outer continuation (e.g. `PostWork`).
+    AffectedPlayerChoiceQueue(Box<AffectedPlayerChoiceQueueState>),
+}
+
+/// Boxed payload for [`Continuation::AffectedPlayerChoiceQueue`] to keep
+/// [`PendingDecision`] compact.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AffectedPlayerChoiceQueueState {
+    pub source_card: String,
+    pub remaining_players: Vec<usize>,
+    pub options: Vec<crate::player_scoring::PlayerChoiceOption>,
+    pub owner: usize,
+    pub owner_extra_animal: Option<(crate::model::Animal, u32)>,
+    pub next_continuation: Box<Continuation>,
 }
 
 /// The kind of decision pending.
@@ -261,6 +277,11 @@ pub enum PendingKind {
         reed_discount_per_room: u32,
         trigger_space: crate::model::Space,
     },
+    /// B6 (V12): Affected player independently chooses one option from `options`.
+    AffectedPlayerChoice {
+        source_card: String,
+        options: Vec<crate::player_scoring::PlayerChoiceOption>,
+    },
 }
 
 /// A single gain option.
@@ -361,6 +382,10 @@ pub enum PendingResolution {
     BuildRooms {
         sites: Vec<usize>,
     },
+    /// B6 (V12): Index into `PendingKind::AffectedPlayerChoice::options`.
+    AffectedPlayerChoice {
+        option_index: usize,
+    },
 }
 
 impl PendingKind {
@@ -414,6 +439,22 @@ impl PendingKind {
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
+            Self::AffectedPlayerChoice { options, .. } => {
+                if options.is_empty() {
+                    None
+                } else {
+                    let idx = options
+                        .iter()
+                        .position(|opt| {
+                            matches!(
+                                opt,
+                                crate::player_scoring::PlayerChoiceOption::GainGood { .. }
+                            )
+                        })
+                        .unwrap_or(0);
+                    Some(PendingResolution::AffectedPlayerChoice { option_index: idx })
+                }
+            }
             _ => None,
         }
     }
@@ -450,6 +491,16 @@ impl PendingDecision {
                     Ok(())
                 } else {
                     Err("invalid reservation index".into())
+                }
+            }
+            (
+                PendingKind::AffectedPlayerChoice { options, .. },
+                PendingResolution::AffectedPlayerChoice { option_index },
+            ) => {
+                if *option_index < options.len() {
+                    Ok(())
+                } else {
+                    Err("chosen affected-player option index out of range".into())
                 }
             }
             (PendingKind::ChooseGain { options, .. }, PendingResolution::ChooseGain { chosen }) => {

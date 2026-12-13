@@ -24,6 +24,7 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod counter_cards;
+mod player_scoring_cards;
 mod presets;
 
 pub use after_worker_space::*;
@@ -34,6 +35,7 @@ pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
 pub use counter_cards::*;
+pub use player_scoring_cards::*;
 pub use presets::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1471,6 +1473,29 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// B6 (V12): After a worker uses `space` by an actor matching `actor_scope`,
+    /// grant resources to one or more cross-player targets (e.g. `acting_player` + `owner`).
+    AfterWorkerTargetedGain {
+        space: Space,
+        actor_scope: crate::player_scoring::TriggerActorScope,
+        grants: Vec<crate::player_scoring::TargetedGoodGrant>,
+    },
+    /// B6 (V12): Mandatory space-use tax paid from the acting player to the card owner
+    /// before using `space` (illegal if the actor cannot pay and `if_cannot_pay_illegal`).
+    SpaceUseTax {
+        space: Space,
+        actor_scope: crate::player_scoring::TriggerActorScope,
+        cost: Vec<(Good, u32)>,
+        if_cannot_pay_illegal: bool,
+    },
+    /// B6 (V12): On play, each player selected by `target` independently chooses one option
+    /// in turn order (`decision_owner: affected_player`), optionally followed by an extra
+    /// animal grant to the card owner (e.g. E167 Dairy Crier).
+    OnPlayAffectedPlayerChoice {
+        target: crate::player_scoring::PlayerSelector,
+        options: Vec<crate::player_scoring::PlayerChoiceOption>,
+        owner_extra_animal: Option<(Animal, u32)>,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1940,6 +1965,9 @@ impl CardEffect {
             CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
                 "exchange_card_counter_for_boar_on_card"
             }
+            CardEffect::AfterWorkerTargetedGain { .. } => "after_worker_targeted_gain",
+            CardEffect::SpaceUseTax { .. } => "space_use_tax",
+            CardEffect::OnPlayAffectedPlayerChoice { .. } => "on_play_affected_player_choice",
         }
     }
 }
@@ -2252,7 +2280,7 @@ pub enum CardRequirement {
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScoreBonusRule {
     PastureArea,
@@ -2347,6 +2375,8 @@ pub enum ScoreBonusRule {
     /// 2 at 6+). Appended at the enum tail so existing serde variants and
     /// saved-game bytes are unchanged.
     VegetablesFifthSixth,
+    /// B6 (V06 + V12): Composable cross-player / extended end-game scoring bonus.
+    CrossPlayerBonus(crate::player_scoring::CrossPlayerScoringBonus),
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2675,6 +2705,19 @@ impl CardSet {
                         CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
+                        CardEffect::AfterWorkerTargetedGain { grants, .. } => {
+                            grants.iter().map(|g| g.amount).max().unwrap_or(1)
+                        }
+                        CardEffect::SpaceUseTax { cost, .. } => {
+                            cost.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        CardEffect::OnPlayAffectedPlayerChoice { options, .. } => {
+                            if options.is_empty() {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
                         }
@@ -3856,6 +3899,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             } => {
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
             }
+            CardEffect::AfterWorkerTargetedGain { .. }
+            | CardEffect::SpaceUseTax { .. }
+            | CardEffect::OnPlayAffectedPlayerChoice { .. } => {}
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
@@ -4219,6 +4265,12 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 ScoreBonusRule::VegetablesFifthSixth => {
                     // C059: the 5th and 6th vegetable in supply each score 1 point.
                     player.supply.vegetable.saturating_sub(4).min(2) as i32
+                }
+                ScoreBonusRule::CrossPlayerBonus(spec) => {
+                    let temp_set = CardSet {
+                        definitions: definitions.to_vec(),
+                    };
+                    crate::player_scoring::evaluate_single_player_fallback(player, &temp_set, spec)
                 }
             },
             _ => 0,

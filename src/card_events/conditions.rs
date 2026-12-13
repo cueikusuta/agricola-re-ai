@@ -561,7 +561,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
-        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => false,
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        | CardEffect::AfterWorkerTargetedGain { .. }
+        | CardEffect::SpaceUseTax { .. }
+        | CardEffect::OnPlayAffectedPlayerChoice { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

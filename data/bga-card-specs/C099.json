@@ -97,8 +97,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].params.kind 'place_food_on_empty_fields': no vocabulary kind covers putting an arbitrary amount of food onto empty fields (place_food_on_card targets the card itself; add_good_to_empty_fields / add_good_to_single_good_fields fix the amount and kind)",
-      "effects[1].steps[0].params.points: per-field threshold scoring (a field with exactly 1/4/7 food yields 1/2/3 points) has no expression op; the threshold_table op reads a single count source and cannot score each field separately"
+      "effects[0].params.kind 'place_food_on_empty_fields': no vocabulary kind covers putting an arbitrary amount of food onto empty fields (V07/V11) [V06 per-field threshold scoring resolved by B6 PerEntityThresholdSum]"
     ],
     "test_case_ids": [
       "C099-place-one-food",

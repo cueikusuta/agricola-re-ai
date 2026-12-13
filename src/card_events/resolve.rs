@@ -979,7 +979,10 @@ pub(super) fn resolve_effect(
         CardEffect::AfterCardPlayGainFromCard { .. } => EffectResult::Resolved,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
-        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectResult::Resolved,
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        | CardEffect::AfterWorkerTargetedGain { .. }
+        | CardEffect::SpaceUseTax { .. }
+        | CardEffect::OnPlayAffectedPlayerChoice { .. } => EffectResult::Resolved,
         CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
             handle_after_major_improvement_place_on_card(
                 ctx,

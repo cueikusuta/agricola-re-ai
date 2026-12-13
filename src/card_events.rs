@@ -306,6 +306,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerTargetedGain { .. } => TriggerPhase::After,
+        CardEffect::SpaceUseTax { .. } => TriggerPhase::Replace,
+        CardEffect::OnPlayAffectedPlayerChoice { .. } => TriggerPhase::After,
     }
 }
 
