@@ -153,6 +153,7 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "forbid_house_animals",
         "substitute_cost",
         "place_on_round_spaces",
+        "choice",
     }
 )
 

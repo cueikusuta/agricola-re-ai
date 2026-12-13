@@ -63,6 +63,9 @@ pub enum ChainStep {
     /// Room-construction follow-up step (`trigger: after_room_construction`).
     /// Appended at the enum tail for serde stability.
     AfterRoomConstruction,
+    /// Paused during `dispatch_play` (e.g., `CardEffect::OnPlayChoice`).
+    /// On resume, the full post-work chain runs before completing the action.
+    OnPlay,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)

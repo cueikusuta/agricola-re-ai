@@ -461,6 +461,14 @@ impl Game {
         if !self.card_set.enabled() {
             return Ok((Transition::Completed, None));
         }
+        // If `execute_work` emitted a pending decision during card play
+        // (e.g., `CardEffect::OnPlayChoice`), pause immediately before running
+        // the post-work chain so the player resolves the on-play choice first.
+        if let Some(pending) = self.pending.take() {
+            return Ok((
+                Transition::Paused(Box::new(pending)),
+                Some(crate::pending::ChainStep::OnPlay),
+            ));
         // Optional `operation: renovate` on a card played by this action
         // (e.g., A013 Renovation Company). Runs BEFORE `AfterClayConstruction`
         // so confirming the renovation lets `renovation_qualifies` see

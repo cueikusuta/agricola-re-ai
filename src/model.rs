@@ -2839,6 +2839,7 @@ impl Game {
                     crate::pending::ChainStep::BeforeWorker => {
                         crate::registry::EventKind::BeforeWorkerSpace
                     }
+                    crate::pending::ChainStep::OnPlay => crate::registry::EventKind::CardPlayed,
                 }
             } else {
                 // Non-post-work continuations: try to get from context phase
@@ -3234,6 +3235,7 @@ impl Game {
 
         // Determine which steps remain to run based on where we paused.
         let steps = [
+            crate::pending::ChainStep::OnPlay,
             crate::pending::ChainStep::AfterCardPlay,
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
@@ -3257,6 +3259,9 @@ impl Game {
             let all_players = players.clone();
 
             match step {
+                crate::pending::ChainStep::OnPlay => {
+                    // On-play pending resolution was already applied by
+                    // `apply_pending_resolution`; continue into post-work steps.
                 crate::pending::ChainStep::AfterCardPlay => {
                     let prev_len = completion.previous_player.played_cards.len();
                     if prev_len < played_cards.len() {
@@ -4198,6 +4203,166 @@ impl Game {
     /// resolvers call at the point where the event's `before`/`after` hashes
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
+    /// Resolve a unified `effect_choice` (`other.kind: choice`) pending decision.
+    /// Supports `{"decline": true}` (or `{"option": null}`) when `optional == true`,
+    /// or `{"option": idx}` to pay `chosen.cost` and apply `chosen.gain` atomically.
+    fn resolve_effect_choice(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let optional = pending
+            .context
+            .get("optional")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let declined = payload
+            .get("decline")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+            || payload.get("option").is_some_and(|v| v.is_null());
+        if declined {
+            if optional {
+                return Ok(());
+            }
+            return Err("cannot decline a mandatory choice effect".into());
+        }
+        let option_raw = payload
+            .get("option")
+            .and_then(|v| v.as_u64())
+            .ok_or("missing or invalid 'option' index in resolution payload")?;
+        let option_idx = usize::try_from(option_raw).map_err(|_| "option index out of range")?;
+        let owner_raw = pending
+            .context
+            .get("owner")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(pending.player as u64);
+        let owner = owner_raw as usize;
+        let options: Vec<crate::cards::WorkerChoiceOption> = serde_json::from_value(
+            pending
+                .context
+                .get("options")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
+        )
+        .map_err(|e| format!("invalid options in pending context: {e}"))?;
+        let Some(chosen) = options.get(option_idx) else {
+            return Err("choice option index out of range".into());
+        };
+        let mut candidate = self
+            .public
+            .players
+            .get(owner)
+            .ok_or("invalid owner index in pending context")?
+            .clone();
+        for (good, amount) in &chosen.cost {
+            candidate.supply.pay(*good, *amount)?;
+        }
+        self.apply_worker_choice_reward(&mut candidate, &chosen.gain, payload)?;
+        self.public.players[owner] = candidate;
+        Ok(())
+    }
+
+    fn apply_worker_choice_reward(
+        &self,
+        candidate: &mut Player,
+        gain: &crate::cards::WorkerChoiceReward,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::cards::WorkerChoiceReward;
+        use crate::engine::AnimalPlan;
+        match gain {
+            WorkerChoiceReward::Good { good, amount } => {
+                if payload.get("animal_plan").is_some_and(|v| !v.is_null()) {
+                    return Err("animal_plan is not allowed for a good option".into());
+                }
+                let next = candidate
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                candidate.supply.set(*good, next);
+            }
+            WorkerChoiceReward::Animal {
+                animal,
+                amount,
+                requires_capacity,
+            } => {
+                let plan = match payload.get("animal_plan") {
+                    Some(val) if !val.is_null() => {
+                        let raw = serde_json::from_value::<AnimalPlan>(val.clone());
+                        let parsed = raw.map_err(|e| format!("invalid animal_plan: {e}"))?;
+                        if parsed.animal != *animal {
+                            return Err("animal_plan species mismatch".into());
+                        }
+                        parsed
+                    }
+                    _ => crate::card_events::auto_animal_plan(candidate, *animal, *amount),
+                };
+                if *requires_capacity && plan.discard > 0 {
+                    return Err("insufficient animal capacity for chosen option".into());
+                }
+                crate::engine::place_animals(candidate, &plan, *amount, &self.card_set.definitions)
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, candidate)?;
+            }
+            WorkerChoiceReward::Bundle {
+                goods,
+                animals,
+                requires_capacity,
+            } => {
+                for (good, amount) in goods {
+                    let next = candidate
+                        .supply
+                        .get(*good)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    candidate.supply.set(*good, next);
+                }
+                if !animals.is_empty() {
+                    let plans: Vec<AnimalPlan> = match payload.get("animal_plans") {
+                        Some(val) if !val.is_null() => {
+                            let parsed: Vec<AnimalPlan> = serde_json::from_value(val.clone())
+                                .map_err(|e| format!("invalid animal_plans: {e}"))?;
+                            if parsed.len() != animals.len() {
+                                return Err("animal_plans length mismatch".into());
+                            }
+                            for (p, (a, _)) in parsed.iter().zip(animals.iter()) {
+                                if p.animal != *a {
+                                    return Err("animal_plans species mismatch".into());
+                                }
+                            }
+                            parsed
+                        }
+                        _ => crate::card_events::auto_animal_plans_multi(
+                            candidate,
+                            animals,
+                            *requires_capacity,
+                        )
+                        .ok_or("insufficient animal capacity for chosen option")?,
+                    };
+                    for (plan, (_, amount)) in plans.iter().zip(animals.iter()) {
+                        if *requires_capacity && plan.discard > 0 {
+                            return Err("insufficient animal capacity for chosen option".into());
+                        }
+                        crate::engine::place_animals(
+                            candidate,
+                            plan,
+                            *amount,
+                            &self.card_set.definitions,
+                        )
+                        .map_err(|e| format!("animal placement failed: {e}"))?;
+                    }
+                    crate::card_events::award_animal_acquisition_bonuses(
+                        &self.card_set,
+                        candidate,
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// `work.before -> work.after == paused -> pending_resolution.after`.
     /// Dispatch non-pausing `after_room_construction` follow-up effects after a
     /// card-granted room build (`PendingKind::BuildRooms`) adds at least 1 room.
@@ -4558,6 +4723,10 @@ impl Game {
                         self.public.round,
                         confirmed,
                     )
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("effect_choice")
+                {
+                    self.resolve_effect_choice(pending, payload)
                 } else {
                     // Extensible: other custom effects handle their own payload
                     Ok(())

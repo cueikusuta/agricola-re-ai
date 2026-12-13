@@ -684,3 +684,10 @@
 - 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
 - **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
+
+### `other.kind: choice`（多肢選択効果の共通基盤）
+
+- **Rust 型**: `CardEffect::AfterWorkerChoice { spaces, options, optional }` / `CardEffect::OnPlayChoice { options, optional }`、`WorkerChoiceOption { cost, gain, from_round, until_round }`、`WorkerChoiceReward::{Good, Animal, Bundle}`
+- **保留決定**: `PendingKind::Custom`（`context.type == "effect_choice"`、`options`、`optional`、`owner`）。`optional: true` のときは `{"decline": true}`（または `{"option": null}`）で辞退可能、`optional: false` のときは辞退不可。
+- **ラウンド別選択肢・自動解決**: `from_round` / `until_round` でラウンド条件付き選択肢を表現。必須選択（`optional: false`）かつ有効選択肢がコスト不要の資源獲得 1 件のみのときは保留決定を挟まず即時解決する（例: A114 季節労働者のラウンド 1〜5）。
+- **複数種家畜の同時収容判定**: `WorkerChoiceReward::Bundle { goods, animals, requires_capacity: true }` は `auto_animal_plans_multi` で既存同種牧場を優先しつつ全頭の同時収容可否を原子的に判定し、収容不能またはコスト不足で有効選択肢が無い任意効果は保留せず no-op とする（例: B167 厩舎長）。

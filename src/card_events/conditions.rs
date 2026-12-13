@@ -718,6 +718,14 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
         | CardEffect::HarvestStartOnceGrantAction { .. } => false,
+        CardEffect::AfterWorkerChoice {
+            spaces, options, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && !options.is_empty()
+        }
+        CardEffect::OnPlayChoice { options, .. } => !options.is_empty(),
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

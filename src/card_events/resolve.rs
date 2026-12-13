@@ -1093,6 +1093,14 @@ pub(super) fn resolve_effect(
             options,
             optional,
         } => handle_spend_resource(ctx, card_id, spec, options, *optional, trigger_data)?,
+        CardEffect::AfterWorkerChoice {
+            spaces,
+            options,
+            optional,
+        } => handle_after_worker_choice(ctx, card_id, spaces, options, *optional, trigger_data)?,
+        CardEffect::OnPlayChoice { options, optional } => {
+            handle_on_play_choice(ctx, card_id, options, *optional)?
+        }
         CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
             handle_after_major_improvement_place_on_card(
                 ctx,

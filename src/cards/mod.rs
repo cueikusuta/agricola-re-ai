@@ -1796,6 +1796,27 @@ pub enum CardEffect {
     HarvestStartOnceGrantAction {
         grant: crate::model::OnPlayGrant,
     },
+    /// Unified `other.kind: choice` foundation on `after_worker_space` triggers.
+    /// After the owner uses any space in `spaces`, filters `options` by the
+    /// current round (`from_round`..=`until_round`). If mandatory with a single
+    /// cost-free good option, applies immediately without pausing; otherwise
+    /// emits `PendingKind::Custom` (`effect_choice`). Used by A114 季節労働者.
+    AfterWorkerChoice {
+        spaces: Vec<Space>,
+        options: Vec<WorkerChoiceOption>,
+        #[serde(default)]
+        optional: bool,
+    },
+    /// Unified `other.kind: choice` foundation on `on_play` triggers.
+    /// When the card is played, filters `options` by the current round and
+    /// executability. If optional and no option is currently executable, resolves
+    /// as a no-op without pausing; otherwise emits `PendingKind::Custom`
+    /// (`effect_choice`). Used by B167 厩舎長.
+    OnPlayChoice {
+        options: Vec<WorkerChoiceOption>,
+        #[serde(default)]
+        optional: bool,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2651,6 +2672,8 @@ impl CardEffect {
                 "after_other_player_worker_grant_action"
             }
             CardEffect::HarvestStartOnceGrantAction { .. } => "harvest_start_once_grant_action",
+            CardEffect::AfterWorkerChoice { .. } => "after_worker_choice",
+            CardEffect::OnPlayChoice { .. } => "on_play_choice",
         }
     }
 }
@@ -2744,6 +2767,102 @@ pub struct ChoiceGainOption {
     pub good: Good,
     pub amount: u32,
     pub per_animal: Option<Animal>,
+}
+
+/// Reward side of one option inside [`CardEffect::AfterWorkerChoice`] or
+/// [`CardEffect::OnPlayChoice`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerChoiceReward {
+    /// Gain a resource from the supply.
+    Good { good: Good, amount: u32 },
+    /// Gain livestock of a single species.
+    Animal {
+        animal: Animal,
+        amount: u32,
+        /// Reject overflow discards when `true`.
+        #[serde(default)]
+        requires_capacity: bool,
+    },
+    /// Gain a bundle of resources and/or multiple livestock species atomically.
+    /// When `requires_capacity` is `true`, all listed animals must be
+    /// simultaneously accommodatable on the owner's farm with zero discards.
+    Bundle {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        goods: Vec<(Good, u32)>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        animals: Vec<(Animal, u32)>,
+        #[serde(default)]
+        requires_capacity: bool,
+    },
+}
+
+/// One exclusive option inside a choice effect (`other.kind: choice`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct WorkerChoiceOption {
+    /// Goods paid from the owner's supply when selecting this option.
+    pub cost: Vec<(Good, u32)>,
+    /// Good, animal, or bundle received when selecting this option.
+    pub gain: WorkerChoiceReward,
+    /// Optional inclusive minimum round in which this option is offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_round: Option<u8>,
+    /// Optional inclusive maximum round in which this option is offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_round: Option<u8>,
+}
+
+impl WorkerChoiceOption {
+    /// Returns `true` when this option is available in `round`.
+    pub fn is_available_in_round(&self, round: u8) -> bool {
+        if let Some(min_r) = self.from_round {
+            if round < min_r {
+                return false;
+            }
+        }
+        if let Some(max_r) = self.until_round {
+            if round > max_r {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+pub(crate) fn choice_exchange_max_amount(options: &[WorkerChoiceOption]) -> u32 {
+    if options.is_empty() {
+        return 0;
+    }
+    let mut max_amount = 0u32;
+    for option in options {
+        let reward_amount = match &option.gain {
+            WorkerChoiceReward::Good { amount, .. } => *amount,
+            WorkerChoiceReward::Animal { amount, .. } => *amount,
+            WorkerChoiceReward::Bundle { goods, animals, .. } => {
+                let g_max = goods.iter().map(|(_, n)| *n).max().unwrap_or(0);
+                let a_max = animals.iter().map(|(_, n)| *n).max().unwrap_or(0);
+                let zero_entry =
+                    goods.iter().any(|(_, n)| *n == 0) || animals.iter().any(|(_, n)| *n == 0);
+                if zero_entry {
+                    0
+                } else {
+                    g_max.max(a_max)
+                }
+            }
+        };
+        if reward_amount == 0 {
+            return 0;
+        }
+        max_amount = max_amount.max(reward_amount);
+        for (_, cost_amount) in &option.cost {
+            if *cost_amount == 0 {
+                return 0;
+            }
+            max_amount = max_amount.max(*cost_amount);
+        }
+    }
+    max_amount
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3589,6 +3708,10 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::AfterWorkerChoice { options, .. }
+                        | CardEffect::OnPlayChoice { options, .. } => {
+                            choice_exchange_max_amount(options)
+                        }
                     };
                     amount == 0 || amount > 30
                 })
