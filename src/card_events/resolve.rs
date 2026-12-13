@@ -655,20 +655,25 @@ pub(super) fn resolve_effect(
             receive_goods,
             receive_animal,
             receive_bonus_points,
-        } => handle_after_worker_exchange_to_space(
-            ctx,
-            card_id,
-            spaces,
-            *give_good,
-            *give_amount,
-            *return_to_space_min_players,
-            *min_taken_native,
-            receive_goods,
-            *receive_animal,
-            *receive_bonus_points,
-            trigger_data,
-            player_count,
-        )?,
+        } => {
+            let params = crate::card_events::worker::ExchangeToSpaceParams {
+                spaces: spaces.clone(),
+                give_good: *give_good,
+                give_amount: *give_amount,
+                return_to_space_min_players: *return_to_space_min_players,
+                min_taken_native: *min_taken_native,
+                receive_goods: receive_goods.clone(),
+                receive_animal: *receive_animal,
+                receive_bonus_points: *receive_bonus_points,
+            };
+            handle_after_worker_exchange_to_space(
+                ctx,
+                card_id,
+                &params,
+                trigger_data,
+                player_count,
+            )?
+        }
         CardEffect::AfterWorkerTakeFromAccumulation {
             min_remaining,
             building_resources_only,

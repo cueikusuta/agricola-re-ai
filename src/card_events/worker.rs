@@ -1392,9 +1392,14 @@ fn reachable_plow_sites(player: &Player, max_steps: u32) -> Vec<usize> {
     }
     let mut visited = [false; crate::model::FARM_CELLS];
     let mut frontier: Vec<usize> = Vec::new();
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
-            && !player.farm[i].stable
+    for (i, cell) in player
+        .farm
+        .iter()
+        .enumerate()
+        .take(crate::model::FARM_CELLS)
+    {
+        if matches!(cell.tile, crate::model::Tile::Empty)
+            && !cell.stable
             && crate::model::neighbors(i)
                 .iter()
                 .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. }))
@@ -1906,17 +1911,23 @@ pub fn apply_resolved_spend_option(
     Ok(())
 }
 
+/// Parameters for `handle_after_worker_exchange_to_space`.
+#[derive(Debug, Clone)]
+pub(super) struct ExchangeToSpaceParams {
+    pub spaces: Vec<Space>,
+    pub give_good: Good,
+    pub give_amount: u32,
+    pub return_to_space_min_players: u8,
+    pub min_taken_native: u32,
+    pub receive_goods: Vec<(Good, u32)>,
+    pub receive_animal: Option<Animal>,
+    pub receive_bonus_points: i32,
+}
+
 pub(super) fn handle_after_worker_exchange_to_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
-    spaces: &[Space],
-    give_good: Good,
-    give_amount: u32,
-    return_to_space_min_players: u8,
-    min_taken_native: u32,
-    receive_goods: &[(Good, u32)],
-    receive_animal: Option<Animal>,
-    receive_bonus_points: i32,
+    params: &ExchangeToSpaceParams,
     trigger: &PhaseTriggerData,
     player_count: usize,
 ) -> Result<EffectResult, String> {
@@ -1926,29 +1937,29 @@ pub(super) fn handle_after_worker_exchange_to_space(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    if !spaces.contains(&space) {
+    if !params.spaces.contains(&space) {
         return Ok(EffectResult::Resolved);
     }
-    if trigger.taken_native_goods < min_taken_native {
+    if trigger.taken_native_goods < params.min_taken_native {
         return Ok(EffectResult::Resolved);
     }
-    if ctx.player.supply.get(give_good) < give_amount {
+    if ctx.player.supply.get(params.give_good) < params.give_amount {
         return Ok(EffectResult::Resolved);
     }
-    if let Some(animal) = receive_animal {
+    if let Some(animal) = params.receive_animal {
         if auto_animal_plan(ctx.player, animal, 1).discard > 0 {
             return Ok(EffectResult::Resolved);
         }
     }
-    let place_on_space = player_count >= return_to_space_min_players as usize;
+    let place_on_space = player_count >= params.return_to_space_min_players as usize;
     let action = crate::pending::SpaceGoodsPendingAction::ExchangeToSpace {
         space,
-        give_good,
-        give_amount,
+        give_good: params.give_good,
+        give_amount: params.give_amount,
         place_on_space,
-        receive_goods: receive_goods.to_vec(),
-        receive_animal,
-        receive_bonus_points,
+        receive_goods: params.receive_goods.clone(),
+        receive_animal: params.receive_animal,
+        receive_bonus_points: params.receive_bonus_points,
     };
     let kind = crate::pending::PendingKind::SpaceGoodsChoice {
         source_card: card_id.to_string(),
