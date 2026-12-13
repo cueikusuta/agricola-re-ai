@@ -387,7 +387,14 @@ impl CardRegistryBuilder {
         // For Step 1, we index based on CardEffect variants present
         for effect in &self.cards[index].effects {
             let kind = match effect {
-                crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerGain { .. }
+                | crate::cards::CardEffect::AfterWorkerPopCardStack { .. }
+                | crate::cards::CardEffect::AfterWorkerTakeFromCardStack { .. }
+                | crate::cards::CardEffect::CardStackGrantOnAchievement { .. }
+                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::HarvestFieldPopCardStack => EventKind::Harvest,
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -405,6 +412,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainByUnstartedRounds { .. }
+                | crate::cards::CardEffect::CardStackLoad { .. }
+                | crate::cards::CardEffect::CardStackLoadMultiset { .. }
+                | crate::cards::CardEffect::CardStackFreeTakeTop { .. }
+                | crate::cards::CardEffect::CardStackFreeBuyMultiset { .. }
+                | crate::cards::CardEffect::CardStackFreeDepositUniqueForGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -1281,7 +1293,20 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::CardStackLoad { .. }
+                        | crate::cards::CardEffect::CardStackLoadMultiset { .. }
+                        | crate::cards::CardEffect::AfterWorkerPopCardStack { .. }
+                        | crate::cards::CardEffect::AfterWorkerTakeFromCardStack { .. }
+                        | crate::cards::CardEffect::HarvestFieldPopCardStack
+                        | crate::cards::CardEffect::CardStackFreeTakeTop { .. }
+                        | crate::cards::CardEffect::CardStackFreeBuyMultiset { .. }
+                        | crate::cards::CardEffect::CardStackGrantOnAchievement { .. }
+                        | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => 1,
+                        crate::cards::CardEffect::CardStackFreeDepositUniqueForGain {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
                         crate::cards::CardEffect::SpendResource { options, .. } => options
                             .iter()
                             .map(|opt| {

@@ -29,6 +29,16 @@ pub(super) fn resolve_effect(
         // scan for improvements owns it.
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+        CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
+        | CardEffect::AfterWorkerPopCardStack { .. }
+        | CardEffect::AfterWorkerTakeFromCardStack { .. }
+        | CardEffect::HarvestFieldPopCardStack
+        | CardEffect::CardStackFreeTakeTop { .. }
+        | CardEffect::CardStackFreeBuyMultiset { .. }
+        | CardEffect::CardStackFreeDepositUniqueForGain { .. }
+        | CardEffect::CardStackGrantOnAchievement { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
         // B049 天秤: never fires via the generic phase scan;
         // dispatch_play's two after-play scans own it.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {

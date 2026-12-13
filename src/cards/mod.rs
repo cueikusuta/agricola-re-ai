@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_stack::CardStackToken;
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -1872,6 +1873,69 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
+    /// Card-stack foundation: on play, load an ordered LIFO stack of tokens
+    /// (bottom-to-top) onto this card in `PublicState.card_stacks` (e.g.
+    /// A102, B083, D126, E040).
+    CardStackLoad {
+        tokens: Vec<CardStackToken>,
+    },
+    /// Card-stack foundation: on play, load an unordered token multiset onto
+    /// this card in `PublicState.card_stacks` (e.g. A144, C081, D114, D156).
+    CardStackLoadMultiset {
+        tokens: Vec<(CardStackToken, u32)>,
+    },
+    /// Card-stack foundation: each time the owner uses `space`, pop the top
+    /// token from this card's LIFO stack and grant it to the owner (e.g. E040).
+    AfterWorkerPopCardStack {
+        space: Space,
+    },
+    /// Card-stack foundation: each time the owner uses `space`, take up to
+    /// the specified tokens from this card's multiset stack and grant them to
+    /// the owner (e.g. D156).
+    AfterWorkerTakeFromCardStack {
+        space: Space,
+        tokens: Vec<(CardStackToken, u32)>,
+    },
+    /// Card-stack foundation: during the harvest field phase, for each field
+    /// tile harvested by the owner, pop 1 top token from this card's LIFO
+    /// stack and grant it to the owner (e.g. D126).
+    HarvestFieldPopCardStack,
+    /// Card-stack foundation: anytime free action (`FreeAction::TakeTopFromCardStack`)
+    /// letting the owner pay `cost_amount` of `cost_good` to pop and gain the
+    /// top token from this card's LIFO stack (e.g. A102, B083).
+    CardStackFreeTakeTop {
+        cost_good: Good,
+        cost_amount: u32,
+    },
+    /// Card-stack foundation: anytime free action (`FreeAction::BuyFromCardStack`)
+    /// letting the owner pay the card-defined price to take 1 matching token
+    /// from this card's multiset stack (e.g. D114).
+    CardStackFreeBuyMultiset {
+        prices: Vec<(CardStackToken, Good, u32)>,
+    },
+    /// Card-stack foundation: anytime free action (`FreeAction::DepositUniqueToCardStack`)
+    /// letting the owner place 1 `good` (from `allowed_goods`, not already on
+    /// this card) from supply onto this card's multiset stack to gain
+    /// `gain_amount` of `gain_good` (e.g. D124).
+    CardStackFreeDepositUniqueForGain {
+        allowed_goods: Vec<Good>,
+        gain_good: Good,
+        gain_amount: u32,
+    },
+    /// Card-stack foundation: when any player (including owner) crosses an
+    /// achievement threshold during a worker action (`before < threshold &&
+    /// now >= threshold`, non-retroactive), transfer the matching reward from
+    /// this card's multiset stack to that player (e.g. A144).
+    CardStackGrantOnAchievement {
+        grants: Vec<CardStackAchievementGrant>,
+    },
+    /// Card-stack foundation: after any player's worker action (including
+    /// owner), for each `(good, threshold)` where the acting player's supply
+    /// increased by at least `threshold`, the card owner takes 1 of that good
+    /// from this card's multiset stack if available (e.g. C081).
+    AfterAnyTakeGainFromCardStack {
+        thresholds: Vec<(Good, u32)>,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2197,6 +2261,23 @@ pub struct HarvestExchangeOption {
     /// improvement (Fireplace=2, Hearth=3, StoneOven=4, ClayOven=5) without
     /// counting as a Bake Bread action (never triggers `after_bake_bread`).
     pub use_baking_improvement: bool,
+}
+
+/// Achievement condition for [`CardEffect::CardStackGrantOnAchievement`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardAchievementKind {
+    Pastures,
+    FieldTiles,
+}
+
+/// Single achievement reward entry for [`CardEffect::CardStackGrantOnAchievement`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardStackAchievementGrant {
+    pub kind: CardAchievementKind,
+    pub threshold: u32,
+    pub token: CardStackToken,
+    pub amount: u32,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -2571,6 +2652,20 @@ impl CardEffect {
                 "before_worker_space_optional_exchange"
             }
             CardEffect::BeforeWorkerSpaceBuildStable { .. } => "before_worker_space_build_stable",
+            CardEffect::CardStackLoad { .. } => "card_stack_load",
+            CardEffect::CardStackLoadMultiset { .. } => "card_stack_load_multiset",
+            CardEffect::AfterWorkerPopCardStack { .. } => "after_worker_pop_card_stack",
+            CardEffect::AfterWorkerTakeFromCardStack { .. } => "after_worker_take_from_card_stack",
+            CardEffect::HarvestFieldPopCardStack => "harvest_field_pop_card_stack",
+            CardEffect::CardStackFreeTakeTop { .. } => "card_stack_free_take_top",
+            CardEffect::CardStackFreeBuyMultiset { .. } => "card_stack_free_buy_multiset",
+            CardEffect::CardStackFreeDepositUniqueForGain { .. } => {
+                "card_stack_free_deposit_unique_for_gain"
+            }
+            CardEffect::CardStackGrantOnAchievement { .. } => "card_stack_grant_on_achievement",
+            CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+                "after_any_take_gain_from_card_stack"
+            }
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -3246,6 +3341,12 @@ pub enum CardRequirement {
         good: Good,
         max: u32,
     },
+    /// Player must currently hold at least `number` of `good` in supply
+    /// (e.g. C081 資源拠点: 1 reed and 1 stone in supply).
+    ResourceAtLeast {
+        good: Good,
+        number: u32,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3808,6 +3909,28 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        CardEffect::CardStackLoad { tokens } => tokens.len() as u32,
+                        CardEffect::CardStackLoadMultiset { tokens } => {
+                            tokens.iter().map(|(_, n)| *n).sum()
+                        }
+                        CardEffect::AfterWorkerPopCardStack { .. }
+                        | CardEffect::HarvestFieldPopCardStack => 1,
+                        CardEffect::AfterWorkerTakeFromCardStack { tokens, .. } => {
+                            tokens.iter().map(|(_, n)| *n).sum()
+                        }
+                        CardEffect::CardStackFreeTakeTop { cost_amount, .. } => *cost_amount,
+                        CardEffect::CardStackFreeBuyMultiset { prices } => {
+                            prices.iter().map(|(_, _, n)| *n).max().unwrap_or(1)
+                        }
+                        CardEffect::CardStackFreeDepositUniqueForGain { gain_amount, .. } => {
+                            *gain_amount
+                        }
+                        CardEffect::CardStackGrantOnAchievement { grants } => {
+                            grants.iter().map(|g| g.amount).max().unwrap_or(1)
+                        }
+                        CardEffect::AfterAnyTakeGainFromCardStack { thresholds } => {
+                            thresholds.iter().map(|(_, n)| *n).max().unwrap_or(1)
+                        }
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
@@ -4660,6 +4783,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
             CardRequirement::MinimumCardsInFront(min) => {
                 occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
+            }
+            CardRequirement::ResourceAtLeast { good, number } => {
+                player.supply.get(*good) >= *number
             }
         }
     })

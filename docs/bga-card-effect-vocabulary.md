@@ -744,3 +744,22 @@ PR #854 で不足機構として保留された2つの共通基盤（PR #879 移
 - `CardEffect::OnPlayGainByUnstartedRounds`（`14 - round` の単一最高段階取得）および `CardEffect::AllPlayerEndGameBonus`（`AllPlayerScoreBonusRule`・`standings_with_cards` 配線）を共通基盤として実装。
 - **A136 / B136 / C135 / C136 / D135 / D136 / E135** の 7 枚を `bga_checked`・実装完了として適用（A136 は 3/6/9→木2/3/4、D135/D136/E135 の全員 0 個時は同数タイとして全員得点 `require_positive: false`、E135/E136 は 3〜4 人戦限定で確定）。
 - **E136** は `on_play` 任意形状「柵の建設（Build Fences）」アクション付与機構を別基盤タスクとして切り出すため `needs_resolution` として保留。
+
+## 2026-12-08追補：カード上積み上げ（スタック）＆異種トークン配置・取り出し共通基盤
+
+`src/card_stack.rs`（`PublicState.card_stacks`：`CardStackMode::Stack` / `CardStackMode::Multiset`、`CardStackToken::{Good, Animal, Marker}`）および `src/engine.rs` のフリーアクション拡張に対応する語彙。
+
+### `CardEffect` / `operation: other` 対応語彙
+
+| 語彙 / CardEffect | モード | 意味・対象カード例 |
+|---|---|---|
+| `card_stack_load` (`stack_goods_on_card`) | Stack (LIFO) | プレイ時に下から上の順で `tokens` をカード上へ積む（A102 / B083 / D126 / E040） |
+| `card_stack_load_multiset` (`place_rewards_on_card`) | Multiset | プレイ時に種別ごとの個数で異種トークンをカード上へ置く（A144 / C081 / D114 / D156） |
+| `after_worker_pop_card_stack` (`take_top_good_from_card`) | Stack (LIFO) | 所有者が指定スペースを使うたび一番上のトークンを取り出して得る（E040） |
+| `after_worker_take_from_card_stack` | Multiset | 所有者が指定スペースを使うたび指定トークンをカード上から取り出して得る（D156） |
+| `harvest_field_pop_card_stack` | Stack (LIFO) | 収穫の畑フェイズで実際に収穫した畑タイル1枚につき一番上のトークンを1つ得る（D126） |
+| `card_stack_free_take_top` (`FreeAction::TakeTopFromCardStack`) | Stack (LIFO) | いつでも指定コストを支払い一番上のトークンを取り出す（A102 / B083） |
+| `card_stack_free_buy_multiset` (`FreeAction::BuyFromCardStack`) | Multiset | いつでもカード定義価格を支払い指定トークンを1つ買い取る（D114） |
+| `card_stack_free_deposit_unique_for_gain` (`FreeAction::DepositUniqueToCardStack`) | Multiset | いつでも未配置の供給品物（食料含む）1つをカード上へ置き指定品物を得る（D124） |
+| `card_stack_grant_on_achievement` | Multiset | いずれかのプレイヤー（所有者含む）が閾値を非遡及で跨いだとき対応トークンをそのプレイヤーへ渡す（A144） |
+| `after_any_take_gain_from_card_stack` | Multiset | いずれかのプレイヤー（所有者含む）の労働アクションで閾値以上の品物を得たとき所有者が同種1つをカード上から得る（C081） |

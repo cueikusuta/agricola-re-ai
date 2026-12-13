@@ -29,6 +29,7 @@ use counters::*;
 #[cfg(test)]
 mod counter_card_tests;
 mod dispatch;
+pub(crate) use dispatch::grant_card_stack_token;
 pub use dispatch::{
     count_new_fields, dispatch_after_clay_construction,
     dispatch_after_clay_construction_with_accumulations, dispatch_after_field_gained,
@@ -46,6 +47,8 @@ pub use dispatch::{
     dispatch_start_round_with_accumulations, dispatch_timed_phase_with_accumulations,
     dispatch_work_phase_end, dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations,
+    dispatch_after_worker_card_stacks, dispatch_harvest_field_card_stacks,
+    load_card_stacks_on_play,
 };
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
@@ -102,7 +105,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
-        CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfRemainingRounds { .. }
+        | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
+        | CardEffect::CardStackFreeTakeTop { .. }
+        | CardEffect::CardStackFreeBuyMultiset { .. }
+        | CardEffect::CardStackFreeDepositUniqueForGain { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPopCardStack { .. }
+        | CardEffect::AfterWorkerTakeFromCardStack { .. }
+        | CardEffect::HarvestFieldPopCardStack
+        | CardEffect::CardStackGrantOnAchievement { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainByUnstartedRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
@@ -1354,6 +1367,9 @@ fn handle_prerequisite(
                 })
                 .count() as u32;
             occ_count + crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
+        }
+        crate::cards::CardRequirement::ResourceAtLeast { good, number } => {
+            p.supply.get(*good) >= *number
         }
     };
 

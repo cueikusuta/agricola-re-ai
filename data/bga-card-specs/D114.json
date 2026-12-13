@@ -37,15 +37,64 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "card_stack_load_multiset",
+            "tokens": {
+              "grain": 2,
+              "vegetable": 2
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "card_stack_free_buy_multiset",
+            "prices": {
+              "grain": {
+                "food": 2
+              },
+              "vegetable": {
+                "food": 3
+              }
+            }
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: anytime free action trigger window undefined (like A071/D106); on_play stacking goods on card expressible but anytime purchase requires free action API; classification stage 4 P6 accumulation + retrieval"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D114-on-play-stack",
       "D114-buy-grain",
@@ -53,8 +102,8 @@
       "D114-stock-exhausted"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Classification: stage 4 P6 (accumulation + retrieval). Uses PS, TR-SITE, STACK. On play: stack 2 grain + 2 veg on card. Anytime: spend 2 food -> take 1 grain from card (max 2), spend 3 food -> take 1 veg from card (max 2). Anytime trigger unresolved per vocabulary."
+    "notes": "Place 2 grain and 2 vegetables on this card. Anytime via FreeAction::BuyFromCardStack: buy 1 grain for 2 food or 1 vegetable for 3 food. Confirmed against Compendium v4.1 and BGA wiki (?p=2807)."
   }
 }
