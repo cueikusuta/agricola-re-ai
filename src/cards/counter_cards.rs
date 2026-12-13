@@ -62,7 +62,7 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             id: "B048".to_owned(),
             kind: minor,
             cost: vec![(Good::Stone, 1)],
-            points: 0,
+            points: 1,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
@@ -414,7 +414,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             id: "E038".to_owned(),
             kind: minor,
             cost: vec![],
-            points: 0,
+            points: 1,
             effects: vec![
                 CardEffect::AfterWorkerPlaceOnCard {
                     space: Space::Fishing,
@@ -454,7 +454,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             id: "E052".to_owned(),
             kind: minor,
             cost: vec![(Good::Wood, 1), (Good::Reed, 1)],
-            points: 0,
+            points: 1,
             effects: vec![
                 CardEffect::AfterRoomBuildPlaceOnCard {
                     good: Good::Food,
@@ -471,7 +471,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             id: "E056".to_owned(),
             kind: minor,
             cost: vec![(Good::Clay, 1)],
-            points: 0,
+            points: 1,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
