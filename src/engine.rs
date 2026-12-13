@@ -525,6 +525,25 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
         }
+        // Field-gained trigger: fires whenever this action added one or more
+        // new field tiles (Farmland, Cultivation, OnPlayPlowField, etc.).
+        let fields_gained =
+            crate::card_events::count_new_fields(&previous.farm, &self.public.players[player].farm);
+        if fields_gained > 0 {
+            let result = crate::card_events::dispatch_after_field_gained(
+                &self.card_set,
+                player,
+                &mut self.public.players[player],
+                fields_gained,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &self.card_use_limits,
+                None,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((result, Some(crate::pending::ChainStep::AfterFieldGained)));
+            }
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let sow_detail = if matches!(

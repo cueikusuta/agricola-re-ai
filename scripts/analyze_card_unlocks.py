@@ -72,6 +72,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "before_sow",
         "anytime",
         "before_bake_bread",
+        "after_field_gained",
     }
 )
 

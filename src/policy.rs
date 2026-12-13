@@ -864,6 +864,15 @@ fn card_priority(
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
+                | CardEffect::AfterFieldGainedGain {
+                    good,
+                    amount_per_field: amount,
+                }
+                | CardEffect::AfterFieldGainedOptionalExchange {
+                    receive_good: good,
+                    receive_amount: amount,
+                    ..
+                }
                 // A120 レンガ大工: the renovation half of the round-space
                 // placement family. Its scheduled clay arrives once per
                 // round over the coming rounds (and only once per game), so

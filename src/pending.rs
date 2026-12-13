@@ -53,6 +53,7 @@ pub struct ChainPosition {
 pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
+    AfterFieldGained,
     AfterWorker,
     AfterCardPlay,
 }
@@ -313,6 +314,15 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target_house: Option<crate::model::House>,
     },
+    /// Reusable optional 1-to-1 resource exchange offered by a card trigger
+    /// (e.g. C080 岩石地帯 after gaining a field).
+    OptionalExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
 }
 
 /// A single gain option.
@@ -423,6 +433,9 @@ pub enum PendingResolution {
     Renovate {
         confirmed: bool,
     },
+    OptionalExchange {
+        take: bool,
+    },
 }
 
 impl PendingKind {
@@ -482,6 +495,9 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            Self::OptionalExchange { .. } => {
+                Some(PendingResolution::OptionalExchange { take: false })
+            }
             _ => None,
         }
     }
@@ -658,6 +674,9 @@ impl PendingDecision {
                     }
                     seen.push(site);
                 }
+                Ok(())
+            }
+            (PendingKind::OptionalExchange { .. }, PendingResolution::OptionalExchange { .. }) => {
                 Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

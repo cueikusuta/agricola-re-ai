@@ -30,7 +30,8 @@ use counters::*;
 mod counter_card_tests;
 mod dispatch;
 pub use dispatch::{
-    dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
+    count_new_fields, dispatch_after_clay_construction,
+    dispatch_after_clay_construction_with_accumulations, dispatch_after_field_gained,
     dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
     dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
     dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_worker,
@@ -256,6 +257,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
+        CardEffect::AfterFieldGainedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of

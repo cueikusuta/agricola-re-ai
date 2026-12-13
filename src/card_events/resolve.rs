@@ -510,6 +510,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        CardEffect::AfterFieldGainedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. } => EffectResult::Resolved,
         CardEffect::AfterRenovationPlaceOnRoundSpaces {
             good,
             amount,

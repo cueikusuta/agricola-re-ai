@@ -216,6 +216,9 @@ pub enum EventKind {
     /// Immediately before the acting player executes a Bake Bread action. Site
     /// for `before_bake_bread` effects. Appended at the enum tail.
     BeforeBakeBread,
+    /// The owner gained one or more new field tiles. Site for
+    /// `after_field_gained` effects. Appended at the enum tail.
+    AfterFieldGained,
 }
 
 impl EventKind {
@@ -234,6 +237,7 @@ impl EventKind {
             EventKind::RoundEnd,
             EventKind::WorkPhaseStart,
             EventKind::BeforeBakeBread,
+            EventKind::AfterFieldGained,
         ]
     }
 }
@@ -551,6 +555,10 @@ impl CardRegistryBuilder {
                 // B054 肥料運搬車: the per-stable food gain fires when the
                 // owner's Sow action resolves.
                 crate::cards::CardEffect::AfterSowGainPerStable { .. } => EventKind::AfterSow,
+                crate::cards::CardEffect::AfterFieldGainedGain { .. }
+                | crate::cards::CardEffect::AfterFieldGainedOptionalExchange { .. } => {
+                    EventKind::AfterFieldGained
+                }
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
@@ -837,6 +845,13 @@ impl CardRegistryBuilder {
                             gain_amount,
                             ..
                         } => *gain_amount,
+                        crate::cards::CardEffect::AfterFieldGainedGain {
+                            amount_per_field, ..
+                        } => *amount_per_field,
+                        crate::cards::CardEffect::AfterFieldGainedOptionalExchange {
+                            receive_amount,
+                            ..
+                        } => *receive_amount,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the
