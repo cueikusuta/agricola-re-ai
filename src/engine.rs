@@ -1083,6 +1083,7 @@ impl Game {
                 newborns: 0,
             });
         self.public.workers_placed[player] += 1;
+        self.public.last_work_taken = None;
     }
 
     pub(crate) fn update_placement_newborns(
@@ -1708,6 +1709,19 @@ impl Game {
         let pre_work_player = next.public.players[player].clone();
         let pre_accumulations = next.public.accumulations.clone();
         let pre_animal_accumulations = next.public.animal_accumulations.clone();
+        let pre_native = next
+            .public
+            .accumulations
+            .get(&action.space)
+            .copied()
+            .unwrap_or(0);
+        let pre_animals = next
+            .public
+            .animal_accumulations
+            .get(&action.space)
+            .copied()
+            .unwrap_or(0);
+        next.public.last_work_taken = Some((pre_native, pre_animals));
         next.execute_work(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
@@ -3087,6 +3101,14 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
+        if let Some(consec_player) = self.public.consecutive_turn_player.take() {
+            if consec_player < n
+                && self.public.workers_placed[consec_player] < self.public.work_quota[consec_player]
+            {
+                self.public.active_player = consec_player;
+                return Ok(());
+            }
+        }
         let next = expected_active_player(
             self.public.active_player,
             &self.public.workers_placed,
@@ -3102,6 +3124,31 @@ impl Game {
         // occupied spaces for B160's all-spaces-occupied condition.
         self.prepare_home_phase()?;
         if HARVEST_ROUNDS.contains(&self.public.round) {
+            // D098 交渉使節 (Transactor): immediately before the final harvest at
+            // the end of round 14, take all building resources left on the board.
+            if self.public.round == 14 && self.card_set.enabled() {
+                for offset in 0..n {
+                    let pid = (self.public.start_player + offset) % n;
+                    let has_transactor = self.public.players[pid].played_cards.iter().any(|cid| {
+                        self.card_set.definition(cid).is_some_and(|def| {
+                            def.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+                                )
+                            })
+                        })
+                    });
+                    if has_transactor {
+                        let taken = self
+                            .public
+                            .take_all_building_resources_from_board(self.config.players);
+                        for (good, amount) in taken {
+                            self.public.players[pid].supply.gain(good, amount);
+                        }
+                    }
+                }
+            }
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
@@ -3485,6 +3532,7 @@ impl Game {
                     card_id,
                     &mut self.public.card_stacks,
                 )?;
+                self.apply_on_play_space_goods(id, card_id);
             }
             Space::DayLaborer => {
                 require_none(detail)?;
@@ -4073,6 +4121,13 @@ impl Game {
                     return Err("animal placement required".into());
                 }
             }
+        }
+        // Common space-goods foundation: any extra goods placed on this action
+        // space (heterogeneous goods on accumulation spaces, or goods on
+        // non-accumulation spaces like GrainUtilization) are taken by the visitor.
+        let extra = self.public.take_all_extra_goods(space);
+        for (good, amount) in extra {
+            self.public.players[id].supply.gain(good, amount);
         }
         // End of a worker action: a space that shrank during the action (a
         // field sown on under A011, grain spent under C086, a pasture removed

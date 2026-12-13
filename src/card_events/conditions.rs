@@ -195,6 +195,83 @@ pub(super) fn effect_condition_holds(
                     .iter()
                     .any(|(from, _)| player.improvements.contains(from))
         }
+        CardEffect::AfterWorkerExchangeToSpace {
+            spaces,
+            give_good,
+            give_amount,
+            min_taken_native,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && trigger.taken_native_goods >= *min_taken_native
+                && player.supply.get(*give_good) >= *give_amount
+        }
+        CardEffect::AfterWorkerTakeFromAccumulation { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space.is_some()
+        }
+        CardEffect::AfterWorkerTakeFromPairedSpace {
+            space_a, space_b, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .space
+                    .is_some_and(|s| s == *space_a || s == *space_b)
+        }
+        CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+            space_a, space_b, ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .space
+                    .is_some_and(|s| s == *space_a || s == *space_b)
+        }
+        CardEffect::AfterWorkerPlaceGoodAndPlow {
+            spaces,
+            good,
+            amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.get(*good) >= *amount
+        }
+        CardEffect::AfterWorkerReturnGoodAndPlayOccupation {
+            spaces,
+            good,
+            amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.get(*good) >= *amount
+        }
+        CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| {
+                    matches!(
+                        s,
+                        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+                    )
+                })
+                && trigger.taken_animals == 1
+        }
+        CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal {
+            space_a,
+            space_b,
+            food_amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .space
+                    .is_some_and(|s| s == *space_a || s == *space_b)
+                && trigger.taken_native_goods >= *food_amount
+                && player.supply.food >= *food_amount
+        }
+        CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => false,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,

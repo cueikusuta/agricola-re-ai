@@ -1027,6 +1027,7 @@ CARDS = {
     },
     "A056": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [exchange(give=[{"good": "wood", "amount": 2}],
@@ -1064,6 +1065,7 @@ CARDS = {
     },
     "A108": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [exchange(give=[{"good": "wood", "amount": 1}],
@@ -1973,6 +1975,7 @@ CARDS = {
     },
     "D019": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [spend("clay", 1, return_to="accumulation_space"), plow(1)],
@@ -4195,6 +4198,7 @@ CARDS = {
     },
     "A137": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "effects": [
             effect("after_worker_space",
                    [special("take_from_other_accumulation", count=1)],
@@ -4619,6 +4623,7 @@ CARDS = {
     },
     "A164": {
         "post": "played_area",
+        "implementation_status": "implemented",
         "checked_on": "2026-12-04",
         "extra_references": [
             {

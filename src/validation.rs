@@ -178,6 +178,15 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             return Verdict::Fail("non-actor worker count changed".into());
         }
     }
+    // 5a. Defer to full validation when space-goods or consecutive-turn
+    // mechanisms are active (C093/C130/space_extra_goods).
+    if pre.public.consecutive_turn_player.is_some()
+        || post.public.consecutive_turn_player.is_some()
+        || !pre.public.space_extra_goods.is_empty()
+        || !post.public.space_extra_goods.is_empty()
+    {
+        return Verdict::Unsure;
+    }
     // 5b. Verify post.active_player matches the expected next worker.
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the

@@ -500,6 +500,8 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
     resolve_phase(
         &mut ctx,

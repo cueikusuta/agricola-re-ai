@@ -893,3 +893,9 @@ E帯 `needs_resolution` 5件（`E055` 石の堰、`E056` ローマ土器、`E057
 - **出典**：
   - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
   - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2691`
+
+## 2026-12-08 C156 装蹄師（Hoof Caregiver）：牛市場未公開時の挙動
+
+- 対象カード：`C156` 装蹄師（4人用職業、0点）。効果：「すぐに『牛市場』の累積スペースに共通のストックから牛1を加える。その後、『牛市場』にある牛1につき小麦1と食料1を得る。」
+- 人間裁定（案2採用）：**牛市場（`CattleMarket`）が未公開のラウンド（ラウンド1〜9）でもプレイ可能とし、未公開の間は牛の配置・小麦/食料の獲得はいずれも0（不発）とする**。牛市場が公開済みであれば、共通ストックから牛1を `CattleMarket` に追加し、追加後の `CattleMarket` 上の牛頭数と同数の小麦・食料を獲得する。
+- 実装：`CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal`（`required_round_card: Some(RoundCard::CattleMarket)`）および `Game::apply_on_play_space_goods`。回帰テスト：`tests/space_goods_foundation.rs`（`c156_hoof_caregiver_unrevealed_noop_and_revealed_gain`）。

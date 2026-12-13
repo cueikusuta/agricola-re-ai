@@ -293,6 +293,8 @@ fn round_start_trigger_data_structure() {
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: vec![],
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
 
     // These fields are used by the handlers:

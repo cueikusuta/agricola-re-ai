@@ -298,6 +298,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterFieldGainedGain { .. }
         | CardEffect::AfterFieldGainedOptionalExchange { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerExchangeToSpace { .. }
+        | CardEffect::AfterWorkerTakeFromAccumulation { .. }
+        | CardEffect::AfterWorkerTakeFromPairedSpace { .. }
+        | CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. }
+        | CardEffect::AfterWorkerPlaceGoodAndPlow { .. }
+        | CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. }
+        | CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
+        | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
+        | CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
@@ -735,6 +746,8 @@ fn resolve_phase_scan(
             sow_detail: trigger_data.sow_detail.clone(),
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
             worker_placements: Vec::new(),
+            taken_native_goods: trigger_data.taken_native_goods,
+            taken_animals: trigger_data.taken_animals,
         };
 
         // Collect all players for snapshot
@@ -1037,6 +1050,12 @@ pub struct PhaseTriggerData {
     /// and round-end dispatches; empty elsewhere so v5 saves stay byte-identical).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub worker_placements: Vec<crate::model::WorkerPlacement>,
+    /// Native goods taken from the space on this worker action (before clearing).
+    #[serde(default)]
+    pub taken_native_goods: u32,
+    /// Animals taken from the animal accumulation space on this worker action.
+    #[serde(default)]
+    pub taken_animals: u32,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1061,6 +1080,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             #[serde(default)]
             all_accumulated_animals_accommodated: bool,
             worker_placements: Option<Vec<crate::model::WorkerPlacement>>,
+            taken_native_goods: Option<u32>,
+            taken_animals: Option<u32>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1082,6 +1103,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             sow_detail: h.sow_detail,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
             worker_placements: h.worker_placements.unwrap_or_default(),
+            taken_native_goods: h.taken_native_goods.unwrap_or(0),
+            taken_animals: h.taken_animals.unwrap_or(0),
         })
     }
 }

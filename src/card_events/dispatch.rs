@@ -98,6 +98,8 @@ pub fn dispatch_after_sow_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
     resolve_phase(
         &mut ctx,
@@ -226,6 +228,8 @@ pub fn dispatch_work_phase_start_with_accumulations(
             sow_detail: None,
             all_accumulated_animals_accommodated: false,
             worker_placements: Vec::new(),
+            taken_native_goods: 0,
+            taken_animals: 0,
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -310,6 +314,8 @@ pub fn dispatch_work_phase_end_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -477,6 +483,8 @@ pub fn dispatch_play_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -1024,7 +1032,9 @@ pub fn dispatch_before_worker(
         sow_detail: None,
     
         all_accumulated_animals_accommodated: false,
-        worker_placements: Vec::new(),
+        taken_native_goods: 0,
+            taken_animals: 0,
+            worker_placements: Vec::new(),
 };
     let mut ctx = DispatchContext {
         card_set,
@@ -1359,6 +1369,12 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         sow_detail: sow_detail.clone(),
         all_accumulated_animals_accommodated,
         worker_placements: Vec::new(),
+        taken_native_goods: previous_accumulations
+            .and_then(|m| m.get(&space).copied())
+            .unwrap_or(0),
+        taken_animals: previous_animal_accumulations
+            .and_then(|m| m.get(&space).copied())
+            .unwrap_or(0),
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
@@ -1415,7 +1431,9 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         sow_detail,
         all_accumulated_animals_accommodated,
     
-        worker_placements: Vec::new(),
+        taken_native_goods: 0,
+            taken_animals: 0,
+            worker_placements: Vec::new(),
 };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -1584,6 +1602,8 @@ pub fn dispatch_start_round_with_accumulations(
             sow_detail: None,
             all_accumulated_animals_accommodated: false,
             worker_placements: Vec::new(),
+            taken_native_goods: 0,
+            taken_animals: 0,
         };
 
         resolve_phase(
@@ -1718,6 +1738,8 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -1864,6 +1886,8 @@ pub fn dispatch_harvest_field_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
 
     resolve_phase(
@@ -1995,6 +2019,8 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
 
     resolve_phase(
@@ -2112,6 +2138,8 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: Vec::new(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -2244,6 +2272,8 @@ pub fn dispatch_timed_phase_with_accumulations(
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
         worker_placements: worker_placements.to_vec(),
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
     #[allow(clippy::needless_range_loop)]
     for offset in 0..players.len() {
@@ -2646,7 +2676,9 @@ pub fn dispatch_after_room_construction(
         sow_detail: None,
     
         all_accumulated_animals_accommodated: false,
-        worker_placements: Vec::new(),
+        taken_native_goods: 0,
+            taken_animals: 0,
+            worker_placements: Vec::new(),
 };
 
     let mut ctx = DispatchContext {

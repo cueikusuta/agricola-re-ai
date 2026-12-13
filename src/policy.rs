@@ -1069,6 +1069,17 @@ fn card_priority(
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
+                CardEffect::AfterWorkerExchangeToSpace { .. }
+                | CardEffect::AfterWorkerTakeFromAccumulation { .. }
+                | CardEffect::AfterWorkerTakeFromPairedSpace { .. }
+                | CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. }
+                | CardEffect::AfterWorkerPlaceGoodAndPlow { .. }
+                | CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. }
+                | CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
+                | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
+                | CardEffect::StartRoundTakeFromAccumulationThreshold { .. } => horizon * 5,
+                CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources => 16,
+                CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => 17,
                 CardEffect::AfterRoomConstructionFamilyGrowth { .. } => horizon * 8,
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => i64::from(*amount) * 4,
                 CardEffect::AfterWorkerPlowFromCard { max_per_use, .. } => {
