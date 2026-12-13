@@ -178,7 +178,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時残り完全ラウンド数3/6/9に応じた単一段階木材獲得（2/3/4）および終了時最多家畜種別/頭数タイ全員2点（most_category_tie_all_score）が語彙に未定義"
+      "effects: 語彙・基盤不足 — 対象家畜カテゴリ定義（N01/V02）および関連アクション制約（V05）が未確定 [V06 終了時最多タイ全員2点ボーナスはB6 AllTiedMostで解消]"
     ],
     "test_case_ids": [
       "E136-pre-rounds",

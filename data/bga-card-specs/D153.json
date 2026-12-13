@@ -50,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 第1〜6収穫開始時に収穫番号以上の小麦畑数（grain_field_count >= harvest_index）を判定しボーナス1点を得る語彙・エンジンが未定義"
+      "effects: 語彙・基盤不足 — 第1〜6収穫開始時トリガーと収穫番号比較述語（grain_field_count >= harvest_index、V01）が未定義 [V06 ボーナス点付与枠はB6で解消]"
     ],
     "test_case_ids": [
       "D153-harvest-scoring"

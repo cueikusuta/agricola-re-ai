@@ -50,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 石改築コスト2石軽減（discount_cost）および終了時の他プレイヤーの石の家軒数×1ボーナス点（other_players_stone_house_count）が語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足 — 石改築コスト2石軽減（discount_cost、V04）が未定義 [V06/V12 終了時の他プレイヤーの石の家軒数×1ボーナス点はB6 PerAggregate(HasStoneHouse)で解消]"
     ],
     "test_case_ids": [
       "D154-renovation-discount",

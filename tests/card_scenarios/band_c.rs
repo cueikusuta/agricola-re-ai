@@ -3,7 +3,7 @@
 use super::harness::Scenario;
 use agricola_re_ai::engine::Detail;
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Crop, Good, House, Improvement, RoundCard, Space};
+use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, RoundCard, Space};
 
 // ---------------------------------------------------------------------------
 // C004 筆記板 (Writing Boards): cost 1 food; gain 1 wood per occupation; pass left.
@@ -299,5 +299,62 @@ fn c076_forest_copse_grove_and_non_matching_space() {
         s.place_played_card(0, "C076").set_good(0, Good::Wood, 0);
         s.must_apply(Space::ClayPit, Detail::None);
         assert_eq!(s.good(0, Good::Wood), 0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// C134 牛の王子 (Cow Prince): 3+ players; +1 bonus point per farmyard space
+//   (including rooms) holding >= 1 cattle.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn c134_farm_spaces_with_cattle_scoring() {
+    let mut s = Scenario::new(3);
+    // 2-cell pasture with 3 cattle -> covers 2 distinct spaces (max 1 pt/space)
+    // + 1 pet cattle in house -> +1 space = 3 bonus points total.
+    s.place_played_card(0, "C134")
+        .add_pasture(0, 0, vec![2, 3], Some(Animal::Cattle), 3);
+    s.game.public.players[0].pet = Some(Animal::Cattle);
+    let sc = s.score_in_state(0);
+    assert_eq!(sc.categories["card_bonus"], 3);
+
+    // Zero cattle -> 0 bonus points
+    let mut s0 = Scenario::new(3);
+    s0.place_played_card(0, "C134");
+    assert_eq!(s0.score_in_state(0).categories["card_bonus"], 0);
+}
+
+// ---------------------------------------------------------------------------
+// C136 牧場長 (Ranch Provost): 3+ players; on_play wood 2/3/4 for 3/6/9
+//   complete rounds left; at scoring, all players tied for highest single-pasture
+//   capacity get +3 pts (0 if nobody has a pasture).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn c136_highest_single_pasture_capacity_tie_and_empty() {
+    // Player 0 has 2-cell pasture with 1 stable (capacity 8);
+    // Player 1 has 4-cell pasture with 0 stables (capacity 8) -> tie!
+    // Player 2 has 3-cell pasture (capacity 6) -> 0.
+    {
+        let mut s = Scenario::new(3);
+        s.place_played_card(0, "C136")
+            .add_pasture(0, 0, vec![2, 3], None, 0)
+            .set_stable(0, 2)
+            .add_pasture(1, 0, vec![2, 3, 4, 7], None, 0)
+            .add_pasture(2, 0, vec![2, 3, 4], None, 0);
+        let st = s.standings();
+        assert_eq!(st.scores[0].categories["card_bonus"], 3);
+        assert_eq!(st.scores[1].categories["card_bonus"], 3);
+        assert_eq!(st.scores[2].categories["card_bonus"], 0);
+    }
+
+    // Nobody has any pasture -> nobody receives bonus
+    {
+        let mut s = Scenario::new(3);
+        s.place_played_card(0, "C136");
+        let st = s.standings();
+        for score in st.scores.iter().take(3) {
+            assert_eq!(score.categories["card_bonus"], 0);
+        }
     }
 }

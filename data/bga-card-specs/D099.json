@@ -56,7 +56,9 @@
           "params": {
             "kind": "stack_goods_on_card",
             "action": "mark_played_early",
-            "goods": ["clay"],
+            "goods": [
+              "clay"
+            ],
             "notes": "ラウンド4以前に出していればマーカーを置く"
           }
         }
@@ -85,7 +87,17 @@
           "target": "owner",
           "params": {
             "points": {
-              "custom": ["threshold_table", "people", { "1": 1, "2": 2, "3": 3, "4": 4, "5": 5 }]
+              "custom": [
+                "threshold_table",
+                "people",
+                {
+                  "1": 1,
+                  "2": 2,
+                  "3": 3,
+                  "4": 4,
+                  "5": 5
+                }
+              ]
             }
           },
           "notes": "最後の収穫後に人物1人につきレンガ1で1点（人物数まで）"
@@ -96,7 +108,10 @@
           "params": {
             "good": "clay",
             "amount": {
-              "custom": ["count", "person"]
+              "custom": [
+                "count",
+                "person"
+              ]
             }
           }
         }
@@ -116,9 +131,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params.kind=other: stack_goods_on_card で『ラウンド4以前に出していれば』という条件を記録するマーカーの仕様",
-      "effects[1].steps[0].params.points: custom threshold_table で人物数を上限とする得点計算",
-      "effects[1].steps[1].params.amount: custom count person で人物数分のレンガを支払う",
+      "effects[0].steps[0].params.kind=other: stack_goods_on_card で『ラウンド4以前に出していれば』という条件を記録するマーカーの仕様（V02/V07）",
+      "effects[1].steps[1].params.amount: custom count person で人物数分のレンガを支払う（V02） [V06 上限付き終了時得点計算はB6で解消]",
       "classification: 段階4（P9 出したとき＋最終収穫後）。PR #356 の G0〜G2 ゲート対象カードとして再調査せず #356 の扱いを参照とある"
     ],
     "test_case_ids": [

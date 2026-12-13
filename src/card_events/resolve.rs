@@ -1050,7 +1050,10 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerRecallOtherPerson { .. }
         | CardEffect::RecallFirstPersonOnSecondAction { .. }
         | CardEffect::AfterWorkerPlacePersonOnCard { .. }
-        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => EffectResult::Resolved,
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. }
+        | CardEffect::AfterWorkerTargetedGain { .. }
+        | CardEffect::SpaceUseTax { .. }
+        | CardEffect::OnPlayAffectedPlayerChoice { .. } => EffectResult::Resolved,
         CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
             handle_after_major_improvement_place_on_card(
                 ctx,

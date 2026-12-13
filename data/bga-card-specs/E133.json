@@ -77,7 +77,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 繁殖フェイズで農場に配置された新生家畜頭数（newborn_animals_placed: 2頭→1点 / 3頭以上→2点）のカウントトリガーが語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足 — 繁殖フェイズで農場に配置された新生家畜頭数（newborn_animals_placed: 2頭→1点 / 3頭以上→2点）のカウントトリガー（V01/N01）が未定義 [V06 端数/ボーナス点計算基盤はB6で解消]"
     ],
     "test_case_ids": [
       "E133-normal"

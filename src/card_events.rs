@@ -339,6 +339,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::OnPlaySkipPhase { .. }
         | CardEffect::OnPlayOptionalExchange { .. } => TriggerPhase::Before,
         CardEffect::GrantActionAfterSpace { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerTargetedGain { .. } => TriggerPhase::After,
+        CardEffect::SpaceUseTax { .. } => TriggerPhase::Replace,
+        CardEffect::OnPlayAffectedPlayerChoice { .. } => TriggerPhase::After,
     }
 }
 

@@ -510,6 +510,13 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterWorkerTargetedGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::SpaceUseTax { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayAffectedPlayerChoice { .. } => {
+                    EventKind::CardPlayed
+                }
                 // A001/C002/E001: free stable builds fire at play time.
                 crate::cards::CardEffect::OnPlayBuildStable { .. }
                 | crate::cards::CardEffect::OnPlayRenovate { .. }
@@ -925,6 +932,19 @@ impl CardRegistryBuilder {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
+                        crate::cards::CardEffect::AfterWorkerTargetedGain { grants, .. } => {
+                            grants.iter().map(|g| g.amount).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::SpaceUseTax { cost, .. } => {
+                            cost.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::OnPlayAffectedPlayerChoice { options, .. } => {
+                            if options.is_empty() {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
@@ -1538,6 +1558,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_c_counter_cards(),
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
+        // B6 (V12 + V06): cross-player targeting, aggregation, and extended scoring cards.
+        crate::cards::verified_player_scoring_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {

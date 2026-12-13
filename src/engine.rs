@@ -670,9 +670,16 @@ impl Game {
         }
         let players = self.config.players;
         let mut list = self.space_pool();
+        let active = self.public.active_player;
         list.retain(|&s| {
             !self.public.used.contains(&s)
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                && crate::player_scoring::can_pay_space_use_taxes(
+                    &self.public.players,
+                    active,
+                    s,
+                    &self.card_set,
+                )
         });
         if let Some(cp) = &self.public.turn_flow.consecutive_placement {
             if cp.player == self.public.active_player
@@ -1946,14 +1953,21 @@ impl Game {
             }
         }
         next.execute_work(player, &action)?;
-        let (card_transition, pause_step) = next.apply_post_work_card_effects(
-            player,
-            &action,
-            &self.public.players[player],
-            allow_pause,
-            &self.public.accumulations,
-            &self.public.animal_accumulations,
-        )?;
+        let (card_transition, pause_step) = if let Some(pending) = next.pending.take() {
+            (
+                Transition::Paused(Box::new(pending)),
+                Some(crate::pending::ChainStep::AfterWorker),
+            )
+        } else {
+            next.apply_post_work_card_effects(
+                player,
+                &action,
+                &self.public.players[player],
+                allow_pause,
+                &self.public.accumulations,
+                &self.public.animal_accumulations,
+            )?
+        };
         match card_transition {
             Transition::Completed => {}
             Transition::Paused(pending) if !allow_pause => {
@@ -2169,10 +2183,17 @@ impl Game {
                 String::new()
             },
         });
-        pending.continuation = crate::pending::Continuation::PostWork {
+        let post_work = crate::pending::Continuation::PostWork {
             player,
             resume,
             completion,
+        };
+        pending.continuation = match pending.continuation {
+            crate::pending::Continuation::AffectedPlayerChoiceQueue(mut queue) => {
+                queue.next_continuation = Box::new(post_work);
+                crate::pending::Continuation::AffectedPlayerChoiceQueue(queue)
+            }
+            _ => post_work,
         };
         // Commit the stamped decision to self so it survives.
         self.pending = Some((*pending).clone());
@@ -4023,6 +4044,13 @@ impl Game {
             self.card_set = original;
             return result;
         }
+        // B6 (V12): Mandatory space-use tax paid from actor to card owner before using `space`.
+        crate::player_scoring::pay_space_use_taxes(
+            &mut self.public.players,
+            id,
+            space,
+            &self.card_set,
+        )?;
         if let Detail::PlayMinorWithRoundSpaces { card_id, rounds }
         | Detail::PlayOccupationWithRoundSpaces { card_id, rounds } = detail
         {
