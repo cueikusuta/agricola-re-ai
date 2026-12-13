@@ -18,6 +18,14 @@ pub fn apply_on_play_effects_legacy(
     let card = set.definition(id).ok_or("unknown card")?;
     for effect in &card.effects {
         match effect {
+            CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => {
+                if *amount > 0 {
+                    let entry = player.card_field_tiles.entry(id.to_owned()).or_insert(0);
+                    *entry = entry
+                        .checked_add(*amount)
+                        .ok_or("card field tile counter overflow")?;
+                }
+            }
             CardEffect::OnPlayGain { good, amount } => {
                 let next = player
                     .supply

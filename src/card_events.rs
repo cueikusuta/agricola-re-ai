@@ -306,6 +306,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerPlowFromCard { .. } => TriggerPhase::After,
+        CardEffect::AfterRenovationExchangeImprovement { .. } => TriggerPhase::After,
     }
 }
 
@@ -1972,6 +1974,45 @@ fn handle_after_renovation_build_stable(
             cells,
         },
         String::new(), // stamped by the engine
+        serde_json::json!({ "card": source_card }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// Shared major-improvement identity exchange handler (e.g. D027 再教育):
+/// at the end of a renovation turn, offer any legal `(from, to)` swap where
+/// `from` is owned by the card owner and `to` is available in
+/// `improvement_market`.
+fn handle_after_renovation_exchange_improvement(
+    ctx: &mut DispatchContext<'_>,
+    pairs: &[(crate::model::Improvement, crate::model::Improvement)],
+    trigger: &PhaseTriggerData,
+    source_card: &str,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    let options: Vec<(crate::model::Improvement, crate::model::Improvement)> = pairs
+        .iter()
+        .copied()
+        .filter(|(from, to)| {
+            from != to
+                && ctx.player.improvements.contains(from)
+                && !ctx.player.improvements.contains(to)
+                && ctx.improvement_market.contains(to)
+        })
+        .collect();
+    if options.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::ExchangeImprovement {
+            source_card: source_card.to_owned(),
+            options,
+        },
+        String::new(),
         serde_json::json!({ "card": source_card }),
     );
     Ok(EffectResult::Pending(decision))
