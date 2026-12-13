@@ -20,6 +20,7 @@ pub mod hints;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
+pub mod payment_plan;
 pub mod pending;
 pub mod policy;
 pub mod registry;
