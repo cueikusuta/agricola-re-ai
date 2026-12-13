@@ -183,7 +183,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
             && !crate::cards::future_site_locked(p, i)
-            && (p.fields() == 0
+            && (p.grid_fields() == 0
                 || neighbors(i)
                     .iter()
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -979,6 +979,10 @@ fn card_priority(
                     .max(0)
                     / 2,
                 CardEffect::Passive { .. } => horizon * 5,
+// Card-field infrastructure: no direct resource priority signal.
+                CardEffect::AddCardField { .. } => 0,
+                CardEffect::SowOnCardField { .. } => 0,
+                CardEffect::PlowField { fields: _ } => 0,
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).

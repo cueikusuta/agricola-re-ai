@@ -5,16 +5,77 @@
     {
       "id": "E068-plant-harvest",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "trigger": "after_sow",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
       "action": {
-        "play": "E068",
         "sow_wood": 1,
-        "harvest": true
+        "harvest": 1
       },
       "expected": {
-        "wood_delta": 1,
-        "vegetable_delta": 1
-      }
+        "wood_delta": 0,
+        "vegetable_delta": 0,
+        "wood_remaining_after_sow": 3,
+        "wood_remaining_after_harvest": 2,
+        "harvest_wood_to_supply": 1
+      },
+      "notes": "One sow pays 1 wood and stacks 3 (3*1); a non-final harvest returns 1 wood and grants no vegetable yet."
+    },
+    {
+      "id": "E068-plant-harvest-wood",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "after_sow",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "sow_wood": 1,
+        "harvests": 3
+      },
+      "expected": {
+        "wood_remaining_after_sow": 3,
+        "initial_stack": 3,
+        "multiplier": 1,
+        "harvest_yield_per_phase": 1,
+        "harvest_good": "wood",
+        "wood_returns_as": "Good::Wood",
+        "sow_like": "grain",
+        "field_count_bonus": 1,
+        "grain_vegetable_denied": true
+      },
+      "notes": "3 wood total (3*1); each field phase harvest yields exactly 1 wood as Good::Wood; grain/vegetable cannot be sown here."
+    },
+    {
+      "id": "E068-last-wood-gains-veg",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "harvest_field_phase",
+        "frequency": "every_occurrence",
+        "min_players": 2
+      },
+      "action": {
+        "sow_wood": 1,
+        "harvests": 3
+      },
+      "expected": {
+        "vegetable_gained_on_last_harvest": 1,
+        "vegetable_destination": "supply",
+        "fires_only_when_remaining_zero": true,
+        "same_field_phase": true,
+        "re_sow_allowed_after_empty": true,
+        "multiplier_applies_per_sow": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "Only the harvest that empties remaining gains 1 vegetable (same field phase); afterwards the card field can be sown again."
     }
   ]
 }

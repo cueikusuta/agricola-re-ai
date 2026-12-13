@@ -8,30 +8,134 @@
       "setup": {
         "card_played": true,
         "pastures_1_space": 1,
-        "pastures_2_space": 0
+        "pastures_2_space": 0,
+        "trigger": "after_sow",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
       },
       "action": {
-        "sow_on_pasture": 1
+        "sow_on_pasture": 1,
+        "crop": "grain"
       },
       "expected": {
         "fields_added": 1,
-        "pasture_capacity_reduction": 1
-      }
+        "pasture_capacity_reduction": 1,
+        "initial_stack_by_crop": {
+          "grain": 3,
+          "vegetable": 2
+        },
+        "optional": false,
+        "decision_owner": "owner"
+      },
+      "notes": "Sowing on a 1-space pasture counts it as 1 extra field and reduces its animal capacity by 1."
     },
     {
       "id": "B072-sow-on-2-pasture",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "pastures_2_space": 1
+        "pastures_2_space": 1,
+        "trigger": "after_sow",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "sow_on_pasture": 1,
+        "crop": "vegetable"
+      },
+      "expected": {
+        "fields_added": 1,
+        "pasture_capacity_reduction": 2,
+        "optional": false,
+        "decision_owner": "owner"
+      },
+      "notes": "2-space pasture: -2 capacity via Player::pasture_capacity()."
+    },
+    {
+      "id": "B072-sow-on-3-pasture-denied",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": true,
+        "pastures_3_space": 1,
+        "trigger": "after_sow",
+        "min_players": 2,
+        "owner_scope": "owner"
       },
       "action": {
         "sow_on_pasture": 1
       },
       "expected": {
-        "fields_added": 1,
-        "pasture_capacity_reduction": 2
-      }
+        "sow_allowed": false,
+        "fields_added": 0,
+        "pasture_capacity_reduction": 0
+      },
+      "notes": "Pastures of 3+ farmyard spaces cannot be sown."
+    },
+    {
+      "id": "B072-animal-capacity-enforced",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "sown_pasture_spaces": 1,
+        "trigger": "after_sow",
+        "min_players": 2,
+        "owner_scope": "owner",
+        "frequency": "every_occurrence"
+      },
+      "action": {
+        "add_animal": "sheep"
+      },
+      "expected": {
+        "capacity_1_space_after_sow": 1,
+        "capacity_2_space_after_sow": 2,
+        "over_capacity_rejected": true,
+        "single_animal_type_per_pasture_preserved": true
+      },
+      "notes": "validate_player_state over-capacity, breeding and B098 scoring must all read the reduced Player::pasture_capacity()."
+    },
+    {
+      "id": "B072-harvest-reduces-pasture-crop",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "sown_pastures": 1,
+        "pasture_crop": "grain",
+        "pasture_remaining": 3,
+        "trigger": "harvest_field_phase",
+        "frequency": "every_occurrence",
+        "min_players": 2
+      },
+      "action": {
+        "harvest_field_phase": true
+      },
+      "expected": {
+        "pasture_crop_delta": -1,
+        "harvest_yield_to_supply": 1,
+        "no_unlimited_accumulation": true,
+        "optional": false,
+        "decision_owner": "none"
+      },
+      "notes": "Sown pasture crops ripen/decrement in the field phase exactly like grid fields (no infinite stacking)."
+    },
+    {
+      "id": "B072-counts-as-field-and-pasture",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "sown_pastures": 1,
+        "min_players": 2,
+        "trigger": "passive",
+        "frequency": "always"
+      },
+      "action": {},
+      "expected": {
+        "field_count_per_sown_pasture": 1,
+        "pasture_scoring_preserved": true,
+        "fences_and_connectivity_validate": true
+      },
+      "notes": "Scoring: +1 field per sown pasture; the fence/one-connected-group validation still passes."
     }
   ]
 }

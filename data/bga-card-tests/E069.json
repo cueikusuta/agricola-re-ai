@@ -5,16 +5,77 @@
     {
       "id": "E069-plant-harvest",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "trigger": "after_sow",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
       "action": {
-        "play": "E069",
         "sow_vegetable": 1,
-        "harvest": true
+        "harvest": 1
       },
       "expected": {
-        "vegetable_delta": 1,
-        "fields_plowed": 1
-      }
+        "vegetable_delta": 0,
+        "fields_plowed": 0,
+        "vegetable_remaining_after_sow": 2,
+        "vegetable_remaining_after_harvest": 1
+      },
+      "notes": "Non-final harvest: 1 of 2 vegetables returns, no plow yet."
+    },
+    {
+      "id": "E069-plant-harvest-veg",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "after_sow",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner",
+        "prerequisite_occupations": 2
+      },
+      "action": {
+        "sow_vegetable": 1
+      },
+      "expected": {
+        "vegetable_only": true,
+        "grain_denied": true,
+        "vegetable_remaining_after_sow": 2,
+        "initial_stack": 2,
+        "harvest_yield_per_phase": 1,
+        "field_count_bonus": 1,
+        "can_play_requires_2_occupations": true
+      },
+      "notes": "Vegetables only (initial stack 2); can_play requires 2 played occupations (D025 counting decision is a Phase 3 debt)."
+    },
+    {
+      "id": "E069-last-veg-plows-field",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "trigger": "harvest_field_phase",
+        "frequency": "every_occurrence",
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "sow_vegetable": 1,
+        "harvests": 2,
+        "choose": "plow"
+      },
+      "expected": {
+        "fires_only_when_remaining_zero": true,
+        "plow_cells": 1,
+        "plow_legality_matches_engine_plow": true,
+        "adjacent_required_when_fields_gt_0": true,
+        "stable_cell_denied": true,
+        "decline_allowed": true,
+        "no_empty_cell_no_error": true,
+        "optional": true,
+        "decision_owner": "owner"
+      },
+      "notes": "Only the harvest that empties remaining may plow 1 field under engine fn plow legality (adjacency, no stable, connected group); declinable and never a hard error when no legal cell exists."
     }
   ]
 }
