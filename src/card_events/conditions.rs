@@ -590,6 +590,50 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        CardEffect::OnPlayPlaceOnRoundSpacesSpec { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterWorkerPlaceOnRoundSpaces { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
+        }
+        CardEffect::AfterRenovationPlaceOnRoundSpacesSpec {
+            require_non_wood, ..
+        } => {
+            trigger.site == EventKind::ClayConstruction
+                && renovation_qualifies(player, trigger)
+                && (!*require_non_wood || player.house != House::Wood)
+        }
+        CardEffect::AfterGoodGainPlaceOnRoundSpaces {
+            good, min_amount, ..
+        } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    player
+                        .supply
+                        .get(*good)
+                        .saturating_sub(prev.supply.get(*good))
+                        >= *min_amount
+                })
+        }
+        CardEffect::AfterBuildPlaceOnRoundSpaces { kind, .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && match kind {
+                    crate::cards::RoundSpaceBuildTrigger::Stable => trigger
+                        .previous_player
+                        .as_ref()
+                        .is_some_and(|prev| player.occupied_stables() > prev.occupied_stables()),
+                    crate::cards::RoundSpaceBuildTrigger::Room => trigger
+                        .previous_player
+                        .as_ref()
+                        .is_some_and(|prev| player.rooms() > prev.rooms()),
+                    crate::cards::RoundSpaceBuildTrigger::Fence => trigger
+                        .previous_player
+                        .as_ref()
+                        .is_some_and(|prev| player.fences.len() > prev.fences.len()),
+                    crate::cards::RoundSpaceBuildTrigger::MajorImprovement => {
+                        trigger.improvement.is_some()
+                    }
+                }
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

@@ -1396,6 +1396,36 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::OnPlayPlaceOnRoundSpacesSpec { spec }
+                                | CardEffect::AfterWorkerPlaceOnRoundSpaces { spec, .. }
+                                | CardEffect::AfterRenovationPlaceOnRoundSpacesSpec { spec, .. }
+                                | CardEffect::AfterGoodGainPlaceOnRoundSpaces { spec, .. }
+                                | CardEffect::AfterBuildPlaceOnRoundSpaces { spec, .. } => {
+                                    let payload_val = |payload: &crate::model::RoundSpacePayload| match payload {
+                                        crate::model::RoundSpacePayload::Good { good, amount } => {
+                                            card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                        }
+                                        RoundSpacePayload::Animal { animal, amount } => {
+                                            card_animal_value(*animal) * i64::from(*amount) * horizon / 4
+                                        }
+                                        crate::model::RoundSpacePayload::FieldTile => {
+                                            card_good_value(Good::Food) * horizon / 2
+                                        }
+                                        crate::model::RoundSpacePayload::Stable
+                                        | crate::model::RoundSpacePayload::Room
+                                        | crate::model::RoundSpacePayload::Marker => 0,
+                                    };
+                                    match &spec.pattern {
+                                        crate::cards::RoundSpacePlacementPattern::Uniform(p) => {
+                                            payload_val(p)
+                                        }
+                                        crate::cards::RoundSpacePlacementPattern::PerRound(ps)
+                                        | crate::cards::RoundSpacePlacementPattern::Alternating(ps)
+                                        | crate::cards::RoundSpacePlacementPattern::Bundle(ps) => {
+                                            ps.iter().map(payload_val).sum()
+                                        }
+                                    }
+                                }
                             };
     }
     Some(value)

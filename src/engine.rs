@@ -2404,6 +2404,36 @@ impl Game {
     ) -> Result<()> {
         use crate::model::{RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
         let action = delivery.action.ok_or("reservation has no action")?;
+        if let RoundSpaceAction::BuyPayload { cost } = &action {
+            let Some(detail) = detail else {
+                // Declining BuyPayload discards the offered good/animal.
+                return Ok(());
+            };
+            if !matches!(detail, Detail::None) {
+                return Err("detail does not match buy_payload reservation".into());
+            }
+            let mut next_player = self.public.players[player].clone();
+            for (good, amount) in cost {
+                next_player.supply.pay(*good, *amount)?;
+            }
+            match delivery.payload {
+                RoundSpacePayload::Good { good, amount } => {
+                    let total = next_player
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    next_player.supply.set(good, total);
+                }
+                RoundSpacePayload::Animal { animal, amount } => {
+                    let plan = crate::card_events::auto_animal_plan(&next_player, animal, amount);
+                    place_animals(&mut next_player, &plan, amount, &self.card_set.definitions)?;
+                }
+                _ => return Err("incompatible payload for buy_payload reservation".into()),
+            }
+            self.public.players[player] = next_player;
+            return Ok(());
+        }
         if let RoundSpaceAction::BuildRoom {
             required_house: Some(house),
         } = &action
@@ -3678,17 +3708,20 @@ fn selected_round_space_card_set(
         .ok_or("unknown selected card")?;
     let mut selections = 0;
     for effect in &mut card.effects {
-        if let CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } = effect {
-            if matches!(
-                targets,
-                RoundSpaceTargets::ChooseOffsets { .. }
-                    | RoundSpaceTargets::ChooseConsecutive { .. }
-                    | RoundSpaceTargets::ChooseFutureOdd { .. }
-            ) {
-                targets.validate_selection(current, rounds)?;
-                *targets = RoundSpaceTargets::Absolute(rounds.to_vec());
-                selections += 1;
-            }
+        let targets = match effect {
+            CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => targets,
+            CardEffect::OnPlayPlaceOnRoundSpacesSpec { spec } => &mut spec.targets,
+            _ => continue,
+        };
+        if matches!(
+            targets,
+            RoundSpaceTargets::ChooseOffsets { .. }
+                | RoundSpaceTargets::ChooseConsecutive { .. }
+                | RoundSpaceTargets::ChooseFutureOdd { .. }
+        ) {
+            targets.validate_selection(current, rounds)?;
+            *targets = RoundSpaceTargets::Absolute(rounds.to_vec());
+            selections += 1;
         }
     }
     if selections != 1 {

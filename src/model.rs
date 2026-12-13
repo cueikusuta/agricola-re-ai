@@ -511,6 +511,12 @@ pub enum RoundSpaceAction {
     ChooseAction {
         options: Vec<RoundSpaceGrantedAction>,
     },
+    /// Pay `cost` at round start to acquire the delivery's payload, or decline
+    /// to discard it (e.g., D069 Small Greenhouse: pay 1 food for 1 vegetable).
+    /// Appended at the enum tail for serde compatibility.
+    BuyPayload {
+        cost: Vec<(Good, u32)>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -831,6 +837,10 @@ impl Player {
                 | (
                     RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
                     RoundSpaceAction::ChooseAction { .. }
+                )
+                | (
+                    RoundSpacePayload::Good { .. } | RoundSpacePayload::Animal { .. },
+                    RoundSpaceAction::BuyPayload { .. }
                 )
         );
         if !compatible
@@ -2124,18 +2134,17 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
-        // The historical state hash excludes the reservation ledger. New
-        // action-bearing entries must additionally match the replay, or a
-        // save could fabricate a future action while keeping the v5 hash.
-        let has_reservation_actions = |game: &Game| {
-            game.public.players.iter().any(|p| {
-                p.round_space_deliveries
-                    .values()
-                    .flatten()
-                    .any(|entry| entry.action.is_some())
-            })
+        // The historical v5 state hash excludes the reservation ledger. Verify
+        // any non-empty round-space delivery ledger (both automatic deliveries
+        // and action-bearing reservations) against the replay so a save cannot
+        // fabricate or drop future deliveries while keeping the v5 hash (F9).
+        let has_any_round_space_deliveries = |game: &Game| {
+            game.public
+                .players
+                .iter()
+                .any(|p| !p.round_space_deliveries.is_empty())
         };
-        if (has_reservation_actions(&result) || has_reservation_actions(&replayed))
+        if (has_any_round_space_deliveries(&result) || has_any_round_space_deliveries(&replayed))
             && (result.round_space_delivery_material() != replayed.round_space_delivery_material()
                 || result.pending != replayed.pending)
         {
@@ -2216,6 +2225,12 @@ impl Game {
                 *self.public.animal_accumulations.entry(space).or_default() += 1
             }
         }
+        // Ledger-driven automatic round-space delivery collection (V09 §4.5,
+        // F1): consume every `action.is_none()` good/animal/field-tile entry
+        // scheduled for this round in starting-player order, regardless of
+        // whether the placing card is still in the owner's `played_area` (e.g.
+        // left-neighbor-passed cards D040/D041/D044/D045/D067).
+        self.collect_due_round_space_deliveries()?;
         // Round-start triggers go through the phase dispatcher so the event
         // budget and per-card use limits apply here too. The budget is reset
         // for a new round: a round boundary is not part of one action's chain.
@@ -2301,6 +2316,70 @@ impl Game {
         }
         self.public.well_food_schedule.remove(&self.public.round);
         self.queue_due_round_space()?;
+        Ok(())
+    }
+
+    /// Ledger-driven automatic collection of due `action.is_none()` round-space
+    /// deliveries for the current round (V09 §4.5, F1). Runs in starting-player
+    /// order and consumes all matching entries atomically regardless of whether
+    /// the placing card remains in `played_cards` (supporting left-neighbor
+    /// passed cards like D040/D041/D044/D045/D067). Action-bearing entries and
+    /// non-automatic piece markers stay in the ledger for `queue_due_round_space`.
+    fn collect_due_round_space_deliveries(&mut self) -> Result<(), String> {
+        let round = self.public.round;
+        let player_count = self.public.players.len();
+        for offset in 0..player_count {
+            let player_idx = (self.public.start_player + offset) % player_count;
+            let Some(entries) = self.public.players[player_idx]
+                .round_space_deliveries
+                .remove(&round)
+            else {
+                continue;
+            };
+            let mut remaining: Vec<RoundSpaceDelivery> = Vec::new();
+            for delivery in entries {
+                if delivery.action.is_some() {
+                    remaining.push(delivery);
+                    continue;
+                }
+                match delivery.payload {
+                    RoundSpacePayload::Good { good, amount } => {
+                        let player = &mut self.public.players[player_idx];
+                        let next = player
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(good, next);
+                    }
+                    RoundSpacePayload::Animal { animal, amount } => {
+                        let player = &mut self.public.players[player_idx];
+                        let plan = crate::card_events::auto_animal_plan(player, animal, amount);
+                        crate::engine::place_animals(
+                            player,
+                            &plan,
+                            amount,
+                            &self.card_set.definitions,
+                        )?;
+                    }
+                    RoundSpacePayload::FieldTile => {
+                        let _ = self.public.players[player_idx].plow_field();
+                    }
+                    RoundSpacePayload::Stable
+                    | RoundSpacePayload::Room
+                    | RoundSpacePayload::Marker => {
+                        remaining.push(delivery);
+                    }
+                }
+            }
+            if !remaining.is_empty() {
+                self.public.players[player_idx]
+                    .round_space_deliveries
+                    .entry(round)
+                    .or_default()
+                    .extend(remaining);
+            }
+        }
         Ok(())
     }
 

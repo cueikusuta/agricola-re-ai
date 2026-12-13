@@ -1500,6 +1500,144 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// V09 future-round placement foundation (`docs/vocab-design/future-round-deliveries.md`):
+    /// on-play placement using the unified `RoundSpacePlacementSpec` (supports
+    /// `Uniform`, `PerRound`, `Alternating`, `Bundle`, `Remaining*`, `NextNFromSet`,
+    /// `DynamicNextN`, `BuyPayload`, and atomic `from_supply`). Appended at the enum tail.
+    OnPlayPlaceOnRoundSpacesSpec {
+        spec: RoundSpacePlacementSpec,
+    },
+    /// V09 trigger-driven placement after the owner uses a matching worker space
+    /// (`spaces` empty = any worker space; e.g., B043, D147, A046, C045).
+    /// Supports multi-use stacking when `spec.once_per_game == false`. Appended at the enum tail.
+    AfterWorkerPlaceOnRoundSpaces {
+        spaces: Vec<Space>,
+        spec: RoundSpacePlacementSpec,
+    },
+    /// V09 trigger-driven placement after the owner renovates (e.g., D111 stacking
+    /// across wood->clay and clay->stone renovations when `spec.once_per_game == false`).
+    /// Appended at the enum tail.
+    AfterRenovationPlaceOnRoundSpacesSpec {
+        #[serde(default)]
+        require_non_wood: bool,
+        spec: RoundSpacePlacementSpec,
+    },
+    /// V09 trigger-driven placement after the owner gains at least `min_amount`
+    /// of `good` (e.g., E047 Sap Collector: `good: Good::Wood, min_amount: 1,
+    /// from_action_space_only: true`, stacking across multiple wood spaces in the
+    /// same round). Appended at the enum tail.
+    AfterGoodGainPlaceOnRoundSpaces {
+        good: Good,
+        min_amount: u32,
+        #[serde(default)]
+        from_action_space_only: bool,
+        spec: RoundSpacePlacementSpec,
+    },
+    /// V09 trigger-driven placement after a build event (stable, room, fence, or
+    /// major improvement; e.g., A043, A074, A111, C043, E108). Supports
+    /// `DynamicNextN(FencesBuiltThisEvent)` etc. via pre-action player delta.
+    /// Appended at the enum tail.
+    AfterBuildPlaceOnRoundSpaces {
+        kind: RoundSpaceBuildTrigger,
+        spec: RoundSpacePlacementSpec,
+    },
+}
+
+/// Dynamic round-count source for [`RoundSpaceTargets::DynamicNextN`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundCountSource {
+    /// Owner's wood currently in stock (e.g., D044 Forest Well).
+    WoodInStock,
+    /// Owner's total sheep currently accommodated (e.g., D045 Sheep Well).
+    SheepOwned,
+    /// Owner's currently sown fields (e.g., C047).
+    SownFields,
+    /// Owner's total rooms on the farmyard.
+    RoomsOwned,
+    /// Owner's total fields on the farmyard.
+    FieldsOwned,
+    /// Number of fences built during the triggering action (e.g., E108).
+    FencesBuiltThisEvent,
+    /// Number of rooms built during the triggering action.
+    RoomsBuiltThisEvent,
+    /// Number of stables built during the triggering action.
+    StablesBuiltThisEvent,
+}
+
+/// How payloads expand across resolved future round targets (`docs/vocab-design/future-round-deliveries.md` §4.1-4.2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePlacementPattern {
+    /// Place the same payload on every valid target round (e.g., B044, C065, D111, E047).
+    Uniform(crate::model::RoundSpacePayload),
+    /// 1-to-1 positional mapping with resolved targets; positions beyond round 14 are
+    /// discarded without shifting later elements forward (e.g., B046, D147).
+    PerRound(Vec<crate::model::RoundSpacePayload>),
+    /// Cycle through `sequence` by target index (`index % sequence.len()`); positions
+    /// beyond round 14 are discarded without shifting phase (e.g., D040, D041, E120).
+    Alternating(Vec<crate::model::RoundSpacePayload>),
+    /// Place every payload in the bundle onto each valid target round (e.g., E119: 4 wood + 4 clay on R9).
+    Bundle(Vec<crate::model::RoundSpacePayload>),
+}
+
+impl RoundSpacePlacementPattern {
+    /// Maximum single-item payload amount for registry sanity bounds.
+    pub fn max_amount(&self) -> u32 {
+        let payload_amt = |p: &crate::model::RoundSpacePayload| match p {
+            crate::model::RoundSpacePayload::Good { amount, .. }
+            | crate::model::RoundSpacePayload::Animal { amount, .. } => *amount,
+            crate::model::RoundSpacePayload::FieldTile
+            | crate::model::RoundSpacePayload::Stable
+            | crate::model::RoundSpacePayload::Room
+            | crate::model::RoundSpacePayload::Marker => 1,
+        };
+        match self {
+            Self::Uniform(p) => payload_amt(p),
+            Self::PerRound(ps) | Self::Alternating(ps) | Self::Bundle(ps) => {
+                ps.iter().map(payload_amt).max().unwrap_or(1)
+            }
+        }
+    }
+
+    /// Collect all payloads scheduled at target position `index`.
+    pub fn payloads_at(&self, index: usize) -> Vec<crate::model::RoundSpacePayload> {
+        match self {
+            Self::Uniform(p) => vec![*p],
+            Self::PerRound(ps) => ps.get(index).copied().into_iter().collect(),
+            Self::Alternating(seq) => {
+                if seq.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![seq[index % seq.len()]]
+                }
+            }
+            Self::Bundle(items) => items.clone(),
+        }
+    }
+}
+
+/// Shared configuration for V09 future-round placement effects.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundSpacePlacementSpec {
+    pub targets: RoundSpaceTargets,
+    pub pattern: RoundSpacePlacementPattern,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<crate::model::RoundSpaceAction>,
+    #[serde(default)]
+    pub from_supply: bool,
+    #[serde(default)]
+    pub once_per_game: bool,
+}
+
+/// Build event category for [`CardEffect::AfterBuildPlaceOnRoundSpaces`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpaceBuildTrigger {
+    Stable,
+    Room,
+    Fence,
+    MajorImprovement,
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1578,6 +1716,24 @@ pub enum RoundSpaceTargets {
     ChooseFutureOdd { min: u8, max: u8 },
     /// The first `count` odd-numbered rounds after the current round.
     NextOdd { count: u8 },
+    /// Every remaining round strictly after the current round (`current+1..=14`;
+    /// e.g., D040, D041). Appended at the enum tail.
+    Remaining,
+    /// Every remaining even-numbered round strictly after the current round.
+    /// Appended at the enum tail.
+    RemainingEven,
+    /// Every remaining odd-numbered round strictly after the current round.
+    /// Appended at the enum tail.
+    RemainingOdd,
+    /// The first `count` rounds from `rounds` that satisfy `current < r <= 14`
+    /// (e.g., D067: first 3 upcoming rounds in `{4, 7, 9, 11, 13, 14}`).
+    /// Appended at the enum tail.
+    NextNFromSet { rounds: Vec<u8>, count: u8 },
+    /// The next `N` consecutive rounds (`current+1..=current+N`) where `N` is
+    /// computed dynamically from `RoundCountSource` (e.g., D044 wood, D045 sheep,
+    /// C047 sown fields, E108 fences built). Rounds > 14 are represented as `None`
+    /// and discarded. Appended at the enum tail.
+    DynamicNextN(RoundCountSource),
 }
 
 impl RoundSpaceTargets {
@@ -1585,6 +1741,19 @@ impl RoundSpaceTargets {
     /// retained as `None` so a parallel payload list cannot shift to a
     /// different round when an earlier target is outside the game.
     pub fn resolve(&self, current: u8, player: &crate::model::Player) -> Vec<Option<u8>> {
+        self.resolve_with_delta(current, player, None)
+    }
+
+    /// Resolve target positions with an optional pre-action player snapshot so
+    /// event-delta sources (`FencesBuiltThisEvent`, `RoomsBuiltThisEvent`,
+    /// `StablesBuiltThisEvent`) can compute exact counts built by the triggering
+    /// action.
+    pub fn resolve_with_delta(
+        &self,
+        current: u8,
+        player: &crate::model::Player,
+        previous_player: Option<&crate::model::Player>,
+    ) -> Vec<Option<u8>> {
         let future =
             |round: u32| (round > u32::from(current) && round <= 14).then_some(round as u8);
         match self {
@@ -1617,6 +1786,70 @@ impl RoundSpaceTargets {
                 .take(usize::from(*count))
                 .map(|round| Some(round as u8))
                 .collect(),
+            Self::Remaining => ((u16::from(current) + 1)..=14)
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::RemainingEven => ((u16::from(current) + 1)..=14)
+                .filter(|round| round % 2 == 0)
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::RemainingOdd => ((u16::from(current) + 1)..=14)
+                .filter(|round| round % 2 == 1)
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::NextNFromSet { rounds, count } => {
+                let mut sorted: Vec<u8> = rounds
+                    .iter()
+                    .copied()
+                    .filter(|r| *r > current && *r <= 14)
+                    .collect();
+                sorted.sort_unstable();
+                sorted.dedup();
+                sorted
+                    .into_iter()
+                    .take(usize::from(*count))
+                    .map(Some)
+                    .collect()
+            }
+            Self::DynamicNextN(source) => {
+                let count: usize = match source {
+                    RoundCountSource::WoodInStock => player.supply.wood as usize,
+                    RoundCountSource::SheepOwned => {
+                        player.animal_count(crate::model::Animal::Sheep) as usize
+                    }
+                    RoundCountSource::SownFields => player
+                        .farm
+                        .iter()
+                        .filter(|cell| {
+                            matches!(
+                                cell.tile,
+                                crate::model::Tile::Field {
+                                    crop: Some(_),
+                                    remaining,
+                                } if remaining > 0
+                            )
+                        })
+                        .count(),
+                    RoundCountSource::RoomsOwned => player.rooms(),
+                    RoundCountSource::FieldsOwned => player.fields(),
+                    RoundCountSource::FencesBuiltThisEvent => previous_player
+                        .map(|prev| player.fences.len().saturating_sub(prev.fences.len()))
+                        .unwrap_or(0),
+                    RoundCountSource::RoomsBuiltThisEvent => previous_player
+                        .map(|prev| player.rooms().saturating_sub(prev.rooms()))
+                        .unwrap_or(0),
+                    RoundCountSource::StablesBuiltThisEvent => previous_player
+                        .map(|prev| {
+                            player
+                                .occupied_stables()
+                                .saturating_sub(prev.occupied_stables())
+                        })
+                        .unwrap_or(0),
+                };
+                (1..=count.min(14))
+                    .map(|offset| future(u32::from(current) + offset as u32))
+                    .collect()
+            }
             // These must first be resolved by the play detail supplied by the
             // owner. The dispatcher rejects unresolved choices.
             Self::ChooseOffsets { .. }

@@ -667,58 +667,80 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
 /// policy (`Player::plow_field` places the first legal cell) so a full farm
 /// leaves the printed "may" unsatisfied without failing the round.
 /// Deliveries belonging to other cards are put back untouched.
+/// Legacy round-start collector retained as a compatibility no-op.
+///
+/// Automatic `action.is_none()` round-space deliveries are now collected in a
+/// single ledger-driven pass by `Game::collect_due_round_space_deliveries` at
+/// round start (`docs/vocab-design/future-round-deliveries.md` §4.5, F1), so
+/// left-neighbor-passed cards (D040/D041/D044/D045/D067) collect without
+/// staying in `played_cards` and existing cards never double-collect.
 pub(super) fn handle_start_round_collect_own_round_space(
+    _ctx: &mut DispatchContext<'_>,
+    _card_id: &str,
+) -> Result<EffectResult, String> {
+    Ok(EffectResult::Resolved)
+}
+
+/// Shared V09 future-round placement helper (`docs/vocab-design/future-round-deliveries.md`
+/// §4.2-4.4). Resolves `spec.targets` once (retaining out-of-range/past-14 slots
+/// as `None` to preserve `PerRound` positions and `Alternating` phase), expands
+/// `spec.pattern`, enforces `once_per_game`, and performs atomic `from_supply`
+/// reservation on a cloned `Player` before committing.
+pub(super) fn apply_round_space_placement(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
+    spec: &crate::cards::RoundSpacePlacementSpec,
+    previous_player: Option<&Player>,
 ) -> Result<EffectResult, String> {
-    let round = ctx.round;
-    let entries = ctx
-        .player
-        .round_space_deliveries
-        .remove(&round)
-        .unwrap_or_default();
-    let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
-    for delivery in entries {
-        if delivery.card_id != card_id || delivery.action.is_some() {
-            others.push(delivery);
+    if spec.once_per_game && ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    if matches!(
+        spec.targets,
+        crate::cards::RoundSpaceTargets::ChooseOffsets { .. }
+            | crate::cards::RoundSpaceTargets::ChooseConsecutive { .. }
+            | crate::cards::RoundSpaceTargets::ChooseFutureOdd { .. }
+    ) {
+        return Err("round-space placement requires an explicit play-time selection".into());
+    }
+    let mut player = ctx.player.clone();
+    let resolved = spec
+        .targets
+        .resolve_with_delta(ctx.round, &player, previous_player);
+    for (index, maybe_round) in resolved.into_iter().enumerate() {
+        let Some(round) = maybe_round else {
             continue;
-        }
-        match delivery.payload {
-            crate::model::RoundSpacePayload::Good { good, amount } => {
-                let next = ctx
-                    .player
-                    .supply
-                    .get(good)
-                    .checked_add(amount)
-                    .ok_or("resource overflow")?;
-                ctx.player.supply.set(good, next);
+        };
+        for payload in spec.pattern.payloads_at(index) {
+            if let Some(action) = &spec.action {
+                if spec.from_supply {
+                    player.reserve_round_space_action(
+                        ctx.round,
+                        round,
+                        card_id,
+                        payload,
+                        action.clone(),
+                    )?;
+                } else {
+                    player.schedule_round_space_grant_action(
+                        ctx.round,
+                        round,
+                        card_id,
+                        payload,
+                        action.clone(),
+                    )?;
+                }
+            } else if spec.from_supply {
+                player.reserve_round_space_delivery(ctx.round, round, card_id, payload)?;
+            } else {
+                player.schedule_round_space_delivery(round, card_id, payload);
             }
-            crate::model::RoundSpacePayload::Animal { animal, amount } => {
-                let plan = auto_animal_plan(ctx.player, animal, amount);
-                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
-            }
-            // 置ける / 耕せる: plow when a legal cell exists, otherwise the
-            // marker is consumed and nothing is placed (never an error).
-            crate::model::RoundSpacePayload::FieldTile => {
-                // Result is deliberately ignored: the printed cards are
-                // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch.
-                let _ = ctx.player.plow_field();
-            }
-            // These require a round-start decision/continuation. Never let
-            // the legacy automatic collector consume them prematurely.
-            crate::model::RoundSpacePayload::Stable
-            | crate::model::RoundSpacePayload::Room
-            | crate::model::RoundSpacePayload::Marker => others.push(delivery),
         }
     }
-    if !others.is_empty() {
-        ctx.player
-            .round_space_deliveries
-            .entry(round)
-            .or_default()
-            .extend(others);
+    if spec.once_per_game {
+        *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
     }
+    *ctx.player = player;
     Ok(EffectResult::Resolved)
 }
 

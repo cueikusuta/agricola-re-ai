@@ -315,6 +315,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::OnPlayPlaceOnRoundSpacesSpec { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesSpec { .. }
+        | CardEffect::AfterGoodGainPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => TriggerPhase::After,
     }
 }
 

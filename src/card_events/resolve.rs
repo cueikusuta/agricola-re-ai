@@ -1065,5 +1065,12 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::OnPlayPlaceOnRoundSpacesSpec { spec }
+        | CardEffect::AfterWorkerPlaceOnRoundSpaces { spec, .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesSpec { spec, .. }
+        | CardEffect::AfterGoodGainPlaceOnRoundSpaces { spec, .. }
+        | CardEffect::AfterBuildPlaceOnRoundSpaces { spec, .. } => {
+            apply_round_space_placement(ctx, card_id, spec, trigger_data.previous_player.as_ref())?
+        }
     })
 }

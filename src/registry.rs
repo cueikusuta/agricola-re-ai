@@ -644,6 +644,17 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::OnPlayPlaceOnRoundSpacesSpec { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerPlaceOnRoundSpaces { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesSpec { .. }
+                | crate::cards::CardEffect::AfterGoodGainPlaceOnRoundSpaces { .. }
+                | crate::cards::CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => {
+                    EventKind::ClayConstruction
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1065,6 +1076,18 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpacesSpec { spec }
+                        | crate::cards::CardEffect::AfterWorkerPlaceOnRoundSpaces { spec, .. }
+                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesSpec {
+                            spec,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterGoodGainPlaceOnRoundSpaces {
+                            spec, ..
+                        }
+                        | crate::cards::CardEffect::AfterBuildPlaceOnRoundSpaces { spec, .. } => {
+                            spec.pattern.max_amount()
+                        }
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }
