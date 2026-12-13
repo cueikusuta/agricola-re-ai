@@ -802,7 +802,7 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        let budget = std::time::Duration::from_millis(250);
+        let budget = std::time::Duration::from_millis(500);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -826,7 +826,7 @@ mod tests {
             "a budgeted search must report that the deadline ended it"
         );
         assert!(
-            outcome.elapsed_ms >= 200,
+            outcome.elapsed_ms >= 400,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );
@@ -866,8 +866,8 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        let short = measure(250);
-        let long = measure(600);
+        let short = measure(500);
+        let long = measure(1200);
         assert!(short > 0 && long > 0);
         assert!(
             long >= short,
