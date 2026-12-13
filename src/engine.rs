@@ -592,7 +592,59 @@ impl Game {
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
         }
+        for (_, grant) in crate::cards::active_virtual_spaces(&self.card_set, &self.public.players)
+        {
+            if !list.contains(&grant.space) {
+                list.push(grant.space);
+            }
+        }
         list
+    }
+
+    /// Look up the card owner and access policy for a virtual action space
+    /// directly from `played_cards` + `CardSet`.
+    pub fn virtual_space_owner_and_access(
+        &self,
+        space: Space,
+    ) -> Option<(usize, crate::cards::VirtualSpaceAccess)> {
+        crate::cards::virtual_space_owner_and_access(&self.card_set, &self.public.players, space)
+    }
+
+    /// Ownership-only access check for a virtual action space (ignores fee
+    /// affordability; used for post-work resume and state validation after
+    /// `execute_work` has already charged any fee).
+    pub(crate) fn virtual_space_ownership_allowed(&self, player: usize, space: Space) -> bool {
+        let Some((owner, access)) = self.virtual_space_owner_and_access(space) else {
+            return false;
+        };
+        match access {
+            crate::cards::VirtualSpaceAccess::OwnerOnly => owner == player,
+            crate::cards::VirtualSpaceAccess::AllPlayers { .. } => true,
+        }
+    }
+
+    /// Unified access gate for virtual action spaces: verifies that `space` is
+    /// granted by a played card, that `player` is permitted by its access
+    /// policy, and that non-owners can afford any `fee_to_owner`.
+    pub fn virtual_space_accessible(&self, player: usize, space: Space) -> bool {
+        let Some((owner, access)) = self.virtual_space_owner_and_access(space) else {
+            return false;
+        };
+        match access {
+            crate::cards::VirtualSpaceAccess::OwnerOnly => owner == player,
+            crate::cards::VirtualSpaceAccess::AllPlayers { fee_to_owner } => {
+                if owner == player {
+                    true
+                } else if let Some((good, amt)) = fee_to_owner {
+                    self.public
+                        .players
+                        .get(player)
+                        .is_some_and(|p| p.supply.get(good) >= amt)
+                } else {
+                    true
+                }
+            }
+        }
     }
 
     /// Structurally available spaces: revealed, unused, and not blocked by the
@@ -613,6 +665,10 @@ impl Game {
     /// while the decision is still stored, so it needs the revealed/unused/
     /// mutual-exclusion filter on its own (Issue #268 R2-P1-1).
     pub(crate) fn available_spaces_for_resume(&self) -> Vec<Space> {
+        self.available_spaces_for_resume_player(self.public.active_player)
+    }
+
+    pub(crate) fn available_spaces_for_resume_player(&self, player: usize) -> Vec<Space> {
         if self.public.finished {
             return vec![];
         }
@@ -621,6 +677,7 @@ impl Game {
         list.retain(|&s| {
             !self.public.used.contains(&s)
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                && (!s.is_virtual() || self.virtual_space_accessible(player, s))
         });
         list
     }
@@ -701,6 +758,7 @@ impl Game {
         if little_peasant_open {
             for s in self.space_pool() {
                 if s != Space::MeetingPlace
+                    && !s.is_virtual()
                     && self.public.used.contains(&s)
                     && !(s.additional_for(players) && group_occupied(&self.public.used, players))
                     && !list.contains(&s)
@@ -716,8 +774,9 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
-            // B151 小百姓: any used space except the Meeting Place.
-            let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
+            // B151 小百姓: any used space except the Meeting Place (and never virtual spaces).
+            let little_peasant_allows =
+                little_peasant_open && s != Space::MeetingPlace && !s.is_virtual();
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
@@ -805,10 +864,9 @@ impl Game {
             return None;
         }
         let first = self.public.first_non_accum_space_used?;
-        // Defensive: the recorder only stores non-accumulating spaces, but a
-        // hand-built state (or an old save migrated by `serde(default)`) must
-        // never turn an accumulating space into a share target.
-        if first.accumulation_for(self.config.players).is_some() {
+        // Defensive: the recorder only stores non-accumulating board spaces,
+        // so neither accumulating spaces nor virtual action spaces qualify.
+        if first.is_virtual() || first.accumulation_for(self.config.players).is_some() {
             return None;
         }
         // The occupant must be ANOTHER player: the Bassinet covers a space
@@ -882,6 +940,7 @@ impl Game {
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
         if self.public.first_non_accum_space_used.is_none()
+            && !space.is_virtual()
             && space.accumulation_for(self.config.players).is_none()
         {
             self.public.first_non_accum_space_used = Some(space);
@@ -937,6 +996,11 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        // Card-granted virtual action spaces are never shareable via occupancy
+        // exceptions (B151 / A025 / A026).
+        if space.is_virtual() {
+            return false;
+        }
         // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
         // Place counts as unoccupied for the owner while they live in a
         // 2-room wooden house — no exactly-one-occupant condition (unlike
@@ -2740,6 +2804,47 @@ impl Game {
                     .accumulation_for(self.config.players)
                     .ok_or("not an accumulation space")?;
                 p.supply.gain(kind, n);
+            }
+            Space::ElderBaker => {
+                require_none(detail)?;
+                let Some((owner, access)) = self.virtual_space_owner_and_access(space) else {
+                    return Err("virtual action space ElderBaker is not active".into());
+                };
+                if matches!(access, crate::cards::VirtualSpaceAccess::OwnerOnly) && owner != id {
+                    return Err(
+                        "only the card owner may use virtual action space ElderBaker".into(),
+                    );
+                }
+                self.public.players[id].supply.gain(Good::Grain, 3);
+            }
+            Space::Chapel => {
+                require_none(detail)?;
+                let Some((owner, access)) = self.virtual_space_owner_and_access(space) else {
+                    return Err("virtual action space Chapel is not active".into());
+                };
+                match access {
+                    crate::cards::VirtualSpaceAccess::OwnerOnly => {
+                        if owner != id {
+                            return Err(
+                                "only the card owner may use virtual action space Chapel".into()
+                            );
+                        }
+                    }
+                    crate::cards::VirtualSpaceAccess::AllPlayers { fee_to_owner } => {
+                        if owner != id {
+                            if let Some((good, amount)) = fee_to_owner {
+                                if self.public.players[id].supply.get(good) < amount {
+                                    return Err(format!(
+                                        "cannot pay virtual action space fee ({amount} {good:?}) to owner"
+                                    ));
+                                }
+                                self.public.players[id].supply.pay(good, amount)?;
+                                self.public.players[owner].supply.gain(good, amount);
+                            }
+                        }
+                    }
+                }
+                self.public.players[id].bonus_points += 1;
             }
             Space::MeetingPlace => {
                 // Handle card play first (before borrowing p for the rest).

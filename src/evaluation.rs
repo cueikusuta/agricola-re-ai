@@ -501,6 +501,8 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
         (Space::DayLaborer, Detail::None) => p.supply.food += 2,
         (Space::GrainSeeds, Detail::None) => p.supply.grain += 1,
         (Space::VegetableSeeds, Detail::None) => p.supply.vegetable += 1,
+        (Space::ElderBaker, Detail::None) => p.supply.grain += 3,
+        (Space::Chapel, Detail::None) => p.bonus_points += 1,
         (Space::ResourceMarket, Detail::None) => {
             p.supply.stone += 1;
             if obs.public.players.len() == 4 {

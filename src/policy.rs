@@ -140,6 +140,8 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::Lessons | Space::ExtraLessons => 16,
+        Space::ElderBaker => 18,
+        Space::Chapel => 14,
     }
 }
 impl SpacePolicy for GreedyPolicy {
@@ -473,7 +475,9 @@ impl DetailPolicy for SimpleDetails {
             | Space::TravelingPlayers
             | Space::FamilyGrowthWithRoom
             | Space::ModestFamilyGrowth
-            | Space::FamilyGrowthNoRoom => Detail::None,
+            | Space::FamilyGrowthNoRoom
+            | Space::ElderBaker
+            | Space::Chapel => Detail::None,
             Space::MeetingPlace => match major_via_minor_buy(obs, p) {
                 Some(action) => action.detail,
                 None => Detail::None,
@@ -1392,7 +1396,8 @@ fn card_priority(
                                 | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                                 | CardEffect::GrowFamilyNoRoom
                                 | CardEffect::MoveAllCardCounterToSupply { .. }
-                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                                | CardEffect::VirtualActionSpace { .. } => 0,
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }

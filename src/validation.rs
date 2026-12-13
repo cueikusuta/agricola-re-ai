@@ -252,12 +252,18 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if additional_count > 1 {
             return Verdict::Fail("multiple mutually-exclusive additional spaces used".into());
         }
-        // 6b-iii. Space not in available set.
-        let available = pre
-            .public
-            .available_spaces(players, additional_enabled, card_set_enabled);
-        if !available.contains(added_space) {
-            return Verdict::Fail("a non-revealed action space was used".into());
+        // 6b-iii. Space not in available set (or inaccessible virtual space).
+        if added_space.is_virtual() {
+            if !pre.virtual_space_accessible(actor, *added_space) {
+                return Verdict::Fail("virtual action space is not accessible to actor".into());
+            }
+        } else {
+            let available =
+                pre.public
+                    .available_spaces(players, additional_enabled, card_set_enabled);
+            if !available.contains(added_space) {
+                return Verdict::Fail("a non-revealed action space was used".into());
+            }
         }
     }
     // 7. Major improvements: the union across market + player tables must keep

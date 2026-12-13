@@ -1176,6 +1176,12 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    /// Card-granted virtual action space: E161 Elder Baker (owner-only: gain 3 grain).
+    /// Appended at enum tail to preserve serde order and LOG_VERSION=5 hashes.
+    ElderBaker,
+    /// Card-granted virtual action space: A039 Chapel (all players, optional atomic fee to owner).
+    /// Appended at enum tail to preserve serde order and LOG_VERSION=5 hashes.
+    Chapel,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -1214,6 +1220,18 @@ impl Space {
             self,
             Self::Copse | Self::ResourceMarket | Self::AnimalMarket | Self::ModestFamilyGrowth
         )
+    }
+    /// True for card-granted virtual action spaces (`docs/vocab-design/virtual-action-spaces.md`).
+    pub fn is_virtual(self) -> bool {
+        matches!(self, Self::ElderBaker | Self::Chapel)
+    }
+    /// Human-readable display label for virtual action spaces (used by UI/API surfaces).
+    pub fn virtual_label(self) -> Option<&'static str> {
+        match self {
+            Self::ElderBaker => Some("Elder Baker"),
+            Self::Chapel => Some("Chapel"),
+            _ => None,
+        }
     }
     /// Spaces printed on the multiplayer boards (occupation-only Lessons
     /// are not playable without cards).
@@ -2402,14 +2420,18 @@ impl Game {
         {
             return Err("multiple mutually-exclusive additional spaces used".into());
         }
-        let available = p.available_spaces(
+        let mut available = p.available_spaces(
             self.config.players,
             self.config.additional_action_space_enabled,
             self.card_set.enabled(),
         );
+        for (_, grant) in crate::cards::active_virtual_spaces(&self.card_set, &p.players) {
+            available.insert(grant.space);
+        }
         if !p.used.is_subset(&available) {
             return Err("a non-revealed action space was used".into());
         }
+        validate_virtual_space_usage(p, &self.card_set)?;
         if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
             return Err("game ended before all workers were placed".into());
         }
@@ -2629,11 +2651,19 @@ impl Game {
         } = &pending.continuation
         {
             let space = completion.action.space;
-            let available = self.available_spaces_for_resume();
+            let available = self.available_spaces_for_resume_player(*player);
             if resume.space_applied {
                 if !self.public.used.contains(&space) {
                     return Err(format!(
                         "resume claims space {space:?} already applied, but it is not marked used"
+                    ));
+                }
+            } else if space.is_virtual() {
+                if self.public.used.contains(&space)
+                    || !self.virtual_space_ownership_allowed(*player, space)
+                {
+                    return Err(format!(
+                        "resume cannot use space {space:?}: not available at resume time"
                     ));
                 }
             } else if !available.contains(&space)
@@ -2652,7 +2682,7 @@ impl Game {
         } = &pending.continuation
         {
             let space = completion.action.space;
-            let available = self.available_spaces_for_resume();
+            let available = self.available_spaces_for_resume_player(*player);
             if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
                 return Err(format!(
                     "resume cannot use space {space:?}: not available at resume time"
@@ -2745,11 +2775,19 @@ impl Game {
         // blanket "any used space is resumable" bypass, which would let a
         // stale save resume onto another player's used space.
         let space = completion.action.space;
-        let available = self.available_spaces();
+        let available = self.available_spaces_for_resume_player(player);
         if resume.space_applied {
             if !self.public.used.contains(&space) {
                 return Err(format!(
                     "resume claims space {space:?} already applied, but it is not marked used"
+                ));
+            }
+        } else if space.is_virtual() {
+            if self.public.used.contains(&space)
+                || !self.virtual_space_ownership_allowed(player, space)
+            {
+                return Err(format!(
+                    "resume cannot use space {space:?}: not available at resume time"
                 ));
             }
         } else if !available.contains(&space) && !self.passive_shared_space_allowed(player, space) {
@@ -4031,6 +4069,74 @@ pub fn validate_search_public(
     additional: bool,
     cards_enabled: bool,
 ) -> Result<(), String> {
+    validate_search_public_inner(public, players, additional, cards_enabled, None)
+}
+
+/// Validate public invariants of a search position, including card-granted virtual spaces.
+pub fn validate_search_public_with_cards(
+    public: &PublicState,
+    players: usize,
+    additional: bool,
+    card_set: &CardSet,
+) -> Result<(), String> {
+    validate_search_public_inner(
+        public,
+        players,
+        additional,
+        card_set.enabled(),
+        Some(card_set),
+    )
+}
+
+/// Validate virtual action space usage invariants against played cards and `CardSet`.
+/// Shared by `Game::validate` and `validate_search_public_with_cards`.
+pub(crate) fn validate_virtual_space_usage(
+    public: &PublicState,
+    card_set: &CardSet,
+) -> Result<(), String> {
+    for &space in &public.used {
+        if !space.is_virtual() {
+            continue;
+        }
+        let Some((owner, access)) =
+            crate::cards::virtual_space_owner_and_access(card_set, &public.players, space)
+        else {
+            return Err(format!("inactive virtual action space {space:?} was used"));
+        };
+        if let Some(&occupants) = public.space_occupants.get(&space) {
+            if occupants > 1 {
+                return Err(format!(
+                    "virtual action space {space:?} cannot be shared (occupants={occupants})"
+                ));
+            }
+        }
+        if matches!(access, crate::cards::VirtualSpaceAccess::OwnerOnly) {
+            if let Some(&occupant_owner) = public.space_occupant_owner.get(&space) {
+                if occupant_owner != owner {
+                    return Err(format!(
+                        "non-owner player {occupant_owner} used owner-only virtual action space {space:?} (owner={owner})"
+                    ));
+                }
+            }
+            for (player_idx, spaces) in public.used_by_player.iter().enumerate() {
+                if player_idx != owner && spaces.contains(&space) {
+                    return Err(format!(
+                        "non-owner player {player_idx} used owner-only virtual action space {space:?} (owner={owner})"
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_search_public_inner(
+    public: &PublicState,
+    players: usize,
+    additional: bool,
+    cards_enabled: bool,
+    card_set: Option<&CardSet>,
+) -> Result<(), String> {
     if !(2..=4).contains(&players) || public.players.len() != players {
         return Err("player count mismatch".into());
     }
@@ -4080,8 +4186,16 @@ pub fn validate_search_public(
     if additional {
         available.extend(Space::extra_for(players));
     }
+    if let Some(cs) = card_set {
+        for (_, grant) in crate::cards::active_virtual_spaces(cs, &public.players) {
+            available.insert(grant.space);
+        }
+    }
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());
+    }
+    if let Some(cs) = card_set {
+        validate_virtual_space_usage(public, cs)?;
     }
     // Mutually-exclusive additional spaces: at most one
     if public

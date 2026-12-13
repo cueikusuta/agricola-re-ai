@@ -1065,5 +1065,6 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::VirtualActionSpace { .. } => EffectResult::Resolved,
     })
 }

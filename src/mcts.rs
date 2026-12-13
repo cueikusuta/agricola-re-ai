@@ -4,8 +4,8 @@
 use crate::cards::{CardKind, CardSet, CardState};
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::model::{
-    default_event_budget, validate_search_public, Config, Game, Observation, RngStreams, RoundCard,
-    Space,
+    default_event_budget, validate_search_public_with_cards, Config, Game, Observation, RngStreams,
+    RoundCard, Space,
 };
 use crate::policy::{CardChoiceDetails, DetailPolicy, GreedyPolicy, SpacePolicy};
 #[cfg(test)]
@@ -313,11 +313,11 @@ pub fn sample_game(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<Game> {
     );
 
     // Validate the constructed position (public invariants only, no private validate).
-    validate_search_public(
+    validate_search_public_with_cards(
         &game.public,
         game.config.players,
         game.config.additional_action_space_enabled,
-        game.card_set.enabled(),
+        &game.card_set,
     )
     .ok()?;
 

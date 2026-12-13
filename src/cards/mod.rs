@@ -1500,6 +1500,99 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// Virtual action space granted while this card is in play
+    /// (`docs/vocab-design/virtual-action-spaces.md` §8 Plan A).
+    /// Appended at enum tail to preserve serde order and LOG_VERSION=5 hashes.
+    VirtualActionSpace {
+        space: Space,
+        access: VirtualSpaceAccess,
+    },
+}
+
+/// Access policy for a card-granted virtual action space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VirtualSpaceAccess {
+    /// Only the owner of the card may place a worker on this space.
+    OwnerOnly,
+    /// Any player may place a worker on this space; non-owners pay `fee_to_owner`
+    /// atomically to the card owner if present.
+    AllPlayers {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fee_to_owner: Option<(Good, u32)>,
+    },
+}
+
+/// Active virtual action space grant resolved from `played_cards` + `CardSet`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VirtualSpaceGrant {
+    pub space: Space,
+    pub access: VirtualSpaceAccess,
+}
+
+/// Pure lookup: return all active `(owner_player_idx, VirtualSpaceGrant)` entries
+/// currently granted by played cards across all players in deterministic order.
+pub fn active_virtual_spaces(
+    card_set: &CardSet,
+    players: &[Player],
+) -> Vec<(usize, VirtualSpaceGrant)> {
+    let mut out = Vec::new();
+    if !card_set.enabled() {
+        return out;
+    }
+    for (player_idx, player) in players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            if let Some(def) = card_set.definition(card_id) {
+                for effect in &def.effects {
+                    if let CardEffect::VirtualActionSpace { space, access } = effect {
+                        if space.is_virtual()
+                            && !out.iter().any(|(_, grant): &(usize, VirtualSpaceGrant)| {
+                                grant.space == *space
+                            })
+                        {
+                            out.push((
+                                player_idx,
+                                VirtualSpaceGrant {
+                                    space: *space,
+                                    access: *access,
+                                },
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Pure lookup: find the owner and access policy of `space` from `played_cards` + `CardSet`.
+pub fn virtual_space_owner_and_access(
+    card_set: &CardSet,
+    players: &[Player],
+    space: Space,
+) -> Option<(usize, VirtualSpaceAccess)> {
+    if !space.is_virtual() || !card_set.enabled() {
+        return None;
+    }
+    for (player_idx, player) in players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            if let Some(def) = card_set.definition(card_id) {
+                for effect in &def.effects {
+                    if let CardEffect::VirtualActionSpace {
+                        space: granted_space,
+                        access,
+                    } = effect
+                    {
+                        if *granted_space == space {
+                            return Some((player_idx, *access));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2081,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::VirtualActionSpace { .. } => "virtual_action_space",
         }
     }
 }
@@ -2828,9 +2922,23 @@ impl CardSet {
                         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
-                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::VirtualActionSpace { .. } => 1,
                     };
                     amount == 0 || amount > 30
+                })
+                || card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::VirtualActionSpace { space, access }
+                            if !space.is_virtual()
+                                || matches!(
+                                    access,
+                                    VirtualSpaceAccess::AllPlayers {
+                                        fee_to_owner: Some((_, 0))
+                                    }
+                                )
+                    )
                 })
                 || card.effects.iter().any(|effect| {
                     matches!(effect, CardEffect::OnPlayGainPerStored { divisor: 0, .. })
