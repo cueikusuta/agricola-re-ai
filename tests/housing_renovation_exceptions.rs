@@ -9,7 +9,7 @@ use agricola_re_ai::cards::{
     PostPlayDestination, RenovateCost,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, House, Player, RoundCard, Space};
+use agricola_re_ai::model::{Config, House, Player, RoundCard, Space, Tile};
 use agricola_re_ai::score::score;
 use agricola_re_ai::Game;
 
@@ -316,7 +316,13 @@ fn housing_capacity_combines_rooms_extra_homekeeper_and_latches() {
     p.extra_housing = 1;
     assert_eq!(p.housing_capacity(), 3);
 
-    // Homekeeper adds +1 only when house is Clay or Stone.
+    // Homekeeper adds +1 only when a clay/stone room is orthogonally adjacent
+    // to both a field and a pasture (starting rooms are at cells 0 and 5).
+    p.farm[10].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    p.farm[6].tile = Tile::Pasture { id: 0 };
     p.has_homekeeper = true;
     assert_eq!(p.housing_capacity(), 3);
     p.house = House::Clay;
