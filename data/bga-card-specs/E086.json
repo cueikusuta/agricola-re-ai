@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -39,7 +45,7 @@
   },
   "effects": [
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [],
       "steps": [
         {
@@ -69,17 +75,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.action: classification MQ-06 — JA wiki says the wood is discarded from supply, EN wiki says the wood is placed on the card irretrievably, JA does not mention card capacity. Open: discard vs place-on-card, and whether capacity is 2x the discarded wood or a fixed number."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E086-normal",
       "E086-capacity"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Anytime, discard 1 wood from supply; card can hold 2x that many animals of any type. Japanese/English discrepancy on wood destination and capacity calculation (MQ-06). Stays in played area."
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1 / BGA #102014）: 木材は破棄ではなくこのカード上に不可逆配置し、カード上の木材1個につき任意種（混在可）の家畜2頭を収容できる。Resolved 2026-12-05: the formerly missing vocabulary now exists in src/card_animal_hold.rs — store_wood() places the discarded wood irreversibly on the card (stored_wood) and SlotCapacity::TwoPerWoodOnCard gives the mixed-species 2x capacity, recomputed from live state; animals on the card count as accommodated on the farm."
   }
 }

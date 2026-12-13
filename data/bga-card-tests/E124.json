@@ -28,7 +28,7 @@
         "stone": 2
       },
       "action": {
-        "end_game_scoring": {}
+        "end_scoring": {}
       },
       "expected": {
         "points_delta": -5

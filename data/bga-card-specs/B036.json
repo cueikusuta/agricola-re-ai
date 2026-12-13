@@ -48,8 +48,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: cost is not fixed but scales with family size (1 clay + 1 food per person) - needs special cost handling",
-      "effects[0].steps[0].operation: dynamic cost calculation at play time needs formalization"
+      "bga ledger inconsistency: data/bga-card-base-ledger.csv records cost=none, but the card text and the wiki require 1 clay + 1 food per family member; play.cost stays null and play.cost_expr holds the real cost until the ledger row is corrected"
     ],
     "test_case_ids": ["B036-cost-2p", "B036-cost-4p"],
     "checked_by": "AI source comparison",
