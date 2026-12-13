@@ -1219,6 +1219,11 @@ fn card_priority(
                                                                                                         * i64::from(*amount)
                                                                                                         * 2
                                                                                                 }
+                                                                                                CardEffect::OnPlayRenovate { cost, .. } => match cost {
+                                                                                                    crate::cards::RenovateCost::FreeBuildingResources => 18,
+                                                                                                    crate::cards::RenovateCost::DiscountOneBuildingResource => 8,
+                                                                                                    crate::cards::RenovateCost::Normal => 4,
+                                                                                                },
                                                                                                 // B-band ch01 remaining effects (B054/B117/B160)
                                                                                                 // B054 肥料運搬車: one food per stable after each Sow;
                                                                                                 // the heuristic cannot count sow actions, so value
