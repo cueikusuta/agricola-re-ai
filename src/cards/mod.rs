@@ -1484,8 +1484,6 @@ pub enum CardEffect {
     /// `good` on this card for one boar kept on this card (C148 泥だらけの入居者).
     ExchangeCardCounterForBoarOnCard {
         good: Good,
-     ExchangeCardCounterForBoarOnCard {
-        good: Good,
     },
     /// Anytime (`trigger: anytime`) free-action exchange: resource/animal ->
     /// resource/animal/bonus-points/future-round-space reservation triggered
@@ -1511,6 +1509,122 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+}
+
+/// Use period of an anytime card effect.
+///
+/// `OncePerRound` rides `PublicState::card_uses` (cleared at every round
+/// start); `OncePerGame` rides `PublicState::card_uses_game` (never cleared);
+/// `EachTime` is repeatable as long as the owner can pay the option's cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeFrequency {
+    EachTime,
+    OncePerRound,
+    OncePerGame,
+}
+
+/// Goods reserved on future round spaces by an [`CardEffect::AnytimeExchange`],
+/// collected at those rounds' start via `Player::schedule_round_space_delivery`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AnytimeReserve {
+    pub good: Good,
+    pub amount: u32,
+    pub offsets: Vec<u8>,
+}
+
+/// One printed exchange option of a [`CardEffect::AnytimeExchange`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct AnytimeExchangeOption {
+    /// Goods paid from the owner's supply.
+    pub give: Vec<(Good, u32)>,
+    /// Animals paid from the owner's farm (each entry pays 1 animal of that type).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub give_animals: Vec<Animal>,
+    /// Goods granted to the owner's supply.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub receive: Vec<(Good, u32)>,
+    /// Animals granted to the owner's farm (placed via deterministic auto_animal_plan).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub receive_animals: Vec<Animal>,
+    /// Immediate bonus points granted (`Player::bonus_points`).
+    #[serde(default)]
+    pub points: u32,
+    /// Goods reserved on future round spaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve: Option<AnytimeReserve>,
+}
+
+/// Shared validation helper for [`CardEffect::AnytimeExchange`] used by both
+/// `CardSet::validate` and `CardRegistryBuilder::build`.
+///
+/// Returns `0` (invalid) if `options` is empty, if any option lacks a payment
+/// or a reward, or if any quantity is `0` or `> 30`. Otherwise returns the
+/// maximum grant amount across `receive`, `points`, `reserve.amount`, and
+/// `receive_animals.len()` so animal-only exchanges (e.g. C050) pass the
+/// `1..=30` sanity window.
+pub fn validate_anytime_exchange_options(options: &[AnytimeExchangeOption]) -> u32 {
+    if options.is_empty() {
+        return 0;
+    }
+    for opt in options {
+        if opt.give.is_empty() && opt.give_animals.is_empty() {
+            return 0;
+        }
+        if opt.give.iter().any(|&(_, a)| a == 0 || a > 30) {
+            return 0;
+        }
+        if opt.receive.iter().any(|&(_, a)| a == 0 || a > 30) {
+            return 0;
+        }
+        if opt
+            .reserve
+            .as_ref()
+            .is_some_and(|r| r.amount == 0 || r.amount > 30 || r.offsets.is_empty())
+        {
+            return 0;
+        }
+        let has_reward = !opt.receive.is_empty()
+            || !opt.receive_animals.is_empty()
+            || opt.points > 0
+            || opt.reserve.is_some();
+        if !has_reward {
+            return 0;
+        }
+    }
+    options
+        .iter()
+        .flat_map(|o| {
+            o.receive
+                .iter()
+                .map(|&(_, a)| a)
+                .chain(std::iter::once(o.points))
+                .chain(o.reserve.as_ref().map(|r| r.amount))
+                .chain(std::iter::once(
+                    u32::try_from(o.receive_animals.len()).unwrap_or(0),
+                ))
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// When a [`CardEffect::PlowField`] effect triggers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlowFieldTrigger {
+    /// Immediately when this card is played (`trigger: on_play`).
+    OnPlay,
+    /// After the owner uses one of `spaces` (`trigger: after_worker_space`).
+    AfterWorkerSpaces { spaces: Vec<Space> },
+    /// Before the owner takes an unconditional Sow action (`trigger: before_sow`,
+    /// `predicate: sow_unconditional`; e.g., D017 Drill Harrow).
+    BeforeUnconditionalSow,
+    /// After the owner takes animals from an animal accumulation space and
+    /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
+    /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
+    AfterAccumulatedAnimalsAccommodated,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
