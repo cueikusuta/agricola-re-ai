@@ -1,9 +1,10 @@
 //! D-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
+    ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -32,6 +33,28 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D117 木の専門家 (Wood Expert): no cost, 0 points; on play gain 2 wood,
+        // and whenever playing an improvement, up to 2 wood of its cost may be
+        // paid with 1 food each. Spec: data/bga-card-specs/D117.json.
+        card(
+            "D117",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SubstituteCost {
+                        scope: CostSubstitutionScope::ImprovementCost,
+                        material_from: Good::Wood,
+                        material_to: Good::Food,
+                        max_per_action: Some(2),
+                    },
+                },
+            ],
+        ),
         // D100 君主 (Sovereign): no cost; at scoring, 1 bonus point per scoring
         // category that has reached its maximum of 4 points (fenced stables
         // included).

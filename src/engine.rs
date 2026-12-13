@@ -364,10 +364,14 @@ fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
         })
         .collect()
 }
+fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
+    let base: BTreeMap<Good, u32> = major_cost(p, i).into_iter().collect();
+    p.resolve_cost_with_substitutions(crate::model::CostSubstitutionScope::ImprovementCost, &base)
+}
 // Discounted affordability, shared with the detail policies so a space the
 // engine considers legal (can_buy uses the same math) always admits a detail.
 pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
-    major_cost(p, i).iter().all(|&(g, n)| p.supply.get(g) >= n)
+    payable_major_cost(p, i).is_some()
 }
 
 impl Game {
@@ -1166,7 +1170,7 @@ impl Game {
         use crate::hints::{FenceHints, FenceProposal};
         let p = &self.public.players[self.public.active_player];
         let free = p.free_fence_wood;
-        let budget = p.supply.wood.saturating_add(free);
+        let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fences.len());
         let mut proposals: Vec<FenceProposal> = Vec::new();
         let mut extendable = BTreeSet::new();
@@ -3630,7 +3634,9 @@ fn buy_improvement(
         p.improvements.remove(index);
         market.push(old);
     } else {
-        for (good, n) in major_cost(p, item) {
+        let costs = payable_major_cost(p, item)
+            .ok_or_else(|| "cannot pay major improvement cost".to_string())?;
+        for (good, n) in costs {
             p.supply.pay(good, n)?;
         }
     }
