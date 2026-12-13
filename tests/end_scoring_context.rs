@@ -7,8 +7,9 @@ use agricola_re_ai::cards::{
     new_mechanism_card_definitions, play as play_card, CardDefinition, CardKind, CardSet,
     PostPlayDestination,
 };
+use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::evaluation::action_value_with_details;
-use agricola_re_ai::model::{Action, Config, Detail, Game, Player, Space};
+use agricola_re_ai::model::{Config, Game, Player, Space};
 use agricola_re_ai::policy::DetailPolicy;
 use agricola_re_ai::score::{
     score_with_cards, scoring_input_for_game_player, scoring_input_for_observer,
