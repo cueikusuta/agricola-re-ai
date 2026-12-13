@@ -3,28 +3,91 @@
   "card_id": "D122",
   "cases": [
     {
-      "id": "D122-on-play-gain-brick",
-      "scope": "effect_only",
-      "setup": {},
+      "id": "D122-on-play-gain-clay",
+      "scope": "legal_play",
+      "setup": {
+        "clay": 0
+      },
       "action": {
         "play": "D122"
       },
       "expected": {
-        "play_allowed": true
+        "play_allowed": true,
+        "clay_delta": 2
       },
-      "notes": "Test case for D122: On play: gain 2 brick. Once per round, anytime: pay 2 food to buy 2 brick."
+      "notes": "On play, immediately gain 2 clay."
     },
     {
-      "id": "D122-exchange-food-for-brick",
+      "id": "D122-anytime-buy-clay-once-per-round",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "round": 3,
+        "used_this_round": false,
+        "food": 2,
+        "clay": 0
+      },
       "action": {
-        "play": "D122"
+        "trigger": "anytime",
+        "activate": "D122",
+        "exchange": {
+          "give": {
+            "food": 2
+          },
+          "receive": {
+            "clay": 2
+          }
+        }
       },
       "expected": {
-        "play_allowed": true
+        "allowed": true,
+        "food_delta": -2,
+        "clay_delta": 2,
+        "used_this_round": true
       },
-      "notes": "Test case for D122: On play: gain 2 brick. Once per round, anytime: pay 2 food to buy 2 brick."
+      "notes": "Once per round at any time, pay 2 food to gain 2 clay."
+    },
+    {
+      "id": "D122-second-use-same-round-blocked",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 3,
+        "used_this_round": true,
+        "food": 4,
+        "clay": 2
+      },
+      "action": {
+        "trigger": "anytime",
+        "activate": "D122"
+      },
+      "expected": {
+        "allowed": false,
+        "food_delta": 0,
+        "clay_delta": 0
+      },
+      "notes": "Cannot use the 2 food -> 2 clay purchase more than once in the same round."
+    },
+    {
+      "id": "D122-insufficient-food-blocked",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 4,
+        "used_this_round": false,
+        "food": 1,
+        "clay": 0
+      },
+      "action": {
+        "trigger": "anytime",
+        "activate": "D122"
+      },
+      "expected": {
+        "allowed": false,
+        "food_delta": 0,
+        "clay_delta": 0
+      },
+      "notes": "Cannot activate with fewer than 2 food."
     }
   ]
 }

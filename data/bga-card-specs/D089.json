@@ -20,20 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2832",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.37); confirms 1 free stable per fence-building action (not per fence)"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=135648",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report with developer response confirming Stablehand grants 1 free stable on fence building"
       }
     ]
   },
@@ -59,11 +65,12 @@
         }
       ],
       "optional": true,
-      "frequency": "every_fence_build",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Triggers once per fence-building action in which at least 1 fence is built (not once per individual fence); subject to the personal supply limit of 4 stables."
     }
   ],
   "post_play": {
@@ -71,18 +78,16 @@
     "notes": "職業: stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 柵建設イベント終了トリガー（after_fence_build_action）および木材コスト0の厩建設（build_stable wood_cost=0）の標準語彙化が未完了"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D089-build-1-fence-get-stable",
-      "D089-build-3-fences-get-3-stables",
+      "D089-build-3-fences-get-1-stable",
       "D089-decline-stable"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 柵を1本以上建てるアクション（イベント）ごとに1回、無料で厩1つを建てられる（柵1本ごとではない）。残課題はイベントトリガーおよび無料厩建設の語彙・基盤不足のみ。"
+    "notes": "解釈・語彙確定（Compendium v4.1 / BGA wiki / BGA bug #135648）: 柵を1本以上建てるアクションごとに1回、任意で木材0の無料厩を1棟建設できる（柵1本ごとではない。個人上限4棟に従う）。既存語彙 after_fence_build + build_stable(amount=1, wood_cost=0) + frequency=every_use + duration=permanent で近似なく表現可能なため bga_checked へ昇格。"
   }
 }

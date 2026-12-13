@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2799",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.38); confirms immediate 2 clay on play and once-per-round anytime 2 food -> 2 clay purchase"
+      },
+      {
+        "url": "https://hu.boardgamearena.com/forum/viewtopic.php?p=156873",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum thread confirming Clay Carrier is implemented as an anytime free action"
       }
     ]
   },
@@ -40,24 +52,49 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "on_play",
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "action": "On play: gain 2 brick. Once per round, anytime: pay 2 food to buy 2 brick."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "good": "clay",
+            "amount": 2
+          }
         }
       ],
       "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
+      "frequency": "once_per_play",
+      "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": {
+              "food": 2
+            },
+            "receive": {
+              "clay": 2
+            }
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "Once per round, at any time, owner may buy 2 clay for 2 food (V10 anytime free-action window)."
     }
   ],
   "post_play": {
@@ -67,16 +104,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1]: repeatable exchange action (2 food -> 2 brick) once per round needs grant_action or other formalization",
-      "effects[1]: 'anytime' timing scope needs precise phase/window definition"
+      "effects[1]: V10 `anytime` フリーアクション基盤未実装 — ルール意味論は確定済み（プレイ時に即座にレンガ2を獲得し、各ラウンド1回までいつでも食料2でレンガ2を購入できる）。残課題は V10 の `anytime` 受付窓（`allowed_windows`・手番境界・`once_per_round` 追跡・取消境界・再演ハッシュ）のエンジン実装のみ。"
     ],
     "test_case_ids": [
-      "D122-on-play-gain-brick",
-      "D122-exchange-food-for-brick"
+      "D122-on-play-gain-clay",
+      "D122-anytime-buy-clay-once-per-round",
+      "D122-second-use-same-round-blocked",
+      "D122-insufficient-food-blocked"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. Immediate gain 2 brick on play. Repeatable once per round: spend 2 food to gain 2 brick. Status: needs_resolution due to repeatable action formalization."
+    "notes": "解釈確定（Compendium v4.1 / BGA wiki / BGA forum p=156873）: コストなし、前提なし、印刷0点。プレイ時に即座にレンガ2を得る。さらに毎ラウンド1回、いつでも任意で食料2を支払ってレンガ2を購入できる。非標準表記 brick を正本 clay へ統一し effects[0..1] を構造化済み。残課題は V10 anytime フリーアクション受付窓のエンジン未実装のみ。"
   }
 }

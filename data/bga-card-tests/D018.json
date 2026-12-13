@@ -3,57 +3,69 @@
   "card_id": "D018",
   "cases": [
     {
-      "id": "D018-normal",
-      "scope": "legal_play",
+      "id": "D018-after-returning-home-plow",
+      "scope": "effect_only",
       "setup": {
-        "wood": 1,
-        "food": 1
+        "card_played": true,
+        "phase": "after_returning_home",
+        "wood": 2,
+        "food": 1,
+        "fields": 0
       },
       "action": {
-        "play": "D018",
+        "trigger": "after_returning_home",
+        "activate": "D018",
         "pay": {
-          "good": "wood",
-          "amount": 1
-        },
-        "pay2": {
-          "good": "food",
-          "amount": 1
-        }
-      },
-      "expected": {
-        "play_allowed": true,
-        "after_return_home_plow_without_person": true,
-        "plow_activation_cost": {
           "wood": 2,
           "food": 1
-        }
+        },
+        "space": "farmland"
       },
-      "notes": "D018 costs wood1 food1; after the return-home phase, pay wood2 food1 to plow without placing a person (trigger timing unresolved)"
+      "expected": {
+        "wood_delta": -2,
+        "food_delta": -1,
+        "fields_delta": 1,
+        "person_placed": false,
+        "counts_as_farmland_space_use": true,
+        "repeatable_each_round": true
+      },
+      "notes": "Immediately after each returning home phase (before harvest on harvest rounds), owner may pay 2 wood and 1 food to use the Farmland action space without placing a person (once per round)."
     },
     {
       "id": "D018-not-triggered",
-      "scope": "legal_play",
+      "scope": "effect_only",
       "setup": {
+        "card_played": true,
+        "phase": "work_phase",
+        "wood": 2,
+        "food": 1
+      },
+      "action": {
+        "attempt_activate": "D018"
+      },
+      "expected": {
+        "activation_allowed": false
+      },
+      "notes": "Outside the window immediately after the returning home phase, D018 cannot be activated."
+    },
+    {
+      "id": "D018-insufficient-resources",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "phase": "after_returning_home",
         "wood": 1,
         "food": 1
       },
       "action": {
-        "play": "D018",
-        "pay": {
-          "good": "wood",
-          "amount": 1
-        },
-        "pay2": {
-          "good": "food",
-          "amount": 1
-        }
+        "trigger": "after_returning_home",
+        "attempt_activate": "D018"
       },
       "expected": {
-        "play_allowed": true,
-        "plow_without_person_available": false,
-        "note": "Plow-without-person is only available after the return-home phase"
+        "activation_allowed": false,
+        "fields_delta": 0
       },
-      "notes": "Outside the return-home phase, D018's plow ability is not triggered"
+      "notes": "Activation requires 2 wood and 1 food; with only 1 wood, D018 cannot be used."
     }
   ]
 }

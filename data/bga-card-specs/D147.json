@@ -20,20 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2774",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.40); confirms Day Laborer placement of 1 food, 1 food, 1 wild boar on next 3 round spaces"
       }
     ]
   },
@@ -46,10 +46,10 @@
   },
   "effects": [
     {
-      "trigger": "on_action_use",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_name",
+          "predicate": "worker_space_used",
           "params": {
             "space": "day_laborer"
           }
@@ -60,7 +60,17 @@
           "operation": "other",
           "target": "board",
           "params": {
-            "resources_by_round_offset": [
+            "kind": "place_on_round_spaces",
+            "schedule": {
+              "mode": "offsets",
+              "offsets": [
+                1,
+                2,
+                3
+              ],
+              "overflow": "discard"
+            },
+            "goods_by_offset": [
               {
                 "offset": 1,
                 "good": "food",
@@ -76,35 +86,68 @@
                 "good": "boar",
                 "amount": 1
               }
-            ],
-            "note": "Place 1 food on next round's action spaces, 1 food on round after, 1 boar on third round. At start of those rounds, gain the resource. Custom operation: delayed resource placement on future rounds."
+            ]
+          },
+          "notes": "Place 1 food on current_round+1, 1 food on current_round+2, and 1 boar on current_round+3; any target round > 14 is discarded. Multiple uses accumulate independently."
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Triggered each time the owner uses the Day Laborer action space."
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_placed_good",
+          "params": {
+            "source": "this_card"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "take_all_goods_from_round_space",
+            "source": "this_card_round_markers",
+            "consume_markers": true,
+            "amount": "all"
           }
         }
       ],
       "optional": false,
-      "frequency": "per_use",
-      "duration": "delayed_3_rounds",
+      "frequency": "every_round",
+      "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
+      "order": 1,
       "decision_owner": "none",
-      "notes": "When using Day Laborer, place resources on the next 3 rounds' action spaces: Round+1: 1 food, Round+2: 1 food, Round+3: 1 boar. At the start of each of those rounds, the player gains that resource."
+      "notes": "At the start of each target round, owner gains all food/boar placed there by this card (normal animal accommodation/cooking rules apply for boar)."
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation stays in play area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 日雇い労働者使用時に次3ラウンドスペースへ（食料1・食料1・猪1）を予約配置する操作（schedule_future_round_resources）が語彙・エンジンに未定義"
+      "effects: V09 予約配置基盤未実装 — ルール意味論は確定済み（日雇い労働者を使用するたび、次3ラウンドのスペースへ順に食料1・食料1・猪1を予約配置し各ラウンド開始時に獲得。R14超過分は破棄、複数回使用時は重複積載）。残課題は V09（`after_worker_space` 起点での異種品物オフセット予約配置 `place_on_round_spaces`・R14超過破棄・ラウンド開始時の猪収容/調理処理）のエンジン実装のみ。"
     ],
     "test_case_ids": [
       "D147-day-laborer-place-resources",
-      "D147-other-action-no-effect"
+      "D147-other-action-no-effect",
+      "D147-late-round-overflow-discard",
+      "D147-multiple-uses-stack"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 日雇い労働者を使用するたび、次の3ラウンドのラウンドスペース上に順に食料1・食料1・猪1を置き、各ラウンド開始時に獲得する。残課題は予約配置基盤不足のみ。"
+    "notes": "解釈確定（Compendium v4.1 / BGA wiki）: 3〜4人用職業、コストなし、前提なし、印刷0点。日雇い労働者を使用するたび、次3ラウンドのスペース（R+1/R+2/R+3）へ順に食料1・食料1・猪1を置き、各ラウンド開始時に獲得する（R14超過分は破棄、重複使用は積載）。非標準トリガー on_action_use を正本 after_worker_space へ正規化済み。残課題は V09 予約配置基盤のエンジン未実装のみ。"
   }
 }

@@ -15,10 +15,40 @@
         "play_allowed": true,
         "grain_delta": 1
       },
-      "notes": "On play, gain 1 grain"
+      "notes": "On play, gain 1 grain."
     },
     {
       "id": "D088-substitute-fence-1-grain",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 2,
+        "wood": 3
+      },
+      "action": {
+        "trigger": "when_buying",
+        "context": "build_fence",
+        "original_cost": {
+          "wood": 4
+        },
+        "substitute": {
+          "material_from": {
+            "wood": 1
+          },
+          "material_to": "grain",
+          "count": 1
+        }
+      },
+      "expected": {
+        "effective_cost": {
+          "wood": 3,
+          "grain": 1
+        },
+        "grain_delta": -1
+      },
+      "notes": "Build 4 fences: optionally substitute 1 wood with 1 grain (1:1)."
+    },
+    {
+      "id": "D088-substitute-stable-2-grain",
       "scope": "effect_only",
       "setup": {
         "grain": 2,
@@ -26,75 +56,117 @@
       },
       "action": {
         "trigger": "when_buying",
-        "context": "build_fence",
-        "original_cost": { "wood": 2 },
-        "substitute": { "material": "grain", "count": 1 }
-      },
-      "expected": {
-        "effective_cost": { "wood": 1, "grain": 1 },
-        "grain_delta": -1
-      },
-      "notes": "Build fence: substitute 1 wood with 1 grain (max 2 substitutions)"
-    },
-    {
-      "id": "D088-substitute-stable-2-grain",
-      "scope": "effect_only",
-      "setup": {
-        "grain": 2,
-        "wood": 0,
-        "clay": 0
-      },
-      "action": {
-        "trigger": "when_buying",
         "context": "build_stable",
-        "original_cost": { "wood": 2, "clay": 1 },
-        "substitute": { "material": "grain", "count": 2 }
+        "original_cost": {
+          "wood": 2
+        },
+        "substitute": {
+          "material_from": {
+            "wood": 2
+          },
+          "material_to": "grain",
+          "count": 2
+        }
       },
       "expected": {
-        "effective_cost": { "clay": 1, "grain": 2 },
+        "effective_cost": {
+          "grain": 2
+        },
         "grain_delta": -2
       },
-      "notes": "Build stable: substitute up to 2 building resources with grain"
+      "notes": "Build 1 stable (cost 2 wood): substitute both wood with 2 grain."
     },
     {
       "id": "D088-substitute-room-2-grain-max",
       "scope": "effect_only",
       "setup": {
         "grain": 3,
-        "wood": 0,
-        "clay": 0,
-        "stone": 0
+        "wood": 5,
+        "reed": 0
       },
       "action": {
         "trigger": "when_buying",
         "context": "build_room",
-        "original_cost": { "wood": 2, "clay": 2, "stone": 1 },
-        "substitute": { "material": "grain", "count": 3 }
+        "original_cost": {
+          "wood": 5,
+          "reed": 2
+        },
+        "substitute": {
+          "material_from": {
+            "reed": 2
+          },
+          "material_to": "grain",
+          "count": 2
+        }
       },
       "expected": {
-        "effective_cost": { "stone": 1, "grain": 2 },
+        "effective_cost": {
+          "wood": 5,
+          "grain": 2
+        },
         "grain_delta": -2,
         "substitutions_limited": 2
       },
-      "notes": "Build room: max 2 substitutions even if 3+ resources in cost"
+      "notes": "Build wood room (5 wood, 2 reed): max 2 building resources may be substituted with 1 grain each."
     },
     {
       "id": "D088-substitute-renovation-2-grain-max",
       "scope": "effect_only",
       "setup": {
-        "grain": 2
+        "grain": 2,
+        "stone": 2,
+        "reed": 0
       },
       "action": {
         "trigger": "when_buying",
         "context": "renovation",
-        "original_cost": { "clay": 3, "stone": 2 },
-        "substitute": { "material": "grain", "count": 2 }
+        "original_cost": {
+          "stone": 3,
+          "reed": 1
+        },
+        "substitute": {
+          "material_from": {
+            "stone": 1,
+            "reed": 1
+          },
+          "material_to": "grain",
+          "count": 2
+        }
       },
       "expected": {
-        "effective_cost": { "clay": 1, "stone": 2, "grain": 2 },
+        "effective_cost": {
+          "stone": 2,
+          "grain": 2
+        },
+        "grain_delta": -2,
         "substitutions_limited": 2
       },
-      "notes": "Renovation: max 2 substitutions"
+      "notes": "Renovate 3 clay rooms to stone (3 stone, 1 reed): substitute 1 stone and 1 reed with 2 grain."
+    },
+    {
+      "id": "D088-decline-substitution",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 2,
+        "wood": 2
+      },
+      "action": {
+        "trigger": "when_buying",
+        "context": "build_stable",
+        "original_cost": {
+          "wood": 2
+        },
+        "substitute": {
+          "count": 0
+        }
+      },
+      "expected": {
+        "effective_cost": {
+          "wood": 2
+        },
+        "grain_delta": 0
+      },
+      "notes": "Substitution is optional; owner may pay full normal building resources without spending grain."
     }
   ]
 }

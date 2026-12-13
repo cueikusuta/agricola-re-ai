@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2833",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.37); confirms 1:1 grain substitution up to 2 building resources per type of construction (fences, stables, rooms, renovation)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=131400",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report with developer response confirming Millwright substitution behavior on multi-room build"
       }
     ]
   },
@@ -73,11 +85,12 @@
             "material_to": "grain",
             "amount": 1,
             "max_substitutions": 2
-          }
+          },
+          "notes": "1 grain replaces 1 building resource (wood/clay/reed/stone), up to 2 building resources per construction type (fences, stables, rooms, or renovation)."
         }
       ],
-      "optional": false,
-      "frequency": "every_build",
+      "optional": true,
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
@@ -91,18 +104,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V04 substitution choice: the owner must explicitly choose which and how many building resources to replace with grain, including mixed payments; the selected plan must be carried through the action and validated for legality/payment (tracked in #711)."
+      "V04 substitution choice: the owner must explicitly choose which and how many building resources (0-2 per construction type: fences, stables, rooms, or renovation) to replace with 1 grain each, including mixed payments; the selected plan must be carried through the action and validated for legality/payment (tracked in #711)."
     ],
     "test_case_ids": [
       "D088-on-play-gain-grain",
       "D088-substitute-fence-1-grain",
       "D088-substitute-stable-2-grain",
       "D088-substitute-room-2-grain-max",
-      "D088-substitute-renovation-2-grain-max"
+      "D088-substitute-renovation-2-grain-max",
+      "D088-decline-substitution"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prerequisite: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each. Stays in play. Player choice and same-plan payment validation remain unresolved; this non-Rust-only change includes no Rust engine or executable card tests."
+    "notes": "解釈確定（Compendium v4.1 / BGA wiki / BGA bug #131400）: コストなし、前提なし、印刷0点。(1) プレイ時に即座に小麦1を得る。(2) 柵・厩・部屋の建設または改築を行うたび、各建設種別につき任意の建築資材（木・レンガ・葦・石）を最大2つまで、それぞれ小麦1（1対1）で任意に代用できる。残課題は V04 支払計画の明示選択・合法性検証経路（#711）のエンジン未実装のみ。"
   }
 }

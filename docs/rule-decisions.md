@@ -773,3 +773,42 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-14 Lane-C Batch C4-2（D018 / D088 / D089 / D122 / D147）出典調査・仕様整理記録
+
+`needs_resolution` のまま未着手だった D 帯 5 枚（`D018`・`D088`・`D089`・`D122`・`D147`）について、2016 年改訂版一次・準一次出典（Unofficial Compendium v4.1、Lookout 公式ルール、BGA wiki、BGA バグ報告・フォーラム）を照合し、ルール意味論と語彙・エンジン残課題を分離した（Rust コードおよび `docs/card-catalog-ae-audit.csv` は変更なし）。
+
+### 1. `bga_checked` へ昇格（1 枚）
+
+- **D089 厩番（Stablehand）— `bga_checked` へ昇格（`unresolved_fields: []`）**
+  - **確定した意味論**：コストなし・前提なし・印刷 0 点。柵を 1 本以上建設するアクション（イベント）ごとに 1 回、任意で木材コスト 0 の無料厩を 1 棟建設できる（柵 1 本ごとではない。個人上限 4 棟に従う）。
+  - **語彙適合**：`docs/bga-card-effect-vocabulary.md` の既存語彙 `after_fence_build` + `build_stable(amount=1, wood_cost=0)` + `optional: true` + `frequency: "every_use"` + `duration: "permanent"` で近似なく表現可能。
+  - **テスト契約修正**：`data/bga-card-tests/D089.json` に残存していた誤テスト `D089-build-3-fences-get-3-stables`（柵 3 本で厩 3 棟を期待）を `D089-build-3-fences-get-1-stable`（柵 3 本でも無料厩は最大 1 棟）へ修正した。
+  - **出典**：Compendium v4.1 (p.37)、BGA wiki (`?p=2832`)、BGA Bug `#135648`（開発者 Acerbic 回答）。
+
+### 2. ルール意味論確定・語彙/エンジン基盤不足のため `needs_resolution` 維持（4 枚）
+
+以下の 4 枚はいずれも出典間の食い違いはなくルール意味論は確定しているが、`docs/bga-card-effect-vocabulary.md` の 2026-12-04 追補（V01/V04/V05/V09/V10）で実装ゲートが設定されているため、fail-closed 方針に従い `review.status: "needs_resolution"` を維持し、残課題を語彙・エンジン基盤不足に絞り込んだ。
+
+1. **D018 蒸気鋤（Steam Plow）— `needs_resolution` 維持（ブロッカー: V01 / V05）**
+   - **確定した意味論**：コスト木 1・食料 1、前提なし、印刷 1 点。毎ラウンドの帰宅フェイズ直後（収穫のあるラウンドでは収穫より前）に、任意で木材 2 と食料 1 を支払い、人物を配置せずにアクションスペース「農地（`farmland`）」を使用できる（各ラウンド 1 回まで反復可）。
+   - **残課題（選択肢・基盤）**：V01 `after_returning_home` トリガーおよび V05 `grant_action(without_person: true)`（「農地」スペース使用フックの扱い含む）がエンジン・正本語彙へ未昇格のため `effects: null` のまま保持。
+   - **出典**：Compendium v4.1 (pp.28–29)、BGA wiki (`?p=2903`)、BGA Bug `#198495`。
+
+2. **D088 石臼職人（Millwright）— `needs_resolution` 維持（ブロッカー: V04 / #711）**
+   - **確定した意味論**：コストなし・前提なし・印刷 0 点。(1) プレイ時に即座に小麦 1 を得る。(2) 柵・厩・部屋の建設または改築を行うたび、各建設種別につき任意の建築資材（木・レンガ・葦・石）を最大 2 つまで、それぞれ小麦 1（1 対 1）で任意に代用できる。
+   - **仕様・テスト整備**：`effects[1]` の `optional` を `false` → `true`、`frequency` を `every_build` → `every_use` に修正し、テスト契約 `D088.json` の非現実的な建築コスト（厩に粘土、部屋に木＋粘土＋石等）を改訂版公式コストへ修正＋辞退ケースを追加した。
+   - **残課題（選択肢・基盤）**：`docs/bga-card-effect-vocabulary.md` V04 実装ゲート（#711）により、所有者がどの資材を何個代用するか明示選択した支払計画をアクション詳細へ載せて合法性検査・支払いに使う経路が揃うまで `needs_resolution` を維持する。
+   - **出典**：Compendium v4.1 (p.37)、BGA wiki (`?p=2833`)、BGA Bug `#131400`（開発者 Acerbic 回答）。
+
+3. **D122 粘土運搬人（Clay Carrier）— `needs_resolution` 維持（ブロッカー: V10）**
+   - **確定した意味論**：コストなし・前提なし・印刷 0 点。(1) プレイ時に即座にレンガ 2 を得る。(2) 毎ラウンド 1 回、いつでも任意で食料 2 を支払ってレンガ 2 を購入できる（Wizkids 印刷版旧称 Clay Seller）。
+   - **仕様・テスト整備**：旧 `passive` 散文プレースホルダを `effects[0]`（`on_play` レンガ 2）と `effects[1]`（`anytime` / `once_per_round` 交換）へ構造化し、非標準表記 `brick` を正本 `clay` へ統一、テスト契約 `D122.json` のダミーケースを 4 ケースへ拡充した。
+   - **残課題（選択肢・基盤）**：V10 `anytime` フリーアクション基盤（受付窓 `allowed_windows`・手番境界・`once_per_round` 追跡・取消境界・再演ハッシュ）が未実装のため `needs_resolution` を維持する。
+   - **出典**：Compendium v4.1 (p.38)、BGA wiki (`?p=2799`)、BGA Forum (`p=156873`)。
+
+4. **D147 罠づくり（Trap Builder）— `needs_resolution` 維持（ブロッカー: V09）**
+   - **確定した意味論**：3〜4 人用職業、コストなし・前提なし・印刷 0 点。アクションスペース「日雇い労働者（`day_laborer`）」を使用するたび、次の 3 ラウンドのスペース（R+1 / R+2 / R+3）に順に食料 1・食料 1・猪 1 を予約配置し、各ラウンド開始時に獲得する。ラウンド 14 を超える配置先は破棄し、複数回使用時は同一ラウンド上の配送を独立積載する（猪獲得時は通常の収容・調理規則に従う）。
+   - **仕様・テスト整備**：非標準 `on_action_use` / `per_use` / `delayed_3_rounds` を正本 `after_worker_space` + `worker_space_used(day_laborer)` / `every_use` / `permanent` および `round_start` 回収へ正規化し、R14 超過破棄・重複積載のテストケースを追加した。
+   - **残課題（選択肢・基盤）**：V09 予約配置基盤（`after_worker_space` 起点の異種品物オフセット配置、R14 超過破棄、ラウンド開始時の家畜収容/調理処理）が未実装のため `needs_resolution` を維持する。
+   - **出典**：Compendium v4.1 (p.40)、BGA wiki (`?p=2774`)、Lookout 公式ルール（ラウンド 1–14 上限）。

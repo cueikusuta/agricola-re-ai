@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2903",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (pp.28-29); confirms repeatable after-each-returning-home-phase timing, 2 wood + 1 food cost, and Farmland space usage without placing a person"
+      },
+      {
+        "url": "https://fr.boardgamearena.com/bug?id=198495",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report quoting exact English BGA card text for Steam Plow"
       }
     ]
   },
@@ -50,21 +62,21 @@
   "effects": null,
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent after-return-home plow-without-person ability"
+    "notes": "Persistent optional ability after each returning home phase"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"帰宅フェイズの直後に、木材2と食料1を払って、人物を配置せずにアクションスペース農地を使用できる\" - trigger timing (after return-home phase) and grant of plow-field without person need definition",
-      "effects: cost wood2 food1 per use and whether repeatable each round need confirmation"
+      "effects: V01/V05 語彙・エンジン未実装 — ルール意味論は確定済み（毎ラウンドの帰宅フェイズ直後＝収穫ラウンドでは収穫前に、任意で木材2＋食料1を払って人物未配置のままアクションスペース「農地」を使用できる、各ラウンド1回まで反復可）。残課題は V01 `after_returning_home` トリガーと V05 `grant_action(without_person: true)`（「農地」スペース使用フック含む）の語彙確定・エンジン実装のみ。"
     ],
     "test_case_ids": [
-      "D018-normal",
-      "D018-not-triggered"
+      "D018-after-returning-home-plow",
+      "D018-not-triggered",
+      "D018-insufficient-resources"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost wood1 food1. Effect: after the return-home phase, pay wood2 food1 to use the plow-field action space without placing a person. Timing and repeatability need resolution."
+    "notes": "解釈確定（Compendium v4.1 / BGA wiki / BGA bug #198495）: コスト木1・食料1、前提なし、印刷1点。毎ラウンドの帰宅フェイズ直後（収穫のあるラウンドでは収穫より前）に、任意で木材2と食料1を支払い、人物を置かずにアクションスペース「農地」を使用できる（各ラウンド1回まで反復可能）。残課題は V01 after_returning_home トリガーおよび V05 without_person によるアクションスペース使用フックの語彙・エンジン未実装のみ。"
   }
 }
