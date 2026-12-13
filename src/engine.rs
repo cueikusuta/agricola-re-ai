@@ -3,8 +3,9 @@ mod construction;
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_reed_discount, build_stable_with_wood,
-    can_build_room_with_reed_discount, default_room_build_sites, free_stable_site_candidates,
-    renovation_target, room_build_candidates, stable_site_available, take_clay_from_cells,
+    can_build_room_with_reed_discount, can_renovate_with_cost, default_room_build_sites,
+    free_stable_site_candidates, renovate_with_cost, renovation_target, room_build_candidates,
+    stable_site_available, take_clay_from_cells,
 };
 mod fencing;
 use fencing::*;
@@ -411,6 +412,54 @@ impl Game {
         // cardless hot path keeps its Step 2 cost.
         if !self.card_set.enabled() {
             return Ok((Transition::Completed, None));
+        }
+        // Optional `operation: renovate` on a card played by this action
+        // (e.g., A013 Renovation Company). Runs BEFORE `AfterClayConstruction`
+        // so confirming the renovation lets `renovation_qualifies` see
+        // `previous.house != player.house` and fire all `AfterRenovation*`
+        // triggers (D081, B016, B134, A120, etc.).
+        if previous.played_cards.len() < self.public.players[player].played_cards.len() {
+            let played = self.public.players[player].played_cards.clone();
+            for (card_index, card_id) in played.iter().enumerate().skip(previous.played_cards.len())
+            {
+                let Some(card) = self.card_set.definition(card_id) else {
+                    continue;
+                };
+                for (effect_index, effect) in card.effects.iter().enumerate() {
+                    if let crate::cards::CardEffect::OnPlayRenovate {
+                        cost,
+                        optional: true,
+                        target_house,
+                    } = effect
+                    {
+                        if can_renovate_with_cost(
+                            &self.public.players[player],
+                            *cost,
+                            *target_house,
+                        ) {
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::Renovate {
+                                    source_card: card_id.clone(),
+                                    cost: *cost,
+                                    target_house: *target_house,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
+                    }
+                }
+            }
         }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
@@ -3776,6 +3825,47 @@ pub fn auto_plow_fields(
     Ok(placed)
 }
 
+/// Up-to variant of [`auto_plow_fields`] for 「畑2つまで耕せる」-style
+/// effects (A020) and the action-less round-start field deliveries
+/// (A019/B020, `RoundSpacePayload::FieldTile`): places fields in farm
+/// order while legal cells remain and stops early instead of failing
+/// when the farm cannot take all `fields`. The printed cards are
+/// permissive (置ける / 耕せる), so a full farm simply places fewer
+/// fields. Planning runs on a copy first: a candidate cell that
+/// [`plow_at`] rejects (e.g. a future building site lock) is skipped
+/// rather than aborting the placement, and the planned cells are then
+/// applied to the real player in the same deterministic farm order.
+/// Never marks vegetable-only fields (A020 has no such printed
+/// restriction). Returns the number of fields actually placed.
+pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<u32> {
+    let mut preview = p.clone();
+    let mut planned_cells = Vec::new();
+    let mut excluded = [false; FARM_CELLS];
+    while (planned_cells.len() as u32) < fields {
+        let Some(cell) = (0..FARM_CELLS).find(|&i| {
+            !excluded[i]
+                && matches!(preview.farm[i].tile, Tile::Empty)
+                && !preview.farm[i].stable
+                && (!adjacent
+                    || preview.fields() == 0
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(preview.farm[j].tile, Tile::Field { .. })))
+        }) else {
+            break;
+        };
+        if plow_at(&mut preview, cell, adjacent).is_ok() {
+            planned_cells.push(cell);
+        } else {
+            excluded[cell] = true;
+        }
+    }
+    for cell in &planned_cells {
+        plow_at(p, *cell, adjacent)?;
+    }
+    Ok(planned_cells.len() as u32)
+}
+
 fn grow(p: &mut Player, room_only: bool) -> Result<()> {
     if p.family >= 5
         || room_only
@@ -3972,6 +4062,9 @@ mod m6_bake_detection_tests;
 
 #[cfg(test)]
 mod audit_p2_1_exhaustive_tests;
+
+#[cfg(test)]
+mod plow_up_to_tests;
 
 #[cfg(test)]
 mod p1_tests {
