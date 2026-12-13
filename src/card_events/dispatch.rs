@@ -2072,11 +2072,14 @@ pub fn dispatch_before_work_step(
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
+    stage: crate::pending::BeforeWorkStage,
+    _start_owner: usize,
     start_card_index: usize,
-) -> Result<Option<(PendingDecision, usize)>, String> {
+) -> Result<Option<(PendingDecision, crate::pending::BeforeWorkStage, usize, usize)>, String> {
     if !card_set.enabled() || actor >= players.len() {
         return Ok(None);
     }
+    if matches!(stage, crate::pending::BeforeWorkStage::Actor) {
     for (card_idx, card_id) in players[actor]
         .played_cards
         .iter()
@@ -2147,7 +2150,70 @@ pub fn dispatch_before_work_step(
                         "amount": amount,
                     }),
                 );
-                return Ok(Some((decision, card_idx + 1)));
+                return Ok(Some((decision, crate::pending::BeforeWorkStage::Actor, 0, card_idx + 1)));
+            }
+        }
+    }
+    }
+    if matches!(
+        stage,
+        crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
+    ) && crate::engine::is_bake_bread_detail(&action.detail)
+    {
+        let bake_start = if matches!(stage, crate::pending::BeforeWorkStage::ActorBake) {
+            start_card_index
+        } else {
+            0
+        };
+        for (card_idx, card_id) in players[actor]
+            .played_cards
+            .iter()
+            .enumerate()
+            .skip(bake_start)
+        {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::BeforeBakeOptionalExchange {
+                    pay_good,
+                    pay_amount,
+                    gain_good,
+                    gain_amount,
+                } = effect
+                {
+                    if players[actor].supply.get(*pay_good) < *pay_amount {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                    let auto_take = *gain_good == crate::model::Good::Grain
+                        && players[actor].supply.grain == 0;
+                    let decision = PendingDecision::new(
+                        0,
+                        actor,
+                        crate::pending::PendingKind::BeforeWorkerExchange {
+                            source_card: card_id.clone(),
+                            pay_good: *pay_good,
+                            pay_amount: *pay_amount,
+                            gain_good: *gain_good,
+                            gain_amount: *gain_amount,
+                            auto_take,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "actor_bake",
+                        }),
+                    );
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::ActorBake,
+                        0,
+                        card_idx + 1,
+                    )));
+                }
             }
         }
     }

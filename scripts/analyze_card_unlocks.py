@@ -71,6 +71,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_animal_accommodation",
         "before_sow",
         "anytime",
+        "before_bake_bread",
     }
 )
 
