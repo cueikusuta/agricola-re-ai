@@ -45,131 +45,65 @@
   },
   "effects": [
     {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 3
-          }
-        }
-      ],
+      "trigger": "on_play",
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": 2
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
           }
         },
         {
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "build_fence"
+            "action": "build_fences",
+            "requires_unstarted_rounds_at_least": 3
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
+      "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 3
-          }
-        },
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "action": "build_fence"
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "game_start",
-      "conditions": [
-        {
-          "predicate": "pre_rounds_at_least",
-          "params": {
-            "n": 9
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 4
-          }
-        },
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "action": "build_fence"
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     },
     {
       "trigger": "end_scoring",
-      "conditions": [
-        {
-          "predicate": "most_pastures",
-          "params": {}
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
-          "operation": "gain_points",
-          "target": "owner",
+          "operation": "other",
+          "target": "other",
           "params": {
-            "points": 2
+            "kind": "all_player_most_metric",
+            "metric": "pastures",
+            "points": 2,
+            "tied_share": true,
+            "require_positive": false
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 3,
-      "decision_owner": "none",
-      "notes": "At scoring, player(s) with most pastures gain 2 bonus points"
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none"
     }
   ],
   "post_play": {
@@ -178,15 +112,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時残り完全ラウンド数3/6/9に応じた単一段階木材獲得（2/3/4）および終了時最多家畜種別/頭数タイ全員2点（most_category_tie_all_score）が語彙に未定義"
+      "engine_gap: on_play 内で任意形状の「柵の建設（Build Fences）」追加アクションを付与・実行する共通機構が未実装（別基盤タスクとして切り出し予定のため近似実装せず保留）"
     ],
     "test_case_ids": [
       "E136-pre-rounds",
       "E136-scoring"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / Official Rules p.11）: 残り完全ラウンド3/6/9以上で木2/3/4（単一段階）。終了時、対象家畜カテゴリ最多プレイヤー（同数全員）がボーナス2点。残課題は語彙・基盤不足のみ。"
+    "notes": "仕様確定済み（3〜4人戦限定）: 未開始ラウンド(14-round)3/6/9以上で木2/3/4（単一最高段階）かつ「柵の建設」アクション（未開始3未満時は柵アクションも不発）。終了時、牧場数が最多の全プレイヤー（同数全員、全員0個時もタイとして全員得点）に2ボーナス点。保留理由: on_play 任意柵建設アクション付与機構の不足のみ（別基盤タスクで対応）。"
   }
 }

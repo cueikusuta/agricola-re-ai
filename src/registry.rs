@@ -374,6 +374,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayGainByUnstartedRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -604,6 +605,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
+                | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 | crate::cards::CardEffect::AnimalHolding { .. } => continue,
@@ -717,6 +719,7 @@ impl CardRegistryBuilder {
                             ..
                         } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
+                        | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
                         | crate::cards::CardEffect::Passive { .. }
                         | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -736,6 +739,10 @@ impl CardRegistryBuilder {
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainByUnstartedRounds {
+                            thresholds,
+                            ..
+                        } => thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }

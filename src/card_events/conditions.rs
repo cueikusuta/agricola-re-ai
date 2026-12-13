@@ -149,8 +149,8 @@ pub(super) fn effect_condition_holds(
         // C116 調度品職員 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => false,
-        // EndGameBonus is scored at game end only; never triggers during the game.
-        CardEffect::EndGameBonus { .. } => false,
+        // EndGameBonus / AllPlayerEndGameBonus are scored at game end only; never trigger during the game.
+        CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => false,
         // A109 小商人 fires only from dispatch_play's dedicated after-play scan
         // for improvements.
         CardEffect::AfterImprovementPlayedGain { .. } => false,
@@ -308,6 +308,9 @@ pub(super) fn effect_condition_holds(
         } => {
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
+        }
+        CardEffect::OnPlayGainByUnstartedRounds { thresholds, .. } => {
+            crate::cards::lookup_unstarted_rounds_tier(round, thresholds) > 0
         }
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
