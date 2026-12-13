@@ -19,7 +19,60 @@
         "fields_delta": 1,
         "food_delta": -1
       },
-      "notes": "When building a major improvement, may pay 1 food to plow 1 field"
+      "notes": "After building a major improvement, may pay 1 food to plow 1 field"
+    },
+    {
+      "id": "E128-minor-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "fields": 0,
+        "food": 1
+      },
+      "action": {
+        "play_minor_improvement": true
+      },
+      "expected": {
+        "plow_offered": false,
+        "fields_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "Playing a minor improvement does not trigger Saddler"
+    },
+    {
+      "id": "E128-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "fields": 0,
+        "food": 0
+      },
+      "action": {
+        "build_major_improvement": true
+      },
+      "expected": {
+        "plow_offered": false,
+        "fields_delta": 0
+      },
+      "notes": "Cannot plow a field without 1 food to pay"
+    },
+    {
+      "id": "E128-declined",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "fields": 0,
+        "food": 2
+      },
+      "action": {
+        "build_major_improvement": true,
+        "plow_field": false
+      },
+      "expected": {
+        "fields_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "Effect is optional; owner may decline paying 1 food to plow"
     }
   ]
 }
