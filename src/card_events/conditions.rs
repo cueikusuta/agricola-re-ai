@@ -183,6 +183,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }
+        CardEffect::AfterFieldGainedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. } => false,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,

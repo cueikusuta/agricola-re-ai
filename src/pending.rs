@@ -53,6 +53,7 @@ pub struct ChainPosition {
 pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
+    AfterFieldGained,
     AfterWorker,
 }
 
@@ -261,6 +262,15 @@ pub enum PendingKind {
         reed_discount_per_room: u32,
         trigger_space: crate::model::Space,
     },
+    /// Reusable optional 1-to-1 resource exchange offered by a card trigger
+    /// (e.g. C080 岩石地帯 after gaining a field).
+    OptionalExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
 }
 
 /// A single gain option.
@@ -361,6 +371,9 @@ pub enum PendingResolution {
     BuildRooms {
         sites: Vec<usize>,
     },
+    OptionalExchange {
+        take: bool,
+    },
 }
 
 impl PendingKind {
@@ -414,6 +427,9 @@ impl PendingKind {
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
+            Self::OptionalExchange { .. } => {
+                Some(PendingResolution::OptionalExchange { take: false })
+            }
             _ => None,
         }
     }
@@ -585,6 +601,9 @@ impl PendingDecision {
                     }
                     seen.push(site);
                 }
+                Ok(())
+            }
+            (PendingKind::OptionalExchange { .. }, PendingResolution::OptionalExchange { .. }) => {
                 Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

@@ -1471,6 +1471,22 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// `trigger: after_field_gained`: whenever the owner gains one or more new
+    /// field tiles, grant `amount_per_field * fields_gained` of `good`
+    /// (e.g. A105 猫車押し).
+    AfterFieldGainedGain {
+        good: Good,
+        amount_per_field: u32,
+    },
+    /// `trigger: after_field_gained`: whenever the owner gains one or more new
+    /// field tiles, offer an optional exchange of `give_amount` of `give_good`
+    /// for `receive_amount` of `receive_good` (e.g. C080 岩石地帯).
+    AfterFieldGainedOptionalExchange {
+        give_good: Good,
+        give_amount: u32,
+        receive_good: Good,
+        receive_amount: u32,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1939,6 +1955,10 @@ impl CardEffect {
             CardEffect::MoveAllCardCounterToSupply { .. } => "move_all_card_counter_to_supply",
             CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
                 "exchange_card_counter_for_boar_on_card"
+            }
+            CardEffect::AfterFieldGainedGain { .. } => "after_field_gained_gain",
+            CardEffect::AfterFieldGainedOptionalExchange { .. } => {
+                "after_field_gained_optional_exchange"
             }
         }
     }
@@ -2552,6 +2572,12 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        CardEffect::AfterFieldGainedGain {
+                            amount_per_field, ..
+                        } => *amount_per_field,
+                        CardEffect::AfterFieldGainedOptionalExchange { receive_amount, .. } => {
+                            *receive_amount
+                        }
                         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                             food, ..
                         } => *food,
