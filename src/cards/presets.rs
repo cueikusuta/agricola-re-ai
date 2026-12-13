@@ -2539,17 +2539,11 @@ mod passive_cards_tests {
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["C035".into()];
         assert_eq!(
-            end_game_bonus(
-                &set,
-                crate::score::ScoringInput::new(crate::score::ScoringInput::new(&p, 4, 0))
-            ),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 4)),
             -4
         );
         assert_eq!(
-            end_game_bonus(
-                &set,
-                crate::score::ScoringInput::new(crate::score::ScoringInput::new(&p, 0, 0))
-            ),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             0
         );
     }
