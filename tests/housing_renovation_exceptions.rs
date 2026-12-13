@@ -240,11 +240,11 @@ fn forbid_renovation_still_allows_building_rooms() {
         game.legal_spaces().contains(&Space::FarmExpansion),
         "building rooms must remain legal when renovation is forbidden"
     );
-    let room_cell = game.detail_hints(Space::FarmExpansion).room_cells[0];
+    // Cell 1 is adjacent to the initial room at cell 0 and is empty.
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
-            rooms: vec![room_cell],
+            rooms: vec![1],
             stables: vec![],
         },
     })
@@ -316,21 +316,28 @@ fn housing_capacity_combines_rooms_extra_homekeeper_and_latches() {
     p.extra_housing = 1;
     assert_eq!(p.housing_capacity(), 3);
 
-    // Homekeeper adds +1 only when a clay/stone room is orthogonally adjacent
-    // to both a field and a pasture (starting rooms are at cells 0 and 5).
-    p.farm[10].tile = Tile::Field {
-        crop: None,
-        remaining: 0,
-    };
-    p.farm[6].tile = Tile::Pasture { id: 0 };
+    // Homekeeper adds +1 only when player has a clay/stone room adjacent to
+    // both a field and a pasture. Without that layout, no bonus.
     p.has_homekeeper = true;
     assert_eq!(p.housing_capacity(), 3);
     p.house = House::Clay;
-    assert_eq!(p.housing_capacity(), 4);
+    assert_eq!(p.housing_capacity(), 3);
+
+    // Set up homekeeper layout: room at cell 1, field at cell 2, pasture at cell 6.
+    // Cell 1 is adjacent to cell 0 (existing room), cell 2, and cell 6.
+    p.farm[1].tile = Tile::Room;
+    p.farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    p.farm[6].tile = Tile::Pasture { id: 1 };
+    // rooms() = 3 (cells 0, 1, 5), extra_housing = 1, homekeeper = 1 → total = 5
+    assert_eq!(p.housing_capacity(), 5);
 
     p.grant_card_housing("CARD_A");
     p.grant_card_housing("CARD_B");
-    assert_eq!(p.housing_capacity(), 6);
+    // rooms() = 3, extra_housing = 1, homekeeper = 1, latches = 2 → total = 7
+    assert_eq!(p.housing_capacity(), 7);
 }
 
 #[test]
