@@ -161,7 +161,7 @@ class ReportHonestyTests(unittest.TestCase):
                 "effect-hook-unresolved-in-code", card["finding_class"]["hard"]
             )
 
-    def test_the_hard_findings_are_the_eight_reviewed_ones(self):
+    def test_the_hard_findings_are_the_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
         hard = {
@@ -171,13 +171,46 @@ class ReportHonestyTests(unittest.TestCase):
         }
         self.assertEqual(
             sorted(hard),
-            ["A005", "A037", "B054", "B117", "B151", "B160", "C117", "D043"],
+            [
+                "A005", "A037", "B021", "B048", "B054", "B055", "B117", "B151",
+                "B160", "C075", "C117", "C120", "D020", "D043", "E031", "E038",
+                "E051", "E052", "E056",
+            ],
         )
         self.assertEqual(
             hard["D043"], ["points-differ-from-spec"]
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
+        self.assertIn("cost-differs-from-spec", hard["B021"])
+        self.assertIn("cost-differs-from-spec", hard["B055"])
+        self.assertIn("cost-differs-from-spec", hard["C075"])
+        self.assertIn("cost-differs-from-spec", hard["C120"])
+        self.assertIn("cost-differs-from-spec", hard["D020"])
+        self.assertIn("cost-differs-from-spec", hard["E031"])
+        self.assertIn("cost-differs-from-spec", hard["E051"])
+        self.assertEqual(
+            hard["B048"], ["spec-cost-unrecorded", "points-differ-from-spec"]
+        )
+        self.assertEqual(
+            hard["E038"], ["points-differ-from-spec"]
+        )
+        self.assertEqual(
+            hard["E052"], ["cost-differs-from-spec", "points-differ-from-spec"]
+        )
+        self.assertEqual(
+            hard["E056"], ["cost-differs-from-spec", "points-differ-from-spec"]
+        )
+        self.assertEqual(
+            hard["A005"], ["spec-cost-unrecorded", "spec-points-unrecorded"]
+        )
+        self.assertEqual(
+            hard["A037"], ["effect-hook-unresolved-in-code"]
+        )
+        self.assertEqual(
+            hard["C117"],
+            ["kind-differs-from-audit-ledger", "kind-differs-from-preliminary-ledger", "kind-differs-from-spec"],
+        )
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}
