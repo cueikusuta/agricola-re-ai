@@ -51,7 +51,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "lesson"
+            "space": "lesson"
           }
         }
       ],
@@ -67,7 +67,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,

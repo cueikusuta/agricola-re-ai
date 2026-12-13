@@ -11,10 +11,8 @@
 
 mod card_scenarios {
     mod band_a;
-    mod band_a_field_wiring;
     mod band_b;
     mod band_c;
     mod band_d;
-    mod band_e;
     pub mod harness;
 }

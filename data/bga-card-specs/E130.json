@@ -50,7 +50,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "子供がほしい"
+            "space": "子供がほしい"
           }
         }
       ],
@@ -66,7 +66,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "once_per_use",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,

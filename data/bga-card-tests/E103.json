@@ -39,7 +39,7 @@
       "expected": {
         "card_top_moved_to_supply": "grain",
         "gains": {
-          "wild_boar": 1
+          "boar": 1
         },
         "card_goods_bottom_to_top": [
           "clay",
@@ -92,7 +92,7 @@
       "expected": {
         "card_top_moved_to_supply": "wood",
         "gains": {
-          "wild_boar": 1
+          "boar": 1
         },
         "card_goods_bottom_to_top": [
           "clay"

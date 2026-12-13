@@ -51,7 +51,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "animal_accumulation"
+            "space": "animal_accumulation"
           }
         },
         {
@@ -93,7 +93,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,

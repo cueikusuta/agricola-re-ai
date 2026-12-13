@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-24",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "While you have no minor improvements, gain 1 food at each round start and 1 wood at each harvest start. Minor improvements passed to left neighbor no longer count as 'in front of you'."
   }
 }

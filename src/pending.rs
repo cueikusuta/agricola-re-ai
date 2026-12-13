@@ -54,12 +54,7 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
-    /// General after-bake choices (A030/C061), before the harvest-only Bake
-    /// site. Appended at the enum tail for save compatibility.
-    AfterBakeBread,
-    /// Choices that must resolve before the bake conversion itself (D066).
-    /// A resume from this step still owes the core work action.
-    BeforeBakeBread,
+    AfterCardPlay,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -82,6 +77,14 @@ pub struct PostWorkResume {
     pub space_applied: bool,
 }
 
+/// Public board inputs to worker effects, captured before placement collects goods.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacementSnapshot {
+    pub ordinal: u8,
+    pub accumulations: BTreeMap<crate::model::Space, u32>,
+    pub animal_accumulations: BTreeMap<crate::model::Space, u32>,
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -93,6 +96,8 @@ pub struct WorkCompletion {
     /// Pre-action snapshot of the acting player. The clay-construction
     /// trigger compares against it, so it must survive the pause.
     pub previous_player: Player,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<PlacementSnapshot>,
     /// Explicit feeding plans supplied to the original apply. `None` means
     /// the resumed completion generates plans with the default policy
     /// (`SimpleHarvestDetails`); the policy object itself is not
@@ -124,6 +129,13 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume before-work card triggers from `next_card_index`, then execute
+    /// the paused work action (`completion.action`) and its post-work chain.
+    BeforeWork {
+        player: usize,
+        next_card_index: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -207,6 +219,9 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Optional resource cost charged only when the player accepts and plows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
@@ -244,24 +259,28 @@ pub enum PendingKind {
         round: u8,
         entries: Vec<crate::model::RoundSpaceDelivery>,
     },
-    /// D066: before baking, choose whether to make one printed exchange.
-    /// Appended at the enum tail so existing saves keep their variant bytes.
-    BeforeBakeBreadOptionalExchange {
+    /// A149 House Artist: choose an ordered sequence of room sites for the
+    /// additional Build Rooms action. `valid_sites` includes cells reachable
+    /// during one sequential action; the resolver re-checks adjacency and
+    /// affordability after every room. An empty sequence declines the
+    /// optional action. `default_sites` is the legal deterministic one-shot
+    /// default recorded when the pending decision is created.
+    BuildRooms {
         source_card: String,
-        give: Good,
-        give_amount: u32,
-        receive: Good,
-        receive_amount: u32,
-        bonus_points: i32,
+        valid_sites: Vec<usize>,
+        default_sites: Vec<usize>,
+        reed_discount_per_room: u32,
+        trigger_space: crate::model::Space,
     },
-    /// A030/C061: after baking, choose whether to make one printed exchange.
-    AfterBakeBreadOptionalExchange {
+    /// Card-triggered optional `operation: renovate` (e.g., A013 Renovation
+    /// Company): owner chooses whether to renovate under `cost` (and optional
+    /// `target_house` constraint). Appended at the enum tail for save
+    /// compatibility.
+    Renovate {
         source_card: String,
-        give: Good,
-        give_amount: u32,
-        receive: Good,
-        receive_amount: u32,
-        bonus_points: i32,
+        cost: crate::cards::RenovateCost,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_house: Option<crate::model::House>,
     },
 }
 
@@ -357,10 +376,15 @@ pub enum PendingResolution {
         entry: usize,
         detail: Option<crate::engine::Detail>,
     },
-    BeforeBakeBreadOptionalExchange {
-        confirmed: bool,
+    /// A149 House Artist: ordered farm-cell indices for rooms built during the
+    /// additional action. Empty declines the optional action; sites are
+    /// revalidated against the evolving farm and resources at resolution time.
+    BuildRooms {
+        sites: Vec<usize>,
     },
-    AfterBakeBreadOptionalExchange {
+    /// Card-triggered optional `operation: renovate`: `true` renovates,
+    /// `false` declines.
+    Renovate {
         confirmed: bool,
     },
 }
@@ -413,13 +437,12 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
-            // Optional bakery exchanges decline on the one-shot AI path.
-            Self::BeforeBakeBreadOptionalExchange { .. } => {
-                Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
-            }
-            Self::AfterBakeBreadOptionalExchange { .. } => {
-                Some(PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false })
-            }
+            Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
+                sites: default_sites.clone(),
+            }),
+            // Optional card renovation (e.g., A013): confirm on the one-shot
+            // headless path so the AI/simulations take the free renovation.
+            Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
             _ => None,
         }
     }
@@ -560,6 +583,7 @@ impl PendingDecision {
                 }
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
@@ -575,13 +599,24 @@ impl PendingDecision {
                 }
             }
             (
-                PendingKind::BeforeBakeBreadOptionalExchange { .. },
-                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
-            )
-            | (
-                PendingKind::AfterBakeBreadOptionalExchange { .. },
-                PendingResolution::AfterBakeBreadOptionalExchange { .. },
-            ) => Ok(()),
+                PendingKind::BuildRooms { valid_sites, .. },
+                PendingResolution::BuildRooms { sites },
+            ) => {
+                // The empty list is the player's optional decline. A nonempty
+                // list must use offered farm cells exactly once each; the
+                // resolver checks sequential adjacency and per-room payment.
+                let mut seen = Vec::with_capacity(sites.len());
+                for &site in sites {
+                    if !valid_sites.contains(&site) {
+                        return Err("chosen room site was not offered by the A149 action".into());
+                    }
+                    if seen.contains(&site) {
+                        return Err("duplicate room site in A149 action".into());
+                    }
+                    seen.push(site);
+                }
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -1698,6 +1733,7 @@ mod tests {
                         detail: crate::engine::Detail::None,
                     },
                     previous_player: game.public.players[0].clone(),
+                    placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),
@@ -1787,6 +1823,7 @@ mod tests {
                         detail: Detail::None,
                     },
                     previous_player: game.public.players[0].clone(),
+                    placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
                     logged_before: String::new(),

@@ -58,7 +58,7 @@
       ],
       "optional": false,
       "frequency": "per_round",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
@@ -76,7 +76,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Verified against BGA wiki card page. Each round start before: if any goods on upcoming round spaces, gain 1 food."
   }
 }
