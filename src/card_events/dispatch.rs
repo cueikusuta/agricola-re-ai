@@ -96,6 +96,7 @@ pub fn dispatch_after_sow_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
     resolve_phase(
         &mut ctx,
@@ -222,6 +223,7 @@ pub fn dispatch_work_phase_start_with_accumulations(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            all_accumulated_animals_accommodated: false,
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -304,6 +306,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -469,6 +472,7 @@ pub fn dispatch_play_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -1043,6 +1047,7 @@ pub fn dispatch_after_worker_with_accumulations(
         None,
         None,
         0,
+        false,
     )
 }
 
@@ -1106,6 +1111,7 @@ pub fn dispatch_after_worker_with_board_context(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        false,
     )
 }
 
@@ -1139,6 +1145,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
+    all_accumulated_animals_accommodated: bool,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -1154,6 +1161,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
+        all_accumulated_animals_accommodated,
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
@@ -1257,6 +1265,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail,
+        all_accumulated_animals_accommodated,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -1396,6 +1405,7 @@ pub fn dispatch_start_round_with_accumulations(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            all_accumulated_animals_accommodated: false,
         };
 
         resolve_phase(
@@ -1528,6 +1538,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -1663,6 +1674,7 @@ pub fn dispatch_harvest_field_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     resolve_phase(
@@ -1792,6 +1804,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     resolve_phase(
@@ -1911,6 +1924,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -2002,6 +2016,7 @@ pub fn dispatch_round_end_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {
@@ -2041,4 +2056,100 @@ pub fn dispatch_round_end_with_accumulations(
         )?;
     }
     Ok(Transition::Completed)
+}
+
+/// Scan the acting player's played cards from `start_card_index` for pre-work
+/// triggers (such as `CardEffect::PlowField { trigger: BeforeUnconditionalSow, .. }`,
+/// e.g., D017 Drill Harrow). Returns `Ok(Some((decision, next_card_index)))` on
+/// the first firing card, or `Ok(None)` when no before-work trigger fires.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_before_work_step(
+    card_set: &CardSet,
+    actor: usize,
+    action: &crate::engine::Action,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    start_card_index: usize,
+) -> Result<Option<(PendingDecision, usize)>, String> {
+    if !card_set.enabled() || actor >= players.len() {
+        return Ok(None);
+    }
+    for (card_idx, card_id) in players[actor]
+        .played_cards
+        .iter()
+        .enumerate()
+        .skip(start_card_index)
+    {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
+                amount,
+                once_per_game,
+                cost,
+                ..
+            } = effect
+            {
+                if *amount == 0 || !super::worker::is_unconditional_sow_action(action) {
+                    continue;
+                }
+                if *once_per_game && card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+                    continue;
+                }
+                if let Some((good, cost_amt)) = cost {
+                    if players[actor].supply.get(*good) < *cost_amt {
+                        continue;
+                    }
+                }
+                let mut valid_sites = super::worker::valid_plow_sites_for_player(&players[actor]);
+                if valid_sites.len() < *amount as usize {
+                    continue;
+                }
+                if let crate::engine::Detail::Cultivate {
+                    plow: Some(planned),
+                    ..
+                } = &action.detail
+                {
+                    if let Some(pos) = valid_sites.iter().position(|&s| s == *planned) {
+                        if valid_sites.len() > 1 {
+                            let cell = valid_sites.remove(pos);
+                            valid_sites.push(cell);
+                        }
+                    }
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                if *once_per_game {
+                    *card_uses_game.entry(card_id.clone()).or_insert(0) += 1;
+                }
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::PlowFields {
+                        source_card: card_id.clone(),
+                        valid_sites,
+                        amount: *amount,
+                        trigger_space: action.space,
+                        once_per_game: *once_per_game,
+                        cost: *cost,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "stage": "actor",
+                        "space": action.space,
+                        "amount": amount,
+                    }),
+                );
+                return Ok(Some((decision, card_idx + 1)));
+            }
+        }
+    }
+    Ok(None)
 }

@@ -3,8 +3,9 @@ mod construction;
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_reed_discount, build_stable_with_wood,
-    can_build_room_with_reed_discount, default_room_build_sites, free_stable_site_candidates,
-    renovation_target, room_build_candidates, stable_site_available, take_clay_from_cells,
+    can_build_room_with_reed_discount, can_renovate_with_cost, default_room_build_sites,
+    free_stable_site_candidates, renovate_with_cost, renovation_target, room_build_candidates,
+    stable_site_available, take_clay_from_cells,
 };
 mod fencing;
 use fencing::*;
@@ -364,10 +365,14 @@ fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
         })
         .collect()
 }
+fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
+    let base: BTreeMap<Good, u32> = major_cost(p, i).into_iter().collect();
+    p.resolve_cost_with_substitutions(crate::model::CostSubstitutionScope::ImprovementCost, &base)
+}
 // Discounted affordability, shared with the detail policies so a space the
 // engine considers legal (can_buy uses the same math) always admits a detail.
 pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
-    major_cost(p, i).iter().all(|&(g, n)| p.supply.get(g) >= n)
+    payable_major_cost(p, i).is_some()
 }
 
 impl Game {
@@ -407,6 +412,54 @@ impl Game {
         // cardless hot path keeps its Step 2 cost.
         if !self.card_set.enabled() {
             return Ok((Transition::Completed, None));
+        }
+        // Optional `operation: renovate` on a card played by this action
+        // (e.g., A013 Renovation Company). Runs BEFORE `AfterClayConstruction`
+        // so confirming the renovation lets `renovation_qualifies` see
+        // `previous.house != player.house` and fire all `AfterRenovation*`
+        // triggers (D081, B016, B134, A120, etc.).
+        if previous.played_cards.len() < self.public.players[player].played_cards.len() {
+            let played = self.public.players[player].played_cards.clone();
+            for (card_index, card_id) in played.iter().enumerate().skip(previous.played_cards.len())
+            {
+                let Some(card) = self.card_set.definition(card_id) else {
+                    continue;
+                };
+                for (effect_index, effect) in card.effects.iter().enumerate() {
+                    if let crate::cards::CardEffect::OnPlayRenovate {
+                        cost,
+                        optional: true,
+                        target_house,
+                    } = effect
+                    {
+                        if can_renovate_with_cost(
+                            &self.public.players[player],
+                            *cost,
+                            *target_house,
+                        ) {
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::Renovate {
+                                    source_card: card_id.clone(),
+                                    cost: *cost,
+                                    target_house: *target_house,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
+                    }
+                }
+            }
         }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
@@ -516,6 +569,7 @@ impl Game {
                 Some(previous_accumulations),
                 Some(previous_animal_accumulations),
                 self.public.workers_placed[player] + 1,
+                action_accommodated_all_accumulated_animals(action),
             )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -1166,7 +1220,7 @@ impl Game {
         use crate::hints::{FenceHints, FenceProposal};
         let p = &self.public.players[self.public.active_player];
         let free = p.free_fence_wood;
-        let budget = p.supply.wood.saturating_add(free);
+        let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fences.len());
         let mut proposals: Vec<FenceProposal> = Vec::new();
         let mut extendable = BTreeSet::new();
@@ -1300,6 +1354,69 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        // Before-work card triggers (e.g., D017 Drill Harrow: optional plow before
+        // unconditional Sow). Runs BEFORE `execute_work` so the action sees the
+        // modified board/supply after resolution.
+        if next.card_set.enabled() {
+            if let Some((before_decision, next_card_index)) =
+                crate::card_events::dispatch_before_work_step(
+                    &next.card_set,
+                    player,
+                    &action,
+                    &next.public.players,
+                    &mut next.event_budget,
+                    &mut next.public.card_uses,
+                    &mut next.public.card_uses_game,
+                    &next.card_use_limits,
+                    0,
+                )?
+            {
+                if !allow_pause {
+                    let Some(default) = before_decision.kind.default_resolution() else {
+                        return Err(
+                            "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                .into(),
+                        );
+                    };
+                    self.commit_before_work_pause_decision(
+                        next,
+                        Box::new(before_decision),
+                        player,
+                        &action,
+                        &forced,
+                        &forced_breeding,
+                        next_card_index,
+                        before,
+                        record,
+                    )?;
+                    let mut transition = self.resolve_pending_and_resume(default)?;
+                    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                        let Transition::Paused(ref second) = transition else {
+                            return Ok(transition);
+                        };
+                        let Some(next_default) = second.kind.default_resolution() else {
+                            return Err(
+                                "action paused on a pending decision; apply cannot represent an                                  interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                    .into(),
+                            );
+                        };
+                        transition = self.resolve_pending_and_resume(next_default)?;
+                    }
+                    return Err("headless default resolution did not converge".into());
+                }
+                return self.commit_before_work_pause_decision(
+                    next,
+                    Box::new(before_decision),
+                    player,
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    next_card_index,
+                    before,
+                    record,
+                );
+            }
+        }
         next.execute_work(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
@@ -1601,6 +1718,222 @@ impl Game {
         }
         Ok(Transition::Paused(pending))
     }
+
+    #[allow(clippy::too_many_arguments)]
+    fn commit_before_work_pause_decision(
+        &mut self,
+        next: Game,
+        mut pending: Box<crate::pending::PendingDecision>,
+        player: usize,
+        action: &Action,
+        forced: &Option<Vec<FeedingPlan>>,
+        forced_breeding: &Option<Vec<BreedingPlan>>,
+        next_card_index: usize,
+        before: String,
+        record: bool,
+    ) -> Result<Transition> {
+        let previous_player = self.public.players[player].clone();
+        let placement = crate::pending::PlacementSnapshot {
+            ordinal: self.public.workers_placed[player] + 1,
+            accumulations: self.public.accumulations.clone(),
+            animal_accumulations: self.public.animal_accumulations.clone(),
+        };
+        *self = next;
+        let decision_id = self.next_decision_id;
+        self.next_decision_id += 1;
+        pending.id = decision_id;
+        pending.state_hash_before = self.state_hash();
+        let completion = Box::new(crate::pending::WorkCompletion {
+            action: action.clone(),
+            previous_player,
+            placement: Some(placement),
+            harvest_plans: forced.clone(),
+            breeding_plans: forced_breeding.clone(),
+            logged_before: if record {
+                before.clone()
+            } else {
+                String::new()
+            },
+        });
+        pending.continuation = crate::pending::Continuation::BeforeWork {
+            player,
+            next_card_index,
+            completion,
+        };
+        self.pending = Some((*pending).clone());
+        if record {
+            let payload = serde_json::to_value(RecordedAction::Work {
+                player,
+                action: action.clone(),
+                harvest_plans: forced.clone(),
+                breeding_plans: forced_breeding.clone(),
+            })
+            .map_err(|e| e.to_string())?;
+            self.log.events.push(Event {
+                player: Some(player),
+                kind: "work".into(),
+                payload,
+                before,
+                after: self.state_hash(),
+            });
+        }
+        Ok(Transition::Paused(pending))
+    }
+
+    /// Resume a work action paused in the before-work card phase, executing
+    /// any remaining before-work triggers, then the core work action, post-work
+    /// card effects, and worker/round completion.
+    pub(crate) fn resume_before_work(
+        &mut self,
+        player: usize,
+        next_card_index: usize,
+        completion: crate::pending::WorkCompletion,
+    ) -> Result<Transition> {
+        let mut next = self.clone();
+        if next.card_set.enabled() {
+            if let Some((mut decision, next_idx)) = crate::card_events::dispatch_before_work_step(
+                &next.card_set,
+                player,
+                &completion.action,
+                &next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &mut next.public.card_uses_game,
+                &next.card_use_limits,
+                next_card_index,
+            )? {
+                let decision_id = next.next_decision_id;
+                next.next_decision_id += 1;
+                decision.id = decision_id;
+                decision.state_hash_before = next.state_hash();
+                decision.continuation = crate::pending::Continuation::BeforeWork {
+                    player,
+                    next_card_index: next_idx,
+                    completion: Box::new(completion),
+                };
+                next.pending = Some(decision.clone());
+                *self = next;
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
+        }
+        let pre_work_player = next.public.players[player].clone();
+        let pre_work_accum = next.public.accumulations.clone();
+        let pre_work_animal_accum = next.public.animal_accumulations.clone();
+        next.execute_work(player, &completion.action)?;
+        let (card_transition, pause_step) = next.apply_post_work_card_effects(
+            player,
+            &completion.action,
+            &pre_work_player,
+            true,
+            &pre_work_accum,
+            &pre_work_animal_accum,
+        )?;
+        if let Transition::Paused(mut pending) = card_transition {
+            let decision_id = next.next_decision_id;
+            next.next_decision_id += 1;
+            pending.id = decision_id;
+            pending.state_hash_before = next.state_hash();
+            let after = pending
+                .context
+                .get("card_index")
+                .and_then(|v| v.as_u64())
+                .and_then(|ci| {
+                    pending
+                        .context
+                        .get("effect_index")
+                        .and_then(|v| v.as_u64())
+                        .map(|ei| crate::pending::ChainPosition {
+                            card_index: ci as usize,
+                            effect_index: ei as usize,
+                        })
+                })
+                .unwrap_or(crate::pending::ChainPosition {
+                    card_index: 0,
+                    effect_index: 0,
+                });
+            let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
+            let pause_phase = pending
+                .context
+                .get("phase")
+                .and_then(|v| v.as_str())
+                .map(|s| match s {
+                    "After" => crate::card_events::TriggerPhase::After,
+                    _ => crate::card_events::TriggerPhase::Interrupt,
+                })
+                .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
+            let mut updated_completion = completion;
+            updated_completion.previous_player = pre_work_player;
+            pending.continuation = crate::pending::Continuation::PostWork {
+                player,
+                resume: crate::pending::PostWorkResume {
+                    step,
+                    phase: pause_phase,
+                    after,
+                    space_applied: false,
+                },
+                completion: Box::new(updated_completion),
+            };
+            next.pending = Some((*pending).clone());
+            *self = next;
+            return Ok(Transition::Paused(pending));
+        }
+        next.consume_bassinet_share(player, completion.action.space);
+        next.commit_worker_placement(player, completion.action.space);
+        let will_harvest = next.public.workers_placed == next.public.work_quota
+            && HARVEST_ROUNDS.contains(&next.public.round);
+        let policy = crate::harvest::SimpleHarvestDetails;
+        let harvest_plans = if will_harvest {
+            let plans = if let Some(value) = completion.harvest_plans {
+                value
+            } else {
+                let mut preview = next.clone();
+                preview.harvest_fields()?;
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != next.public.players.len() {
+                return Err("feeding plan count mismatch".into());
+            }
+            for plan in &plans {
+                plan.validate()?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        let breeding_plans = if will_harvest {
+            let mut preview = next.clone();
+            preview.harvest_fields()?;
+            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            let plans = if let Some(value) = completion.breeding_plans {
+                value
+            } else {
+                (0..preview.public.players.len())
+                    .map(|id| policy.plan_breeding(&preview.observation(id).expect("valid player")))
+                    .collect::<Vec<_>>()
+            };
+            if plans.len() != preview.public.players.len() {
+                return Err("breeding plan count mismatch".into());
+            }
+            for (p, plan) in preview.public.players.iter().zip(&plans) {
+                plan.apply(&mut p.clone())?;
+            }
+            Some(plans)
+        } else {
+            None
+        };
+        next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
+        crate::validation::check_incremental_or_full(&next, self)?;
+        let transition = next
+            .pending
+            .as_ref()
+            .map(|p| Transition::Paused(Box::new(p.clone())))
+            .unwrap_or(Transition::Completed);
+        *self = next;
+        Ok(transition)
+    }
+
     /// Does the current placement finish a round that includes a harvest?
     /// The UI uses this to pause before the harvest choices are committed.
     pub fn will_harvest_after_work(&self) -> bool {
@@ -3630,7 +3963,9 @@ fn buy_improvement(
         p.improvements.remove(index);
         market.push(old);
     } else {
-        for (good, n) in major_cost(p, item) {
+        let costs = payable_major_cost(p, item)
+            .ok_or_else(|| "cannot pay major improvement cost".to_string())?;
+        for (good, n) in costs {
             p.supply.pay(good, n)?;
         }
     }
@@ -3707,3 +4042,20 @@ mod renovation_followup_tests {
 /// supply while the improvement lands in the owner's improvements.
 #[cfg(test)]
 mod b095_major_stone_discount_boundary_tests;
+
+pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bool {
+    matches!(
+        action.space,
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+    ) && matches!(
+        &action.detail,
+        Detail::Animals(plan)
+            if plan.cook == 0
+                && plan.discard == 0
+                && (plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
+                    + plan.to_stables.len() as u32
+                    + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>()
+                    + u32::from(plan.pet))
+                    > 0
+    )
+}
