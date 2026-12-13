@@ -95,6 +95,6 @@
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
   "implementation_status": "not_started",
-  "notes": "Min of counts of major_improvement (A031), minor_improvement (new count name, noted), and occupation (C004). Count names are data-level strings. Third-party BGA wiki check only; not official Lookout verification."
+  "notes": "Min of counts of major_improvement (A031), minor_improvement (new count name, noted), and occupation (C004). Count names are data-level strings. Third-party BGA wiki check only; not official Lookout verification. The generic end_scoring trigger denotes the start of scoring for this card: add the vegetables before computing score categories and score-dependent bonuses, not as flat bonus points. Deferred until a pre-scoring resource resolution path is available."
  }
 }

@@ -117,6 +117,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "stone_rooms_exceed_people",
         "goods_in_fields_before_final_harvest_at_least",
         "round_has_no_harvest",
+        "round_in",
         "family_exactly",
         "lessons_occupants_at_least",
         "goods_on_upcoming_round_spaces",

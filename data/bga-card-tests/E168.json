@@ -14,7 +14,7 @@
       },
       "expected": {
         "sheep_delta": 1,
-        "wild_boar_delta": 1
+        "boar_delta": 1
       }
     },
     {

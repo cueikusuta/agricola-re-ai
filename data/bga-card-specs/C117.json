@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Each time you use an action space that is orthogonally adjacent to another action space occupied by one of your people, you get 1 wood."
   }
 }

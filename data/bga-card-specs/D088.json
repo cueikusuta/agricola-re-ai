@@ -91,10 +91,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1].steps[0].params.scope: 'fence_stable_room_renovation' not in vocabulary - needs formal definition",
-      "effects[1].steps[0].params.max_substitutions: '2つまで' (up to 2 materials) per build action needs vocabulary",
-      "effects[1].steps[0].params.material_to: 'grain' as substitute for building resources needs confirmation",
-      "effects: two separate effects (on_play gain grain + passive substitute) - order field used"
+      "V04 substitution choice: the owner must explicitly choose which and how many building resources to replace with grain, including mixed payments; the selected plan must be carried through the action and validated for legality/payment (tracked in #711)."
     ],
     "test_case_ids": [
       "D088-on-play-gain-grain",
@@ -106,6 +103,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each. Stage 4: P3 on_play + constant (construction cost substitute). Stays in play area."
+    "notes": "Cost: none. Prerequisite: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each. Stays in play. Player choice and same-plan payment validation remain unresolved; this non-Rust-only change includes no Rust engine or executable card tests."
   }
 }

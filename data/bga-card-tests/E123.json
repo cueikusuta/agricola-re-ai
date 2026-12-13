@@ -9,24 +9,24 @@
         "card_played": true,
         "card_resources": [
           "stone",
-          "brick",
+          "clay",
           "stone",
           "reed",
           "wood",
-          "brick"
+          "clay"
         ]
       },
       "action": {
         "build_room": true,
         "use_from_card": [
-          "brick",
+          "clay",
           "wood"
         ]
       },
       "expected": {
         "card_resources_remaining": [
           "stone",
-          "brick",
+          "clay",
           "stone",
           "reed"
         ]

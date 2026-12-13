@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -52,8 +58,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "4+ player game additional effect",
-      "whether reed payment is optional each use"
+      "effects: 語彙・基盤不足 — 4人以上ゲーム時に支払った葦を葦原累積スペースへ戻す操作（place_resource_on_space: reed_bank）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D068-cost-prereq"
@@ -61,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Each time you use the 'Reed Bed' accumulation space, you may pay 1 reed to gain 1 vegetable. In 4+ player games, the paid reed..."
+    "notes": "解釈確定（Compendium v4.1）: 葦原使用時に任意で葦1を支払い野菜1を得られる。4人以上ゲームでは支払った葦1は一般ストックではなく葦原スペース上に置かれる。残課題はスペース上配置操作の基盤不足のみ。"
   }
 }

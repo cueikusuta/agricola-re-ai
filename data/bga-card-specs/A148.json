@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3277",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-02",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-02",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -87,11 +87,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A148-normal",
-      "A148-harvest"
+      "A148-harvest",
+      "A148-capacity-follows-feeding-phases",
+      "A148-sheep-only"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Animals may be kept on the card until the feeding phase of the next harvest."
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
+    "notes": "Animals may be kept on the card until the feeding phase of the next harvest. Common card-holding infrastructure implemented in src/card_animal_hold.rs (SlotKind + SlotCapacity); the capacity is recomputed from live state and animals kept here count as accommodated on the farm. Excess-animal rule (settled): when this card's capacity shrinks (a field is sown on, grain is spent, a pasture is removed), the surplus animals are returned to the general supply immediately; the engine's deterministic default removes the most recently placed animal, while the official rule lets the owner choose which surplus animal leaves."
   }
 }

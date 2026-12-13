@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C137 entry; effect semantics confirmed"
       }
     ]
   },
@@ -89,16 +95,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.baking_class: the effect text says a bread/baking improvement but names no fixed list; no established predicate covers an improvement-category filter, and wiki commentary (user notes, not authoritative) mentions hearths and ovens only as examples"
+      "effects.0.conditions: predicate filtering 'baking improvement' (any major or minor improvement with Bake Bread icon converting 1 grain -> >=2 food per Official Appendix) is not in docs/bga-card-effect-vocabulary.md (definition resolved in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C137-normal",
       "C137-including-you",
       "C137-timing-pending"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Each time any player (including you) plays or builds a baking improvement, you get 1 wood and 1 food."
+    "notes": "Baking improvement scope confirmed via Official Appendix & Compendium v4.1 (any major/minor with Bake Bread icon, excluding cooking-only improvements). Kept needs_resolution due to missing improvement-category predicate."
   }
 }

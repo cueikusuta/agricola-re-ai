@@ -53,12 +53,24 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "place_on_round_space",
-            "round": 9,
-            "resources": [
-              { "good": "wood", "amount": 4 },
-              { "good": "clay", "amount": 4 }
-            ]
+            "kind": "place_on_round_spaces",
+            "amounts": [
+              {
+                "good": "wood",
+                "amount": 4
+              },
+              {
+                "good": "clay",
+                "amount": 4
+              }
+            ],
+            "schedule": {
+              "mode": "fixed_remaining",
+              "rounds": [
+                9
+              ],
+              "overflow": "discard"
+            }
           }
         }
       ],
@@ -68,7 +80,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round 9 space."
+      "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round space 9."
     },
     {
       "trigger": "round_start",
@@ -145,10 +157,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: predicate 'current_round_lte' is custom; engine must evaluate round number at play time",
-      "effects[0].steps[0].operation: 'other' with 'place_on_round_space' action is custom; engine must support placing resources on future round spaces",
       "effects[1-2].conditions: predicate 'round_is' is custom; exact vocabulary for round-number equality TBD (round_space_has_placed_good is already in the vocabulary)",
-      "effects[0].trigger: if played in round 5+, no resources are placed and round 9 triggers do nothing"
+      "effects: V09 fixed_remaining placement on round 9 is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
       "E119-play-round-4-get-resources",
@@ -156,8 +166,8 @@
       "E119-round-9-collection"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round 9 space; at start of round 9, gain them. If played round 5+, no effect. Classified as Stage 4 (P7) in classification doc."
+    "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round space 9; at the start of round 9, gain them. If played in round 5+, no effect."
   }
 }
