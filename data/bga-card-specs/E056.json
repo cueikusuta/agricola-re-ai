@@ -108,7 +108,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'round_start' with condition 'own_placement_index_this_round' - needs formal definition of turn order check",
       "resource 'food' on card itself needs engine support for card-local storage",
       "cost shows '1 レンガ' in wiki but ledger says clay:1 - using clay:1 from ledger; alternative_cost_notes captures '1 brick'"
     ],
@@ -117,8 +116,8 @@
       "E056-last-player"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. [B1 V02 resolved: worker_placement_ordinal]"
   }
 }

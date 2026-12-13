@@ -42,9 +42,9 @@
       "trigger": "after_improvement",
       "conditions": [
         {
-          "predicate": "raw_text",
+          "predicate": "improvement_matches",
           "params": {
-            "text": "the improvement built is a major improvement"
+            "kind": "major"
           }
         }
       ],
@@ -74,7 +74,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: 「大進歩を建設したとき」に絞る既存 predicate がない（after_improvement は大小両進歩で発火）。raw_text で保持し未解決",
       "effects.1 (削除): 葦がカード上に蓄積し、いつでも供給へ移動または「種まき」アクションと交換可能。カード上在庫のモデリング未確定。anytime トリガーは語彙未定義（A071/C018/C057 と同様にフリー action API 未規定）のため effect を削除し未解決"
     ],
     "test_case_ids": [
@@ -82,8 +81,8 @@
       "C115-edge"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Each time you build a major improvement, place 1 reed from the general supply on that card. At any time, you can move the reed to your supply or exchange it for a \"Sow\" action."
+    "notes": "Each time you build a major improvement, place 1 reed from the general supply on that card. At any time, you can move the reed to your supply or exchange it for a \"Sow\" action. [B1 V02 resolved: improvement_matches(kind=major)]"
   }
 }

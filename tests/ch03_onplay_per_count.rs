@@ -154,10 +154,10 @@ fn ch03_cards_reachable_via_default_registry() {
         "B037 must carry OnPlayGain {{ food, 1 }}"
     );
 
-    // B004 must NOT be registered (held as needs_resolution).
+    // B004 is now registered via the B1 V01/V02/V03 foundation.
     assert!(
-        registry.card_id("B004").is_none(),
-        "B004 must not be registered"
+        registry.card_id("B004").is_some(),
+        "B004 must be registered via B1 foundation"
     );
 }
 
@@ -1119,25 +1119,20 @@ fn spec_cost_prereq_parity_with_verified_cards() {
 }
 
 #[test]
-fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
-    let defs = real_defs();
-    assert!(
-        defs.iter().all(|d| d.id != "B004"),
-        "B004 must not be in the verified band cards (needs_resolution)"
-    );
+fn b004_registered_and_spec_resolved_via_b1_foundation() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data")
         .join("bga-card-specs")
         .join("B004.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert!(spec["effects"].is_null(), "B004 spec effects must be null");
-    assert_eq!(
-        spec["review"]["status"].as_str().unwrap(),
-        "needs_resolution"
+    assert!(
+        spec["effects"].is_array(),
+        "B004 spec effects must be populated"
     );
+    assert_eq!(spec["review"]["status"].as_str().unwrap(), "bga_checked");
     assert_eq!(
         spec["review"]["implementation_status"].as_str().unwrap(),
-        "not_started"
+        "tested"
     );
 }

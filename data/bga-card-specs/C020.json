@@ -43,7 +43,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "round_gte",
+        "params": {
+          "n": 9
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -75,25 +82,24 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field."
+      "notes": "Each time you use the Farmland or Cultivation action space, plow 1 additional field."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.prerequisites: round gate (round 9 or later) not expressible in current vocabulary; not enforced in prerequisites array"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C020-normal",
       "C020-cultivation",
-      "C020-not-triggered"
+      "C020-not-triggered",
+      "C020-prereq-round-8"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。"
+    "implementation_status": "tested",
+    "notes": "Cost: 3 wood + 1 food. Prerequisite: round_gte(9). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field. Engine: src/cards/v01_v02_v03.rs."
   }
 }

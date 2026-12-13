@@ -1060,5 +1060,6 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::EventRule(_) => EffectResult::Resolved,
     })
 }

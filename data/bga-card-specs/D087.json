@@ -45,7 +45,14 @@
         {
           "predicate": "room_count_in",
           "params": {
-            "values": [5, 6, 7, 8, 9, 10]
+            "values": [
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ]
           }
         }
       ],
@@ -77,7 +84,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: room_count_in for '家が5部屋以上になったら' - needs >= 5 not exactly 5",
       "effects[0].steps[0].params.kind: grant_action with once_per_game and free for build_room needs vocabulary confirmation",
       "effects[0].trigger: passive with condition check for room count >= 5 needs timing clarification"
     ],
@@ -88,8 +94,8 @@
       "D087-used-once-no-second-use"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: When house has 5+ rooms, once per game may build 1 room for free. Stage 3: room (room count + free build). Stays in play area as occupation."
+    "notes": "Cost: none. Prereq: none. Effect: When house has 5+ rooms, once per game may build 1 room for free. Stage 3: room (room count + free build). Stays in play area as occupation. [B1 V02 resolved: room_count>=5]"
   }
 }

@@ -44,7 +44,11 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": ["reed_bank", "clay_pit", "forest"]
+            "spaces": [
+              "reed_bank",
+              "clay_pit",
+              "forest"
+            ]
           }
         },
         {
@@ -78,10 +82,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: conditional thresholds per target space (Reed 1+, Clay 2+, Forest 3+) not fully expressible with single accumulation_at_least predicate; wiki describes three different thresholds"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D110-reed-1-food",
       "D110-clay-2-food",
@@ -89,8 +91,8 @@
       "D110-threshold-not-met"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: space use / gain with other space accumulation condition). Wiki: Fishing 1+ -> Reed bonus, Fishing 2+ -> Clay bonus, Fishing 3+ -> Forest bonus. If Fishing taken first in round, accumulation resets to 0 and bonus lost."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "Classification: stage外 (single site: space use / gain with other space accumulation condition). Wiki: Fishing 1+ -> Reed bonus, Fishing 2+ -> Clay bonus, Fishing 3+ -> Forest bonus. If Fishing taken first in round, accumulation resets to 0 and bonus lost. [B1 V03 resolved: accumulation_per_good_threshold per space (reed_bank>=1, clay_pit>=2, forest>=3); implemented in src/cards/v01_v02_v03.rs]"
   }
 }

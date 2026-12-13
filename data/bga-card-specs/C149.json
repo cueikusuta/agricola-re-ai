@@ -46,10 +46,9 @@
           "params": {}
         },
         {
-          "predicate": "room_type_is",
+          "predicate": "renovation_target_is",
           "params": {
-            "type": "stone",
-            "scope": "renovating_player"
+            "house": "stone"
           }
         },
         {
@@ -95,18 +94,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.renovation_to_stone: observing that another player renovated to stone needs the room type of another player's renovation event; room_type_is (B111) covers only the owner's own build, so the renovating-player scope has no established predicate"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C149-normal",
       "C149-not-clay-house",
-      "C149-scope-pending"
+      "C149-self-renovate-no-trigger"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Each time another player renovates to stone, if you live in a clay house you can pay 2 food to build a clay room at no additional cost."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "Each time another player renovates to stone, if you live in a clay house you can pay 2 food to build a clay room at no additional cost. [B1 V01/V02 resolved: after_renovation(other_player_only) + renovation_target_is(stone); implemented in src/cards/v01_v02_v03.rs]"
   }
 }

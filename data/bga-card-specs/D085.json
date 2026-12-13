@@ -74,7 +74,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: occupation_count min=6 for '職業が6枚' - draft variant 7枚 is separate flag",
       "effects[0].steps[0].params.kind: grant_residence_slot not in vocabulary - needs formalization",
       "effects[0].trigger: passive condition check timing for occupation count needs clarification"
     ],
@@ -84,8 +83,8 @@
       "D085-draft-variant-7-occupations"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: When player has 6 occupations (7 in draft variant), this card provides 1 residence slot. Stage 3: residence slot. Stays in play area as occupation."
+    "notes": "Cost: none. Prereq: none. Effect: When player has 6 occupations (7 in draft variant), this card provides 1 residence slot. Stage 3: residence slot. Stays in play area as occupation. [B1 V02 resolved: occupation_count(min=6)]"
   }
 }
