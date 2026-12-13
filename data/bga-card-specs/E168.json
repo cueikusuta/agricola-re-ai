@@ -118,7 +118,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "主効果解釈確定（Compendium v4.1 / BGA wiki ?p=2585）: 各ラウンド開始時、家の空き部屋（部屋数 − 家族数、0未満は0）の材質に応じて木=羊1・レンガ=猪1・石=牛1を空き部屋1つごとに得る。通常の家畜収容・調理・破棄規則に従う。残課題は V02 材質別空き部屋カウント源と round_start 家畜収容決定チャネルの基盤不足、およびカード由来仮想部屋の扱い。"
   }
 }

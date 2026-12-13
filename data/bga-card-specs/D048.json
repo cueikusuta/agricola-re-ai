@@ -70,7 +70,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始前（ラウンド開始時）、手札（未プレイ）の職業枚数が小進歩枚数より多ければ食料1を得る。残課題は手札比較述語の語彙不足のみ。"
   }
 }

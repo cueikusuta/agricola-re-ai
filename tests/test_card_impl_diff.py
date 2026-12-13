@@ -161,9 +161,16 @@ class ReportHonestyTests(unittest.TestCase):
                 "effect-hook-unresolved-in-code", card["finding_class"]["hard"]
             )
 
-    def test_the_hard_findings_are_the_eight_reviewed_ones(self):
+    def test_the_hard_findings_are_the_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
+        # Re-read on the #811 merge (origin/main 56466430 into the PR branch):
+        # A037's effects are now implemented in the merged tree (dropped);
+        # the cost/points spec-vs-Rust gaps are the same main-side spec
+        # updates already allowlisted in tests/card_spec_reconcile.rs test (e);
+        # B036 has no CardEffects by design (variable cost in `card_costs` +
+        # post_play pass-left), a representation gap the parser reports as a
+        # hard effect-hook finding.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -171,18 +178,26 @@ class ReportHonestyTests(unittest.TestCase):
         }
         self.assertEqual(
             sorted(hard),
-            ["A005", "A037", "B054", "B117", "B151", "B160", "C117", "D043"],
+            [
+                "A005", "B021", "B036", "B048", "B054", "B055", "B117",
+                "B151", "B160", "C075", "C117", "C120", "D020", "D043",
+                "E031", "E038", "E051", "E052", "E056",
+            ],
         )
         self.assertEqual(
             hard["D043"], ["points-differ-from-spec"]
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
+        self.assertEqual(hard["B036"], ["effect-hook-unresolved-in-code"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
 
-    def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
+    def test_a037_effects_are_resolved_in_code(self):
+        # A037 was the pinned hard gap on main ("empty" effects); the #811
+        # merge implements its effects in the merged tree, so it is now a
+        # clean resolved card and no longer a hard finding.
         rows = {card["card_id"]: card for card in self.report["cards"]}
-        self.assertEqual(rows["A037"]["effects_state"], ["empty"])
-        self.assertEqual(rows["A037"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
+        self.assertEqual(rows["A037"]["effects_state"], ["resolved"])
+        self.assertEqual(rows["A037"]["finding_class"]["hard"], [])
 
     def test_unparseable_effects_are_declared_as_a_parser_limit(self):
         # B121 builds its effects in a `let mut` vector the parser does not
