@@ -1063,6 +1063,7 @@ pub(super) fn handle_after_worker_space_plow_fields(
         amount,
         trigger_space: space,
         once_per_game: true,
+        cost: None,
     };
     let decision = PendingDecision::new(
         0,
@@ -1072,6 +1073,171 @@ pub(super) fn handle_after_worker_space_plow_fields(
         serde_json::json!({ "card": "A018", "space": space, "amount": amount }),
     );
     Ok(EffectResult::Pending(decision))
+}
+
+/// All farm indices where `player` may legally plow a field (empty, no stable,
+/// and orthogonally adjacent to an existing field if the player already owns one).
+pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
+    let mut valid_sites = Vec::new();
+    let has_fields = player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
+            && !player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
+        {
+            valid_sites.push(i);
+        }
+    }
+    valid_sites
+}
+
+/// True when `action` performs an unconditional Sow action (Grain Utilization
+/// with at least one planting, or Cultivation with at least one planting).
+pub(super) fn is_unconditional_sow_action(action: &crate::engine::Action) -> bool {
+    match (action.space, &action.detail) {
+        (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
+        (Space::Cultivation, Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
+        _ => false,
+    }
+}
+
+/// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
+/// Supports `OnPlay` (deterministic auto-plow at play time), `AfterWorkerSpaces`,
+/// and `AfterAccumulatedAnimalsAccommodated` (interactive `PendingKind::PlowFields`
+/// decision with optional cost and `once_per_game` tracking). `BeforeUnconditionalSow`
+/// is dispatched pre-work via `dispatch_before_work_step`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_plow_field(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    plow_trigger: &crate::cards::PlowFieldTrigger,
+    amount: u32,
+    optional: bool,
+    once_per_game: bool,
+    cost: Option<(Good, u32)>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    if once_per_game && ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some((good, cost_amt)) = cost {
+        if ctx.player.supply.get(good) < cost_amt {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    match plow_trigger {
+        crate::cards::PlowFieldTrigger::OnPlay => {
+            if trigger.site != EventKind::CardPlayed {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if let Some((good, cost_amt)) = cost {
+                if optional && ctx.player.supply.get(good) < cost_amt {
+                    return Ok(EffectResult::Resolved);
+                }
+                ctx.player.supply.pay(good, cost_amt)?;
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let _placed = crate::engine::auto_plow_fields(ctx.player, amount, true, false)?;
+            Ok(EffectResult::Resolved)
+        }
+        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
+            if trigger.site != EventKind::WorkerPlaced {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if !spaces.contains(&space) {
+                return Ok(EffectResult::Resolved);
+            }
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let kind = crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_string(),
+                valid_sites,
+                amount,
+                trigger_space: space,
+                once_per_game,
+                cost,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
+            );
+            Ok(EffectResult::Pending(decision))
+        }
+        crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+            if trigger.site != EventKind::WorkerPlaced
+                || !trigger.all_accumulated_animals_accommodated
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let kind = crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_string(),
+                valid_sites,
+                amount,
+                trigger_space: space,
+                once_per_game,
+                cost,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
+            );
+            Ok(EffectResult::Pending(decision))
+        }
+        crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
+    }
 }
 
 // A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,
