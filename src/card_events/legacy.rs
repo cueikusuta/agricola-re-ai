@@ -194,6 +194,9 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
+                crate::cards::PassiveRule::ReuseSecondPersonSpace
+                | crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons
+                | crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}

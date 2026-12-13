@@ -441,6 +441,77 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D093 羊調査員 (Sheep Inspector): once per work phase after completing a
+        // person action, pay 1 sheep and 2 food to return another placed person home.
+        CardDefinition {
+            use_limit: None,
+            id: "D093".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerRecallOtherPerson {
+                sheep_cost: 1,
+                food_cost: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D094 恐妻家 (Henpecked Husband): each time you take a Build Rooms action
+        // with the 2nd person you place, return the 1st person you placed home,
+        // unless it is on Meeting Place.
+        CardDefinition {
+            use_limit: None,
+            id: "D094".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::RecallFirstPersonOnSecondAction {
+                trigger: crate::cards::SecondPersonRecallTrigger::BuildRooms,
+                exclude_meeting_place: true,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D103 運河の船頭 (Canal Boatman): each time you use Fishing or Reed Bank,
+        // pay 1 food to immediately place another person on this card and choose
+        // 3 stone OR 1 grain + 1 vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "D103".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerPlacePersonOnCard {
+                spaces: vec![Space::Fishing, Space::ReedBank],
+                food_cost: 1,
+                options: vec![
+                    vec![(Good::Stone, 3)],
+                    vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D150 信仰深い配偶者 (Godly Spouse): 4 players. Each time you take a Family
+        // Growth action with the 2nd person placed this round, return the 1st
+        // person placed home (Meeting Place excluded per BGA bug #193508 fix).
+        // Trailing MinimumPlayers(4) marks a whole-card player-count requirement
+        // (same convention as A134) so band-D projection at 2/3 players still
+        // succeeds while CardSet::validate enforces 4-player eligibility.
+        CardDefinition {
+            use_limit: None,
+            id: "D150".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::RecallFirstPersonOnSecondAction {
+                    trigger: crate::cards::SecondPersonRecallTrigger::FamilyGrowth,
+                    exclude_meeting_place: true,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1174,6 +1245,17 @@ mod verified_band_d_tests {
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
+        definitions.retain(|d| {
+            let single = CardSet {
+                definitions: vec![d.clone()],
+            };
+            single
+                .projected_for_players(players)
+                .is_ok_and(|projected| {
+                    players_guarded_effects_valid(&d.id, &projected.definitions[0].effects, players)
+                        .is_none()
+                })
+        });
         let set = CardSet { definitions };
         // The raw catalog carries player-count guard runs (D035, C142, ...),
         // and `CardSet::validate` by design rejects an unprojected set

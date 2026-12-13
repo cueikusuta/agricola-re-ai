@@ -531,6 +531,16 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerSpaceJump { .. }
+                | crate::cards::CardEffect::AfterWorkerRecallOtherPerson { .. }
+                | crate::cards::CardEffect::RecallFirstPersonOnSecondAction { .. }
+                | crate::cards::CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                | crate::cards::CardEffect::WorkPhaseEndMoveFromSpace { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -806,7 +816,13 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceJump { .. }
+                        | crate::cards::CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+                        | crate::cards::CardEffect::AfterWorkerRecallOtherPerson { .. }
+                        | crate::cards::CardEffect::RecallFirstPersonOnSecondAction { .. }
+                        | crate::cards::CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                        | crate::cards::CardEffect::WorkPhaseEndMoveFromSpace { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the
