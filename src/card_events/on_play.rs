@@ -273,6 +273,29 @@ pub(super) fn handle_on_play_gain_if_remaining_rounds(
     Ok(EffectResult::Resolved)
 }
 
+/// Bureaucrat / Reeve / Overseer family (A136, B136, C135, C136, etc.):
+/// on play, grant the single highest matching `(min_unstarted_rounds, amount)`
+/// tier of `good` based on `14 - ctx.round` complete rounds remaining.
+pub(super) fn handle_on_play_gain_by_unstarted_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    thresholds: &[(u8, u32)],
+) -> Result<EffectResult, String> {
+    let amount = crate::cards::lookup_unstarted_rounds_tier(ctx.round, thresholds);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // B071 収穫小屋 (Harvest House): on play, when the number of completed
 // harvests equals the number of occupations the owner has played, gain
 // `amount` of `good`. The completed-harvest count is derived from

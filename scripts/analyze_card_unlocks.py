@@ -161,6 +161,9 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "place_field_tiles_on_card",
         "plow_extra_from_card",
         "exchange_improvement",
+        "all_player_building_resource_thresholds",
+        "all_player_no_negative_points",
+        "all_player_most_metric",
     }
 )
 

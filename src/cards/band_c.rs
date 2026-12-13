@@ -1,6 +1,6 @@
 //! C-deck band card definitions.
 use super::{
-    AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
+    AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, House, Space};
@@ -808,6 +808,50 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C135 村長 (Constable): occupation, 3+ players (MinimumPlayers(3)).
+        // On play, gain 1/2/3/4 wood for 1/3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative). At end scoring, EACH player with no
+        // negative points (categories, unused spaces, begging cards, negative
+        // printed card values, or negative owner card bonus) gets 3 bonus points.
+        card(
+            "C135",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByUnstartedRounds {
+                    good: Good::Wood,
+                    thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::NoNegativePoints(3),
+                },
+            ],
+        ),
+        // C136 牧場長 (Ranch Provost): occupation, 3+ players (MinimumPlayers(3)).
+        // On play, gain 2/3/4 wood for 3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative). At end scoring, EACH player with a
+        // pasture of highest single-pasture capacity gets 3 bonus points
+        // (players with no pasture do not qualify).
+        card(
+            "C136",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByUnstartedRounds {
+                    good: Good::Wood,
+                    thresholds: vec![(3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::HighestSinglePastureCapacity(3),
+                },
+            ],
+        ),
     ]
 }
 

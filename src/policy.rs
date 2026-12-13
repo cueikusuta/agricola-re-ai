@@ -735,6 +735,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
+                                | CardEffect::OnPlayGainByUnstartedRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
@@ -1061,7 +1062,7 @@ fn card_priority(
                     i64::from(*max_per_use) * horizon * 2
                 }
                 CardEffect::AfterRenovationExchangeImprovement { .. } => horizon * 4,
-                                CardEffect::EndGameBonus { .. } => 12,
+                                CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                                                 CardEffect::AfterHarvestGain { good, amount, .. }
                                 | CardEffect::AfterHarvestGainIfAtLeast { good, amount, .. } => {

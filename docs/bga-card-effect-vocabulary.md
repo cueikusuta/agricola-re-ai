@@ -726,3 +726,21 @@ PR #854 で不足機構として保留された2つの共通基盤（PR #879 移
 ### エンジン実装状態（Rust）
 - **D020 折り返し鋤**・**D027 再教育** を `verified_band_d_cards()` に登録し、`tests/d020_turnwrest_plow.rs`・`tests/d027_retraining.rs` で検証済み（`src/cards/counter_cards.rs` 側の重複・誤コスト D020 エントリは除去して正本へ統合）。
 - 既存の `B019 突き鋤`・`C019 耕運鋤` が使用する `OnPlayPlaceFieldTilesOnCard` / `AfterWorkerPlowExtraFromCard` も `Player::card_field_tiles` と `PendingKind::PlowFields` 共通基盤へ配線済み。
+
+## 2026-12-08追補：官僚・監督官系（未開始ラウンド数即時木材＋終了時全員条件・比較ボーナス）（A136/B136/C135/C136/D135/D136/E135/E136）
+
+### カウント源・数量式
+- `unstarted_rounds`（`remaining_rounds` の厳密定義）：プレイ時点での未開始（完全）ラウンド数 `14 - current_round`（ラウンド1なら13、ラウンド11なら3、ラウンド13なら1、ラウンド14なら0）。
+- `op: "table"` による閾値表（例 `{"1": 1, "3": 2, "6": 3, "9": 4}` や `{"3": 2, "6": 3, "9": 4}`）は**累積ではなく該当する最大の単一段階のみ**を適用する。未達時は 0。
+
+### 新しい `operation: other` の `kind`（`trigger: "end_scoring"`, `target: "other"`）
+| kind | params・意味 |
+|---|---|
+| `all_player_building_resource_thresholds` | `thresholds`（例 `{"1": 1, "2": 3, "3": 5}`）。所有者だけでなく**全プレイヤー**それぞれについて、建築資材4種（木・粘土・葦・石）の各ストック最小値に応じたボーナス点を付与（A136）。 |
+| `all_player_no_negative_points` | `points`（例 `3`）。**全プレイヤー**それぞれについて、マイナス点（負点カテゴリ、未使用マス、物乞いカード、負の印刷カード点、負のボーナス点）が一切ない場合にボーナス点を付与（C135）。 |
+| `all_player_most_metric` | `metric`（`rooms` / `highest_single_pasture_capacity` / `vegetables_in_fields` / `fenced_stables` / `total_vegetables` / `pastures`）, `points`, `tied_share: true`, `require_positive`（`true` なら全員0のとき0点、`false` なら全員0でも全員得点）。**全プレイヤー**で指標を比較し、最多のプレイヤー全員にボーナス点を付与（B136/C136、および D135/D136/E135/E136 の設計基盤）。 |
+
+### エンジン実装状態（Rust）
+- `CardEffect::OnPlayGainByUnstartedRounds`（`14 - round` の単一最高段階取得）および `CardEffect::AllPlayerEndGameBonus`（`AllPlayerScoreBonusRule`・`standings_with_cards` 配線）を共通基盤として実装。
+- **A136 / B136 / C135 / C136 / D135 / D136 / E135** の 7 枚を `bga_checked`・実装完了として適用（A136 は 3/6/9→木2/3/4、D135/D136/E135 の全員 0 個時は同数タイとして全員得点 `require_positive: false`、E135/E136 は 3〜4 人戦限定で確定）。
+- **E136** は `on_play` 任意形状「柵の建設（Build Fences）」アクション付与機構を別基盤タスクとして切り出すため `needs_resolution` として保留。

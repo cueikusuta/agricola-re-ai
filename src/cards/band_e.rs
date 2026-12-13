@@ -1,6 +1,6 @@
 //! E-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
+    AccumulationCountMode, AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition, CardEffect, CardKind,
     CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
@@ -618,6 +618,31 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 clay_amount: 1,
                 stone_amount: 2,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E135 ピクルス作り (Pickler): occupation, 3+ players (MinimumPlayers(3)).
+        // On play, gain 1/2/3/4 wood for 1/3/6/9+ unstarted rounds remaining
+        // (14 - round, non-cumulative). At end scoring, EACH player tied for
+        // the most total vegetables (fields + supply) gets 3 bonus points
+        // (all-zero tie awards 3 points to all players).
+        CardDefinition {
+            use_limit: None,
+            id: "E135".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainByUnstartedRounds {
+                    good: Good::Wood,
+                    thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostTotalVegetables(3),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
