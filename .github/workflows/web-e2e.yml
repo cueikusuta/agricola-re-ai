@@ -61,6 +61,7 @@ jobs:
             artifacts/
             /tmp/agricola-web-e2e.log
           if-no-files-found: ignore
+          retention-days: 3
 
       - name: Preserve BGA-reference tabletop screenshots
         if: always()
