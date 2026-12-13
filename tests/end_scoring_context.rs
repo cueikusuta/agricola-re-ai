@@ -188,6 +188,13 @@ fn c035_scores_from_authoritative_hands_across_play_paths_and_legacy_json() {
         "DUMMY_OCC_02".into(),
     ];
     game.cards.hands[1] = vec!["DUMMY_OCC_03".into(), "DUMMY_OCC_04".into()];
+    game.cards.undealt = game
+        .card_set
+        .definitions
+        .iter()
+        .map(|d| d.id.clone())
+        .filter(|id| !game.cards.hands[0].contains(id) && !game.cards.hands[1].contains(id))
+        .collect();
     game.public.players[0].supply.wood = 2;
 
     // Play C035 via public `cards::play` (which previously did not update `Player.hand_size`).
