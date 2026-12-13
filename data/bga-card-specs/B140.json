@@ -20,7 +20,7 @@
    {
     "url": "https://agricola.cloudfree.jp/?p=3117",
     "language": "ja",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-13",
     "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
    },
    {
@@ -28,6 +28,18 @@
     "language": "en",
     "checked_on": "2026-11-14",
     "note": "English list page row used to cross-check the card id and name"
+   },
+   {
+    "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+    "language": "en",
+    "checked_on": "2026-12-13",
+    "note": "Unofficial Compendium v4.1 B140 entry and glossary definition of goods and farmyard spaces"
+   },
+   {
+    "url": "http://playagricola.com/Agricola/Cards/index.php?id=8093",
+    "language": "en",
+    "checked_on": "2026-12-13",
+    "note": "PlayAgricola card DB history confirming update from farmyard to 1 of your farmyard spaces"
    }
   ]
  },
@@ -42,10 +54,13 @@
    "trigger": "after_work_phase",
    "conditions": [
     {
-     "predicate": "farmyard_goods_placed",
+     "predicate": "farmyard_goods_placed_this_phase",
      "params": {
       "min": 1,
-      "exclude": "animal_moves"
+      "exclude": [
+       "animal_moves",
+       "card_zones"
+      ]
      }
     }
    ],
@@ -64,7 +79,8 @@
    "duration": "permanent",
    "snapshot": "after_event",
    "order": 0,
-   "decision_owner": "none"
+   "decision_owner": "none",
+   "notes": "Rule semantics resolved: triggers at the end of each work phase if at least 1 new good (crop, building resource, animal, or food) from outside or supply was placed on one of the 15 farmyard spaces; excludes rearranging existing animals, non-good tiles/stables/fences, and goods placed on cards."
   }
  ],
  "post_play": {
@@ -73,17 +89,17 @@
  "review": {
   "status": "needs_resolution",
   "unresolved_fields": [
-   "effects.0.condition: the wiki requires at least 1 new good placed on a farmyard space (sowing, animals from outside, etc., excluding animal moves); no established predicate covers 'goods placed on farmyard this work phase' — modeled with a novel predicate name 'farmyard_goods_placed' and flagged"
+   "effects[0].conditions[0]: rule semantics are resolved (new good placed on one of the 15 farmyard spaces during the work phase, excluding animal moves, tiles/stables/fences, and card-local zones), but predicate farmyard_goods_placed_this_phase is only a V02 proposal and is not yet registered in the established vocabulary or implemented in the engine work-phase tracker."
   ],
   "test_case_ids": [
    "B140-sow",
+   "B140-new-animal",
    "B140-animal-move",
-   "B140-none",
-   "B140-timing-pending"
+   "B140-none"
   ],
-  "checked_by": "BGA wiki cross-check (JA and EN pages)",
-  "checked_on": "2026-11-14",
+  "checked_by": "primary source verification (Compendium v4.1, PlayAgricola id=8093, BGA wiki)",
+  "checked_on": "2026-12-13",
   "implementation_status": "not_started",
-  "notes": "Trigger after_work_phase (B117/E026). Condition gap flagged. Third-party BGA wiki check only; not official Lookout verification."
+  "notes": "Trigger after_work_phase (B117/E026). Rule semantics resolved via Compendium v4.1, PlayAgricola id=8093, and BGA wiki (?p=3117); retained as needs_resolution solely due to V02/B1 predicate and engine tracker gap (farmyard_goods_placed_this_phase)."
  }
 }

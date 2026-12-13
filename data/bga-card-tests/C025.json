@@ -6,29 +6,50 @@
       "id": "C025-normal",
       "scope": "effect_only",
       "setup": {
-        "oven": true
+        "oven": true,
+        "unplaced_persons_after": 0
       },
       "action": {
-        "use_space": "forest"
+        "use_space": "forest",
+        "is_last_action_of_work_phase": true
       },
       "expected": {
-        "bake_bread_granted": true
+        "bake_bread_granted": true,
+        "optional": true
       },
-      "notes": "Forest is an accumulation space; bake bread follows."
+      "notes": "Forest is an accumulation space used as the player's last action in the work phase; optional Bake Bread follows."
+    },
+    {
+      "id": "C025-not-last-action",
+      "scope": "effect_only",
+      "setup": {
+        "oven": true,
+        "unplaced_persons_after": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "is_last_action_of_work_phase": false
+      },
+      "expected": {
+        "bake_bread_granted": false
+      },
+      "notes": "Using an accumulation space when the player still has another person to place does not trigger Steam Machine."
     },
     {
       "id": "C025-non-accumulation",
       "scope": "effect_only",
       "setup": {
-        "oven": true
+        "oven": true,
+        "unplaced_persons_after": 0
       },
       "action": {
-        "use_space": "farmland"
+        "use_space": "farmland",
+        "is_last_action_of_work_phase": true
       },
       "expected": {
         "bake_bread_granted": false
       },
-      "notes": "Non-accumulation spaces do not grant the action."
+      "notes": "Non-accumulation spaces do not grant the action even as the last action."
     },
     {
       "id": "C025-points",
