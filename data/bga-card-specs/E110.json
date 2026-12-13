@@ -47,10 +47,12 @@
           "target": "card",
           "params": {
             "kind": "place_wood_on_card",
+            "good": "wood",
             "amount": 1,
             "source": "owner_supply",
             "irretrievable": true
-          }
+          },
+          "notes": "The wood leaves the owner's personal supply and can never be taken back."
         }
       ],
       "optional": true,
@@ -59,7 +61,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At the start of each harvest, you may place 1 wood from your supply on this card; the wood is irretrievable."
+      "notes": "At the start of each harvest the owner may place exactly 1 wood from the personal supply on this card."
     },
     {
       "trigger": "harvest_feeding",
@@ -75,7 +77,8 @@
               "args": [
                 "wood_on_card"
               ]
-            }
+            },
+            "source": "supply"
           }
         }
       ],
@@ -85,17 +88,15 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "In each feeding phase, gain 1 food for each wood on this card (wood_on_card count source, cf. E038)."
+      "notes": "In each feeding phase the owner gains 1 food per wood on this card (count source wood_on_card, as E038)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.kind=other: 'place_wood_on_card' with an explicit amount and an owner-supply source has no vocabulary precedent (place_up_to_two_wood_on_card is fixed at 'up to 2' with an unspecified source; stack_goods_on_card's goods source is undefined, cf. E027); the irretrievable nature of the placed wood also needs engine support"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E110-place-wood-at-harvest-start",
       "E110-decline-placement",
@@ -103,8 +104,8 @@
       "E110-wood-remains-on-card"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-30",
+    "checked_on": "2026-12-05",
     "implementation_status": "not_started",
-    "notes": "At the start of each harvest, may place 1 wood from your supply on this card (irretrievable); in each feeding phase, gain 1 food per wood on this card. The feeding-phase trigger uses the dominant corpus spelling 'harvest_feeding' (16 specs, e.g. A062; C049 spells it 'harvest_feeding_phase'); the vocabulary doc lists neither. Stays in played area."
+    "notes": "Free cost; no prerequisite; 0 printed points. Encoded from the BGA wiki: at the start of each harvest the owner may place 1 wood from the personal supply on the card, that wood can never be taken back, and in each feeding phase the owner gains 1 food per wood on the card (count source wood_on_card, as E038). The irretrievable placement (place_wood_on_card) is new data; the engine does not implement it. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

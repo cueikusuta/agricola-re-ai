@@ -4,47 +4,77 @@
   "cases": [
     {
       "id": "E161-use",
-      "scope": "effect_only",
+      "scope": "legal_play",
       "setup": {
-        "card_space": "elder_baker"
+        "card_played": true,
+        "card_owner": 0,
+        "current_player": 0
       },
       "action": {
-        "use_space": "elder_baker"
+        "player": 0,
+        "use_space": "card:elder_baker"
       },
       "expected": {
-        "grain_delta": 3
-      }
+        "owner_grain_delta": 3,
+        "space_used": true
+      },
+      "notes": "Using the private space gains 3 grain."
+    },
+    {
+      "id": "E161-other-player-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": true,
+        "card_owner": 0,
+        "current_player": 1
+      },
+      "action": {
+        "player": 1,
+        "use_space": "card:elder_baker"
+      },
+      "expected": {
+        "action_rejected": true,
+        "owner_grain_delta": 0
+      },
+      "notes": "The space is owner-only; another player cannot use it."
     },
     {
       "id": "E161-stone-oven-via-minor",
-      "scope": "effect_only",
+      "scope": "legal_play",
       "setup": {
-        "stone": 3,
-        "clay": 1
+        "card_played": true,
+        "major_improvement": "stone_oven",
+        "clay": 2,
+        "stone": 3
       },
       "action": {
-        "take_action": "minor_improvement",
-        "build": "stone_oven"
+        "use_space": "minor_improvement",
+        "build_major": "stone_oven"
       },
       "expected": {
-        "build_allowed": true
-      }
+        "action_allowed": true,
+        "major_improvement_delta": 1
+      },
+      "notes": "The Stone Oven may be built on a Minor Improvement action."
     },
     {
       "id": "E161-other-major",
-      "scope": "effect_only",
+      "scope": "legal_play",
       "setup": {
-        "stone": 3,
-        "clay": 1
+        "card_played": true,
+        "major_improvement": "well",
+        "wood": 3,
+        "stone": 3
       },
       "action": {
-        "take_action": "minor_improvement",
-        "build": "clay_oven"
+        "use_space": "minor_improvement",
+        "build_major": "well"
       },
       "expected": {
-        "build_allowed": false
+        "action_rejected": true,
+        "major_improvement_delta": 0
       },
-      "notes": "Only the Stone Oven may be built via a Minor Improvement action"
+      "notes": "Only the Stone Oven is allowed this way; other major improvements stay illegal."
     }
   ]
 }

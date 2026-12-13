@@ -3,53 +3,91 @@
   "card_id": "D116",
   "cases": [
     {
-      "id": "D116-accumulate-wood",
-      "scope": "effect_only",
-      "setup": {
-        "round": 1,
-        "card_wood": 0
-      },
-      "action": {
-        "trigger": "round_start",
-        "round": 2
-      },
-      "expected": {
-        "card_wood": 1,
-        "notes": "Personal accumulation space adds 1 wood per round"
-      }
-    },
-    {
       "id": "D116-quarry-revealed-discard",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "card_wood": 4,
-        "quarry_revealed": true
+        "quarry_revealed": "western_quarry"
       },
       "action": {
         "trigger": "stone_accumulation_space_revealed"
       },
       "expected": {
         "card_wood": 0,
-        "wood_discarded": 4,
-        "notes": "Quarry revealed, all wood on card discarded"
-      }
+        "wood_discarded": 4
+      },
+      "notes": "Revealing a Quarry discards every wood on the card before the new stock is placed."
+    },
+    {
+      "id": "D116-discard-when-empty",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_wood": 0,
+        "quarry_revealed": "eastern_quarry"
+      },
+      "action": {
+        "trigger": "stone_accumulation_space_revealed"
+      },
+      "expected": {
+        "card_wood": 0,
+        "wood_discarded": 0
+      },
+      "notes": "Discarding an empty card is a no-op, not an error."
+    },
+    {
+      "id": "D116-both-quarries",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_wood": 3
+      },
+      "action": {
+        "reveal_quarries": [
+          "western_quarry",
+          "eastern_quarry"
+        ]
+      },
+      "expected": {
+        "card_wood": 0,
+        "discard_events": 2
+      },
+      "notes": "Both quarry reveals discard; a second reveal with an already empty card is a no-op."
+    },
+    {
+      "id": "D116-accumulate-wood",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 1,
+        "card_wood": 0
+      },
+      "action": {
+        "start_round": 2
+      },
+      "expected": {
+        "review_status": "needs_resolution"
+      },
+      "notes": "Held open: whether the card is a stock that grows by itself (+1 wood each round) or an owner-only space used with a worker is not decided (see review.unresolved_fields). The contract records the open question instead of guessing."
     },
     {
       "id": "D116-owner-only-access",
       "scope": "legal_play",
       "setup": {
-        "player_count": 2,
-        "round": 2,
-        "accumulation_spaces": {"wood_1_D116": 1}
+        "card_played": true,
+        "card_owner": 0,
+        "current_player": 1,
+        "card_wood": 2
       },
       "action": {
-        "player": "other",
-        "use_space": "wood_1_D116"
+        "player": 1,
+        "use_space": "card:tree_inspector"
       },
       "expected": {
-        "action_rejected": true,
-        "notes": "Personal accumulation space only usable by owner"
-      }
+        "review_status": "needs_resolution"
+      },
+      "notes": "Held open together with the accumulation identity: if the card is an action space, a non-owner must be rejected; if it is a private stock, there is no space to use at all."
     }
   ]
 }

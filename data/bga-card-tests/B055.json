@@ -6,19 +6,25 @@
       "id": "B055-normal",
       "scope": "effect_only",
       "setup": {
-        "food_on_card": 3
+        "card_played": false,
+        "owner_food": 0,
+        "food_on_card": 0
       },
       "action": {
         "play": "B055"
       },
       "expected": {
-        "food_on_card": 3
-      }
+        "card_played": true,
+        "food_on_card": 3,
+        "owner_food_delta": 0
+      },
+      "notes": "On play 3 food go from the general supply onto the card; the owner's own food is untouched."
     },
     {
       "id": "B055-wood",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "food_on_card": 3
       },
       "action": {
@@ -26,21 +32,119 @@
       },
       "expected": {
         "food_on_card": 2,
-        "food_delta": 1
-      }
+        "owner_food_delta": 1
+      },
+      "notes": "Each use of a wood accumulation space (forest / copse / grove) takes 1 food off the card."
+    },
+    {
+      "id": "B055-copse",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food_on_card": 3
+      },
+      "action": {
+        "use_space": "copse"
+      },
+      "expected": {
+        "food_on_card": 2,
+        "owner_food_delta": 1
+      },
+      "notes": "Copse is a wood accumulation space too, so it triggers the same take."
+    },
+    {
+      "id": "B055-non-wood-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food_on_card": 3
+      },
+      "action": {
+        "use_space": "clay_pit"
+      },
+      "expected": {
+        "food_on_card": 3,
+        "owner_food_delta": 0
+      },
+      "notes": "A non-wood accumulation space gives nothing off the card."
+    },
+    {
+      "id": "B055-empty-card",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food_on_card": 0
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "food_on_card": 0,
+        "owner_food_delta": 0
+      },
+      "notes": "Lower boundary: an empty card yields 0 food and never goes negative."
     },
     {
       "id": "B055-renovate",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "food_on_card": 1
       },
       "action": {
-        "renovate": true
+        "renovate": "clay"
       },
       "expected": {
         "food_on_card": 3
-      }
+      },
+      "notes": "Renovation tops the card up to 3 food, not +3."
+    },
+    {
+      "id": "B055-renovate-full",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food_on_card": 3
+      },
+      "action": {
+        "renovate": "clay"
+      },
+      "expected": {
+        "food_on_card": 3
+      },
+      "notes": "Upper boundary: a card already holding 3 never stocks more."
+    },
+    {
+      "id": "B055-renovate-empty",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food_on_card": 0
+      },
+      "action": {
+        "renovate": "clay"
+      },
+      "expected": {
+        "food_on_card": 3
+      },
+      "notes": "An exhausted card is refilled to the full 3."
+    },
+    {
+      "id": "B055-exhausted-then-renovate",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "food_on_card": 1
+      },
+      "action": {
+        "use_space": "forest",
+        "then_renovate": "clay"
+      },
+      "expected": {
+        "food_on_card": 3,
+        "owner_food_delta": 1
+      },
+      "notes": "Using the card down to 0 and then renovating still refills to 3."
     }
   ]
 }

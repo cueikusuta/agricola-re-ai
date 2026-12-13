@@ -51,11 +51,13 @@
       "steps": [
         {
           "operation": "other",
-          "target": "owner",
+          "target": "card",
           "params": {
             "kind": "place_food_on_card",
+            "good": "food",
             "amount": 3
-          }
+          },
+          "notes": "3 food from the general supply go onto this card; the card never holds more than 3."
         }
       ],
       "optional": false,
@@ -87,7 +89,8 @@
             "good": "food",
             "amount": 1,
             "source": "card"
-          }
+          },
+          "notes": "1 food moves from this card to the owner. Taking from an empty card yields 0, never a negative stock."
         }
       ],
       "optional": false,
@@ -96,7 +99,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use a wood accumulation space, gain 1 food from this card."
+      "notes": "Each use of a wood accumulation space (forest / copse / grove) takes 1 food off this card. Same encoding as B048."
     },
     {
       "trigger": "after_renovation",
@@ -107,8 +110,10 @@
           "target": "card",
           "params": {
             "kind": "restock_food_on_card",
+            "good": "food",
             "refill_to": 3
-          }
+          },
+          "notes": "Top up to exactly 3 from the general supply: an empty card gains 3, a card with 1 gains 2, a card already at 3 gains nothing."
         }
       ],
       "optional": false,
@@ -117,25 +122,23 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each renovation restocks this card to 3 food."
+      "notes": "Each renovation restocks this card to 3 food (top-up to the cap, not +3)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.2.restock: 'restock_food_on_card' kind has no established encoding; modeled provisionally"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B055-normal",
       "B055-wood",
       "B055-renovate"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-05",
     "implementation_status": "not_started",
-    "notes": "Free cost; prereq 2 occupations. Place 3 food on card; each wood accumulation space use takes 1 food from card; each renovation refills card to 3 food. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "notes": "Free cost; prerequisite 2 occupations; 0 printed points. The BGA wiki wording is fully encoded: on play put 3 food on the card, each use of a wood accumulation space (forest / copse / grove) takes 1 food off it, each renovation restocks it to 3. Boundary cases (empty card yields 0, a full card never exceeds 3) are pinned in data/bga-card-tests/B055.json. Engine card storage is a separate work item and this data-only PR does not change src/. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

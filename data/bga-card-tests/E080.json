@@ -6,45 +6,75 @@
       "id": "E080-sow-stone",
       "scope": "effect_only",
       "setup": {
-        "stone_in_supply": 9
+        "card_played": true,
+        "owner_stone": 1
       },
       "action": {
-        "play": "E080",
-        "sow": "stone_as_vegetables"
+        "sow": [
+          {
+            "cell": "card:E080",
+            "crop": "stone"
+          }
+        ]
       },
       "expected": {
-        "planted_on_card": "stone",
-        "planting_capacity": 3
+        "card_field_stone": 2,
+        "owner_stone_delta": -1
       },
-      "notes": "Stone is sown on this card as if it were 3 fields."
+      "notes": "1 stone sows 2: the card behaves as 3 fields with the vegetable amount (2 per field)."
     },
     {
       "id": "E080-counts-as-one-field",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true
+      },
       "action": {
-        "play": "E080",
-        "count": "fields"
+        "count_fields": [
+          "E080"
+        ]
       },
       "expected": {
-        "field_count_contribution": 1
+        "field_count": 1,
+        "planting_field_count": 3
       },
-      "notes": "The card counts as exactly 1 field for field-count purposes."
+      "notes": "The card counts as 1 field while planting as 3."
     },
     {
       "id": "E080-harvest-stone",
       "scope": "effect_only",
       "setup": {
-        "stone_on_card": 3
+        "card_played": true,
+        "card_field_stone": 4
       },
       "action": {
-        "play": "E080",
-        "harvest": "stone_as_vegetables"
+        "harvest": true
       },
       "expected": {
-        "harvested_stone": 3
+        "owner_stone_delta": 3,
+        "card_field_stone": 1
       },
-      "notes": "Stone on this card is harvested as vegetables would be."
+      "notes": "Harvest takes 1 stone per planting field (3) and leaves the remainder, like vegetables."
+    },
+    {
+      "id": "E080-grain-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": true,
+        "owner_grain": 1
+      },
+      "action": {
+        "sow": [
+          {
+            "cell": "card:E080",
+            "crop": "grain"
+          }
+        ]
+      },
+      "expected": {
+        "action_rejected": true
+      },
+      "notes": "Only stone may be planted on this card."
     }
   ]
 }

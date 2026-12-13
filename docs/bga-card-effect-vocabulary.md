@@ -684,3 +684,41 @@
 - 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
 - **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
+
+## 2026-12-11追補：カード付属ゾーン（保管・畑化・アクションスペース）の語彙（V07/V13/V14 系）
+
+本節は `B055` / `C070` / `D075` / `E070` / `E072` / `E080` / `E110` / `E161` の仕様確定と同時に
+追加した語彙である。**本節の追記はデータ契約の定義であり、Rust エンジンでの実装完了を意味しない**
+（各カードの `review.implementation_status` は全件 `not_started` のまま、`src/` は本追補では変更しない）。
+`D116` は蓄積スペースの身分が未決のため `needs_resolution` を維持し、確定した破棄規則だけを符号化している。
+
+### 追加 `trigger`
+
+| trigger | 意味・参照時点 | 使用カード |
+|---|---|---|
+| `harvest_feeding` | 各収穫の食料供給（給餌）フェイズ。`snapshot` は `live_state`（支払い前の手元を参照）。既存17枚と同じ綴り（`harvest_feeding_phase` は使わない） | `E110` |
+| `when_last_crop_removed_from_card` | 当該カード上の最後の小麦または最後の野菜が**取り除かれた**とき（収穫に限らない）。収穫時は `harvest_field_phase` と併用し、`snapshot=after_event` | `E070` |
+
+### 追加 `operation: other` の `kind`
+
+| kind | params | 意味・契約 | 使用カード |
+|---|---|---|---|
+| `place_food_on_card` | `good`, `amount` | 一般供給からカード上へ食料を置く（既存 `B048` と同綴り）。上限3枚の管理はカード側契約 | `B055` |
+| `restock_food_on_card` | `good`, `refill_to` | カード上の食料を `refill_to` まで**補充**する。超過補充はしない（満杯時に増えない）。上限到達後の再補充は無変化 | `B055` |
+| `place_wood_on_card` | `good`, `amount`, `source`, `irretrievable` | 指定 `source`（`owner_supply`）からカード上へ置く。`irretrievable: true` は取り出し禁止を表す。供給が無い場合は配置自体が不成立（拒否） | `E110` |
+| `card_as_field` | `counts_as_fields`, `plants_as_fields`, `allowed_crops`, `sow_harvest_like`, `is_farmyard_tile` | カード自体を畑として登録する。`counts_as_fields` は得点・畑数、`plants_as_fields` は播種・収穫時の畑数換算、`allowed_crops` は植えられる作物、`sow_harvest_like` は播種・収穫レートの参照先（`grain` / `vegetable` / `normal`）、`is_farmyard_tile: false` は耕作隣接判定に含めないことを表す。既存 `count_as_field` の上位互換 | `C070` `D075` `E070` `E072` `E080` |
+| `resow_opposite_crop_on_card` | `removed_goods`, `resow`, `source` | `removed_goods` のいずれかがカードから尽きたとき、`resow: opposite_of_removed_good` の作物を `source` から即座に1つ播く。任意効果（`optional: true`, `decision_owner: owner`） | `E070` |
+| `grant_virtual_action_space` | `space_id`, `access`, `fee_to_owner`（任意）, `payload`, `rounds`（任意）, `activation`（任意） | カード自体をアクションスペースにする統合 kind。`docs/vocab-design/virtual-action-spaces.md` §7.1 の設計案を正本とし、暫定 kind `grant_private_action_space` / `grant_public_action_space` は新規仕様で使わない。`space_id` は英小文字 snake_case の安定 ID | `E161` |
+| `grant_personal_accumulation_space` | `space_id`, `visibility`, `good`, `amount_per_round` | 所有者専用の累積置き場を登録する（労働配置を伴わない置き場）。身分が未決のカードは `needs_resolution` を維持し、本 kind を確定符号化に使わない | （`D116` は未使用・保留） |
+
+### 追加 `predicate`
+
+| predicate | params | 意味 | 使用カード |
+|---|---|---|---|
+| `harvested_this_card_at_least` | `n` | 当該収穫の畑フェイズで、このカード（カード畑）から `n` 個以上の品物を収穫した。収穫量が閾値を超えても効果量は増えない | `C070` `E072` |
+
+### 運用上の注意
+
+- 「カード畑」は農場グリッドのタイルではないため、`is_farmyard_tile: false` のカードは新規畑の耕作隣接判定に使わない（`Player::fields()` 相当の枚数・播種・収穫には算入する）。
+- `card_as_field` の `allowed_crops` は BGA Wiki の記述のみを写す。原典が作物を限定しない場合は `["any"]` とし、推測で絞らない。
+- `B055` の補充は「+3」ではなく「3 まで補充」である。満杯時の再補充が無変化であることをテスト契約に固定する。

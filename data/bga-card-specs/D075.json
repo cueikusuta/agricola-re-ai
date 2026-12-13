@@ -59,10 +59,15 @@
           "operation": "other",
           "target": "board",
           "params": {
-            "kind": "count_as_field",
-            "amount": 2,
-            "crop_type": "wood",
-            "sow_harvest_like": "grain"
+            "kind": "card_as_field",
+            "counts_as_fields": 1,
+            "plants_as_fields": 2,
+            "allowed_crops": [
+              "wood"
+            ],
+            "sow_harvest_like": "grain",
+            "is_farmyard_tile": false,
+            "notes": "Counts as 1 field; wood is planted as if the card were 2 fields and follows the grain amounts (3 wood per planting field, 1 wood per field at harvest)."
           }
         }
       ],
@@ -71,7 +76,8 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Sowing and harvesting use the grain amounts; the card counts as 1 field for scoring, not 2."
     }
   ],
   "post_play": {
@@ -79,20 +85,16 @@
     "notes": "カード畑: counts as a field for wood, sown/harvested like grain"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params: count_as_field with crop_type='wood' and sow_harvest_like='grain' needs vocabulary confirmation",
-      "effects[0].steps[0].params.amount: '2' means counts as 2 fields for wood capacity - needs formal definition",
-      "post_play.destination: 'played_area' for card field vs 'left_neighbor_hand' for rotating improvement needs rule confirmation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D075-sow-wood-harvest-wood",
       "D075-counts-as-2-fields",
       "D075-sow-like-grain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-05",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 food. Prereq: at least 1 occupation. Printed points: 1. Effect: This card is a field that counts as 2 fields for wood. Wood is sown and harvested like grain. Stage 2: card field. Stays in play area as ongoing field."
+    "notes": "Cost 1 food; prerequisite 1 occupation; 1 printed point. Encoded from the BGA wiki: the card counts as 1 field, wood may be planted on it as if it were 2 fields, and that wood is sown and harvested like grain. The earlier count_as_field amount=2 step recorded the planting count as if it were the field count; it is replaced by card_as_field with counts_as_fields=1 and plants_as_fields=2. The engine does not implement card fields yet. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }
