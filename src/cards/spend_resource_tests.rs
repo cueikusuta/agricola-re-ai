@@ -48,11 +48,11 @@ fn game_with_card(players: usize, card_id: &str) -> (Game, usize) {
     }
     let set = CardSet { definitions };
     let mut hands = vec![vec![]; players];
-    for p in 0..players {
+    for (p, hand) in hands.iter_mut().enumerate().take(players) {
         for j in 0..7 {
             let idx = p * 7 + j;
-            hands[p].push(format!("PAD_OCC_{idx}"));
-            hands[p].push(format!("PAD_MIN_{idx}"));
+            hand.push(format!("PAD_OCC_{idx}"));
+            hand.push(format!("PAD_MIN_{idx}"));
         }
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
