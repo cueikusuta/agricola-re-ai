@@ -18,7 +18,7 @@
       "expected": {
         "play_allowed": true,
         "before_stone_renovation_gain": {
-          "brick": 2,
+          "clay": 2,
           "reed": 1
         },
         "room_build_action_available": true,

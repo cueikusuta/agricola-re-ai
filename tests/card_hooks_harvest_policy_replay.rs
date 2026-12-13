@@ -424,6 +424,7 @@ fn harvest_feeding_exchange_and_breeding_preview_consistency_replays() {
     game.apply(Action {
         space: Space::SheepMarket,
         detail: Detail::Animals(AnimalPlan {
+            to_cards: vec![],
             animal: Animal::Sheep,
             to_pastures: vec![(0, sheep_avail)],
             to_stables: vec![],
@@ -524,6 +525,7 @@ fn a118_wood_buy_reduces_food_and_keeps_breeding_preview_consistent() {
     game.apply(Action {
         space: Space::SheepMarket,
         detail: Detail::Animals(AnimalPlan {
+            to_cards: vec![],
             animal: Animal::Sheep,
             to_pastures: vec![(0, 2)],
             to_stables: vec![],
@@ -657,6 +659,7 @@ fn full_natural_sequence_onplay_workphaseend_harvest_convert_bake_breed_replays(
     game.apply(Action {
         space: Space::SheepMarket,
         detail: Detail::Animals(AnimalPlan {
+            to_cards: vec![],
             animal: Animal::Sheep,
             to_pastures: vec![(0, 2)],
             to_stables: vec![],
@@ -725,6 +728,7 @@ fn full_natural_sequence_onplay_workphaseend_harvest_convert_bake_breed_replays(
         space: Space::GrainUtilization,
         detail: Detail::SowDetailed {
             plantings: vec![Plant {
+                extra: false,
                 cell: 2,
                 crop: Crop::Grain,
             }],

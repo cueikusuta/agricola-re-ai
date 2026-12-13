@@ -36,7 +36,41 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "1 木,4 レンガ/2 石"
+    "alternative_cost_notes": "1 木,4 レンガ/2 石",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "all_of",
+          "items": [
+            {
+              "type": "item",
+              "item": {
+                "kind": "good",
+                "good": "wood",
+                "amount": 1
+              }
+            },
+            {
+              "type": "item",
+              "item": {
+                "kind": "good",
+                "good": "clay",
+                "amount": 4
+              }
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "stone",
+            "amount": 2
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {

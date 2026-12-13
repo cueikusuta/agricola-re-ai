@@ -36,7 +36,28 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "2 飯/1 小麦"
+    "alternative_cost_notes": "2 飯/1 小麦",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "food",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "grain",
+            "amount": 1
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {

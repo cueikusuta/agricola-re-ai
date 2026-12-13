@@ -108,17 +108,21 @@ fn a025_first_non_accum_space_multi_turn_sequence() {
         s.must_apply(Space::ClayPit, Detail::None);
         // P1 cannot enter GrainSeeds (not the 1st non-accum space)
         assert!(s.apply(Space::GrainSeeds, Detail::None).is_err());
-        // P1 owns DayLaborer itself -> printed A025 allows self-share on the 1st non-accum space
-        s.must_apply(Space::DayLaborer, Detail::None);
+        // P1 owns DayLaborer itself -> A025 does NOT allow self-share: the
+        // space must be occupied by exactly one OTHER player (merge #811:
+        // main's official-text semantics, see the grow_with_minor
+        // `a025_bassinet_self_share_rejected` regression). The attempt is
+        // rejected and the ability is not consumed.
+        assert!(s.apply(Space::DayLaborer, Detail::None).is_err());
         assert_eq!(
             *s.game
                 .public
                 .space_occupants
                 .get(&Space::DayLaborer)
                 .unwrap(),
-            2
+            1
         );
-        assert!(s.player(1).bassinet_first_occupied_used);
+        assert!(!s.player(1).bassinet_first_occupied_used);
     }
 
     // P0 takes DayLaborer first -> P1 (with A025) CAN share DayLaborer; then P2 (with A025? no, crowded!)
@@ -1130,6 +1134,7 @@ fn a119_all_four_spaces_and_non_matching() {
             Space::GrainUtilization,
             Detail::Sow {
                 plantings: vec![Plant {
+                    extra: false,
                     cell: 2,
                     crop: Crop::Grain,
                 }],

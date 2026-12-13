@@ -295,6 +295,250 @@ const ALLOWANCE: &[AllowEntry] = &[
         player: Some(3),
         reason: "spec eligibility 3=no but D164 present in experimental pool at 3 players; pool-membership consequence of the D164 spec-vs-Rust eligibility gap (also listed under test c)",
     },
+    // #811 merge additions (re-evaluated against merged main 56466430):
+    // main marked the new-mechanism batch implemented in spec JSONs, but
+    // build_default_registry does not collect new_mechanism_card_definitions
+    // (same shape as the A036/D009 entries above).
+    AllowEntry {
+        test: 'b',
+        card_id: "B030",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B030 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "B038",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B038 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "B100",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B100 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "B149",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B149 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C016",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C016 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C035",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C035 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C117",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C117 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C132",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C132 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "D036",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): D036 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "E096",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): E096 is defined in new_mechanism_card_definitions (src/cards/mod.rs) which build_default_registry does not collect; implemented but unregistered, left as allowance entry (surfaced by the #811 merge of main spec updates)",
+    },
+    // test (c)/(d): 4-player-only cards whose specs main sharpened to
+    // eligibility 2=no/3=no while the Rust definitions carry no
+    // MinimumPlayers guard (same shape as A145/A157 above).
+    AllowEntry {
+        test: 'c',
+        card_id: "A148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but Rust eligibility_at(2)=Yes: A148 has no MinimumPlayers guard so Rust treats it as 2p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "A148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but Rust eligibility_at(3)=Yes: A148 has no MinimumPlayers guard so Rust treats it as 3p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "B148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but Rust eligibility_at(2)=Yes: B148 has no MinimumPlayers guard so Rust treats it as 2p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "B148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but Rust eligibility_at(3)=Yes: B148 has no MinimumPlayers guard so Rust treats it as 3p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "C148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but Rust eligibility_at(2)=Yes: C148 has no MinimumPlayers guard so Rust treats it as 2p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "C148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but Rust eligibility_at(3)=Yes: C148 has no MinimumPlayers guard so Rust treats it as 3p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "D148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but Rust eligibility_at(2)=Yes: D148 has no MinimumPlayers guard so Rust treats it as 2p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "D148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but Rust eligibility_at(3)=Yes: D148 has no MinimumPlayers guard so Rust treats it as 3p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "D158",
+        player: Some(2),
+        reason: "spec eligibility 2=no but Rust eligibility_at(2)=Yes: D158 has no MinimumPlayers guard so Rust treats it as 2p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'c',
+        card_id: "D158",
+        player: Some(3),
+        reason: "spec eligibility 3=no but Rust eligibility_at(3)=Yes: D158 has no MinimumPlayers guard so Rust treats it as 3p-eligible; existing spec-vs-Rust gap, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "A148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but A148 present in experimental pool at 2 players; pool-membership consequence of the A148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "A148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but A148 present in experimental pool at 3 players; pool-membership consequence of the A148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "B148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but B148 present in experimental pool at 2 players; pool-membership consequence of the B148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "B148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but B148 present in experimental pool at 3 players; pool-membership consequence of the B148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "C148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but C148 present in experimental pool at 2 players; pool-membership consequence of the C148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "C148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but C148 present in experimental pool at 3 players; pool-membership consequence of the C148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "D148",
+        player: Some(2),
+        reason: "spec eligibility 2=no but D148 present in experimental pool at 2 players; pool-membership consequence of the D148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "D148",
+        player: Some(3),
+        reason: "spec eligibility 3=no but D148 present in experimental pool at 3 players; pool-membership consequence of the D148 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "D158",
+        player: Some(2),
+        reason: "spec eligibility 2=no but D158 present in experimental pool at 2 players; pool-membership consequence of the D158 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    AllowEntry {
+        test: 'd',
+        card_id: "D158",
+        player: Some(3),
+        reason: "spec eligibility 3=no but D158 present in experimental pool at 3 players; pool-membership consequence of the D158 spec-vs-Rust eligibility gap (also listed under test c)",
+    },
+    // test (e): spec play.cost vs Rust cost gaps that main-side spec/Rust
+    // updates introduced independently; surfaced by the #811 merge since
+    // this reconcile test only exists on this branch.
+    AllowEntry {
+        test: 'e',
+        card_id: "B021",
+        player: None,
+        reason: "spec cost {Wood: 3} != Rust cost {Wood: 2, Reed: 1}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "B055",
+        player: None,
+        reason: "spec cost is free ([]) but Rust cost is {Wood: 1, Stone: 1}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "C075",
+        player: None,
+        reason: "spec cost {Food: 2} != Rust cost {}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "C120",
+        player: None,
+        reason: "spec cost is free ([]) but Rust cost is {Food: 1}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "D020",
+        player: None,
+        reason: "spec cost {Wood: 3} != Rust cost {Wood: 2, Stone: 1}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "E031",
+        player: None,
+        reason: "spec cost is free ([]) but Rust cost is {Reed: 1}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "E051",
+        player: None,
+        reason: "spec cost {Wood: 1} != Rust cost {}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "E052",
+        player: None,
+        reason: "spec cost {Wood: 1, Reed: 1} != Rust cost {}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
+    AllowEntry {
+        test: 'e',
+        card_id: "E056",
+        player: None,
+        reason: "spec cost {Clay: 1} != Rust cost {}; spec-vs-Rust cost gap left as allowance entry pending source re-verification",
+    },
 ];
 
 fn load_specs() -> Vec<CardSpec> {

@@ -293,6 +293,7 @@ fn b054_on_play_and_after_sow_per_stable() {
             Space::GrainUtilization,
             Detail::Sow {
                 plantings: vec![Plant {
+                    extra: false,
                     cell: 2,
                     crop: Crop::Grain,
                 }],
@@ -314,6 +315,7 @@ fn b054_on_play_and_after_sow_per_stable() {
             Space::GrainUtilization,
             Detail::Sow {
                 plantings: vec![Plant {
+                    extra: false,
                     cell: 2,
                     crop: Crop::Grain,
                 }],
@@ -931,6 +933,7 @@ fn take_sheep_as_discard(s: &Scenario) -> Detail {
         .copied()
         .unwrap_or(0);
     Detail::Animals(AnimalPlan {
+        to_cards: vec![],
         animal: Animal::Sheep,
         to_pastures: vec![],
         to_stables: vec![],

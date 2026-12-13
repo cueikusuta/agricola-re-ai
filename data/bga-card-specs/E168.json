@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2585",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,7 +32,7 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
+        "checked_on": "2026-12-14",
         "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
@@ -46,34 +46,46 @@
   "effects": [
     {
       "trigger": "round_start",
-      "conditions": [
-        {
-          "predicate": "empty_room_count_at_least",
-          "params": {
-            "n": 1
-          }
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": {
-              "op": "custom",
-              "args": [
-                "empty_room_animal",
-                {
-                  "wood": "sheep",
-                  "clay": "wild_boar",
-                  "stone": "cattle"
-                }
-              ]
-            },
+            "good": "sheep",
             "amount": {
               "op": "custom",
               "args": [
-                "empty_room_count"
+                "count",
+                "empty_wood_rooms"
+              ]
+            }
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "boar",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "empty_clay_rooms"
+              ]
+            }
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "cattle",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "empty_stone_rooms"
               ]
             }
           }
@@ -82,26 +94,31 @@
       "optional": false,
       "frequency": "every_round",
       "duration": "permanent",
-      "snapshot": "before_event",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At the start of each round: 1 sheep per empty wooden room, 1 wild boar per empty clay room, 1 cattle per empty stone room. Every room in the house carries the house material, so exactly one animal type is granted per round; an empty room is a room without a family member (rooms - family). Overflow beyond the farmyard's capacity is discarded, as for any animal acquisition."
+      "notes": "At the start of each round: 1 sheep per unoccupied wood room, 1 wild boar per unoccupied clay room, 1 cattle per unoccupied stone room in the owner's house. Standard animal accommodation/cooking/discard rules apply."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0: 語彙・基盤不足（V02提案） — 材質別空き部屋カウント源（empty_wood_rooms / empty_clay_rooms / empty_stone_rooms）がエンジン未実装",
+      "effects.0: 基盤不足 — ラウンド開始時（GameState::start_round）に獲得した家畜の収容・調理・破棄を扱う PendingDecision チャネルが未実装",
+      "effects.0: 残論点 — カード由来の仮想部屋（例: 小部屋等）を「家の空き部屋」に含めるかの一次裁定は未確認（通常ルール上は農場ボードの家の部屋を対象とする。docs/rule-decisions.md 参照）"
+    ],
     "test_case_ids": [
-      "E168-wood-clay",
+      "E168-wood",
+      "E168-clay",
       "E168-stone",
       "E168-none"
     ],
-    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2585 + Compendium v4.1)",
-    "checked_on": "2026-12-07",
-    "implementation_status": "implemented",
-    "notes": "At the start of each round, for each room of your house with no family member in it: 1 sheep (wooden house), 1 wild boar (clay house) or 1 cattle (stone house). BGA eligibility is unrecorded (the card is never in the 2-player preset)."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "主効果解釈確定（Compendium v4.1 / BGA wiki ?p=2585）: 各ラウンド開始時、家の空き部屋（部屋数 − 家族数、0未満は0）の材質に応じて木=羊1・レンガ=猪1・石=牛1を空き部屋1つごとに得る。通常の家畜収容・調理・破棄規則に従う。残課題は V02 材質別空き部屋カウント源と round_start 家畜収容決定チャネルの基盤不足、およびカード由来仮想部屋の扱い。"
   }
 }

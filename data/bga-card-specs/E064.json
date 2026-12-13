@@ -103,9 +103,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'before_bake_bread' needs formal definition",
-      "exchange modifies bake bread action permanently while card is in play",
-      "cost: wiki '2 レンガ' (2 brick) vs ledger clay:2 - using ledger with alternative_cost_notes"
+      "effects (V01/V05 remaining)"
     ],
     "test_case_ids": [
       "E064-on-play-bake",
@@ -114,6 +112,6 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "V04 (exchange representation) resolved via cost_exchange; remaining gaps: V01/V05."
   }
 }

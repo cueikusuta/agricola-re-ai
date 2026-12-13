@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3257",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
@@ -66,7 +66,7 @@
                 "lessons_food",
                 {
                   "sheep": 0,
-                  "wild_boar": 1,
+                  "boar": 1,
                   "cattle": 2
                 }
               ]
@@ -83,7 +83,7 @@
                 "lessons_animal",
                 {
                   "sheep": "sheep",
-                  "wild_boar": "wild_boar",
+                  "boar": "boar",
                   "cattle": "cattle"
                 }
               ]

@@ -113,8 +113,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.prerequisites: the wiki requires returning the Clay Oven or Stone Oven major improvement; 'return an owned major improvement' has no established prerequisite predicate — encoded as has_improvement and flagged",
-      "effects.1.timing: the wiki allows building Clay Oven or Stone Oven before each Bake Bread action; a pre-action build window has no established trigger — modeled with after_worker_space on the bake_bread space and flagged"
+      "play.cost: the base ledger records clay:2 only while the wiki reports 2 clay + 1 stone / 4 clay; the confirmed resource cost stays open and play.cost_expr records the reported alternatives",
+      "play.prerequisites: returning the Clay Oven or Stone Oven major improvement is encoded as has_improvement and flagged",
+      "effects.1.timing: the wiki allows building Clay Oven or Stone Oven before each Bake Bread action; a pre-action build window has no established trigger - modeled with after_worker_space on the bake_bread space and flagged"
     ],
     "test_case_ids": [
       "C060-normal",

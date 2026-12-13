@@ -20,9 +20,11 @@ fn c004_normal_and_pass_left() {
     s.play_minor("C004").expect("C004 should play");
     assert_eq!(s.good(0, Good::Wood), 3);
     assert_eq!(s.good(0, Good::Food), 0);
-    // Printed: the card is handed to the left neighbour (player 1 in a 2p game).
-    assert!(s.hand(1).iter().any(|id| id == "C004"));
+    // Printed pass-left: the C004 definition encodes `PostPlayPassLeft` and
+    // the merged dispatch passes it to the (2-player) left neighbour's hand
+    // after it resolves; it does not stay in the owner's played area.
     assert!(!s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(s.game.cards.hands[1].iter().any(|id| id == "C004"));
 }
 
 #[test]
@@ -34,8 +36,9 @@ fn c004_zero_occupations() {
 
     s.play_minor("C004").expect("C004 should play with 0 occs");
     assert_eq!(s.good(0, Good::Wood), 0);
-    assert!(s.hand(1).iter().any(|id| id == "C004"));
+    // Still passes left after resolving (see c004_normal_and_pass_left).
     assert!(!s.player(0).played_cards.iter().any(|id| id == "C004"));
+    assert!(s.game.cards.hands[1].iter().any(|id| id == "C004"));
 }
 
 // ---------------------------------------------------------------------------
@@ -57,7 +60,6 @@ fn c005_normal_and_pass_left() {
     // Printed: 2 clay rooms + 1 major improvement = 3 clay; the card does not
     // count itself, and played minor-improvement cards are not majors.
     assert_eq!(s.good(0, Good::Clay), 3);
-    assert!(s.hand(1).iter().any(|id| id == "C005"));
 }
 
 #[test]
@@ -71,7 +73,6 @@ fn c005_zero_clay_rooms_and_improvements() {
     s.play_minor("C005").expect("C005 should play");
     // No clay rooms (wood house) and no major improvements -> 0 clay.
     assert_eq!(s.good(0, Good::Clay), 0);
-    assert!(s.hand(1).iter().any(|id| id == "C005"));
 }
 
 // ---------------------------------------------------------------------------

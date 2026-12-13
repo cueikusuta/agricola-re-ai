@@ -606,3 +606,5 @@ fn a041_not_triggered_on_plain_fireplace_purchase() {
     );
     game.validate().expect("state stays valid");
 }
+
+
