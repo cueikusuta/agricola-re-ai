@@ -278,6 +278,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
         CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
+        CardEffect::OnPlayStoreItem { .. }
+        | CardEffect::OnPlayRegisterVirtualField { .. }
+        | CardEffect::OnPlayRegisterCardActionSpace { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerTakeStored { .. }
+        | CardEffect::AfterRenovationRefillStored { .. }
+        | CardEffect::HarvestStartStoreItem { .. }
+        | CardEffect::HarvestFeedingGainPerStoredItem { .. } => TriggerPhase::After,
         // Card counter effects — phase depends on trigger
         CardEffect::OnPlayPlaceOnCard { .. } => TriggerPhase::Before,
         CardEffect::AfterWorkerPlaceOnCard { .. } => TriggerPhase::After,
@@ -1318,7 +1325,8 @@ fn handle_passive(
                 }),
             };
         }
-        crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+        crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+        | crate::cards::PassiveRule::AllowStoneOvenViaMinor => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,

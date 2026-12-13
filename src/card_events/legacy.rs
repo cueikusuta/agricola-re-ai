@@ -172,7 +172,8 @@ pub fn apply_on_play_effects_legacy(
                         }),
                     };
                 }
-                crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                | crate::cards::PassiveRule::AllowStoneOvenViaMinor => {}
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
