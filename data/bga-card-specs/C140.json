@@ -62,10 +62,10 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     },
     {
-      "trigger": "on_use_minor_improvement_space",
+      "trigger": "replace_action",
       "conditions": [],
       "steps": [
         {
@@ -81,10 +81,10 @@
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Ongoing optional substitution: whenever owner receives a Minor Improvement action (not limited to worker spaces), may take a Bake Bread action instead. Trigger token remains flagged in unresolved_fields pending V05 vocabulary alignment."
+      "notes": "Whenever the owner may take a Minor Improvement action (including actions granted by another card), the owner may take a Bake Bread action instead. The substitution is offered before the improvement/house-redevelopment decision, so skipping the improvement is not a prerequisite."
     }
   ],
   "post_play": {
@@ -93,16 +93,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.1.substitution: taking Bake Bread instead of the Minor Improvement action is an action-substitution mechanic with no established formalization (same class as B026 Agrarian Fences; see V05 replace_action)",
-      "effects.1.trigger: 'on_use_minor_improvement_space' is outside docs/bga-card-effect-vocabulary.md (sole occurrence across 840 specs) and narrower than the rule scope (applies to any Minor Improvement action, including card-granted actions)"
+      "effects[1].trigger: 'replace_action' is documented in the 2026-12-11 B5 V05 addendum of docs/bga-card-effect-vocabulary.md, awaiting engine action-substitution foundation (PR #681 review P1-4/P2-3, Issue #714)",
+      "engine: house redevelopment counts as a Minor Improvement action for this card only if the replacement is offered before the choice (BGA bug #111715); not implemented (PR #681 review P1-6)",
+      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
     ],
     "test_case_ids": [
       "C140-on-play",
-      "C140-substitution-pending"
+      "C140-substitute-bake-bread"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-05",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Summary: gain 1 grain when played; ongoing optional replacement of any Minor Improvement action with Bake Bread. Fixed effects[1].duration from instant to permanent and recorded the off-vocabulary/overly-narrow trigger token (PR #681 review follow-up; see Issue #714 / PR #716)."
+    "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715. The substitution foundation and the engine implementation stay open (PR #681 review P1-4/P1-6, Issue #714)."
   }
 }
