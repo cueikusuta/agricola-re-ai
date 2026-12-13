@@ -81,8 +81,8 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand",
-    "notes": "回る進歩: use once then pass to left neighbor"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
     "status": "needs_resolution",
@@ -99,6 +99,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 food. Prereq: at least 3 occupations. Effect: Whenever any player (including self) renovates to stone house, gain 1 clay per newly renovated room. Stage 2: any player renovation (overlap: ROOM). Passes to left neighbor."
+    "notes": "Cost: 1 food. Prereq: at least 3 occupations. Effect: Whenever any player (including self) renovates to stone house, gain 1 clay per newly renovated room. Stage 2: any player renovation (overlap: ROOM). Passes to left neighbor. post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }
