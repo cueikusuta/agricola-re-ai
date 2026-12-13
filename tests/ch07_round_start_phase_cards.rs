@@ -1,0 +1,459 @@
+//! Tests for ch07 第2章 the round-start / preparation-phase /
+//! work-phase-start trigger cards:
+//!
+//! - A076 わら粘土 (Cob) — work-phase-start optional exchange
+//! - A096 受注生産職人 (Task Artisan) — on-play wood + preparation-phase
+//!   stone-space reveal
+//! - B070 新規購入 (New Purchase) — crop purchase before harvest rounds
+//! - B089 馬手 (Groom) — on-play wood + stone-house round-start stable
+//! - B110 路面舗装工 (Pavior) — preparation-phase-end stone stock gain
+//! - B116 岸辺の林業者 (Shoreforester) — on-play wood + Reed Bank reed
+//! - C103 青果商 (Green Grocer) — round-start chosen exchange
+//! - E102 獲得者 (Acquirer) — round-start family-food purchase
+//!
+//! Every test drives the REAL engine round transition (`Game::start_round`),
+//! so the new `EventKind::RoundStart` handler wiring and the new
+//! `EventKind::WorkPhaseStart` dispatch site are both exercised end to end.
+//!
+//! Spec authorities: data/bga-card-specs/<ID>.json (review.status =
+//! bga_checked for all eight; needs_resolution cards of the same trigger
+//! family — C123/C157/C159/D048/E126/E168 — are deliberately NOT implemented
+//! here, see docs/round-start-phase-chapter.md).
+
+use agricola_re_ai::cards::{
+    card_set_for_game, verified_round_start_phase_cards, CardDefinition, CardEffect, CardKind,
+};
+use agricola_re_ai::model::{Config, Game, Good, House, RoundCard, Space};
+
+fn chapter_cards() -> Vec<CardDefinition> {
+    verified_round_start_phase_cards()
+}
+
+fn card(id: &str) -> CardDefinition {
+    chapter_cards()
+        .into_iter()
+        .find(|c| c.id == id)
+        .unwrap_or_else(|| panic!("{id} must be a chapter card"))
+}
+
+/// A 2-player game whose registry-backed set contains the chapter cards.
+fn game_2p(seed: u64) -> Game {
+    Game::with_cards(
+        Config {
+            players: 2,
+            seed,
+            additional_action_space_enabled: false,
+        },
+        card_set_for_game(2, true),
+    )
+    .expect("ch07 game setup")
+}
+
+/// Put `id` into `player`'s played area, mirroring a resolved play without
+/// running the whole play chain (ch06 test pattern).
+fn own(game: &mut Game, player: usize, id: &str) {
+    game.public.players[player]
+        .played_cards
+        .push(id.to_string());
+}
+
+/// Advance the round counter until `round` is reached, driving the real
+/// `start_round` (which opens the preparation phase and dispatches the
+/// round-start and work-phase-start triggers).
+fn advance_to(game: &mut Game, round: u8) {
+    while game.public.round < round {
+        game.start_round()
+            .unwrap_or_else(|e| panic!("start_round to {round}: {e}"));
+    }
+}
+
+#[test]
+fn definitions_match_the_checked_specs() {
+    let cards = chapter_cards();
+    let ids: Vec<&str> = cards.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        vec!["A076", "A096", "B070", "B089", "B110", "B116", "C103", "E102"],
+        "the chapter carries exactly the eight bga_checked cards"
+    );
+
+    // Identity, cost and points from the spec JSONs.
+    let a076 = card("A076");
+    assert_eq!(a076.kind, CardKind::MinorImprovement);
+    assert_eq!(a076.cost, vec![(Good::Food, 1)]);
+    assert_eq!(a076.points, 0);
+    for id in ["A096", "B089", "B110", "B116", "C103", "E102"] {
+        let definition = card(id);
+        assert_eq!(
+            definition.kind,
+            CardKind::Occupation,
+            "{id} is an occupation"
+        );
+        assert!(definition.cost.is_empty(), "{id} has no play cost");
+        assert_eq!(definition.points, 0, "{id} prints 0 points");
+    }
+    let b070 = card("B070");
+    assert_eq!(b070.kind, CardKind::MinorImprovement);
+    assert!(b070.cost.is_empty());
+
+    // Effect shapes.
+    assert!(matches!(
+        &a076.effects[..],
+        [CardEffect::WorkPhaseStartOptionalExchange { .. }]
+    ));
+    assert!(matches!(
+        &card("A096").effects[..],
+        [
+            CardEffect::OnPlayGain { .. },
+            CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
+        ]
+    ));
+    assert!(matches!(
+        &card("B070").effects[..],
+        [CardEffect::StartRoundBuyCropsIfHarvestRound { .. }]
+    ));
+    assert!(matches!(
+        &card("B089").effects[..],
+        [
+            CardEffect::OnPlayGain { .. },
+            CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        ]
+    ));
+    assert!(matches!(
+        &card("B110").effects[..],
+        [CardEffect::StartRoundGainIfStoneStock { .. }]
+    ));
+    assert!(matches!(
+        &card("B116").effects[..],
+        [
+            CardEffect::OnPlayGain { .. },
+            CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
+        ]
+    ));
+    assert!(matches!(
+        &card("C103").effects[..],
+        [CardEffect::StartRoundChooseExchange { .. }]
+    ));
+    assert!(matches!(
+        &card("E102").effects[..],
+        [CardEffect::StartRoundBuyGoodForFamilyFood { .. }]
+    ));
+}
+
+/// A076 わら粘土: at the start of each work phase, while the owner holds at
+/// least 1 clay, exactly 1 grain becomes 2 clay + 1 food. The exchange fires
+/// once per round (not once per dispatch site, and not on the round-start
+/// dispatch alone).
+#[test]
+fn a076_exchanges_grain_for_clay_and_food_at_work_phase_start() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "A076");
+
+    // Round 2: 1 clay + 1 grain in stock -> the exchange applies exactly once.
+    game.public.players[0].supply.clay = 1;
+    game.public.players[0].supply.grain = 1;
+    let (food_before, clay_before) = (
+        game.public.players[0].supply.food,
+        game.public.players[0].supply.clay,
+    );
+    game.start_round().expect("advance to round 2");
+    assert_eq!(game.public.players[0].supply.grain, 0, "the grain is paid");
+    assert_eq!(
+        game.public.players[0].supply.clay,
+        clay_before + 2,
+        "2 clay gained"
+    );
+    assert_eq!(
+        game.public.players[0].supply.food,
+        food_before + 1,
+        "1 food gained"
+    );
+
+    // Round 3: no grain left, so nothing is exchanged even though clay stands.
+    game.start_round().expect("advance to round 3");
+    assert_eq!(game.public.players[0].supply.grain, 0);
+    assert_eq!(
+        game.public.players[0].supply.clay,
+        clay_before + 2,
+        "nothing is exchanged without grain"
+    );
+    assert_eq!(game.public.players[0].supply.food, food_before + 1);
+
+    // Round 4: another grain with clay present -> exactly one more exchange.
+    game.public.players[0].supply.grain = 1;
+    game.start_round().expect("advance to round 4");
+    assert_eq!(game.public.players[0].supply.grain, 0);
+    assert_eq!(game.public.players[0].supply.clay, clay_before + 4);
+    assert_eq!(game.public.players[0].supply.food, food_before + 2);
+
+    // Round 5: clay but no grain -> nothing happens either.
+    game.public.players[0].supply.grain = 0;
+    game.start_round().expect("advance to round 5");
+    assert_eq!(game.public.players[0].supply.clay, clay_before + 4);
+    assert_eq!(game.public.players[0].supply.food, food_before + 2);
+    assert!(game.pending.is_none(), "A076 applies inline, no pause");
+}
+
+/// A096 受注生産職人: whenever a NEW stone accumulation space (Western or
+/// Eastern Quarry round card) is revealed in a preparation phase, the owner
+/// gains 1 wood. A round that reveals another card grants nothing.
+#[test]
+fn a096_grants_wood_when_a_stone_quarry_is_revealed() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "A096");
+
+    // Arrange the round deck so round 2 reveals a stone quarry.
+    game.hidden_round_deck.push(RoundCard::WesternQuarry);
+    let wood_before = game.public.players[0].supply.wood;
+    game.start_round().expect("advance to round 2");
+    assert_eq!(
+        game.public.revealed.last().copied(),
+        Some(RoundCard::WesternQuarry),
+        "round 2 reveals the Western Quarry"
+    );
+    assert_eq!(
+        game.public.players[0].supply.wood,
+        wood_before + 1,
+        "the new stone accumulation space grants 1 wood"
+    );
+
+    // A non-stone reveal grants nothing.
+    game.hidden_round_deck.push(RoundCard::Fencing);
+    let wood_now = game.public.players[0].supply.wood;
+    game.start_round().expect("advance to round 3");
+    assert_eq!(
+        game.public.players[0].supply.wood, wood_now,
+        "a fence round grants no wood"
+    );
+
+    // The Eastern Quarry also qualifies.
+    game.hidden_round_deck.push(RoundCard::EasternQuarry);
+    game.start_round().expect("advance to round 4");
+    assert_eq!(game.public.players[0].supply.wood, wood_now + 1);
+}
+
+/// B070 新規購入: before each round that ends with a harvest, buy up to 1
+/// grain (2 food) and 1 vegetable (4 food); non-harvest rounds grant nothing.
+#[test]
+fn b070_buys_crops_before_harvest_rounds_only() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "B070");
+
+    // Round 2 is not a harvest round: nothing happens.
+    game.public.players[0].supply.food = 6;
+    game.start_round().expect("advance to round 2");
+    assert_eq!(game.public.players[0].supply.food, 6);
+    assert_eq!(game.public.players[0].supply.grain, 0);
+    assert_eq!(game.public.players[0].supply.vegetable, 0);
+
+    // Drive to round 4, the first harvest round.
+    advance_to(&mut game, 4);
+    assert_eq!(game.public.players[0].supply.grain, 1, "2 food -> 1 grain");
+    assert_eq!(
+        game.public.players[0].supply.vegetable, 1,
+        "4 food -> 1 vegetable"
+    );
+    assert_eq!(
+        game.public.players[0].supply.food, 0,
+        "both offers are paid"
+    );
+
+    // Round 5 is not a harvest round.
+    game.public.players[0].supply.food = 6;
+    game.start_round().expect("advance to round 5");
+    assert_eq!(game.public.players[0].supply.food, 6);
+    assert_eq!(game.public.players[0].supply.grain, 1);
+    assert_eq!(game.public.players[0].supply.vegetable, 1);
+
+    // Round 7 (harvest): with 6 food both offers are affordable again. The
+    // card's bound is "at most 1 of each crop KIND per round", not once per
+    // game, so a second grain and a second vegetable are bought and all 6
+    // food is spent.
+    advance_to(&mut game, 7);
+    assert_eq!(
+        game.public.players[0].supply.grain, 2,
+        "one grain per harvest round"
+    );
+    assert_eq!(
+        game.public.players[0].supply.vegetable, 2,
+        "one vegetable per harvest round"
+    );
+    assert_eq!(
+        game.public.players[0].supply.food, 0,
+        "both offers are paid"
+    );
+
+    // Round 8 (non-harvest) with 6 food: no purchase at all.
+    game.public.players[0].supply.food = 6;
+    game.start_round().expect("advance to round 8");
+    assert_eq!(
+        game.public.players[0].supply.food, 6,
+        "no purchase off a harvest round"
+    );
+    assert_eq!(game.public.players[0].supply.grain, 2);
+    assert_eq!(game.public.players[0].supply.vegetable, 2);
+}
+
+/// B089 馬手: once the owner lives in a stone house, each round start builds
+/// exactly 1 stable for 1 wood (when a legal site exists); a wooden house
+/// grants no build.
+#[test]
+fn b089_builds_one_stable_per_round_in_a_stone_house() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "B089");
+
+    // Wooden house: no stable build even with wood available.
+    game.public.players[0].house = House::Wood;
+    game.public.players[0].supply.wood = 3;
+    game.start_round().expect("advance to round 2");
+    assert_eq!(game.public.players[0].occupied_stables(), 0);
+    assert_eq!(game.public.players[0].supply.wood, 3);
+
+    // Stone house with 3 wood: one stable is built for 1 wood.
+    game.public.players[0].house = House::Stone;
+    game.start_round().expect("advance to round 3");
+    assert_eq!(
+        game.public.players[0].occupied_stables(),
+        1,
+        "exactly 1 stable"
+    );
+    assert_eq!(game.public.players[0].supply.wood, 2, "1 wood paid");
+
+    // Next round another stable (the farm has sites), then the wood runs out.
+    game.start_round().expect("advance to round 4");
+    assert_eq!(game.public.players[0].occupied_stables(), 2);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    game.start_round().expect("advance to round 5");
+    assert_eq!(game.public.players[0].occupied_stables(), 3);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    game.start_round().expect("advance to round 6");
+    assert_eq!(
+        game.public.players[0].occupied_stables(),
+        3,
+        "no wood, no stable"
+    );
+}
+
+/// B110 路面舗装工: each preparation-phase end with 1+ stone in stock gains 1
+/// food; in round 14 the printed card grants 1 vegetable instead.
+#[test]
+fn b110_grants_food_with_stone_and_vegetable_in_round_14() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "B110");
+
+    // No stone: nothing.
+    game.public.players[0].supply.stone = 0;
+    let food = game.public.players[0].supply.food;
+    game.start_round().expect("advance to round 2");
+    assert_eq!(game.public.players[0].supply.food, food);
+
+    // With stone, every round start pays 1 food.
+    game.public.players[0].supply.stone = 2;
+    let food = game.public.players[0].supply.food;
+    game.start_round().expect("advance to round 3");
+    assert_eq!(game.public.players[0].supply.food, food + 1);
+
+    // Round 14: 1 vegetable instead of 1 food.
+    advance_to(&mut game, 13);
+    let veg = game.public.players[0].supply.vegetable;
+    let food = game.public.players[0].supply.food;
+    game.public.players[0].supply.stone = 2;
+    game.start_round().expect("advance to round 14");
+    assert_eq!(
+        game.public.players[0].supply.vegetable,
+        veg + 1,
+        "round 14 pays a vegetable"
+    );
+    assert_eq!(
+        game.public.players[0].supply.food, food,
+        "round 14 pays no food"
+    );
+}
+
+/// B116 岸辺の林業者: each preparation phase in which the Reed Bank was empty
+/// and received its reed gains 1 wood; a non-empty bank grants nothing.
+#[test]
+fn b116_grants_wood_when_the_reed_bank_was_empty() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "B116");
+
+    // Stand the Reed Bank empty: this round's refill places exactly 1 reed.
+    game.public.accumulations.insert(Space::ReedBank, 0);
+    let wood = game.public.players[0].supply.wood;
+    game.start_round().expect("advance to round 2");
+    assert_eq!(
+        game.public.accumulations.get(&Space::ReedBank).copied(),
+        Some(1),
+        "the preparation phase refilled the empty bank"
+    );
+    assert_eq!(
+        game.public.players[0].supply.wood,
+        wood + 1,
+        "1 wood gained"
+    );
+
+    // A bank that already held reeds does not pay.
+    game.public.accumulations.insert(Space::ReedBank, 2);
+    let wood = game.public.players[0].supply.wood;
+    game.start_round().expect("advance to round 3");
+    assert_eq!(
+        game.public.players[0].supply.wood, wood,
+        "a non-empty bank grants nothing"
+    );
+}
+
+/// C103 青果商: exactly one exchange per round start, resolved in printed
+/// order while the owner holds the goods to give (2 food <-> 1 grain).
+#[test]
+fn c103_exchanges_food_and_grain_in_both_directions() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "C103");
+
+    // 2 food -> 1 grain.
+    game.public.players[0].supply.food = 2;
+    game.start_round().expect("advance to round 2");
+    assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].supply.grain, 1);
+
+    // 1 grain -> 2 food (the reverse option is next in printed order and the
+    // 2-food option is no longer affordable).
+    game.start_round().expect("advance to round 3");
+    assert_eq!(game.public.players[0].supply.grain, 0);
+    assert_eq!(game.public.players[0].supply.food, 2);
+
+    // Neither side affordable -> no exchange.
+    game.public.players[0].supply.food = 0;
+    game.public.players[0].supply.grain = 0;
+    game.start_round().expect("advance to round 4");
+    assert_eq!(game.public.players[0].supply.food, 0);
+    assert_eq!(game.public.players[0].supply.grain, 0);
+}
+
+/// E102 獲得者: at each round start the owner may pay food equal to the
+/// family size to buy 1 good; an unaffordable payment spends nothing
+/// (PR #490's E102 fix).
+#[test]
+fn e102_buys_one_good_for_family_food_or_nothing() {
+    let mut game = game_2p(42);
+    own(&mut game, 0, "E102");
+
+    // Family size 2 and exactly 2 food: the purchase resolves.
+    assert_eq!(game.public.players[0].family, 2);
+    game.public.players[0].supply.food = 2;
+    game.start_round().expect("advance to round 2");
+    assert_eq!(
+        game.public.players[0].supply.food, 0,
+        "food paid for the family size"
+    );
+    assert_eq!(game.public.players[0].supply.wood, 1, "1 good bought");
+
+    // Only 1 food for 2 family members: nothing is spent, nothing is bought.
+    game.public.players[0].supply.wood = 0;
+    game.public.players[0].supply.food = 1;
+    game.start_round().expect("advance to round 3");
+    assert_eq!(
+        game.public.players[0].supply.food, 1,
+        "an unaffordable payment spends nothing"
+    );
+    assert_eq!(game.public.players[0].supply.wood, 0);
+}

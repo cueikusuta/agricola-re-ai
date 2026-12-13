@@ -43,15 +43,11 @@
       "conditions": [
         {
           "predicate": "rooms_at_least",
-          "params": {
-            "count": 3
-          }
+          "params": { "count": 3 }
         },
         {
           "predicate": "family_exactly",
-          "params": {
-            "count": 2
-          }
+          "params": { "count": 2 }
         }
       ],
       "steps": [
@@ -68,14 +64,8 @@
           "target": "owner",
           "params": {
             "options": [
-              {
-                "good": "grain",
-                "amount": 1
-              },
-              {
-                "good": "vegetable",
-                "amount": 1
-              }
+              { "good": "grain", "amount": 1 },
+              { "good": "vegetable", "amount": 1 }
             ],
             "choose": 1,
             "description": "gain_resource_choice"
@@ -104,7 +94,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Verified against BGA wiki card page. Each round start with 3+ rooms and 2 family: 1 food + 1 grain/vegetable."
   }
 }

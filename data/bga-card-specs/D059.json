@@ -52,8 +52,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "whether conversion is once per turn or unlimited",
-      "exact bake bread interaction with existing ovens"
+      "effects (N01 remaining)"
     ],
     "test_case_ids": [
       "D059-cost-prereq"
@@ -61,6 +60,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "At any time: 1 veg->3 food, 1 boar->3 food, 1 sheep->2 food, 1 cattle->3 food. Bake bread: 1 grain->2 food. Returns a Fireplace."
+    "notes": "V04 (baking/cooking exchange representation) resolved via cost_exchange; remaining gap: N01."
   }
 }
