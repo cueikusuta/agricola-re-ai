@@ -16,7 +16,8 @@
         "resource_delta": {
           "stone": 1
         }
-      }
+      },
+      "notes": "Playing an occupation after E163 grants 1 chosen building resource."
     },
     {
       "id": "E163-before",
@@ -30,7 +31,36 @@
       "expected": {
         "resource_delta": {}
       },
-      "notes": "Occupations played before this card do not trigger"
+      "notes": "Occupations played before this card do not trigger."
+    },
+    {
+      "id": "E163-self-play",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_hand"
+      },
+      "action": {
+        "play": "E163"
+      },
+      "expected": {
+        "resource_delta": {}
+      },
+      "notes": "Playing E163 itself does not trigger its after-this-card effect."
+    },
+    {
+      "id": "E163-other-player",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "acting_player": "other"
+      },
+      "action": {
+        "play_occupation": true
+      },
+      "expected": {
+        "resource_delta": {}
+      },
+      "notes": "Other players playing occupations do not trigger E163."
     }
   ]
 }

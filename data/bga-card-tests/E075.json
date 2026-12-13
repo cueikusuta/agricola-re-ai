@@ -6,33 +6,51 @@
       "id": "E075-use-space-pay-stone",
       "scope": "effect_only",
       "setup": {
+        "this_card": "in_play",
         "stone": 1
       },
       "action": {
-        "play": "E075",
-        "use": "wood_accumulation_space",
-        "return_stone": 1
+        "use": "forest",
+        "exchange_stone_for_wood": true
       },
       "expected": {
         "additional_wood": 3,
         "stone_delta": -1
       },
-      "notes": "Returning 1 stone when using a wood accumulation space yields 3 additional wood."
+      "notes": "Returning 1 stone to the general supply when using a wood accumulation space yields 3 additional wood."
     },
     {
       "id": "E075-use-space-no-stone",
       "scope": "effect_only",
       "setup": {
+        "this_card": "in_play",
         "stone": 0
       },
       "action": {
-        "play": "E075",
-        "use": "wood_accumulation_space"
+        "use": "forest"
       },
       "expected": {
-        "additional_wood": 0
+        "additional_wood": 0,
+        "stone_delta": 0
       },
       "notes": "Without stone in stock the exchange cannot be made."
+    },
+    {
+      "id": "E075-declined",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "stone": 1
+      },
+      "action": {
+        "use": "grove",
+        "exchange_stone_for_wood": false
+      },
+      "expected": {
+        "additional_wood": 0,
+        "stone_delta": 0
+      },
+      "notes": "The exchange is optional; the owner may keep their stone."
     }
   ]
 }
