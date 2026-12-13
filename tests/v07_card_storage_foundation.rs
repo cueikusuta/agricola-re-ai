@@ -30,7 +30,7 @@ fn bag_restock_owner_deposit_and_scoring_exclusion() {
     // §4.5 exclusion: card grain/food is NOT in Player::supply and NOT counted in grain score.
     assert_eq!(player.supply.grain, 0);
     assert_eq!(player.supply.food, 0);
-    let scored = score_player(&player);
+    let scored = agricola_re_ai::score::score(&player);
     assert_eq!(scored.categories["grain"], -1);
 
     // B055 pattern: restock up to 4 food adds 1.
