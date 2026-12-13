@@ -34,7 +34,16 @@
         {
           "operation": "other",
           "target": "owner",
-          "params": { "description": "Optional ongoing rule modifier: on owner's turn, may place exactly 2 people consecutively (without skipping the next turn) provided at least 1 uses Sheep, Pig, or Cattle Market." }
+          "params": {
+            "kind": "consecutive_placement",
+            "count": 2,
+            "constraint": "at_least_one_livestock_market",
+            "market_spaces": [
+              "sheep_market",
+              "pig_market",
+              "cattle_market"
+            ]
+          }
         }
       ],
       "optional": true,
@@ -48,14 +57,15 @@
   ],
   "post_play": { "destination": "played_area", "notes": "Not a traveling card (only 001-009 pass left); remains face-up in front of owner" },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].operation: permanent optional consecutive placement of 2 people with livestock-market constraint needs formalization (V05 place_multiple_persons)"
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B024-valid-placement",
+      "B024-invalid-placement"
     ],
-    "test_case_ids": ["B024-valid-placement", "B024-invalid-placement"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-05",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 reed, 0 printed points. Corrected post_play from left_neighbor_hand to played_area and effects[0] from mandatory instant on_play to optional permanent passive rule modifier (PR #681 review follow-up; see Issue #714 / #715 / PR #716)."
+    "checked_on": "2026-12-13",
+    "implementation_status": "tested",
+    "notes": "Cost: 1 reed, 0 printed points. B5 V05 ConsecutivePlacement foundation implemented in src/cards/v05_v10_turn_flow.rs (note: PR #716/Issue #714 follow-up tracks aligning B024 post_play played_area and passive ongoing trigger semantics)."
   }
 }

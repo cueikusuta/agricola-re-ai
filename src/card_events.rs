@@ -306,6 +306,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
+        // B5 turn-flow & anytime free-action foundation (V05/V10)
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::ForbidAction { .. } => TriggerPhase::Replace,
+        CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => TriggerPhase::Before,
+        CardEffect::GrantActionAfterSpace { .. } => TriggerPhase::After,
     }
 }
 

@@ -84,25 +84,22 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Ongoing optional substitution: whenever owner receives a Minor Improvement action (not limited to worker spaces), may take a Bake Bread action instead. Trigger token remains flagged in unresolved_fields pending V05 vocabulary alignment."
+      "notes": "Whenever you may take a Minor Improvement action, you may take a Bake Bread action instead (B5 V05 ReplaceAction / Detail::SubstituteBakeBread)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1.substitution: taking Bake Bread instead of the Minor Improvement action is an action-substitution mechanic with no established formalization (same class as B026 Agrarian Fences; see V05 replace_action)",
-      "effects.1.trigger: 'on_use_minor_improvement_space' is outside docs/bga-card-effect-vocabulary.md (sole occurrence across 840 specs) and narrower than the rule scope (applies to any Minor Improvement action, including card-granted actions)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C140-on-play",
-      "C140-substitution-pending"
+      "C140-substitute-bake-bread"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-05",
-    "implementation_status": "not_started",
-    "notes": "Summary: gain 1 grain when played; ongoing optional replacement of any Minor Improvement action with Bake Bread. Fixed effects[1].duration from instant to permanent and recorded the off-vocabulary/overly-narrow trigger token (PR #681 review follow-up; see Issue #714 / PR #716)."
+    "checked_on": "2026-12-13",
+    "implementation_status": "tested",
+    "notes": "3+ player occupation. Printed points: 0. Gain 1 grain on play; may take a Bake Bread action instead of a Minor Improvement action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949) and AgricolaDB (https://db.agricolajp.dev/AG2/card/C140/) and implemented in src/cards/v05_v10_turn_flow.rs."
   }
 }

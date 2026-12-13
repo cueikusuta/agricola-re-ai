@@ -42,24 +42,57 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "anytime",
+      "conditions": [
+        {
+          "predicate": "field_crop_count_at_least",
+          "params": {
+            "n": 2
+          }
+        },
+        {
+          "predicate": "empty_field_exists",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "move_crop_between_fields",
+            "min_source_crops": 2,
+            "amount": 1,
+            "window": "anytime",
+            "frequency": "unlimited"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At any time while no PendingDecision is open (B5 V10 FreeAction::CardEffect), move 1 crop from a field with at least 2 crops to an empty field."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "anytime_free_action_window_and_deterministic_replay"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A071-normal",
       "A071-boundary",
-      "A071-not-triggered",
-      "A071-free-action-contract-pending"
+      "A071-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Moving a crop at any time is described by BGA, but a passive modifier alone does not define the decision API, allowed windows or replay. Marked unresolved until legal free-action contract is specified; do not treat as implemented."
+    "checked_on": "2026-12-05",
+    "implementation_status": "tested",
+    "notes": "Cost: 1 wood. Printed points: 0. Anytime free action (B5 V10 ActionWindow::Anytime, FreeActionFrequency::Unlimited): move 1 crop from a field with 2+ crops to an empty field; blocked while a PendingDecision is open. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3354) and implemented in src/cards/v05_v10_turn_flow.rs."
   }
 }
