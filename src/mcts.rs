@@ -866,7 +866,7 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        let short = measure(120);
+        let short = measure(250);
         let long = measure(600);
         assert!(short > 0 && long > 0);
         assert!(
