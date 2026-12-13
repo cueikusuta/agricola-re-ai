@@ -773,3 +773,44 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-14 Lane-C Batch C3-2：`D095` / `D096` / `D097` / `D119` / `D138` 一次出典精査と仕様・テスト整備
+
+2016年改訂版 Lookout 公式ルール・付録、Agricola (Revised Edition) Unofficial Compendium v4.1、PlayAgricola カード記録、BGA wiki および BGA バグ報告／フォーラムを照合し、5枚のルール解釈を確定するとともに仕様JSON・テストJSONの誤記を修正した。5枚ともルール解釈自体は確定したが、現行の `docs/bga-card-effect-vocabulary.md` における中核語彙・エンジン基盤では近似なしに表現できない V01/V03/V04/V05/V11 拡張に依存するため、フェイルクローズ原則に従い全5枚とも `review.status: "needs_resolution"` を維持し、確定済み仕様と残存語彙・基盤ブロッカーを分離して記録した。
+
+### 共通出典
+- Lookout Games Official Rules (2016): `https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf`
+- Lookout Games Official Appendix (2016): `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+- Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+
+### カード別の確定事項・修正点・残存ブロッカー
+
+1. **D095 現場監督 (`Site Manager`) — `needs_resolution` 維持（解釈確定・V04基盤待ち）**
+   - **確定仕様**: プレイ時に大きい進歩1つを即時建設でき、そのコスト支払い時に各建設資材（木材・レンガ・葦・石）につき1つまでを食料1で代用できる。大進歩を建設できない状態でもカード自体のプレイは合法（Official Rules p.12）。
+   - **主な修正**: 既存テスト `D095.json` に含まれていた架空の大進歩コスト（かまど・調理場・石窯の誤記）を改訂版公式コスト（井戸: 木1石3、家具製作所: 木2石2、石窯: レンガ1石3）へ修正し、大進歩を建てられない状態での合法プレイケースを追加。仕様JSONの置換パラメータを V04 案（`max_per_good_type: 1`）へ整理。
+   - **残存ブロッカー**: `on_play` の大進歩建設に付随する種別ごと上限1のコスト置換（V04 `substitute_cost` `max_per_good_type`）およびプレイヤーの支払計画選択基盤。
+   - **出典**: BGA wiki (`https://agricola.cloudfree.jp/?p=2826`)、Compendium v4.1 (p.38)、Official Rules (p.12)。
+
+2. **D096 家具調達人 (`Furnisher`) — `needs_resolution` 維持（解釈確定・V04基盤待ち）**
+   - **確定仕様**: プレイ時に木材2獲得。新たに1部屋建設するたび（同時複数建設時は部屋数分）、大進歩の建設または小進歩のプレイを1回行え、その木材コストを1軽減する（木材コストを含まない進歩も対象）。
+   - **主な修正**: 既存仕様 `D096.json` で欠落していた進歩アクション付与（`grant_action: major_or_minor_improvement`）と大進歩対象・部屋単位発火を補完。既存テストの誤った大進歩コストと旧未解決注記（`improvement_played: null`）を解消し、家具製作所（大進歩）・かまど（木材コスト0の進歩）・2部屋同時建設ケースを追加。
+   - **残存ブロッカー**: 複数部屋建設時に部屋数分発火する `after_room_construction` 多重度と、付与された進歩アクションにのみ適用される `discount_cost`（V04、`requires_wood_in_cost: false`）。
+   - **出典**: BGA wiki (`https://agricola.cloudfree.jp/?p=2825`)、Compendium v4.1 (p.38)、BGA 修正済みバグ `#51078` (`https://br.boardgamearena.com/bug?id=51078`)、PlayAgricola (`http://play-agricola.com/Agricola/Cards/index.php?id=6705`)。
+
+3. **D097 無心する学生 (`Begging Student`) — `needs_resolution` 維持（解釈確定・V11/V05基盤待ち）**
+   - **確定仕様**: プレイ時に物乞いカード1枚（最終得点 -3点）を即時取得する（食料1獲得ではない）。各収穫の開始時（畑フェイズ前）に任意で1回、手札の職業1枚を職業コスト（食料）なしで出せる。
+   - **主な修正**: 既存仕様・テストに残存していた「食料1獲得（`gain_resource: food 1` / `D097-on-play-gain-food`）」の誤訳を修正し、物乞いカード1枚取得（V11 `gain_begging_marker` / `D097-on-play-gain-begging-marker`）および `harvest_start` での無料職業プレイ（V05 `grant_action`）へ更新。
+   - **残存ブロッカー**: V11 `gain_begging_marker`（物乞いカードの直接取得）および V05 `harvest_start` における人物非配置・無料職業プレイ（`grant_action` `without_person=true, free_cost=true`）。
+   - **出典**: BGA wiki (`https://agricola.cloudfree.jp/?p=2824`)、Compendium v4.1、PlayAgricola (`http://playagricola.com/Agricola/Cards/index.php?id=6664`)、Official Rules (p.11)。
+
+4. **D119 森の労役者 (`Wood Barterer`) — `needs_resolution` 維持（解釈確定・V01/V04基盤待ち）**
+   - **確定仕様**: 「柵の建設」または「部屋の建設」アクションを含むアクションスペース（通常盤面では `fencing` / `farm_expansion` / `farm_redevelopment`）を使用する直前に、任意で「木材2を得る」か「木材2までをそれぞれ葦1と交換する（0/1/2個を任意選択）」かを選べる。B087 や B093 のようにカード効果で付与された非スペースのアクションでは発火しない。
+   - **主な修正**: 非標準スペースID（`fence_build`, `build_room`）をエンジン正本ID（`fencing`, `farm_expansion`, `farm_redevelopment`）へ修正、`duration` を `instant` → `permanent` に修正、固定 `min(wood, 2)` 交換を任意数量選択（V04 `multi_rate_exchange` `variable_up_to: 2`）へ修正、カード付与アクション非発火テストを追加。
+   - **残存ブロッカー**: V01 `before_worker_space` タイミングおよびアクション種別によるスペース一致（V13 カードスペース D127 等の扱いを含む）、ならびに V04 可変数量交換（0/1/2個選択）。
+   - **出典**: BGA wiki (`https://agricola.cloudfree.jp/?p=2802`)、Compendium v4.1 (p.39)、PlayAgricola (`http://play-agricola.com/Agricola/Cards/index.php?id=6773`)、BGA フォーラム `t=46343` (`https://forum.boardgamearena.com/viewtopic.php?t=46343`)。
+
+5. **D138 動物好き (`Pet Lover`) — `needs_resolution` 維持（解釈確定・V03/V05基盤待ち）**
+   - **確定仕様**: 家畜がちょうど1頭置かれた家畜累積スペース（`sheep_market` / `pig_market` / `cattle_market`）を使用するとき、任意で（`optional: true`）スペース上の家畜1頭を残したまま、共通ストックから同種の家畜1頭と食料3・小麦1を得られる（`Animal Dealer` A147 との併用可）。
+   - **主な修正**: 非標準語彙（`on_action_use`, `per_use`, `animal_accumulation`, `accumulation_space_has_exactly_one`）を正本語彙へ整理し、`optional: false` → `true`、`decision_owner: "none"` → `"owner"`、`snapshot: "after_event"` → `"before_event"` へ修正。既存テストの非発火時期待値（2頭累積時に取得0となっていた誤記）を修正し、任意辞退ケースを追加。
+   - **残存ブロッカー**: 累積スペースから家畜を取らずに残すアクション置換（V05 `replace_action`）と、対象スペースと同種家畜を一般ストックから得る動的参照（V03 `same_good_as_taken` / `any_animal_accumulation`）。
+   - **出典**: BGA wiki (`https://agricola.cloudfree.jp/?p=2783`)、Compendium v4.1 (p.41)、BGA 修正済みバグ `#75103` (`https://en.boardgamearena.com/bug?id=75103`)、BGA バグ報告 `#62234` (`https://sv.boardgamearena.com/bug?id=62234`)。
