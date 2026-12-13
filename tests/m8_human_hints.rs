@@ -31,9 +31,13 @@ fn fence_action(proposal: &hints::FenceProposal) -> Action {
             Some(occupancy) => Detail::FenceDetailed {
                 pastures: proposal.pastures.clone(),
                 occupancy: occupancy.clone(),
+
+                clay_segments: 0,
             },
             None => Detail::Fence {
                 pastures: proposal.pastures.clone(),
+
+                clay_segments: 0,
             },
         },
     }

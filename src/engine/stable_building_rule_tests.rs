@@ -4,7 +4,7 @@ use super::*;
 fn farm_expansion_can_build_stable_in_existing_pasture() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
-    build_pastures(&mut player, &[vec![14]], None).unwrap();
+    build_pastures(&mut player, &[vec![14]], None, 0).unwrap();
     player.pastures[0].animal = Some(Animal::Sheep);
     player.pastures[0].quantity = 2;
     let pasture_id = player.pastures[0].id;
@@ -29,7 +29,7 @@ fn farm_expansion_can_build_stable_in_existing_pasture() {
 fn two_pasture_stables_double_capacity_twice_and_survive_split() {
     let mut player = Player::new(0, 0);
     player.supply.wood = 20;
-    build_pastures(&mut player, &[vec![13, 14]], None).unwrap();
+    build_pastures(&mut player, &[vec![13, 14]], None, 0).unwrap();
     assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);
     build_stable(&mut player, 13).unwrap();
     assert_eq!(player.pasture_capacity(&player.pastures[0]), 8);
@@ -51,6 +51,7 @@ fn two_pasture_stables_double_capacity_twice_and_survive_split() {
                 quantity: 3,
             },
         ]),
+        0,
     )
     .unwrap();
 
@@ -84,7 +85,7 @@ fn pasture_stable_is_legal_through_action_validation_and_hints() {
     let mut game = Game::new(Config::default());
     let active = game.public.active_player;
     game.public.players[active].supply.wood = 20;
-    build_pastures(&mut game.public.players[active], &[vec![14]], None).unwrap();
+    build_pastures(&mut game.public.players[active], &[vec![14]], None, 0).unwrap();
     game.public.players[active].supply.wood = 2;
     let action = Action {
         space: Space::FarmExpansion,
@@ -113,7 +114,7 @@ fn previously_built_unfenced_stable_can_later_be_fenced() {
     player.supply.wood = 20;
     build_stable(&mut player, 14).unwrap();
     assert_eq!(player.occupied_stables(), 1);
-    build_pastures(&mut player, &[vec![14]], None).unwrap();
+    build_pastures(&mut player, &[vec![14]], None, 0).unwrap();
     assert!(player.farm[14].stable);
     assert!(matches!(player.farm[14].tile, Tile::Pasture { .. }));
     assert_eq!(player.pasture_capacity(&player.pastures[0]), 4);

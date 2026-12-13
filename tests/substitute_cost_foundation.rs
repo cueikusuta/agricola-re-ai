@@ -109,6 +109,7 @@ fn a016_on_play_gains_clay_and_substitutes_clay_for_all_fences() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2]],
+            clay_segments: 0,
         },
     })
     .unwrap();
@@ -149,6 +150,7 @@ fn a016_allows_mixed_wood_and_clay_and_respects_free_fence_wood() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2]],
+            clay_segments: 0,
         },
     })
     .unwrap();
@@ -168,6 +170,7 @@ fn a016_allows_mixed_wood_and_clay_and_respects_free_fence_wood() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![3]],
+            clay_segments: 0,
         },
     })
     .unwrap();
@@ -207,6 +210,7 @@ fn a016_rejects_fencing_when_combined_wood_and_clay_are_insufficient() {
             space: Space::Fencing,
             detail: Detail::Fence {
                 pastures: vec![vec![2]],
+                clay_segments: 0,
             },
         })
         .is_err());
@@ -272,11 +276,11 @@ fn d117_on_play_gains_wood_and_substitutes_up_to_two_wood_on_minor_improvements(
     // because D117 caps substitution at 2 wood per improvement.
     game.public.players[0].supply.wood = 1;
     game.public.players[0].supply.food = 10;
-    assert!(!card_affordable(&minor_4w, &game.public.players[0], 0));
+    assert!(!card_affordable(&minor_4w, &game.public.players[0], 0, 0));
 
     // With 2 wood + 10 food, it IS affordable and pays 2 wood + 2 food.
     game.public.players[0].supply.wood = 2;
-    assert!(card_affordable(&minor_4w, &game.public.players[0], 0));
+    assert!(card_affordable(&minor_4w, &game.public.players[0], 0, 0));
     game.apply(Action {
         space: Space::Forest,
         detail: Detail::None,
@@ -322,9 +326,14 @@ fn d117_does_not_double_spend_food_and_applies_to_major_improvements() {
     // Primary food cost (1) + 2 substituted wood requires 3 food total, not 2.
     game.public.players[0].supply.wood = 0;
     game.public.players[0].supply.food = 2;
-    assert!(!card_affordable(&minor_2w_1f, &game.public.players[0], 0));
+    assert!(!card_affordable(
+        &minor_2w_1f,
+        &game.public.players[0],
+        0,
+        0
+    ));
     game.public.players[0].supply.food = 3;
-    assert!(card_affordable(&minor_2w_1f, &game.public.players[0], 0));
+    assert!(card_affordable(&minor_2w_1f, &game.public.players[0], 0, 0));
 
     // Major improvement: Joinery costs 2 wood + 2 stone. With wood=0, stone=2, food=3,
     // D117 substitutes 2 wood with 2 food and leaves food=1, stone=0.
@@ -390,14 +399,14 @@ fn occupation_cost_substitution_scope_and_serialization_compatibility() {
     };
     let mut player = Player::new(0, 0);
     player.supply.wood = 1;
-    assert!(!card_affordable(&dummy_occ, &player, 1));
+    assert!(!card_affordable(&dummy_occ, &player, 0, 1));
     player.cost_substitutions.push(CostSubstitutionRule {
         scope: CostSubstitutionScope::OccupationCost,
         material_from: Good::Food,
         material_to: Good::Wood,
         max_per_action: None,
     });
-    assert!(card_affordable(&dummy_occ, &player, 1));
+    assert!(card_affordable(&dummy_occ, &player, 0, 1));
     let _ = occ_sub_card;
 }
 

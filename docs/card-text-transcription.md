@@ -58,3 +58,4 @@ python3 scripts/collect_card_text.py        # .work/card-text-cache にキャッ
 - Issue #542 は台帳への原文転記を明示的に指示しており、PR #474 に続く今回のPRはその指示に
   従う。公式Lookoutのカード原文・PDF・画像は含まず、対象は第三者のBGA向けWikiの日本語参照文。
   台帳層での例外運用として妥当か、人間の確認を残す。
+- **注記**: PR #571（AGENTS.md §6 の改訂）により、台帳 `data/bga-card-base-ledger.csv` の `card_text` 列への第三者のBGA向けWikiの日本語参照文の転記（`source_url` 付き・原文どおり）は台帳層の例外として正式に認められた。上記の旧 §6 引用は過去の文脈であり、現行ルールとは整合済み。

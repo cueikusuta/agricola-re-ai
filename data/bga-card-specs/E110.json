@@ -104,7 +104,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "At the start of each harvest, may place 1 wood from your supply on this card (irretrievable); in each feeding phase, gain 1 food per wood on this card. The feeding-phase trigger uses the dominant corpus spelling 'harvest_feeding' (16 specs, e.g. A062; C049 spells it 'harvest_feeding_phase'); the vocabulary doc lists neither. Stays in played area."
   }
 }

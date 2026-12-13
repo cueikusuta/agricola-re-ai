@@ -84,6 +84,7 @@ pub fn dispatch_after_sow_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -211,6 +212,7 @@ pub fn dispatch_work_phase_start_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            fields_gained_this_event: 0,
         };
         let trigger = PhaseTriggerData {
             space: None,
@@ -338,6 +340,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            fields_gained_this_event: 0,
         };
         resolve_phase(
             &mut ctx,
@@ -351,25 +354,6 @@ pub fn dispatch_work_phase_end_with_accumulations(
     Ok(Transition::Completed)
 }
 
-// --- Public Dispatcher Entry Points ---
-// Dispatch all phases for a card play action.
-//
-// Returns `Ok(Transition::Completed)` when the play's Replace/Before phases
-// fully resolved. A play-time interrupt (a choice in a card's Before phase)
-// canNOT be represented here — the cost/zone move prerequisites are already
-// mid-flight on the caller's working clone — so it is aborted with a precise
-// `Err` rather than silently dropping a `Transition::Paused` (Issue #268
-// R2-P0-2). Test-only probes pause via `dispatch_after_worker` instead; the
-// resume contract covers the post-work chain.
-// Only the newly played card's Replace/Before effects are resolved (prerequisites gate the play,
-// on-play gains/passives apply once). Already-played cards' effects are NOT re-fired.
-//
-// `is_improvement_action` indicates whether this play originates from a "Major or Minor
-// Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
-// action to play an improvement from your hand, you also get 3 food."). Only when true does
-// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
-// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
-// Lessons/ExtraLessons + PlayOccupation (occupation action).
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_play(
     card_set: &CardSet,
@@ -459,6 +443,7 @@ pub fn dispatch_play_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -722,37 +707,27 @@ pub fn dispatch_play_with_accumulations(
         crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
     }
 
-    // Post-play destination (2016 Lookout: printed "pass left" cards move to
-    // the left neighbour's hand after play). Runs after every phase so the
-    // card leaves the played area only once its own on-play effects resolved.
-    if let Some(card) = card_set.definition(new_card_id) {
-        if matches!(
-            card.post_play,
-            crate::cards::PostPlayDestination::LeftNeighborHand
-        ) && players.len() >= 2
-        {
-            let left = (player + 1) % players.len();
-            // Use canonical move_card API for zone transition (Issue #266).
-            let mut move_ctx = CardMoveCtx {
-                cards,
-                players,
-                improvement_market,
-            };
-            move_card(
-                &mut move_ctx,
-                new_card_id,
-                CardZone::Played { player },
-                CardZone::Hand { player: left },
-            )?;
-            // The card left the owner's played area, so its printed points
-            // (possibly negative) leave the owner's card_points cache with
-            // it (validate_card_points invariant). Points were already added
-            // above, so this subtraction is now safe.
-            players[player].card_points = players[player]
-                .card_points
-                .checked_sub(card.points)
-                .ok_or("card points underflow on pass-left")?;
-        }
+    // Post-play destination (2016 Lookout p.6: printed "pass left" cards move
+    // to the left neighbour's hand instead of staying in the played area).
+    // The shared helper honours both encodings (post_play field and
+    // PostPlayPassLeft effect) and moves the card only after its own on-play
+    // effects resolved. Running it here means every play path (meeting place,
+    // major improvement, family growth, choice play) uses the same direction
+    // and the same card_points accounting.
+    {
+        let seats = players.len();
+        let mut move_ctx = CardMoveCtx {
+            cards,
+            players,
+            improvement_market,
+        };
+        crate::card_zones::handle_post_play_destination(
+            &mut move_ctx,
+            card_set,
+            player,
+            new_card_id,
+            seats,
+        )?;
     }
     Ok(())
 }
@@ -1192,6 +1167,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        fields_gained_this_event: 0,
     };
     if let Transition::Paused(p) = resolve_phase(
         &mut ctx,
@@ -1252,6 +1228,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -1392,6 +1369,7 @@ pub fn dispatch_start_round_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            fields_gained_this_event: 0,
         };
 
         let trigger = PhaseTriggerData {
@@ -1525,6 +1503,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -1661,6 +1640,7 @@ pub fn dispatch_harvest_field_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -1791,6 +1771,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -1911,6 +1892,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        fields_gained_this_event: 0,
     };
 
     let trigger = PhaseTriggerData {
@@ -2045,6 +2027,7 @@ pub fn dispatch_round_end_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            fields_gained_this_event: 0,
         };
         resolve_phase(
             &mut ctx,

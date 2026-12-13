@@ -85,6 +85,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left."
+    "notes": "Discard all grain from one field to gain 2 wood per discarded grain; pass left. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]"
   }
 }

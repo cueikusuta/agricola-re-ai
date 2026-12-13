@@ -90,6 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost 1 wood. Prereq: L-shaped 3 fields (テトリスS/Z). Effect: immediately plow 1 field in a zigzag shape; pass to left neighbor. Zigzag geometry needs formalization."
+    "notes": "Cost 1 wood. Prereq: L-shaped 3 fields (テトリスS/Z). Effect: immediately plow 1 field in a zigzag shape; pass to left neighbor. Zigzag geometry needs formalization. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]"
   }
 }

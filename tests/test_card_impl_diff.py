@@ -164,6 +164,12 @@ class ReportHonestyTests(unittest.TestCase):
     def test_the_hard_findings_are_the_eight_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
+        # Merge of origin/main into the #754 branch added two source-confirmed
+        # entries: B036 (play_constraint.rs: effects stay empty by design; the
+        # family-scaled cost lives in cards::card_costs and the pass-to-neighbour
+        # behaviour in post_play) and B048 (spec play.cost is null for the
+        # printed alternative cost "2 wood / 1 stone"; code models stone:1,
+        # same unrecorded-spec-cost class as A005).
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -171,7 +177,7 @@ class ReportHonestyTests(unittest.TestCase):
         }
         self.assertEqual(
             sorted(hard),
-            ["A005", "A037", "B054", "B117", "B151", "B160", "C117", "D043"],
+            ["A005", "A037", "B036", "B048", "B054", "B117", "B151", "B160", "C117", "D043"],
         )
         self.assertEqual(
             hard["D043"], ["points-differ-from-spec"]

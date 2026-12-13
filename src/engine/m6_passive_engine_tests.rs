@@ -57,7 +57,7 @@ fn a088_fence_discount_per_action() {
     activate("A088", &mut p);
     p.supply.wood = 1;
     assert!(single_cell_pasture(&p).is_some());
-    build_pastures(&mut p, &[vec![14]], None).unwrap();
+    build_pastures(&mut p, &[vec![14]], None, 0).unwrap();
     assert_eq!(p.supply.wood, 0);
 }
 #[test]
