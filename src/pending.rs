@@ -235,13 +235,13 @@ pub enum PendingKind {
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
     },
-    /// A018 Wheel Plow: choose which fields to plow.
+    /// Plow extra fields from a card effect (A018 Wheel Plow, D020 Turnwrest Plow, etc.).
     PlowFields {
-        /// Source card ID (always "A018").
+        /// Source card ID (e.g. "A018", "D020").
         source_card: String,
         /// Valid farm indices where fields can be plowed.
         valid_sites: Vec<usize>,
-        /// Number of fields to plow.
+        /// Exact (when `up_to == false`) or maximum (when `up_to == true`) number of fields to plow.
         amount: u32,
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
@@ -250,6 +250,12 @@ pub enum PendingKind {
         /// Optional resource cost charged only when the player accepts and plows.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
+        /// When true, the player may choose 1..=amount sites (or empty to decline).
+        #[serde(default, skip_serializing_if = "is_false")]
+        up_to: bool,
+        /// When true, each plowed field consumes 1 field tile from `Player::card_field_tiles[source_card]`.
+        #[serde(default, skip_serializing_if = "is_false")]
+        from_card_tiles: bool,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
@@ -365,6 +371,16 @@ pub enum PendingKind {
         source_card: String,
         action_type: GrantActionType,
     },
+    /// Optional major-improvement identity exchange (e.g. D027 再教育:
+    /// Joinery -> Pottery or Pottery -> Basketry at the end of a renovation
+    /// turn). Each `(from, to)` entry in `options` was legal when created
+    /// (`from` owned by player, `to` available in `improvement_market`).
+    ExchangeImprovement {
+        /// Source card ID that triggered this decision.
+        source_card: String,
+        /// Legal `(from, to)` exchange pairs offered to the player.
+        options: Vec<(crate::model::Improvement, crate::model::Improvement)>,
+    },
 }
 
 /// Kind of action granted by `PendingKind::GrantAction`.
@@ -385,6 +401,10 @@ pub enum GrantActionType {
     Sow { fields: u8 },
     /// A Family Growth action (`requires_room = true` requires an empty room, e.g. C024, B092).
     FamilyGrowth { requires_room: bool },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// A single gain option.
@@ -515,6 +535,11 @@ pub enum PendingResolution {
     GrantAction {
         chosen_action: GrantActionResolution,
     },
+    /// Optional major-improvement identity exchange: index into `options`,
+    /// or `None` to decline.
+    ExchangeImprovement {
+        choice: Option<usize>,
+    },
 }
 
 /// Player's resolution for `PendingKind::GrantAction`.
@@ -570,9 +595,22 @@ impl PendingKind {
             // order. The resolution addresses the offered list by position
             // (the engine maps positions back to farm sites), so the default
             // must be positions, not the farm indices themselves.
-            Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
-                site_indices: (0..*amount as usize).collect(),
-            }),
+            Self::PlowFields {
+                amount,
+                up_to,
+                from_card_tiles,
+                ..
+            } => {
+                if *up_to || *from_card_tiles {
+                    Some(PendingResolution::PlowFields {
+                        site_indices: Vec::new(),
+                    })
+                } else {
+                    Some(PendingResolution::PlowFields {
+                        site_indices: (0..*amount as usize).collect(),
+                    })
+                }
+            }
             // A023: the handler only lists stone-affordable improvements; take
             // the first candidate.
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
@@ -635,6 +673,9 @@ impl PendingKind {
             Self::GrantAction { .. } => Some(PendingResolution::GrantAction {
                 chosen_action: GrantActionResolution::Decline,
             }),
+            Self::ExchangeImprovement { .. } => {
+                Some(PendingResolution::ExchangeImprovement { choice: None })
+            }
             _ => None,
         }
     }
@@ -736,17 +777,22 @@ impl PendingDecision {
                 PendingKind::PlowFields {
                     valid_sites,
                     amount,
+                    up_to,
                     ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
-                // An empty choice declines the optional effect (spec A018 is
-                // `optional: true`). Otherwise exactly `amount` sites must be
-                // chosen, all offered and without duplicates.
+                // An empty choice declines the optional effect. When `up_to` is
+                // true, 1..=`amount` sites may be chosen; otherwise exactly
+                // `amount` sites must be chosen.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if site_indices.len() != *amount as usize {
+                if *up_to {
+                    if site_indices.len() > *amount as usize {
+                        return Err("chose more fields to plow than allowed".into());
+                    }
+                } else if site_indices.len() != *amount as usize {
                     return Err("must choose exactly the required number of fields to plow".into());
                 }
                 // Check all chosen sites are in valid_sites
@@ -807,6 +853,14 @@ impl PendingDecision {
                 None => Err("cannot decline mandatory spend_resource decision".into()),
                 Some(i) if *i < options.len() => Ok(()),
                 Some(_) => Err("invalid spend_resource option index".into()),
+            },
+            (
+                PendingKind::ExchangeImprovement { options, .. },
+                PendingResolution::ExchangeImprovement { choice },
+            ) => match choice {
+                None => Ok(()),
+                Some(idx) if *idx < options.len() => Ok(()),
+                Some(_) => Err("invalid improvement exchange option index".into()),
             },
             (
                 PendingKind::BuildRooms { valid_sites, .. },

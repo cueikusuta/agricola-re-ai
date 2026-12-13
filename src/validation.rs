@@ -383,6 +383,18 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Unsure;
     }
+    // 11c. `card_field_tiles`: card effects (e.g. D020 折り返し鋤) may add or
+    //      consume field tiles held on played cards. Downgrade to Unsure so
+    //      the full validator arbitrates.
+    if pre
+        .public
+        .players
+        .iter()
+        .zip(&post.public.players)
+        .any(|(a, b)| a.card_field_tiles != b.card_field_tiles)
+    {
+        return Verdict::Unsure;
+    }
     // 12. post.cards: mid-round checks.
     //     - hands.len() must equal player count (full validator rejects otherwise).
     if post.cards.hands.len() != n {
@@ -768,6 +780,16 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    // 11c. `card_field_tiles` must not change in a free action.
+    if pre
+        .public
+        .players
+        .iter()
+        .zip(&post.public.players)
+        .any(|(a, b)| a.card_field_tiles != b.card_field_tiles)
+    {
+        return Verdict::Fail("card_field_tiles changed in free action".into());
     }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {

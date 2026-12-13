@@ -512,6 +512,12 @@ pub struct Player {
     /// `PendingKind::GrantAction` decision by `Game::take_grant_pending`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_grants: Vec<PendingGrant>,
+    /// Field tiles held on played cards (e.g. D020 折り返し鋤 / B019 突き鋤 /
+    /// C019 耕運鋤). Keyed by card ID -> remaining field tiles on that card.
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so legacy
+    /// LOG_VERSION=5 saves and `state_hash` fixtures stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_field_tiles: BTreeMap<String, u32>,
 }
 
 /// Action granted by a card effect (`operation: grant_action`).
@@ -693,6 +699,7 @@ impl Player {
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
             pending_grants: Vec::new(),
+            card_field_tiles: BTreeMap::new(),
         }
     }
 
@@ -2031,48 +2038,16 @@ impl Game {
         // so the check is skipped for them and they keep loading unchanged.
         // Round-space deliveries follow the same non-empty rule, so a save
         // from before any delivery scheduling keeps its exact hash.
-        let data = match (
-            self.public.card_accumulations.is_empty(),
-            self.any_deliveries_scheduled(),
-        ) {
-            // Nothing scheduled anywhere: the historical 8-element tuple.
-            (true, false) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // Round-space deliveries only: the ledger gains the per-seat
-            // schedule material.
-            (true, true) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.round_space_delivery_material(),
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // card_accumulations only: the PR #371 tuple, unchanged.
-            (false, false) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.public.card_accumulations,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // Both ledgers in use: accumulations first, then the schedules.
-            (false, true) => serde_json::to_vec(&(
+        let card_field_tiles_nonempty: BTreeMap<usize, &BTreeMap<String, u32>> = self
+            .public
+            .players
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.card_field_tiles.is_empty())
+            .map(|(i, p)| (i, &p.card_field_tiles))
+            .collect();
+        let data = if !card_field_tiles_nonempty.is_empty() {
+            serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2081,9 +2056,65 @@ impl Game {
                 &self.public.card_uses_game,
                 &self.public.card_accumulations,
                 &self.round_space_delivery_material(),
+                &card_field_tiles_nonempty,
                 &self.card_use_limits,
                 self.next_decision_id,
-            )),
+            ))
+        } else {
+            match (
+                self.public.card_accumulations.is_empty(),
+                self.any_deliveries_scheduled(),
+            ) {
+                // Nothing scheduled anywhere: the historical 8-element tuple.
+                (true, false) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // Round-space deliveries only: the ledger gains the per-seat
+                // schedule material.
+                (true, true) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.round_space_delivery_material(),
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // card_accumulations only: the PR #371 tuple, unchanged.
+                (false, false) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // Both ledgers in use: accumulations first, then the schedules.
+                (false, true) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &self.round_space_delivery_material(),
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+            }
         }
         .expect("integrity serialization");
         // Keep historical hashes for saves written before the placement and
@@ -2711,6 +2742,21 @@ impl Game {
                                             "card_accumulations: player {player_idx} card {card_id} has zero amount"
                                         ));
                     }
+                }
+            }
+        }
+        // Validate per-player card_field_tiles: card must be played by that player and count > 0.
+        for (player_idx, player) in p.players.iter().enumerate() {
+            for (card_id, &count) in &player.card_field_tiles {
+                if !player.played_cards.contains(card_id) {
+                    return Err(format!(
+                        "card_field_tiles: player {player_idx} has field tiles on unplayed card {card_id}"
+                    ));
+                }
+                if count == 0 {
+                    return Err(format!(
+                        "card_field_tiles: player {player_idx} card {card_id} has zero field tiles"
+                    ));
                 }
             }
         }
@@ -4777,7 +4823,11 @@ impl Game {
             }
             (
                 PendingKind::PlowFields {
-                    valid_sites, cost, ..
+                    source_card,
+                    valid_sites,
+                    cost,
+                    from_card_tiles,
+                    ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
@@ -4788,6 +4838,34 @@ impl Game {
                     return Ok(());
                 }
                 let player = &mut self.public.players[pending.player];
+                if *from_card_tiles {
+                    let needed = site_indices.len() as u32;
+                    let available = player
+                        .card_field_tiles
+                        .get(source_card)
+                        .copied()
+                        .unwrap_or(0);
+                    if available < needed {
+                        return Err("insufficient field tiles on card".into());
+                    }
+                    // Validate sequential adjacency on a clone first so an
+                    // illegal choice never partially mutates the farm.
+                    let mut staged = player.clone();
+                    for &idx in site_indices {
+                        let site = valid_sites[idx];
+                        crate::engine::plow_at(&mut staged, site, true)?;
+                    }
+                    player.farm = staged.farm;
+                    let remaining = available - needed;
+                    if remaining == 0 {
+                        player.card_field_tiles.remove(source_card);
+                    } else {
+                        player
+                            .card_field_tiles
+                            .insert(source_card.clone(), remaining);
+                    }
+                    return Ok(());
+                }
                 for &idx in site_indices {
                     let site = valid_sites[idx];
                     if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {
@@ -5113,6 +5191,27 @@ impl Game {
                 }
                 crate::engine::grow(player, true)
                     .map_err(|e| format!("after-room family growth failed: {e}"))
+            }
+            (
+                PendingKind::ExchangeImprovement { options, .. },
+                PendingResolution::ExchangeImprovement { choice },
+            ) => {
+                // Optional major-improvement identity exchange (e.g. D027 再教育).
+                // Swaps the owned improvement back to the market and takes the
+                // target improvement without paying resources or firing
+                // ImprovementPlayed.
+                match choice {
+                    None => Ok(()),
+                    Some(idx) => {
+                        let (from, to) = options[*idx];
+                        crate::engine::exchange_major_improvement(
+                            &mut self.public.players[pending.player],
+                            &mut self.public.improvement_market,
+                            from,
+                            to,
+                        )
+                    }
+                }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

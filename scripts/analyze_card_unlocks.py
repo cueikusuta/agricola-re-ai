@@ -68,6 +68,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_occupation",
         "after_improvement",
         "after_clay_construction",
+        "after_renovation",
         "after_bake_bread",
         "after_fence_build",
         "after_room_construction",
@@ -157,6 +158,9 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "substitute_cost",
         "place_on_round_spaces",
         "choice",
+        "place_field_tiles_on_card",
+        "plow_extra_from_card",
+        "exchange_improvement",
     }
 )
 

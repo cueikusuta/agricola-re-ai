@@ -1840,6 +1840,22 @@ pub enum CardEffect {
         condition: HarvestExchangeCondition,
         options: Vec<HarvestExchangeOption>,
     },
+    /// After using any space in `spaces`, the owner may plow up to `max_per_use`
+    /// additional fields by consuming field tiles held on this card
+    /// (`Player::card_field_tiles[card_id]`). Resolved via `PendingKind::PlowFields`
+    /// with `up_to: true, from_card_tiles: true`.
+    AfterWorkerPlowFromCard {
+        spaces: Vec<Space>,
+        max_per_use: u32,
+    },
+    /// At the end of a renovation turn (`EventKind::ClayConstruction` with
+    /// `prev.house != player.house`), the owner may optionally exchange one
+    /// owned major improvement for another available in `improvement_market`,
+    /// chosen from `pairs` (`(from, to)`), without paying cost or firing
+    /// `ImprovementPlayed` (e.g. D027 再教育).
+    AfterRenovationExchangeImprovement {
+        pairs: Vec<(Improvement, Improvement)>,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2758,6 +2774,10 @@ impl CardEffect {
             CardEffect::HarvestStartOnceGrantAction { .. } => "harvest_start_once_grant_action",
             CardEffect::AfterWorkerChoice { .. } => "after_worker_choice",
             CardEffect::OnPlayChoice { .. } => "on_play_choice",
+            CardEffect::AfterWorkerPlowFromCard { .. } => "after_worker_plow_from_card",
+            CardEffect::AfterRenovationExchangeImprovement { .. } => {
+                "after_renovation_exchange_improvement"
+            }
         }
     }
 }
@@ -3822,6 +3842,23 @@ impl CardSet {
                         | CardEffect::OnPlayChoice { options, .. } => {
                             choice_exchange_max_amount(options)
                         }
+                        CardEffect::AfterWorkerPlowFromCard {
+                            spaces,
+                            max_per_use,
+                        } => {
+                            if spaces.is_empty() {
+                                0
+                            } else {
+                                *max_per_use
+                            }
+                        }
+                        CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+                            if pairs.is_empty() || pairs.iter().any(|(a, b)| a == b) {
+                                0
+                            } else {
+                                pairs.len() as u32
+                            }
+                        }
                     };
                     amount == 0 || amount > 30
                 })
@@ -4631,6 +4668,14 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
         match effect {
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
+            }
+            CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => {
+                if *amount > 0 {
+                    let entry = player.card_field_tiles.entry(id.to_owned()).or_insert(0);
+                    *entry = entry
+                        .checked_add(*amount)
+                        .ok_or("card field tile counter overflow")?;
+                }
             }
             CardEffect::OnPlayGainAnimal { animal, .. } => {
                 accommodate_one_animal(player, id, *animal, set);

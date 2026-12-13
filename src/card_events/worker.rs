@@ -1189,6 +1189,8 @@ pub(super) fn handle_after_worker_space_plow_fields(
         trigger_space: space,
         once_per_game: true,
         cost: None,
+        up_to: false,
+        from_card_tiles: false,
     };
     let decision = PendingDecision::new(
         0,
@@ -1311,6 +1313,8 @@ pub(super) fn handle_plow_field(
                 trigger_space: space,
                 once_per_game,
                 cost,
+                up_to: false,
+                from_card_tiles: false,
             };
             let decision = PendingDecision::new(
                 0,
@@ -1351,6 +1355,8 @@ pub(super) fn handle_plow_field(
                 trigger_space: space,
                 once_per_game,
                 cost,
+                up_to: false,
+                from_card_tiles: false,
             };
             let decision = PendingDecision::new(
                 0,
@@ -1363,6 +1369,116 @@ pub(super) fn handle_plow_field(
         }
         crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
     }
+
+}
+
+/// Collect empty non-stable cells reachable within `max_steps` orthogonal
+/// plowing steps from existing fields (or all empty non-stable cells if the
+/// player currently has no fields). Returned in BFS distance order so
+/// immediately adjacent sites always appear first.
+fn reachable_plow_sites(player: &Player, max_steps: u32) -> Vec<usize> {
+    if max_steps == 0 {
+        return Vec::new();
+    }
+    let has_fields = player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
+    if !has_fields {
+        return (0..crate::model::FARM_CELLS)
+            .filter(|&i| {
+                matches!(player.farm[i].tile, crate::model::Tile::Empty) && !player.farm[i].stable
+            })
+            .collect();
+    }
+    let mut visited = [false; crate::model::FARM_CELLS];
+    let mut frontier: Vec<usize> = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
+            && !player.farm[i].stable
+            && crate::model::neighbors(i)
+                .iter()
+                .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. }))
+        {
+            visited[i] = true;
+            frontier.push(i);
+        }
+    }
+    let mut result = frontier.clone();
+    let mut depth = 1u32;
+    while depth < max_steps && !frontier.is_empty() {
+        let mut next_frontier = Vec::new();
+        for &cell in &frontier {
+            for &n in &crate::model::neighbors(cell) {
+                if !visited[n]
+                    && matches!(player.farm[n].tile, crate::model::Tile::Empty)
+                    && !player.farm[n].stable
+                {
+                    visited[n] = true;
+                    next_frontier.push(n);
+                }
+            }
+        }
+        next_frontier.sort_unstable();
+        result.extend_from_slice(&next_frontier);
+        frontier = next_frontier;
+        depth += 1;
+    }
+    result
+}
+
+/// Shared card-field-tile plowing handler (e.g. D020 折り返し鋤): after using
+/// a matching action space, if `source_card` still holds field tiles on
+/// `Player::card_field_tiles`, offer an optional `PendingKind::PlowFields`
+/// decision with `up_to: true, from_card_tiles: true`.
+pub(super) fn handle_after_worker_plow_from_card(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    max_per_use: u32,
+    trigger: &PhaseTriggerData,
+    source_card: &str,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || max_per_use == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let remaining = ctx
+        .player
+        .card_field_tiles
+        .get(source_card)
+        .copied()
+        .unwrap_or(0);
+    if remaining == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let max_plow = max_per_use.min(remaining);
+    let valid_sites = reachable_plow_sites(ctx.player, max_plow);
+    if valid_sites.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::PlowFields {
+        source_card: source_card.to_owned(),
+        valid_sites,
+        amount: max_plow,
+        trigger_space: space,
+        once_per_game: false,
+        cost: None,
+        up_to: true,
+        from_card_tiles: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": source_card, "space": space, "max_plow": max_plow }),
+    );
+    Ok(EffectResult::Pending(decision))
 }
 
 // A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,

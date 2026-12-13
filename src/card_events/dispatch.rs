@@ -2369,6 +2369,8 @@ pub fn dispatch_before_work_step(
                         trigger_space: action.space,
                         once_per_game: *once_per_game,
                         cost: *cost,
+                                up_to: false,
+                                from_card_tiles: false,
                     },
                     String::new(),
                     serde_json::json!({

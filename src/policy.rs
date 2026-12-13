@@ -1056,6 +1056,11 @@ fn card_priority(
                 // optional triggers (at most two renovations per game).
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                 CardEffect::AfterRoomConstructionFamilyGrowth { .. } => horizon * 8,
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount } => i64::from(*amount) * 4,
+                CardEffect::AfterWorkerPlowFromCard { max_per_use, .. } => {
+                    i64::from(*max_per_use) * horizon * 2
+                }
+                CardEffect::AfterRenovationExchangeImprovement { .. } => horizon * 4,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                                                 CardEffect::AfterHarvestGain { good, amount, .. }
@@ -1529,7 +1534,6 @@ fn card_priority(
                                 | CardEffect::StartRoundGainFromCard { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
-                                | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
                                 | CardEffect::AfterWorkerPlowExtraFromCard { .. }
                                 | CardEffect::OnPlayPlaceFencesOnCard { .. }
                                 | CardEffect::BuildFenceFreeFromCard { .. }

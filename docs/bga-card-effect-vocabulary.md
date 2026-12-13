@@ -711,3 +711,18 @@
 - `HarvestExchange`（4段階フェイズ `AfterFieldPhase` / `Feeding` / `AfterFeeding` / `AfterHarvest`、回数上限 `OncePerHarvest` / `FixedMax(u32)` / `PerEmptyUnfencedStable`、任意／強制閾値条件、ボーナス点付与先 `Player::bonus_points`、他プレイヤー付与、非パン焼きアクション換算）および `HarvestFeedingGainByHouse` を `src/harvest.rs` へ実装。
 - 適用済み13枚：`A059` / `A061` / `C029` / `C034` / `C041` / `C049` / `C098` / `C105` / `C110` / `D108` / `D155` / `E039` / `E048`。
 - `C054`（サプライ厩返却コスト・柵支払い）、`D133`（1収穫回数上限の人間確認待ち）、`E109`（小進歩アクションでの大進歩代替建設・回数上限確認待ち）、`E132`（得点計算時の資源消費交換 `ScoringPlan` 未実装）は近似実装せず保留。
+
+## 2026-12-13追補：カード上畑タイル保持領域・進歩同一性交換基盤（D020 / D027）
+
+PR #854 で不足機構として保留された2つの共通基盤（PR #879 移植版）と、対応する `operation: other` 語彙を定義・実装した。
+
+### 新しい `operation:other` のkind
+| kind | params・意味 | Rust 実装対応 |
+|---|---|---|
+| `place_field_tiles_on_card` | `amount`。プレイ時にカード上へ指定枚数の畑タイルを置く（`Player::card_field_tiles` へ保持）。B019 / C019 / D020 で使用。 | `CardEffect::OnPlayPlaceFieldTilesOnCard` |
+| `plow_extra_from_card` | `max`。対象アクションスペース使用後に、カード上の畑タイルから最大 `max` 枚まで任意に追加耕作し、耕作枚数分だけカード上の畑タイルを消費する。B019 / C019 / D020 で使用。 | `CardEffect::AfterWorkerPlowFromCard`（および `AfterWorkerPlowExtraFromCard` 委譲）＋ `PendingKind::PlowFields { up_to: true, from_card_tiles: true }` |
+| `exchange_improvement` | `pairs`（`[from, to]` の配列）、`fires_improvement_played`（既定 `false`）。所有する大進歩 `from` を公開市場（`improvement_market`）の `to` と無償で入れ替える。D027 で使用。 | `CardEffect::AfterRenovationExchangeImprovement` ＋ `PendingKind::ExchangeImprovement` ＋ `engine::exchange_major_improvement` |
+
+### エンジン実装状態（Rust）
+- **D020 折り返し鋤**・**D027 再教育** を `verified_band_d_cards()` に登録し、`tests/d020_turnwrest_plow.rs`・`tests/d027_retraining.rs` で検証済み（`src/cards/counter_cards.rs` 側の重複・誤コスト D020 エントリは除去して正本へ統合）。
+- 既存の `B019 突き鋤`・`C019 耕運鋤` が使用する `OnPlayPlaceFieldTilesOnCard` / `AfterWorkerPlowExtraFromCard` も `Player::card_field_tiles` と `PendingKind::PlowFields` 共通基盤へ配線済み。
