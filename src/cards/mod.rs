@@ -1471,6 +1471,29 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// Immediately before the card owner uses one of `spaces`, gain `amount`
+    /// of `good` (mandatory `trigger: before_worker_space` gain).
+    BeforeWorkerSpaceGain {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// Immediately before the card owner uses one of `spaces`, optionally
+    /// exchange `give_amount` of `give` for `receive_amount` of `receive`
+    /// (e.g., C112 脱穀者).
+    BeforeWorkerSpaceOptionalExchange {
+        spaces: Vec<Space>,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
+    /// Immediately before the card owner uses one of `spaces`, optionally
+    /// build 1 stable for `wood_cost` wood (0 = free) (e.g., D016 木製ホエイ桶).
+    BeforeWorkerSpaceBuildStable {
+        spaces: Vec<Space>,
+        wood_cost: u32,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1758,6 +1781,11 @@ impl CardEffect {
                 "after_worker_space_improvement_action"
             }
             CardEffect::AfterWorkerSpaceBakeBread { .. } => "after_worker_space_bake_bread",
+            CardEffect::BeforeWorkerSpaceGain { .. } => "before_worker_space_gain",
+            CardEffect::BeforeWorkerSpaceOptionalExchange { .. } => {
+                "before_worker_space_optional_exchange"
+            }
+            CardEffect::BeforeWorkerSpaceBuildStable { .. } => "before_worker_space_build_stable",
             CardEffect::OnPlayBuildPasture { .. } => "on_play_build_pasture",
             CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
                 "on_play_draw_play_or_pass_occupation"
@@ -2527,6 +2555,13 @@ impl CardSet {
                             *food_amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        CardEffect::BeforeWorkerSpaceGain { amount, .. } => *amount,
+                        CardEffect::BeforeWorkerSpaceOptionalExchange {
+                            receive_amount, ..
+                        } => *receive_amount,
+                        CardEffect::BeforeWorkerSpaceBuildStable { wood_cost, .. } => {
+                            (*wood_cost).max(1)
+                        }
                         CardEffect::AfterWorkerSpaceBuildRooms {
                             reed_discount_per_room,
                             ..

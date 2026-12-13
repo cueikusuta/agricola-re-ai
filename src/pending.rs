@@ -54,6 +54,10 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    /// Pre-worker card-effect chain running immediately before `execute_work`
+    /// (e.g., C112 脱穀者, D016 木製ホエイ桶). Appended at the enum tail for
+    /// serde stability.
+    BeforeWorker,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -261,6 +265,17 @@ pub enum PendingKind {
         reed_discount_per_room: u32,
         trigger_space: crate::model::Space,
     },
+    /// Optional resource exchange triggered by a card effect (e.g., C112
+    /// 脱穀者: before Grain Utilization / Farmland / Cultivation, pay 1 food
+    /// to gain 1 grain). Appended at the enum tail for serde stability.
+    OptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -361,6 +376,10 @@ pub enum PendingResolution {
     BuildRooms {
         sites: Vec<usize>,
     },
+    /// Optional resource exchange confirmation (`false` declines the exchange).
+    OptionalExchange {
+        confirmed: bool,
+    },
 }
 
 impl PendingKind {
@@ -414,6 +433,11 @@ impl PendingKind {
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
+            // OptionalExchange is only offered when the owner can afford the
+            // payment, so accepting is always legal on the one-shot path.
+            Self::OptionalExchange { .. } => {
+                Some(PendingResolution::OptionalExchange { confirmed: true })
+            }
             _ => None,
         }
     }
@@ -554,6 +578,9 @@ impl PendingDecision {
                 }
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (PendingKind::OptionalExchange { .. }, PendingResolution::OptionalExchange { .. }) => {
+                Ok(())
+            }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

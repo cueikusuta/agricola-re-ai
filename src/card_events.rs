@@ -36,7 +36,7 @@ pub use dispatch::{
     dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_worker,
     dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
-    dispatch_after_worker_with_previous, dispatch_harvest_field,
+    dispatch_after_worker_with_previous, dispatch_before_worker, dispatch_harvest_field,
     dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
@@ -194,6 +194,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
+        // BeforeWorkerSpace triggers — Before phase (dispatched before execute_work)
+        CardEffect::BeforeWorkerSpaceGain { .. }
+        | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
+        | CardEffect::BeforeWorkerSpaceBuildStable { .. } => TriggerPhase::Before,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {

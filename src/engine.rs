@@ -388,7 +388,47 @@ impl Game {
     /// encounters a pause it cannot represent. When `allow_pause` is true
     /// (`apply_with_plans`), pauses are enabled and propagated to the engine
     /// for the full resume contract.
-    fn apply_post_work_card_effects(
+    /// Apply pre-placement (`trigger: before_worker_space`) card effects
+    /// immediately before `execute_work`.
+    pub(crate) fn apply_pre_work_card_effects(
+        &mut self,
+        player: usize,
+        action: &Action,
+        allow_pause: bool,
+    ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        if !self.card_set.enabled() {
+            return Ok((Transition::Completed, None));
+        }
+        let result = crate::card_events::dispatch_before_worker(
+            &self.card_set,
+            player,
+            action.space,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            self.public.start_player,
+            &self.public.used,
+            &mut self.public.accumulations,
+            &self.public.animal_accumulations,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            allow_pause,
+            &mut self.public.well_food_schedule,
+            self.public.workers_placed[player] + 1,
+        )?;
+        if let Transition::Paused(_) = result {
+            return Ok((result, Some(crate::pending::ChainStep::BeforeWorker)));
+        }
+        Ok((Transition::Completed, None))
+    }
+
+    pub(crate) fn apply_post_work_card_effects(
         &mut self,
         player: usize,
         action: &Action,
@@ -1045,9 +1085,26 @@ impl Game {
     /// modifies `self` and rejects illegal details before any state change.
     pub fn validate_action(&self, action: &Action) -> Result<()> {
         let mut probe = self.search_clone();
-        probe
-            .apply_with_plans(action.clone(), None, None, &SimpleHarvestDetails)
-            .map(|_| ())
+        let mut transition =
+            probe.apply_with_plans(action.clone(), None, None, &SimpleHarvestDetails)?;
+        for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+            let Transition::Paused(ref pending) = transition else {
+                return Ok(());
+            };
+            let is_before_worker = matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { resume, .. }
+                    if resume.step == crate::pending::ChainStep::BeforeWorker
+            );
+            if !is_before_worker {
+                return Ok(());
+            }
+            let Some(default) = pending.kind.default_resolution() else {
+                return Ok(());
+            };
+            transition = probe.resolve_pending_and_resume(default)?;
+        }
+        Ok(())
     }
 
     /// Staged detail query for the active player. See [`DetailHints`].
@@ -1300,14 +1357,84 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        let (pre_transition, pre_pause_step) =
+            next.apply_pre_work_card_effects(player, &action, allow_pause)?;
+        match pre_transition {
+            Transition::Completed => {}
+            Transition::Paused(pending) if !allow_pause => {
+                let Some(default) = pending.kind.default_resolution() else {
+                    return Err(
+                        "action paused on a pending decision; apply cannot represent an                          interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                            .into(),
+                    );
+                };
+                let original = self.clone();
+                self.commit_pause_decision(
+                    next,
+                    pending,
+                    player,
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    pre_pause_step,
+                    before,
+                    record,
+                )?;
+                let mut transition = match self.resolve_pending_and_resume(default) {
+                    Ok(t) => t,
+                    Err(err) => {
+                        *self = original;
+                        return Err(err);
+                    }
+                };
+                for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                    let Transition::Paused(ref second) = transition else {
+                        return Ok(transition);
+                    };
+                    let Some(next_default) = second.kind.default_resolution() else {
+                        *self = original;
+                        return Err(
+                            "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
+                                .into(),
+                        );
+                    };
+                    transition = match self.resolve_pending_and_resume(next_default) {
+                        Ok(t) => t,
+                        Err(err) => {
+                            *self = original;
+                            return Err(err);
+                        }
+                    };
+                }
+                *self = original;
+                return Err("headless default resolution did not converge".into());
+            }
+            Transition::Paused(pending) => {
+                let transition = self.commit_pause_decision(
+                    next,
+                    pending,
+                    player,
+                    &action,
+                    &forced,
+                    &forced_breeding,
+                    pre_pause_step,
+                    before,
+                    record,
+                )?;
+                return Ok(transition);
+            }
+        }
+        let pre_work_player = next.public.players[player].clone();
+        let pre_accumulations = next.public.accumulations.clone();
+        let pre_animal_accumulations = next.public.animal_accumulations.clone();
         next.execute_work(player, &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &action,
-            &self.public.players[player],
+            &pre_work_player,
             allow_pause,
-            &self.public.accumulations,
-            &self.public.animal_accumulations,
+            &pre_accumulations,
+            &pre_animal_accumulations,
         )?;
         match card_transition {
             Transition::Completed => {}
@@ -1547,6 +1674,7 @@ impl Game {
             .get("phase")
             .and_then(|v| v.as_str())
             .map(|s| match s {
+                "Before" => crate::card_events::TriggerPhase::Before,
                 "After" => crate::card_events::TriggerPhase::After,
                 _ => crate::card_events::TriggerPhase::Interrupt,
             })
@@ -1629,14 +1757,30 @@ impl Game {
         }
         let mut next = self.clone();
         let id = next.public.active_player;
+        let (pre_transition, _) = next.apply_pre_work_card_effects(id, action, false)?;
+        let mut pre_transition = pre_transition;
+        while let Transition::Paused(ref pending) = pre_transition {
+            let Some(resolution) = pending.kind.default_resolution() else {
+                return Err("preview cannot handle paused decision".into());
+            };
+            let hash = next.state_hash();
+            if let Some(p) = next.pending.as_mut() {
+                p.state_hash_before = hash;
+            }
+            next.resolve_pending(resolution)?;
+            pre_transition = Transition::Completed;
+        }
+        let pre_work_player = next.public.players[id].clone();
+        let pre_accumulations = next.public.accumulations.clone();
+        let pre_animal_accumulations = next.public.animal_accumulations.clone();
         next.execute_work(id, action)?;
         let (transition, _) = next.apply_post_work_card_effects(
             id,
             action,
-            &self.public.players[id],
+            &pre_work_player,
             false,
-            &self.public.accumulations,
-            &self.public.animal_accumulations,
+            &pre_accumulations,
+            &pre_animal_accumulations,
         )?;
         // PR #392 headless contract inside the read-only preview: a decision
         // with a deterministic, legal default (the A-deck after_worker_space
@@ -2330,7 +2474,7 @@ impl Game {
         }
         Ok(())
     }
-    fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
+    pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
         if let Detail::PlayMinorRoundSpaceOrder {

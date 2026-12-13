@@ -862,6 +862,81 @@ fn dispatch_after_worker_any_player(
 /// Dispatch AfterWorker phase for a completed worker action.
 /// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 /// for post-work chain integration (Issue #270).
+/// Dispatch `EventKind::BeforeWorkerSpace` triggers (`TriggerPhase::Before`)
+/// immediately before the active player's core worker space action executes.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_before_worker(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_pause: bool,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    worker_ordinal: u8,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let trigger = PhaseTriggerData {
+        space: Some(space),
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::BeforeWorkerSpace,
+        event_kind: EventKind::BeforeWorkerSpace,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+    };
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        accumulations: Some(accumulations),
+        well_food_schedule: Some(well_food_schedule),
+        animal_accumulations: Some(animal_accumulations),
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal,
+    };
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Before,
+        &trigger,
+        &all_players,
+        false,
+    )
+}
+
 #[allow(clippy::too_many_arguments)] // threads the same storages as the legacy cards.rs fns
 pub fn dispatch_after_worker(
     card_set: &CardSet,
