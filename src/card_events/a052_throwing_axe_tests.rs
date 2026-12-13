@@ -499,6 +499,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
     resolve_phase(
         &mut ctx,

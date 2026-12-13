@@ -141,7 +141,7 @@ pub enum Crop {
     Vegetable,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Supply {
     pub wood: u32,
     pub clay: u32,
@@ -150,7 +150,29 @@ pub struct Supply {
     pub food: u32,
     pub grain: u32,
     pub vegetable: u32,
+    /// Building materials (wood/clay/reed/stone) gained during the current
+    /// work phase; excludes round-start reservations and never decreases on
+    /// payment. Cleared at the start of the next work phase.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub work_materials_gained: u32,
+    /// Runtime switch; reconstructed from game phase on load / search clone.
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub track_work_materials: bool,
 }
+impl PartialEq for Supply {
+    fn eq(&self, other: &Self) -> bool {
+        self.wood == other.wood
+            && self.clay == other.clay
+            && self.reed == other.reed
+            && self.stone == other.stone
+            && self.food == other.food
+            && self.grain == other.grain
+            && self.vegetable == other.vegetable
+            && self.work_materials_gained == other.work_materials_gained
+    }
+}
+impl Eq for Supply {}
 impl Supply {
     pub fn get(&self, k: Good) -> u32 {
         match k {
@@ -164,6 +186,14 @@ impl Supply {
         }
     }
     pub fn set(&mut self, k: Good, n: u32) {
+        if self.track_work_materials
+            && matches!(k, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+        {
+            self.work_materials_gained = self
+                .work_materials_gained
+                .checked_add(n.saturating_sub(self.get(k)))
+                .expect("work material counter overflow");
+        }
         match k {
             Good::Wood => self.wood = n,
             Good::Clay => self.clay = n,
@@ -1347,6 +1377,11 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// Workers placed during this work phase, in placement order. Unlike
+    /// `space_occupant_owner`, this retains every owner on a shared space as
+    /// well as newborns created by the placement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worker_placements: Vec<WorkerPlacement>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -1381,6 +1416,16 @@ pub struct PublicState {
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
 }
 
+/// One worker placed on an action space in the current round.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerPlacement {
+    pub player: usize,
+    pub space: Space,
+    /// Newborns created by this placement return home from the same space.
+    #[serde(default)]
+    pub newborns: u8,
+}
+
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
 /// `Cell::field_stones` (C006 石取り作業, PR #363) is deliberately excluded:
 /// its serde bytes must not shift v5 `state_hash` values, so legacy fixtures
@@ -1403,7 +1448,7 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     family: &'a u8,
     newborns: &'a u8,
     house: &'a House,
-    supply: &'a Supply,
+    supply: SupplyHashMaterialV5<'a>,
     farm: Vec<CellHashMaterialV5<'a>>,
     pastures: &'a Vec<Pasture>,
     pet: &'a Option<Animal>,
@@ -1422,6 +1467,31 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     begging: &'a u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     field_goods_before_final_harvest: &'a Option<u32>,
+}
+
+#[derive(Serialize)]
+struct SupplyHashMaterialV5<'a> {
+    wood: &'a u32,
+    clay: &'a u32,
+    reed: &'a u32,
+    stone: &'a u32,
+    food: &'a u32,
+    grain: &'a u32,
+    vegetable: &'a u32,
+}
+
+impl<'a> From<&'a Supply> for SupplyHashMaterialV5<'a> {
+    fn from(supply: &'a Supply) -> Self {
+        Self {
+            wood: &supply.wood,
+            clay: &supply.clay,
+            reed: &supply.reed,
+            stone: &supply.stone,
+            food: &supply.food,
+            grain: &supply.grain,
+            vegetable: &supply.vegetable,
+        }
+    }
 }
 
 /// The exact `PublicState` field set the LOG_VERSION=5 `state_hash` tuple
@@ -1467,7 +1537,7 @@ impl PublicState {
                     family: &p.family,
                     newborns: &p.newborns,
                     house: &p.house,
-                    supply: &p.supply,
+                    supply: (&p.supply).into(),
                     farm: p
                         .farm
                         .iter()
@@ -1767,6 +1837,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            worker_placements: Vec::new(),
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -1961,7 +2032,28 @@ impl Game {
             )),
         }
         .expect("integrity serialization");
-        format!("{:x}", Sha256::digest(&data))
+        // Keep historical hashes for saves written before the placement and
+        // work-material ledgers existed; otherwise bind them to the save.
+        let work_materials: Vec<_> = self
+            .public
+            .players
+            .iter()
+            .map(|p| p.supply.work_materials_gained)
+            .collect();
+        if work_materials.iter().all(|&n| n == 0) {
+            if self.public.worker_placements.is_empty() {
+                format!("{:x}", Sha256::digest(&data))
+            } else {
+                let material = serde_json::to_vec(&(&data, &self.public.worker_placements))
+                    .expect("placement integrity serialization");
+                format!("{:x}", Sha256::digest(material))
+            }
+        } else {
+            let material =
+                serde_json::to_vec(&(&data, &self.public.worker_placements, &work_materials))
+                    .expect("placement integrity serialization");
+            format!("{:x}", Sha256::digest(material))
+        }
     }
 
     /// Whether any seat has a non-empty `round_space_deliveries` schedule
@@ -2028,7 +2120,7 @@ impl Game {
     #[allow(clippy::too_many_arguments)] // pre-sampled parts mirror the Game field list
     pub fn search_from_parts(
         config: Config,
-        public: PublicState,
+        mut public: PublicState,
         hidden_round_deck: Vec<RoundCard>,
         rng: RngStreams,
         delayed_well: BTreeMap<u8, Vec<usize>>,
@@ -2039,6 +2131,14 @@ impl Game {
         card_use_limits: BTreeMap<String, u32>,
         next_decision_id: u64,
     ) -> Self {
+        let work_active = !public.finished
+            && !matches!(
+                pending.as_ref().map(|p| &p.continuation),
+                Some(crate::pending::Continuation::RoundSpace)
+            );
+        for player in &mut public.players {
+            player.supply.track_work_materials = work_active;
+        }
         let start_player = public.start_player;
         let round_seed = config.seed ^ 0x38DB_3BE3_DF45_3FAF;
         let action_seed = config.seed ^ 0x6A09_E667_F3BC_C909;
@@ -2106,7 +2206,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -2162,6 +2262,29 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        if !result.public.worker_placements.is_empty()
+            && result.public.worker_placements != replayed.public.worker_placements
+        {
+            return Err("saved worker placements differ from logged action replay".into());
+        }
+        if result
+            .public
+            .players
+            .iter()
+            .any(|p| p.supply.work_materials_gained != 0)
+            && result
+                .public
+                .players
+                .iter()
+                .map(|p| p.supply.work_materials_gained)
+                .ne(replayed
+                    .public
+                    .players
+                    .iter()
+                    .map(|p| p.supply.work_materials_gained))
+        {
+            return Err("saved material acquisitions differ from logged action replay".into());
+        }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
         // save could fabricate a future action while keeping the v5 hash.
@@ -2192,6 +2315,22 @@ impl Game {
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
         }
+        // Old saves did not contain this public history. Reconstruct it only
+        // after validating the original saved integrity stamp and event chain.
+        if result.public.worker_placements.is_empty() {
+            result.public.worker_placements = replayed.public.worker_placements;
+        }
+        for (player, replay_player) in result
+            .public
+            .players
+            .iter_mut()
+            .zip(&replayed.public.players)
+        {
+            if player.supply.work_materials_gained == 0 {
+                player.supply.work_materials_gained = replay_player.supply.work_materials_gained;
+            }
+            player.supply.track_work_materials = replay_player.supply.track_work_materials;
+        }
         Ok(result)
     }
     pub fn start_round(&mut self) -> Result<(), String> {
@@ -2200,6 +2339,9 @@ impl Game {
         // round would make its `state_hash_before` meaningless.
         if self.pending.is_some() {
             return Err("pending decision must be resolved before round start".into());
+        }
+        for player in &mut self.public.players {
+            player.supply.track_work_materials = false;
         }
 
         self.public.round += 1;
@@ -2216,6 +2358,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.worker_placements.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -2376,6 +2519,10 @@ impl Game {
             };
             self.pending = Some(pending.clone());
             return Ok(Transition::Paused(Box::new(pending)));
+        }
+        for player in &mut self.public.players {
+            player.supply.work_materials_gained = 0;
+            player.supply.track_work_materials = true;
         }
         Ok(Transition::Completed)
     }
@@ -2870,7 +3017,10 @@ impl Game {
                     revealed_round_cards: Vec::new(),
                     c066_take_food_instead: false,
                     sow_detail: None,
-                };
+                
+        all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
+};
                 crate::card_events::resolve_phase_from(
                     &mut ctx,
                     player,
@@ -3168,6 +3318,7 @@ impl Game {
                             c066_take_food_instead: false,
                             sow_detail: None,
                             all_accumulated_animals_accommodated: false,
+                            worker_placements: Vec::new(),
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -3320,6 +3471,7 @@ impl Game {
                         c066_take_food_instead: false,
                         sow_detail: None,
                         all_accumulated_animals_accommodated: false,
+                        worker_placements: Vec::new(),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -3497,7 +3649,10 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
-                        };
+                        
+        all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
+};
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
@@ -3640,6 +3795,7 @@ impl Game {
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,
                             ),
+                        worker_placements: Vec::new(),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -3782,6 +3938,11 @@ impl Game {
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
+        next.update_placement_newborns(
+            player,
+            completion.action.space,
+            completion.previous_player.newborns,
+        );
 
         // Feeding/breeding plans from the original action (or generated now)
         let policy = crate::harvest::SimpleHarvestDetails;
@@ -3790,6 +3951,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.prepare_home_phase()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -3807,6 +3969,7 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            preview.prepare_home_phase()?;
             preview.harvest_fields()?;
             preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
             let plans = if let Some(value) = completion.breeding_plans {

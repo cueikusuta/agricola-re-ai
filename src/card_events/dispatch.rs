@@ -97,6 +97,7 @@ pub fn dispatch_after_sow_with_accumulations(
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
     resolve_phase(
         &mut ctx,
@@ -224,6 +225,7 @@ pub fn dispatch_work_phase_start_with_accumulations(
             c066_take_food_instead: false,
             sow_detail: None,
             all_accumulated_animals_accommodated: false,
+            worker_placements: Vec::new(),
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -307,6 +309,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -473,6 +476,7 @@ pub fn dispatch_play_with_accumulations(
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -1000,7 +1004,10 @@ pub fn dispatch_before_worker(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
-    };
+    
+        all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
+};
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -1333,6 +1340,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
         all_accumulated_animals_accommodated,
+        worker_placements: Vec::new(),
     };
 
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
@@ -1388,7 +1396,9 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         c066_take_food_instead: false,
         sow_detail,
         all_accumulated_animals_accommodated,
-    };
+    
+        worker_placements: Vec::new(),
+};
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
     // order they choose; a choice-requiring effect stops the chain).
@@ -1555,6 +1565,7 @@ pub fn dispatch_start_round_with_accumulations(
             c066_take_food_instead: false,
             sow_detail: None,
             all_accumulated_animals_accommodated: false,
+            worker_placements: Vec::new(),
         };
 
         resolve_phase(
@@ -1688,6 +1699,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -1833,6 +1845,7 @@ pub fn dispatch_harvest_field_with_accumulations(
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
 
     resolve_phase(
@@ -1963,6 +1976,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         c066_take_food_instead,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
 
     resolve_phase(
@@ -2083,6 +2097,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -2162,6 +2177,45 @@ pub fn dispatch_round_end_with_accumulations(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_timed_phase_with_accumulations(
+        card_set,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        EventKind::RoundEnd,
+        0,
+        &[],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_timed_phase_with_accumulations(
+    card_set: &CardSet,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    site: EventKind,
+    start_player: usize,
+    worker_placements: &[crate::model::WorkerPlacement],
+) -> Result<Transition, String> {
     let all_players = players.to_vec();
     let trigger = PhaseTriggerData {
         space: None,
@@ -2169,15 +2223,17 @@ pub fn dispatch_round_end_with_accumulations(
         baked: false,
         previous_player: None,
         used_spaces: used_spaces.clone(),
-        site: EventKind::RoundEnd,
-        event_kind: EventKind::RoundEnd,
+        site,
+        event_kind: site,
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
         all_accumulated_animals_accommodated: false,
+        worker_placements: worker_placements.to_vec(),
     };
     #[allow(clippy::needless_range_loop)]
-    for player in 0..players.len() {
+    for offset in 0..players.len() {
+        let player = (start_player + offset) % players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: &mut players[player],
@@ -2189,7 +2245,7 @@ pub fn dispatch_round_end_with_accumulations(
             used_spaces,
             accumulations: None,
             well_food_schedule: None,
-            start_player: player,
+            start_player,
             animal_accumulations: None,
             event_budget,
             card_uses,
@@ -2572,7 +2628,10 @@ pub fn dispatch_after_room_construction(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
-    };
+    
+        all_accumulated_animals_accommodated: false,
+        worker_placements: Vec::new(),
+};
 
     let mut ctx = DispatchContext {
         card_set,

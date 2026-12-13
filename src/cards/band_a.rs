@@ -1,8 +1,8 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
-    ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, HomeCondition, HomeCountKind,
+    HomeStage, PassiveRule, RenovateCost, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
 
@@ -991,6 +991,63 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
             use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A141 カブ農家 (Turnip Farmer): 3+ players occupation, cost none, 0 pts.
+        // At the start of each returning-home phase, gain 1 vegetable if both
+        // Day Laborer and Grain Seeds are occupied. Spec: data/bga-card-specs/A141.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A141".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HomeGain {
+                stage: HomeStage::Start,
+                rounds: vec![],
+                condition: HomeCondition::AllSpacesOccupied(vec![
+                    Space::DayLaborer,
+                    Space::GrainSeeds,
+                ]),
+                good: Good::Vegetable,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A053 陶器パイプ (Claypipe): minor improvement, cost 1 clay, 0 pts.
+        // Returning-home phase: gain 2 food if at least 7 building resources
+        // (wood/clay/reed/stone) were gained during the work phase.
+        // Spec: data/bga-card-specs/A053.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A053".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::HomeGain {
+                stage: HomeStage::Return,
+                rounds: vec![],
+                condition: HomeCondition::WorkMaterialsGainedAtLeast(7),
+                good: Good::Food,
+                amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A035 水泳教室 (Swimming Class): minor improvement, cost 1 food, 0 pts.
+        // Returning-home phase: gain 2 bonus points per newborn returned from
+        // the Fishing space. Spec: data/bga-card-specs/A035.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A035".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::HomeGainPointsPerCount {
+                stage: HomeStage::Return,
+                rounds: vec![],
+                count_kind: HomeCountKind::NewbornsReturnedFrom(Space::Fishing),
+                points: 2,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
