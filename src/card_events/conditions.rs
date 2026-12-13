@@ -214,7 +214,12 @@ pub(super) fn effect_condition_holds(
                 && rounds.matches(round)
                 && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
         }
-        CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
+        CardEffect::AfterHarvestBakeGain { .. } => {
+            trigger.site == EventKind::Bake
+                && trigger.baked
+                && round >= 2
+                && crate::model::HARVEST_ROUNDS.contains(&(round - 1))
+        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
         // live in the handler (the scan cannot see the ordinal), so the
@@ -562,6 +567,19 @@ pub(super) fn effect_condition_holds(
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
         | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => false,
+        CardEffect::SpendResource { trigger: spec, .. } => match spec {
+            crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
+                trigger.site == EventKind::WorkerPlaced
+                    && trigger.space.is_some_and(|s| spaces.contains(&s))
+            }
+            crate::cards::SpendResourceTrigger::AfterBakeBread => {
+                trigger.site == EventKind::Bake && trigger.baked
+            }
+            // Harvest triggers are executed plan-driven in src/harvest.rs.
+            crate::cards::SpendResourceTrigger::HarvestStart
+            | crate::cards::SpendResourceTrigger::HarvestFieldPhase
+            | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
+        },
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

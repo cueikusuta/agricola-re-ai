@@ -1,7 +1,8 @@
 //! C-deck band card definitions.
 use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
-    CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CountKind, FeedingExchangeOption, HarvestFieldRule, ResourceAmount, ScoreBonusRule,
+    SpendResourceOption, SpendResourceTrigger,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -404,6 +405,61 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C082 よろず屋 (Hardware Store): cost 1 wood + 1 clay, 1 printed point;
+        // each time you use Day Laborer, you may pay 2 food to buy 1 wood,
+        // 1 clay, 1 reed, and 1 stone.
+        CardDefinition {
+            use_limit: None,
+            id: "C082".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![CardEffect::SpendResource {
+                trigger: SpendResourceTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::DayLaborer],
+                    match_market_animal: false,
+                },
+                options: vec![SpendResourceOption {
+                    costs: vec![(Good::Food, ResourceAmount::Fixed(2))],
+                    gain_goods: vec![
+                        (Good::Wood, ResourceAmount::Fixed(1)),
+                        (Good::Clay, ResourceAmount::Fixed(1)),
+                        (Good::Reed, ResourceAmount::Fixed(1)),
+                        (Good::Stone, ResourceAmount::Fixed(1)),
+                    ],
+                    gain_animal: None,
+                    gain_points: 0,
+                }],
+                optional: true,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C098 サイコロ彫り (Cube Cutter): on play gain 1 wood; in each harvest
+        // field phase you may spend 1 wood + 1 food to gain 1 bonus point.
+        card(
+            "C098",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::SpendResource {
+                    trigger: SpendResourceTrigger::HarvestFieldPhase,
+                    options: vec![SpendResourceOption {
+                        costs: vec![
+                            (Good::Wood, ResourceAmount::Fixed(1)),
+                            (Good::Food, ResourceAmount::Fixed(1)),
+                        ],
+                        gain_goods: vec![],
+                        gain_animal: None,
+                        gain_points: 1,
+                    }],
+                    optional: true,
+                },
+            ],
+        ),
     ]
 }
 #[cfg(test)]

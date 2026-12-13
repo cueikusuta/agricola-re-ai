@@ -1388,6 +1388,31 @@ fn card_priority(
                                 | CardEffect::GrowFamilyNoRoom
                                 | CardEffect::MoveAllCardCounterToSupply { .. }
                                 | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                                CardEffect::SpendResource { options, .. } => {
+                                    let best_gain = options
+                                        .iter()
+                                        .map(|opt| {
+                                            let goods_val: i64 = opt
+                                                .gain_goods
+                                                .iter()
+                                                .map(|(g, a)| {
+                                                    card_good_value(*g)
+                                                        * i64::from(a.max_static_hint())
+                                                })
+                                                .sum();
+                                            let animal_val = opt
+                                                .gain_animal
+                                                .map(|(a, n)| {
+                                                    card_animal_value(a) * i64::from(n)
+                                                })
+                                                .unwrap_or(0);
+                                            let pts_val = i64::from(opt.gain_points) * 4;
+                                            goods_val + animal_val + pts_val
+                                        })
+                                        .max()
+                                        .unwrap_or(0);
+                                    best_gain * horizon / 3
+                                }
                             };
     }
     Some(value)
