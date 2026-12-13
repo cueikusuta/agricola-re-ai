@@ -266,6 +266,17 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
         }
+        // D020 折り返し鋤 (and shared card-field-tile plow foundation)
+        CardEffect::AfterWorkerPlowFromCard {
+            spaces,
+            max_per_use,
+        } => worker::handle_after_worker_plow_from_card(
+            ctx,
+            spaces,
+            *max_per_use,
+            trigger_data,
+            card_id,
+        )?,
         // A021 家族向け住宅
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
             handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -550,6 +561,9 @@ pub(super) fn resolve_effect(
         // (or declined when this dispatch cannot carry a decision).
         CardEffect::AfterRenovationBuildStable { free_stables } => {
             handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
+        }
+        CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+            handle_after_renovation_exchange_improvement(ctx, pairs, trigger_data, card_id)?
         }
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,

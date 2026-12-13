@@ -63,6 +63,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_occupation",
         "after_improvement",
         "after_clay_construction",
+        "after_renovation",
         "after_bake_bread",
         "after_fence_build",
         "harvest_start",
@@ -135,6 +136,9 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "place_field_tiles_on_card",
+        "plow_extra_from_card",
+        "exchange_improvement",
     }
 )
 

@@ -682,3 +682,18 @@
 - 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
 - **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
+
+## 2026-12-13追補：カード上畑タイル保持領域・進歩同一性交換基盤（D020 / D027）
+
+PR #854 で不足機構として保留された2つの共通基盤（PR #879 移植版）と、対応する `operation: other` 語彙を定義・実装した。
+
+### 新しい `operation:other` のkind
+| kind | params・意味 | Rust 実装対応 |
+|---|---|---|
+| `place_field_tiles_on_card` | `amount`。プレイ時にカード上へ指定枚数の畑タイルを置く（`Player::card_field_tiles` へ保持）。B019 / C019 / D020 で使用。 | `CardEffect::OnPlayPlaceFieldTilesOnCard` |
+| `plow_extra_from_card` | `max`。対象アクションスペース使用後に、カード上の畑タイルから最大 `max` 枚まで任意に追加耕作し、耕作枚数分だけカード上の畑タイルを消費する。B019 / C019 / D020 で使用。 | `CardEffect::AfterWorkerPlowFromCard`（および `AfterWorkerPlowExtraFromCard` 委譲）＋ `PendingKind::PlowFields { up_to: true, from_card_tiles: true }` |
+| `exchange_improvement` | `pairs`（`[from, to]` の配列）、`fires_improvement_played`（既定 `false`）。所有する大進歩 `from` を公開市場（`improvement_market`）の `to` と無償で入れ替える。D027 で使用。 | `CardEffect::AfterRenovationExchangeImprovement` ＋ `PendingKind::ExchangeImprovement` ＋ `engine::exchange_major_improvement` |
+
+### エンジン実装状態（Rust）
+- **D020 折り返し鋤**・**D027 再教育** を `verified_band_d_cards()` に登録し、`tests/d020_turnwrest_plow.rs`・`tests/d027_retraining.rs` で検証済み（`src/cards/counter_cards.rs` 側の重複・誤コスト D020 エントリは除去して正本へ統合）。
+- 既存の `B019 突き鋤`・`C019 耕運鋤` が使用する `OnPlayPlaceFieldTilesOnCard` / `AfterWorkerPlowExtraFromCard` も `Player::card_field_tiles` と `PendingKind::PlowFields` 共通基盤へ配線済み。

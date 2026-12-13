@@ -689,28 +689,23 @@ pub(super) fn handle_feeding_phase_gain_per_card_counter(
     Ok(EffectResult::Resolved)
 }
 
-/// Place field tiles on this card when played.
+/// Place `amount` field tiles onto `card_id` in `Player::card_field_tiles`.
 pub(super) fn handle_on_play_place_field_tiles_on_card(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
     card_id: &str,
     amount: u32,
 ) -> Result<EffectResult, String> {
-    add_card_counter(
-        ctx.card_accumulations,
-        ctx.card_owner,
-        card_id,
-        Good::Food,
-        0,
-    );
-    let tile_good = Good::Food;
-    set_card_counter(
-        ctx.card_accumulations,
-        ctx.card_owner,
-        card_id,
-        tile_good,
-        amount,
-    );
+    if amount > 0 {
+        let entry = ctx
+            .player
+            .card_field_tiles
+            .entry(card_id.to_owned())
+            .or_insert(0);
+        *entry = entry
+            .checked_add(amount)
+            .ok_or("card field tile counter overflow")?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -723,22 +718,7 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     max: u32,
     trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger_data.site != EventKind::WorkerPlaced || trigger_data.space != Some(space) {
-        return Ok(EffectResult::Resolved);
-    }
-    let tiles_on_card =
-        get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
-    let to_plow = tiles_on_card.min(max);
-    if to_plow > 0 {
-        remove_card_counter(
-            ctx.card_accumulations,
-            ctx.card_owner,
-            card_id,
-            Good::Food,
-            to_plow,
-        );
-    }
-    Ok(EffectResult::Resolved)
+    worker::handle_after_worker_plow_from_card(ctx, &[space], max, trigger_data, card_id)
 }
 
 /// Place fence materials on this card when played (from player's supply).

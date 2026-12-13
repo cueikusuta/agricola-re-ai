@@ -61,7 +61,7 @@ pub(super) fn effect_condition_holds(
     _actor: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
-    _card_id: &str,
+    card_id: &str,
 ) -> bool {
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
@@ -182,6 +182,12 @@ pub(super) fn effect_condition_holds(
         // NOT renovations, so neither fires these cards.
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
+        }
+        CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+            renovation_qualifies(player, trigger)
+                && pairs
+                    .iter()
+                    .any(|(from, _)| player.improvements.contains(from))
         }
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
@@ -527,8 +533,20 @@ pub(super) fn effect_condition_holds(
         CardEffect::FeedingPhaseGainFromCard { .. } => trigger.site == EventKind::Harvest,
         CardEffect::AfterHarvestPlaceOnCard { .. } => trigger.site == EventKind::Harvest,
         CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => true,
-        CardEffect::AfterWorkerPlowExtraFromCard { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        CardEffect::AfterWorkerPlowExtraFromCard { space, max } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && *max > 0
+                && player.card_field_tiles.get(card_id).copied().unwrap_or(0) > 0
+        }
+        CardEffect::AfterWorkerPlowFromCard {
+            spaces,
+            max_per_use,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && *max_per_use > 0
+                && player.card_field_tiles.get(card_id).copied().unwrap_or(0) > 0
         }
         CardEffect::OnPlayPlaceFencesOnCard { .. } => true,
         CardEffect::BuildFenceFreeFromCard { .. } => {

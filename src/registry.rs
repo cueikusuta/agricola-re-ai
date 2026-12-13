@@ -471,6 +471,7 @@ impl CardRegistryBuilder {
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                                | crate::cards::CardEffect::AfterRenovationExchangeImprovement { .. }
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
@@ -607,7 +608,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 | crate::cards::CardEffect::AnimalHolding { .. } => continue,
-                crate::cards::CardEffect::OnPlayGainChoice { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayGainChoice { .. }
+                | crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerPlowExtraFromCard { .. }
+                | crate::cards::CardEffect::AfterWorkerPlowFromCard { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::OnPlayPlaceOnCard { .. }
                 | crate::cards::CardEffect::AfterWorkerPlaceOnCard { .. }
                 | crate::cards::CardEffect::AfterWorkerGainFromCard { .. }
@@ -619,8 +627,6 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::StartRoundGainFromCard { .. }
                 | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }
                 | crate::cards::CardEffect::AfterHarvestPlaceOnCard { .. }
-                | crate::cards::CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
-                | crate::cards::CardEffect::AfterWorkerPlowExtraFromCard { .. }
                 | crate::cards::CardEffect::OnPlayPlaceFencesOnCard { .. }
                 | crate::cards::CardEffect::BuildFenceFreeFromCard { .. }
                 | crate::cards::CardEffect::StartRoundCardChoice { .. }
@@ -807,6 +813,23 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerPlowFromCard {
+                            spaces,
+                            max_per_use,
+                        } => {
+                            if spaces.is_empty() {
+                                0
+                            } else {
+                                *max_per_use
+                            }
+                        }
+                        crate::cards::CardEffect::AfterRenovationExchangeImprovement { pairs } => {
+                            if pairs.is_empty() || pairs.iter().any(|(a, b)| a == b) {
+                                0
+                            } else {
+                                pairs.len() as u32
+                            }
+                        }
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the
