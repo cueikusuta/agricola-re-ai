@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3253",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Official Revised Edition Appendix PDF; defines accumulation spaces vs non-accumulation action spaces"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1; confirms 1 wood per own person currently on accumulation spaces on play and pass to left neighbor"
       }
     ]
   },
@@ -37,22 +49,55 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "person_on_accumulation_space"
+                  ]
+                },
+                1
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_effect",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "person_on_accumulation_space の累積スペース別人数が PublicState に露出していない（Issue #347）"
+      "person_on_accumulation_space の累積スペース別人数が PublicState / DispatchContext に露出していない（Issue #347）"
     ],
     "test_case_ids": [
       "B004-normal",
-      "B004-zero"
+      "B004-zero",
+      "B004-non-accumulation-ignored"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_by": "AI primary source comparison (Unofficial Compendium v4.1 + Official Appendix)",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Gain 1 wood per own person standing on accumulation spaces. Held as needs_resolution: DispatchContext exposes used_spaces but not the number of people on accumulation spaces, so the effect cannot be computed from public state; held per docs/bga-card-effect-vocabulary.md rule 5 (no dummy no-op registration), decision deferred to Issue #347."
+    "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. Held as needs_resolution: DispatchContext exposes used_spaces but not the count of own people standing on accumulation spaces (Issue #347)."
   }
 }

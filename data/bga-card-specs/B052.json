@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3205",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B052 entry; confirms prerequisite compares pasture spaces (farmyard tiles in pastures) against completed rounds, and on-play food equals current round"
+      },
+      {
+        "url": "https://ca.boardgamearena.com/forum/viewtopic.php?t=29192",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA forum thread confirming pasture spaces counts fenced farmyard tiles (not number of pastures)"
       }
     ]
   },
@@ -75,10 +87,10 @@
       "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
-      "snapshot": "after_event",
+      "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Gain food equal to the current round number."
+      "notes": "Gain food equal to the current round number (1..14)."
     }
   ],
   "post_play": {
@@ -87,16 +99,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.prerequisites: the wiki says 'pasture spaces >= completed rounds'; modeled as custom predicate 'pasture_spaces_at_least_completed_rounds' with no established encoding",
-      "effects.0.amount: 'current_round' count source has no established encoding; modeled as custom count"
+      "play.prerequisites[0]: V02 predicate pasture_spaces_at_least_completed_rounds (fenced farmyard spaces >= current_round - 1) is not yet registered in core CardRequirement vocabulary or Rust engine",
+      "effects[0].steps[0].params.amount: V02 count source current_round is not yet registered in core count vocabulary or Rust engine"
     ],
     "test_case_ids": [
       "B052-normal",
+      "B052-round1-zero-pastures",
+      "B052-single-large-pasture",
       "B052-prereq-fail"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 + BGA forum cross-check",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Cost 2 clay + 1 reed. Playable only if pasture spaces >= completed rounds; gain food equal to current round. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3205, BGA forum t=29192): cost 2 clay + 1 reed, 2 VP. Playable only if total farmyard spaces enclosed in pastures (not number of pastures) >= completed rounds (current_round - 1; 0 in round 1); on play gain food equal to current_round. Kept needs_resolution pending V02 pasture_spaces_at_least_completed_rounds and current_round vocabulary/engine support."
   }
 }

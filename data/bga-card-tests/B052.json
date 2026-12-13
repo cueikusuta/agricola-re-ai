@@ -18,11 +18,47 @@
       }
     },
     {
+      "id": "B052-round1-zero-pastures",
+      "scope": "legal_play",
+      "setup": {
+        "pasture_spaces": 0,
+        "completed_rounds": 0,
+        "current_round": 1
+      },
+      "action": {
+        "play": "B052"
+      },
+      "expected": {
+        "play_allowed": true,
+        "food_delta": 1
+      },
+      "notes": "In round 1 there are 0 completed rounds, so 0 pasture spaces meets the prerequisite and yields 1 food."
+    },
+    {
+      "id": "B052-single-large-pasture",
+      "scope": "legal_play",
+      "setup": {
+        "pastures": 1,
+        "pasture_spaces": 4,
+        "completed_rounds": 4,
+        "current_round": 5
+      },
+      "action": {
+        "play": "B052"
+      },
+      "expected": {
+        "play_allowed": true,
+        "food_delta": 5
+      },
+      "notes": "A single 4-space pasture counts as 4 pasture spaces (>= 4 completed rounds in round 5)."
+    },
+    {
       "id": "B052-prereq-fail",
       "scope": "legal_play",
       "setup": {
         "pasture_spaces": 3,
-        "completed_rounds": 4
+        "completed_rounds": 4,
+        "current_round": 5
       },
       "action": {
         "play": "B052"
