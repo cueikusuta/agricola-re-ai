@@ -517,7 +517,9 @@ pub(super) fn effect_condition_holds(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingGainByHouse { .. }
+        | CardEffect::HarvestExchange { .. } => false,
         // B054 肥料運搬車: fires only from the after-sow dispatch
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which

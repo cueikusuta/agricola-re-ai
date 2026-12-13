@@ -269,7 +269,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => TriggerPhase::After,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingGainByHouse { .. }
+        | CardEffect::HarvestExchange { .. } => TriggerPhase::After,
         // D081 / B016 renovation follow-ups — After phase, same as the legacy
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
@@ -1300,6 +1302,18 @@ fn handle_prerequisite(
                 .count()
                 == usize::from(*count)
         }
+        crate::cards::CardRequirement::HasBakingImprovement => p.improvements.iter().any(|i| {
+            matches!(
+                i,
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
+                    | crate::model::Improvement::ClayOven
+                    | crate::model::Improvement::StoneOven
+            )
+        }),
+        crate::cards::CardRequirement::MaxGood { good, max } => p.supply.get(*good) <= *max,
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),

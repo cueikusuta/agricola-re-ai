@@ -691,3 +691,23 @@
 - **保留決定**: `PendingKind::Custom`（`context.type == "effect_choice"`、`options`、`optional`、`owner`）。`optional: true` のときは `{"decline": true}`（または `{"option": null}`）で辞退可能、`optional: false` のときは辞退不可。
 - **ラウンド別選択肢・自動解決**: `from_round` / `until_round` でラウンド条件付き選択肢を表現。必須選択（`optional: false`）かつ有効選択肢がコスト不要の資源獲得 1 件のみのときは保留決定を挟まず即時解決する（例: A114 季節労働者のラウンド 1〜5）。
 - **複数種家畜の同時収容判定**: `WorkerChoiceReward::Bundle { goods, animals, requires_capacity: true }` は `auto_animal_plans_multi` で既存同種牧場を優先しつつ全頭の同時収容可否を原子的に判定し、収容不能またはコスト不足で有効選択肢が無い任意効果は保留せず no-op とする（例: B167 厩舎長）。
+
+## 2026-12-13追補：収穫フェイズ変換・食料供給・ボーナス点購入基盤（Issue #591）
+
+収穫フェイズの各段階（畑フェイズ後・食料供給フェイズ・食料供給フェイズ後・収穫終了後）での任意／強制の資源変換・ボーナス点購入を共通基盤（`CardEffect::HarvestExchange`・`CardEffect::HarvestFeedingGainByHouse`・`FeedingPlan::harvest_exchanges`）として統合した。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `after_field_phase` | 各収穫の畑フェイズ終了後（作物がストックへ移動した直後、食料供給フェイズ前）。`A059` / `A061` / `C029` / `C098` / `C110` で使用。 |
+| `after_harvest_feeding` | 各収穫の食料供給フェイズ終了後（繁殖フェイズ前）。`C041` で使用。 |
+
+### 新しいpredicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `has_baking_improvement` | —：パン焼きマークを持つ進歩（かまど・調理場・レンガ暖炉・石の暖炉）を1つ以上所有している。`A061` の前提条件で使用。 |
+
+### エンジン実装状態（Rust）
+- `HarvestExchange`（4段階フェイズ `AfterFieldPhase` / `Feeding` / `AfterFeeding` / `AfterHarvest`、回数上限 `OncePerHarvest` / `FixedMax(u32)` / `PerEmptyUnfencedStable`、任意／強制閾値条件、ボーナス点付与先 `Player::bonus_points`、他プレイヤー付与、非パン焼きアクション換算）および `HarvestFeedingGainByHouse` を `src/harvest.rs` へ実装。
+- 適用済み13枚：`A059` / `A061` / `C029` / `C034` / `C041` / `C049` / `C098` / `C105` / `C110` / `D108` / `D155` / `E039` / `E048`。
+- `C054`（サプライ厩返却コスト・柵支払い）、`D133`（1収穫回数上限の人間確認待ち）、`E109`（小進歩アクションでの大進歩代替建設・回数上限確認待ち）、`E132`（得点計算時の資源消費交換 `ScoringPlan` 未実装）は近似実装せず保留。

@@ -1817,6 +1817,29 @@ pub enum CardEffect {
         #[serde(default)]
         optional: bool,
     },
+    /// Automatic harvest feeding-phase gain conditioned on the owner's house
+    /// material (E048 町役場: clay -> +1 food, stone -> +2 food). Executed
+    /// plan-free by `harvest.rs` before `feed`; phase scan stays dormant.
+    /// Appended at enum tail for serde compatibility.
+    HarvestFeedingGainByHouse {
+        good: Good,
+        wood_amount: u32,
+        clay_amount: u32,
+        stone_amount: u32,
+    },
+    /// Generic harvest-phase resource conversion / bonus-point purchase
+    /// foundation (A059, A061, C029, C034, C041, C049, C098, C105, C110,
+    /// D108, D155, E039, and extensible to other harvest conversion cards).
+    /// Executed at `phase` by `harvest.rs`, driven by
+    /// `FeedingPlan::harvest_exchanges` (plus automatic mandatory execution
+    /// when `condition` mandates it, e.g. A059 at 4+ vegetables).
+    /// Appended at enum tail for serde compatibility.
+    HarvestExchange {
+        phase: HarvestExchangePhase,
+        cap: HarvestExchangeCap,
+        condition: HarvestExchangeCondition,
+        options: Vec<HarvestExchangeOption>,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2083,6 +2106,65 @@ impl ResolvedSpendOption {
             .into_iter()
             .all(|(good, amount)| player.supply.get(good) >= amount)
     }
+}
+
+/// Harvest sub-phase at which a `CardEffect::HarvestExchange` executes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HarvestExchangePhase {
+    /// Immediately after field crops are harvested into supply, before feeding
+    /// (A059, A061, C029, C098, C110).
+    AfterFieldPhase,
+    /// During the feeding phase before family feeding is settled
+    /// (C049, C105, D108, D155, E039, etc.).
+    Feeding,
+    /// After the feeding phase completes, before breeding (C041).
+    AfterFeeding,
+    /// Immediately after the entire harvest (field, feeding, breeding) finishes (C034).
+    AfterHarvest,
+}
+
+/// Per-harvest execution cap for a `CardEffect::HarvestExchange`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HarvestExchangeCap {
+    /// At most once per harvest across all options of this card.
+    OncePerHarvest,
+    /// Up to `max` executions per harvest across all options of this card.
+    FixedMax(u32),
+    /// Up to the number of empty unfenced stables on the owner's farm (C049).
+    PerEmptyUnfencedStable,
+}
+
+/// Extra trigger/mandatory condition for a `CardEffect::HarvestExchange`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HarvestExchangeCondition {
+    /// No extra condition beyond owning the card and affording the option.
+    Always,
+    /// A059 じゃがいも畝立て機: requires at least 1 vegetable harvested in
+    /// this harvest's field phase; optional if supply >= `optional_at`,
+    /// mandatory (forced once) if supply >= `mandatory_at`.
+    VegetablesHarvestedSupplyThreshold { optional_at: u32, mandatory_at: u32 },
+}
+
+/// One printed option of a `CardEffect::HarvestExchange`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct HarvestExchangeOption {
+    /// Goods paid from the owner's supply.
+    pub give: Vec<(Good, u32)>,
+    /// Goods gained by the owner.
+    pub receive_goods: Vec<(Good, u32)>,
+    /// Bonus points gained by the owner (added to `Player::bonus_points`,
+    /// never `card_points`, preserving `validate_card_points`).
+    pub receive_bonus_points: i32,
+    /// Goods gained by every other player when this exchange executes (C029).
+    pub others_receive_goods: Vec<(Good, u32)>,
+    /// A061 箕: convert the given grain using the owner's best owned baking
+    /// improvement (Fireplace=2, Hearth=3, StoneOven=4, ClayOven=5) without
+    /// counting as a Bake Bread action (never triggers `after_bake_bread`).
+    pub use_baking_improvement: bool,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -2418,6 +2500,8 @@ impl CardEffect {
             CardEffect::HarvestFeedingOptionalExchange { .. } => {
                 "harvest_feeding_optional_exchange"
             }
+            CardEffect::HarvestFeedingGainByHouse { .. } => "harvest_feeding_gain_by_house",
+            CardEffect::HarvestExchange { .. } => "harvest_exchange",
 
             CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
             CardEffect::AnimalHolding { .. } => "animal_holding",
@@ -3115,6 +3199,15 @@ pub enum CardRequirement {
         crop: Crop,
         count: u8,
     },
+    /// A061 箕 (Winnowing Fan): prerequisite is owning at least one baking
+    /// improvement (Fireplace2/3, Hearth4/5, ClayOven, StoneOven).
+    HasBakingImprovement,
+    /// C029 ビアテーブル (Beer Table): prerequisite is holding at most `max`
+    /// of `good` in supply (`max == 0` expresses "no grain in supply").
+    MaxGood {
+        good: Good,
+        max: u32,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3627,6 +3720,23 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::HarvestFeedingGainByHouse {
+                            wood_amount,
+                            clay_amount,
+                            stone_amount,
+                            ..
+                        } => (*wood_amount).max(*clay_amount).max(*stone_amount),
+                        CardEffect::HarvestExchange { options, .. } => options
+                            .iter()
+                            .map(|option| {
+                                let goods_sum: u32 =
+                                    option.receive_goods.iter().map(|(_, n)| *n).sum();
+                                let pts = option.receive_bonus_points.max(0) as u32;
+                                let bake = if option.use_baking_improvement { 1 } else { 0 };
+                                goods_sum + pts + bake
+                            })
+                            .max()
+                            .unwrap_or(0),
                         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.
@@ -4401,6 +4511,18 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                     .count()
                     == usize::from(*count)
             }
+            CardRequirement::HasBakingImprovement => player.improvements.iter().any(|i| {
+                matches!(
+                    i,
+                    Improvement::Fireplace2
+                        | Improvement::Fireplace3
+                        | Improvement::Hearth4
+                        | Improvement::Hearth5
+                        | Improvement::ClayOven
+                        | Improvement::StoneOven
+                )
+            }),
+            CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,

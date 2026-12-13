@@ -831,7 +831,9 @@ pub(super) fn resolve_effect(
         // Dormant: harvest-feeding effects are executed by the engine's
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingGainByHouse { .. }
+        | CardEffect::HarvestExchange { .. } => EffectResult::Resolved,
         CardEffect::EndGameBonus { .. } => {
             // Scoring is handled separately in evaluation; no runtime effect.
             EffectResult::Resolved

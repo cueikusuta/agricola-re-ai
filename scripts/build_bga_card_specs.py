@@ -192,6 +192,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 
 # --- prerequisite structures --------------------------------------------
 PREREQ = {
+    "A061": [cond("has_baking_improvement")],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A021": [cond("occupation_count", n=1)],
@@ -2872,15 +2873,12 @@ CARDS = {
     },
     "E048": {
         "post": "played_area",
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the wiki shows only the alternative cost (2 wood + 2 clay); the base resource cost is not stated"
-        ],
+        "cost": [{"good": "wood", "amount": 2}, {"good": "clay", "amount": 2}],
         "effects": [
             effect("harvest_feeding", [gain("food", table("house", {"clay": 1, "stone": 2}))],
                    freq="every_harvest", dur="permanent"),
         ],
-        "notes": "Feeding phase: 1 food in a clay house, 2 in a stone house.",
+        "notes": "Confirmed via Agricola Revised Edition Unofficial Compendium v4.1: Town Hall (2VP, Cost 2W+2C): 'In the feeding phase of each harvest, if you live in a clay or stone house, you get 1 or 2 food, respectively.'",
         "tests": [
             case("E048-clay", {"house": "clay"}, {"run_harvest": True}, {"food_delta": 1}),
             case("E048-stone", {"house": "stone"}, {"run_harvest": True}, {"food_delta": 2}),
@@ -3793,7 +3791,7 @@ CARDS = {
     "A061": {
         "post": "played_area",
         "effects": [
-            effect("after_harvest",
+            effect("after_field_phase",
                    [special("bake_single_grain", food_per_grain=2,
                             counts_as_bake_bread=False)],
                    optional=True, freq="every_harvest", dur="permanent", decision="owner"),
@@ -5152,9 +5150,9 @@ update_cost_spec(
 update_cost_spec(
     "E048",
     all_of(good_cost("wood", 2), good_cost("clay", 2)),
-    unresolved=[UNRESOLVED_ALT_COST],
-    notes="Cost: 2 wood + 2 clay (alternative, from the third-party wiki list). "
-    "Feeding phase: 1 food in a clay house, 2 in a stone house.",
+    status="bga_checked",
+    unresolved=[],
+    notes="Confirmed via Agricola Revised Edition Unofficial Compendium v4.1: Town Hall (2VP, Cost 2W+2C): 'In the feeding phase of each harvest, if you live in a clay or stone house, you get 1 or 2 food, respectively.'",
 )
 
 
@@ -5172,7 +5170,7 @@ def build_spec(row: dict) -> dict:
     checked_on = entry.get("checked_on", CHECKED_ON)
     play = {
         "action": row["action"],
-        "cost": parse_cost(row["cost"]),
+        "cost": entry["cost"] if "cost" in entry else parse_cost(row["cost"]),
         "prerequisites": PREREQ.get(card_id, []),
         "printed_points": None if row["printed_points"] == "unknown" else int(row["printed_points"]),
     }
