@@ -39,12 +39,17 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_baking_improvement",
+        "params": {}
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
     {
-      "trigger": "after_harvest",
+      "trigger": "after_field_phase",
       "conditions": [],
       "steps": [
         {
