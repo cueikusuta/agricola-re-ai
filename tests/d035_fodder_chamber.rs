@@ -45,7 +45,7 @@ fn d035_two_player_14_livestock_is_2_points() {
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(14, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(14, 0, 0), 0)
         ),
         2
     );
@@ -53,21 +53,21 @@ fn d035_two_player_14_livestock_is_2_points() {
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(13, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(13, 0, 0), 0)
         ),
         1
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(7, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(7, 0, 0), 0)
         ),
         1
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(6, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(6, 0, 0), 0)
         ),
         0
     );
@@ -75,14 +75,14 @@ fn d035_two_player_14_livestock_is_2_points() {
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(5, 5, 4, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(5, 5, 4), 0)
         ),
         2
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(0, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(0, 0, 0), 0)
         ),
         0
     );
@@ -94,35 +94,35 @@ fn d035_three_player_threshold_is_five() {
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(10, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(10, 0, 0), 0)
         ),
         2
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(9, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(9, 0, 0), 0)
         ),
         1
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(5, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(5, 0, 0), 0)
         ),
         1
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(4, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(4, 0, 0), 0)
         ),
         0
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(3, 4, 8, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(3, 4, 8), 0)
         ),
         3
     );
@@ -135,7 +135,7 @@ fn d035_four_player_10_livestock_is_2_points() {
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(10, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(10, 0, 0), 0)
         ),
         2
     );
@@ -143,35 +143,35 @@ fn d035_four_player_10_livestock_is_2_points() {
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(11, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(11, 0, 0), 0)
         ),
         2
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(12, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(12, 0, 0), 0)
         ),
         3
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(4, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(4, 0, 0), 0)
         ),
         1
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(3, 0, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(3, 0, 0), 0)
         ),
         0
     );
     assert_eq!(
         end_game_bonus(
             &set,
-            agricola_re_ai::score::ScoringInput::new(&owner(0, 7, 0, 0))
+            agricola_re_ai::score::ScoringInput::new(&owner(0, 7, 0), 0)
         ),
         1
     );
