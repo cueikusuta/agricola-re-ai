@@ -773,3 +773,35 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-14 Lane-C Batch C3-5：`needs_resolution` 5枚（D168 / E027 / E060 / E109 / E123）の一次出典再照合
+
+対象5枚について、Lookout 2016年改訂版公式ルール・付録、Agricola Revised Edition Unofficial Compendium v4.1、BGA向け第三者Wiki（台帳URL）、および BGA バグ報告・フォーラム開発者投稿を照合した。5枚すべて**規則意味論は確定**したが、いずれも現行 `docs/bga-card-effect-vocabulary.md` の未実装語彙案（V01 / V02 / V04 / V05 / V07 / V10）に依存するため、フェイルクローズ方針に従い全5枚とも `review.status: "needs_resolution"` を維持し、確定済み意味論と残存語彙・基盤ブロッカーを分離記録した。
+
+### 1. カード別の確認結果と残存ブロッカー
+
+1. **D168 家畜の世話人（Stockman）** — `needs_resolution` 維持（残存：V02）
+   - **確定した規則意味論**：本カードを出した後、2/3/4棟目の厩を建てた際に即座に牛1・猪1・羊1をそれぞれ得る。遡及適用はなく、同一手番に複数棟の厩を建てた場合も該当する各序数で発動する。得た家畜は通常どおり収容・調理・破棄が必要（Official Rules p.8）。
+   - **未確定の小エッジケース（候補記録）**：`C054`（露店）等で建設済み厩を返却したあとに再度厩を建てた場合、「2/3/4棟目」を農場上の現在厩数で数える（案A）か、ゲーム通算の建設序数で数える（案B）かは Compendium v4.1・BGA Wiki に明示がない。実装時に BGA 挙動を確認するか、既定方針（農場上の到達棟数）を確定する。
+   - **残存ブロッカー**：V02 `stable_ordinal_built`（同一手番複数建設時の逐次発火を含む）の語彙・エンジン未実装。
+   - **出典**：Compendium v4.1、BGA Wiki (`?p=2753`)、Official Rules PDF p.8。なお BGA bug `#74417`（自動クローズ・開発者回答なし）は弱い傍証扱い。
+
+2. **E027 貯金箱（Piggy Bank）** — `needs_resolution` 維持（残存：V07 + V10 + V05）
+   - **確定した規則意味論**：各労働フェイズ終了時に、所有者の個人ストックから食料1を不可逆でカード上へ移せる。いつでもカード上から厳密に食料6を破棄することで、人物を置かずに供給上の大進歩1枚を無料で建設できる。BGA bug `#150643`（2026-07-31 開発者 `alexwjb` 修正済み）により、カード上に7個以上の食料がある状態で発動しても破棄するのは厳密に6個だけであり、余剰（1個以上）はカード上に残ることが確定した（したがって条件を満たせば複数回発動可能）。
+   - **残存ブロッカー**：V07（個人ストックからの不可逆保管 `add_to_card_storage`・厳密6個消費 `take_from_card_storage`・`card_food_at_least`）、V10（`anytime` フリーアクション受付窓）、V05（人物配置なし無料大進歩建設）。
+   - **出典**：Compendium v4.1、BGA Wiki (`?p=2726`)、BGA bug `#150643`（`https://en.boardgamearena.com/bug?id=150643`）。
+
+3. **E060 軍手（Working Gloves）** — `needs_resolution` 維持（残存：V01 + V04）
+   - **確定した規則意味論**：プレイ時に即座に食料1を得る。以後、職業コストを支払うたびに任意で建築資材（木・レンガ・葦・石のいずれか）1つを食料2までの代わりとして支払える。「食料2まで」のため、職業コストが食料1のみの場合でも建築資材1で代用できる（差額の食料返還はなし）。1回の職業プレイにつき代用できるのは建築資材1つまで（例：コスト食料3なら建築資材1＋食料1）。既存テスト契約 `E060-cost-sub` にあった算術誤り（コスト3に対し2代用で `food_spent: 0` と誤記）を `food_spent: 1` に修正し、1食料代用ケースを追加した。
+   - **残存ブロッカー**：V01（`before_pay_occupation_cost` トリガー）、V04（比率付き `substitute_cost` およびプレイヤー支払い選択計画API）。
+   - **出典**：Compendium v4.1、BGA Wiki (`?p=2693`)、BGA フォーラム開発者投稿 `t=48901`（`https://forum.boardgamearena.com/viewtopic.php?t=48901`）。
+
+4. **E109 編みひも作り（Braid Maker）** — `needs_resolution` 維持（残存：V01 + V04）
+   - **確定した規則意味論**：各収穫中に1回限り、葦1を食料2に交換できる（工房系と同じ各収穫1回変換窓。BGA bug `#110323`・2024-01-12 開発者 `Huang-Yuxiao` 修正済みにより、建築資材を食料へ変換するカードとして `E144` 等を誘発する扱いも確認済み）。また、大進歩「かご製作所（Basketmaker's Workshop、通常コスト葦2＋石2、Official Appendix p.2）」を「小さい進歩」アクションでも建設でき、コストは葦1＋石1に上書きされる。この軽減コストは大進歩アクション・小進歩アクションの両方に適用される。
+   - **残存ブロッカー**：V01（収穫中1回変換トリガーおよび `once_per_harvest` 頻度制御）、V04（`allow_major_via_minor` の `cost_override` と大進歩アクション側への同時適用）。
+   - **出典**：Compendium v4.1、BGA Wiki (`?p=2644`)、BGA bug `#110323`（`https://en.boardgamearena.com/bug?id=110323`）、Official Appendix PDF p.2。
+
+5. **E123 資材ためこみ屋（Resource Hoarder）** — `needs_resolution` 維持（残存：V07 + V04）
+   - **確定した規則意味論**：プレイ時に一般供給から下から「石・レンガ・石・葦・木・レンガ」の順で6個の建築資材をカード上に重ねる。部屋建設・大小進歩のプレイ／建設・改築の支払い時に、上から順であれば1個だけでなく**一度に複数の品物を連続して使用できる**（既存 `E123.json` の `review.notes` / `unresolved_fields` にあった「最上位1個」という誤記を修正し、`on_play` 積載ステップを明示追加した）。下段の資材だけを上段を飛ばして使うことは不可。カード上の資材は個人ストック扱いではなく、割引カードとの併用は可能（BGA bug `#110169` で確認）。
+   - **残存ブロッカー**：V07（カード上順序付きスタックの連続ポップ `take_from_card_storage`）、V04（支払い計画APIへの統合）。
+   - **出典**：Compendium v4.1、BGA Wiki (`?p=2630`)、BGA bug `#110169`（`https://en.boardgamearena.com/bug?id=110169`）、BGA フォーラム開発者投稿 `t=48901`。
