@@ -161,9 +161,10 @@ class ReportHonestyTests(unittest.TestCase):
                 "effect-hook-unresolved-in-code", card["finding_class"]["hard"]
             )
 
-    def test_the_hard_findings_are_the_eight_reviewed_ones(self):
+    def test_the_hard_findings_are_the_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
+        # Updated after V05/V10 spec port (PR #1230) which revealed new cost/points diffs.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -183,6 +184,10 @@ class ReportHonestyTests(unittest.TestCase):
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
+        # The V05/V10 spec-port hard findings for B021/B055/C075/C120/D020/
+        # E031/E038/E051/E052/E056 were resolved on this branch by aligning
+        # the counter-card definitions' cost/points with the specs, so they
+        # are no longer hard findings (see src/cards/counter_cards.rs).
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}

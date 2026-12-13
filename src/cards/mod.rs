@@ -2469,6 +2469,11 @@ pub enum ScoreBonusRule {
     /// 2 at 6+). Appended at the enum tail so existing serde variants and
     /// saved-game bytes are unchanged.
     VegetablesFifthSixth,
+    /// C135 村長 (Mayor): at end-game scoring, 3 bonus points to all players
+    /// who have never had negative points. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    NoNegativePoints,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4377,6 +4382,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 ScoreBonusRule::VegetablesFifthSixth => {
                     // C059: the 5th and 6th vegetable in supply each score 1 point.
                     player.supply.vegetable.saturating_sub(4).min(2) as i32
+                }
+                ScoreBonusRule::NoNegativePoints => {
+                    // C135 村長: at end-game scoring, 3 bonus points to all players
+                    // who have never had negative points. This is computed
+                    // cross-player when all player states are available.
+                    // Currently 0 as this hand-less function only accesses
+                    // the owner's state; cross-player scoring is pending.
+                    0
                 }
             },
             _ => 0,
