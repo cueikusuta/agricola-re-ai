@@ -322,7 +322,7 @@ fn card_play_detail(
         }
     }
     let mut supply = player.supply.clone();
-    for (good, amount) in crate::cards::card_costs(card, player, fee)? {
+    for (good, amount) in crate::cards::payable_costs(card, player, fee)? {
         supply.pay(good, amount).ok()?;
     }
     let mut selected = None;
@@ -1221,6 +1221,11 @@ fn card_priority(
                                                                                                         * i64::from(*amount)
                                                                                                         * 2
                                                                                                 }
+                                                                                                CardEffect::OnPlayRenovate { cost, .. } => match cost {
+                                                                                                    crate::cards::RenovateCost::FreeBuildingResources => 18,
+                                                                                                    crate::cards::RenovateCost::DiscountOneBuildingResource => 8,
+                                                                                                    crate::cards::RenovateCost::Normal => 4,
+                                                                                                },
                                                                                                 // B-band ch01 remaining effects (B054/B117/B160)
                                                                                                 // B054 肥料運搬車: one food per stable after each Sow;
                                                                                                 // the heuristic cannot count sow actions, so value
@@ -1390,6 +1395,9 @@ fn card_priority(
                                 | CardEffect::GrowFamilyNoRoom
                                 | CardEffect::MoveAllCardCounterToSupply { .. }
                                 | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                                CardEffect::PlowField { amount, .. } => {
+                                    card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
+                                }
                             };
     }
     Some(value)

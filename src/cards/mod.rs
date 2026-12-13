@@ -642,6 +642,20 @@ pub enum CardEffect {
         wood_cost: u32,
         scope: StablePlacementScope,
     },
+    /// Card-triggered `operation: renovate` on play (e.g., A013 Renovation
+    /// Company, B088 Established Person, E002 Renovation Materials, E094
+    /// Prophet). Mandatory (`optional: false`) renovations execute immediately
+    /// in `TriggerPhase::Before`; optional (`optional: true`) renovations pause
+    /// right after the card play (`ChainStep::AfterCardPlay`) with
+    /// `PendingKind::Renovate` before `AfterClayConstruction` so the owner can
+    /// choose whether to renovate (and confirming triggers all
+    /// `AfterRenovation*` cards).
+    OnPlayRenovate {
+        cost: RenovateCost,
+        optional: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_house: Option<House>,
+    },
     /// A066 餌皿 (Feeding Dish): after the owner uses a sheep/pig/cattle
     /// market, if the owner already keeps that animal type
     /// (`player.animal_count(kind) > 0` after the event resolves — animals
@@ -1470,6 +1484,8 @@ pub enum CardEffect {
     /// `good` on this card for one boar kept on this card (C148 泥だらけの入居者).
     ExchangeCardCounterForBoarOnCard {
         good: Good,
+     ExchangeCardCounterForBoarOnCard {
+        good: Good,
     },
     /// Anytime (`trigger: anytime`) free-action exchange: resource/animal ->
     /// resource/animal/bonus-points/future-round-space reservation triggered
@@ -1480,105 +1496,21 @@ pub enum CardEffect {
         options: Vec<AnytimeExchangeOption>,
         frequency: AnytimeFrequency,
     },
-}
-
-/// Use period of an anytime card effect.
-///
-/// `OncePerRound` rides `PublicState::card_uses` (cleared at every round
-/// start); `OncePerGame` rides `PublicState::card_uses_game` (never cleared);
-/// `EachTime` is repeatable as long as the owner can pay the option's cost.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AnytimeFrequency {
-    EachTime,
-    OncePerRound,
-    OncePerGame,
-}
-
-/// Goods reserved on future round spaces by an [`CardEffect::AnytimeExchange`],
-/// collected at those rounds' start via `Player::schedule_round_space_delivery`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct AnytimeReserve {
-    pub good: Good,
-    pub amount: u32,
-    pub offsets: Vec<u8>,
-}
-
-/// One printed exchange option of a [`CardEffect::AnytimeExchange`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct AnytimeExchangeOption {
-    /// Goods paid from the owner's supply.
-    pub give: Vec<(Good, u32)>,
-    /// Animals paid from the owner's farm (each entry pays 1 animal of that type).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub give_animals: Vec<Animal>,
-    /// Goods granted to the owner's supply.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub receive: Vec<(Good, u32)>,
-    /// Animals granted to the owner's farm (placed via deterministic auto_animal_plan).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub receive_animals: Vec<Animal>,
-    /// Immediate bonus points granted (`Player::bonus_points`).
-    #[serde(default)]
-    pub points: u32,
-    /// Goods reserved on future round spaces.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reserve: Option<AnytimeReserve>,
-}
-
-/// Shared validation helper for [`CardEffect::AnytimeExchange`] used by both
-/// `CardSet::validate` and `CardRegistryBuilder::build`.
-///
-/// Returns `0` (invalid) if `options` is empty, if any option lacks a payment
-/// or a reward, or if any quantity is `0` or `> 30`. Otherwise returns the
-/// maximum grant amount across `receive`, `points`, `reserve.amount`, and
-/// `receive_animals.len()` so animal-only exchanges (e.g. C050) pass the
-/// `1..=30` sanity window.
-pub fn validate_anytime_exchange_options(options: &[AnytimeExchangeOption]) -> u32 {
-    if options.is_empty() {
-        return 0;
-    }
-    for opt in options {
-        if opt.give.is_empty() && opt.give_animals.is_empty() {
-            return 0;
-        }
-        if opt.give.iter().any(|&(_, a)| a == 0 || a > 30) {
-            return 0;
-        }
-        if opt.receive.iter().any(|&(_, a)| a == 0 || a > 30) {
-            return 0;
-        }
-        if opt
-            .reserve
-            .as_ref()
-            .is_some_and(|r| r.amount == 0 || r.amount > 30 || r.offsets.is_empty())
-        {
-            return 0;
-        }
-        let has_reward = !opt.receive.is_empty()
-            || !opt.receive_animals.is_empty()
-            || opt.points > 0
-            || opt.reserve.is_some();
-        if !has_reward {
-            return 0;
-        }
-    }
-    options
-        .iter()
-        .flat_map(|o| {
-            o.receive
-                .iter()
-                .map(|&(_, a)| a)
-                .chain(std::iter::once(o.points))
-                .chain(o.reserve.as_ref().map(|r| r.amount))
-                .chain(std::iter::once(
-                    u32::try_from(o.receive_animals.len()).unwrap_or(0),
-                ))
-        })
-        .max()
-        .unwrap_or(0)
+    /// Reusable `operation: plow_field` foundation: plow `amount` farmyard
+    /// field(s) when `trigger` fires, using the typed `PendingKind::PlowFields`
+    /// decision (or deterministic auto-plow for play-time `OnPlay`).
+    /// Optional `cost` is charged only if accepted; `once_per_game` records
+    /// usage in `card_uses_game` so the effect cannot refire once used.
+    PlowField {
+        trigger: PlowFieldTrigger,
+        amount: u32,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default)]
+        once_per_game: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(Good, u32)>,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1922,6 +1854,7 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
+            CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
                 "after_any_worker_gain_by_count_if_not_actor"
@@ -2049,6 +1982,7 @@ impl CardEffect {
             CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
                 "exchange_card_counter_for_boar_on_card"
             }
+            CardEffect::PlowField { .. } => "plow_field",
         }
     }
 }
@@ -2236,6 +2170,15 @@ pub enum PassiveRule {
     ExtraSowCropPerField(u32),
     /// E084: sheep breed from this many animals instead of 2.
     SheepBreedingRequirement(u32),
+    /// Cost substitution rule (`other.kind: substitute_cost`): allows paying
+    /// `material_from` with `material_to` (1-for-1, optionally capped at
+    /// `max_per_action` units per action) within `scope`.
+    SubstituteCost {
+        scope: crate::model::CostSubstitutionScope,
+        material_from: Good,
+        material_to: Good,
+        max_per_action: Option<u32>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2358,6 +2301,27 @@ pub enum CardRequirement {
     /// C035 ランタンの家 (Lantern House): the player must not have discarded
     /// any unplayed cards from hand.
     NoHandDiscard,
+    /// Prerequisite `house_is`: the player's house must have this exact material
+    /// (e.g., A013 Renovation Company requires a wooden house).
+    HouseIs(House),
+    /// Prerequisite `room_count`: the player must have exactly `n` rooms
+    /// (e.g., A013 Renovation Company requires exactly 2 rooms).
+    ExactRoomCount(u8),
+}
+
+/// How a card-triggered `operation: renovate` pays for the renovation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenovateCost {
+    /// Normal renovation payment (1 clay/stone per room + 1 reed, honoring
+    /// passive discounts such as StoneDiscount, C013, and D081).
+    Normal,
+    /// Pay no building resources (0 clay/stone and 0 reed), e.g., A013
+    /// Renovation Company, B088 Established Person, E002 Renovation Materials.
+    FreeBuildingResources,
+    /// Normal renovation payment minus 1 building resource (1 clay/stone if
+    /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
+    DiscountOneBuildingResource,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2456,6 +2420,11 @@ pub enum ScoreBonusRule {
     /// 2 at 6+). Appended at the enum tail so existing serde variants and
     /// saved-game bytes are unchanged.
     VegetablesFifthSixth,
+    /// C135 村長 (Mayor): at end-game scoring, 3 bonus points to all players
+    /// who have never had negative points. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    NoNegativePoints,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2650,6 +2619,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -2851,7 +2821,8 @@ impl CardSet {
                         }
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
-                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. } => *amount,
+                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
+                        | CardEffect::PlowField { amount, .. } => *amount,
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
@@ -3317,16 +3288,17 @@ pub(crate) fn card_costs(
         .collect()
 }
 
-fn payable_costs(
+pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    card_costs(card, player, extra_food).filter(|costs| {
-        costs
-            .iter()
-            .all(|(&good, &amount)| player.supply.get(good) >= amount)
-    })
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+    };
+    card_costs(card, player, extra_food)
+        .and_then(|costs| player.resolve_cost_with_substitutions(scope, &costs))
 }
 
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
@@ -3531,6 +3503,8 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MinimumRound(min) => round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(round),
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
+            CardRequirement::HouseIs(house) => player.house == *house,
+            CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -3687,6 +3661,19 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         break;
                     };
                     crate::engine::build_free_stable(player, cell, *wood_cost)?;
+                }
+            }
+            CardEffect::OnPlayRenovate {
+                cost,
+                optional,
+                target_house,
+            } => {
+                if *optional {
+                    if crate::engine::can_renovate_with_cost(player, *cost, *target_house) {
+                        crate::engine::renovate_with_cost(player, *cost, *target_house)?;
+                    }
+                } else {
+                    crate::engine::renovate_with_cost(player, *cost, *target_house)?;
                 }
             }
             CardEffect::OnPlayGainEachWithAtLeast {
@@ -3929,6 +3916,19 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
+                PassiveRule::SubstituteCost {
+                    scope,
+                    material_from,
+                    material_to,
+                    max_per_action,
+                } => player
+                    .cost_substitutions
+                    .push(crate::model::CostSubstitutionRule {
+                        scope: *scope,
+                        material_from: *material_from,
+                        material_to: *material_to,
+                        max_per_action: *max_per_action,
+                    }),
                 PassiveRule::FutureBuildingSite => player.future_building_site = true,
                 PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
                 PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
@@ -4331,6 +4331,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 ScoreBonusRule::VegetablesFifthSixth => {
                     // C059: the 5th and 6th vegetable in supply each score 1 point.
                     player.supply.vegetable.saturating_sub(4).min(2) as i32
+                }
+                ScoreBonusRule::NoNegativePoints => {
+                    // C135 村長: at end-game scoring, 3 bonus points to all players
+                    // who have never had negative points. This is computed
+                    // cross-player when all player states are available.
+                    // Currently 0 as this hand-less function only accesses
+                    // the owner's state; cross-player scoring is pending.
+                    0
                 }
             },
             _ => 0,
