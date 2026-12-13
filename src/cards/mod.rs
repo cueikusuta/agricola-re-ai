@@ -1500,6 +1500,65 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶 (ported from PR #809):
+    /// each time the owner uses one of `spaces`, they may pay `cost` (when
+    /// present) to plow `amount` additional fields. Unlike A018's
+    /// once-per-game `AfterWorkerSpacePlowFields`, this fires on every use;
+    /// `first_person_only` (C091) restricts it to the owner's first person
+    /// of the round (`DispatchContext::worker_ordinal == 1`, failing closed
+    /// when the dispatch path does not know the ordinal). The optional
+    /// payment is charged only when the player accepts the plow decision,
+    /// which goes through `PendingKind::PlowFields` (its `cost` field is
+    /// charged in `model.rs` only on a non-empty resolution). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `content_hash` stay byte-identical for pre-existing card sets.
+    AfterWorkerSpaceOptionalPlow {
+        spaces: Vec<Space>,
+        amount: u32,
+        cost: Option<(Good, u32)>,
+        first_person_only: bool,
+    },
+    /// D112 若い農夫 (PR #809): each time the owner uses `space` (the Major
+    /// Improvement space), grant an extra "sow" action through the
+    /// granted-action store (executed later as `FreeAction::Sow`, only
+    /// granted when `can_sow` holds). The paired grain gain is the card's
+    /// separate `AfterWorkerGain` effect, which resolves first in printed
+    /// order. Appended at the enum tail.
+    AfterWorkerSpaceGrantSowOnSpace {
+        space: Space,
+    },
+    /// C157 資源分析者 (Resource Analyzer, BGA wiki `?p=2932`): before the
+    /// start of each round, if the owner holds strictly more building
+    /// resources than EVERY other player in at least `min_distinct_types`
+    /// of the `goods` classes, gain `amount` of `good`. Appended at the
+    /// enum tail (see PR #809 / stacked C157 commit).
+    StartRoundGainIfBuildingResourcesExceedAll {
+        goods: Vec<Good>,
+        min_distinct_types: u8,
+        good: Good,
+        amount: u32,
+    },
+    /// C159 漁師の友人 (Fisherman's Friend, BGA wiki `?p=2930`): at each
+    /// round start, gain `max(0, food_on(space_a) - food_on(space_b))` food.
+    /// Appended at the enum tail.
+    StartRoundGainAccumulationDifference {
+        space_a: Space,
+        space_b: Space,
+        good: Good,
+        amount: u32,
+    },
+    /// D048 市民のはりぼて (Civic Facade, BGA wiki `?p=2873`): before the
+    /// start of each round, if the owner's HAND holds more occupations
+    /// than minor improvements, gain `amount` of `good`. Appended at the
+    /// enum tail.
+    StartRoundGainIfHandOccupationsExceedImprovements {
+        good: Good,
+        amount: u32,
+    },
+    /// E168 見習い調教師 (Animal Tamer's Apprentice, BGA wiki `?p=2585`):
+    /// at the start of each round, gain one animal per EMPTY room of the
+    /// matching house material. Appended at the enum tail.
+    StartRoundGainAnimalPerEmptyRoom,
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2047,22 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterWorkerSpaceOptionalPlow { .. } => "after_worker_space_optional_plow",
+            CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
+                "after_worker_space_grant_sow_on_space"
+            }
+            CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. } => {
+                "start_round_gain_if_building_resources_exceed_all"
+            }
+            CardEffect::StartRoundGainAccumulationDifference { .. } => {
+                "start_round_gain_accumulation_difference"
+            }
+            CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. } => {
+                "start_round_gain_if_hand_occupations_exceed_improvements"
+            }
+            CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+                "start_round_gain_animal_per_empty_room"
+            }
         }
     }
 }
@@ -2312,6 +2387,11 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// D048 市民のはりぼて (Civic Facade, PR #809 stacked batch): the
+    /// printed prerequisite 「3部屋」 — the player's house must hold at
+    /// least `n` room tiles ([`Player::rooms`]). Appended at the enum
+    /// tail so existing serde variants are unchanged.
+    MinimumRooms(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -2601,6 +2681,17 @@ impl CardSet {
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => 1,
+                        CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                            amount, ..
+                        }
+                        | CardEffect::StartRoundGainAccumulationDifference { amount, .. }
+                        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                            amount,
+                            ..
+                        } => *amount,
+                        CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }
@@ -3502,6 +3593,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
+            CardRequirement::MinimumRooms(min) => player.rooms() >= usize::from(*min),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,

@@ -159,6 +159,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundGainIfAccumulationGrew { .. } => TriggerPhase::After,
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => TriggerPhase::After,
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => TriggerPhase::After,
+        // C157/C159/D048/E168 (PR #809): round-start gains — After phase.
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+        | CardEffect::StartRoundGainAnimalPerEmptyRoom => TriggerPhase::After,
         // Fired only by the play dispatcher's dedicated after-play scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::AfterOccupationGain { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
@@ -192,6 +197,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBuildRooms { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpacePlowFields { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBakeBread { .. } => TriggerPhase::After,
@@ -816,7 +823,7 @@ fn resolve_phase_scan(
                 card_id,
                 effect,
                 trigger_data,
-                all_players.len(),
+                all_players,
                 ResolutionRoute::PhaseScan,
             )?;
 
@@ -1105,7 +1112,7 @@ pub fn execute_chosen_triggers(
             card_id,
             effect,
             trigger_data,
-            all_players.len(),
+            all_players,
             ResolutionRoute::ChosenOrder,
         )?;
 
@@ -1242,6 +1249,8 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
+        // D048 市民のはりぼて (PR #809): 「3部屋」 — at least `min` room tiles.
+        crate::cards::CardRequirement::MinimumRooms(min) => p.rooms() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),

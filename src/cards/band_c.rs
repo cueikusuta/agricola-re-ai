@@ -404,6 +404,78 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C090 畑番 (Field Watchman, PR #809): occupation, no cost, 0 points.
+        // Each time the owner uses the Grain Seeds space, they may plow 1
+        // additional field (no cost). Spec: data/bga-card-specs/C090.json
+        // (bga_checked, BGA wiki p=2999).
+        card(
+            "C090",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::GrainSeeds],
+                amount: 1,
+                cost: None,
+                first_person_only: false,
+            }],
+        ),
+        // C091 耕作の英雄 (Plow Hero, PR #809): occupation, no cost, 0 points.
+        // When the owner's first person of the round uses Farmland or
+        // Cultivation, they may pay 1 food to plow 1 additional field.
+        // Spec: data/bga-card-specs/C091.json (BGA wiki p=2998).
+        card(
+            "C091",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Farmland, Space::Cultivation],
+                amount: 1,
+                cost: Some((Good::Food, 1)),
+                first_person_only: true,
+            }],
+        ),
+        // C157 資源分析者 (Resource Analyzer, PR #809): occupation, no cost,
+        // 0 points, 4 players only (MinimumPlayers(4) guard, same pattern as
+        // A155/C142: the player-count projection strips the effect below
+        // four seats). Before each round, if the owner holds strictly more
+        // than every other player in at least 2 of the 4 building resources,
+        // gain 1 food. BGA wiki ?p=2932.
+        card(
+            "C157",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                    goods: vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone],
+                    min_distinct_types: 2,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
+        // C159 漁師の友人 (Fisherman's Friend, PR #809): occupation, no cost,
+        // 0 points, 4 players only. At each round start, when the Small
+        // Theater accumulation holds more food than Fishing, gain the
+        // difference. BGA wiki ?p=2930.
+        card(
+            "C159",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::StartRoundGainAccumulationDifference {
+                    space_a: Space::TravelingPlayers,
+                    space_b: Space::Fishing,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
     ]
 }
 #[cfg(test)]

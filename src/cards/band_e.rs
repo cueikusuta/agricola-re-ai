@@ -299,6 +299,19 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E168 見習い調教師 (Animal Tamer's Apprentice, PR #809):
+        // occupation, no cost, 0 points. At each round start, gain 1 sheep
+        // per empty wooden room, 1 wild boar per empty clay room and 1
+        // cattle per empty stone room. BGA wiki ?p=2585.
+        CardDefinition {
+            use_limit: None,
+            id: "E168".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundGainAnimalPerEmptyRoom],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

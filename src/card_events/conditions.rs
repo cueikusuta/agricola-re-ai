@@ -139,6 +139,14 @@ pub(super) fn effect_condition_holds(
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        // C157/C159/D048/E168 (PR #809): conditions need other players'
+        // supplies, the public accumulation ledger, the owner's hand or
+        // the room/family split, so the scan only gates the site and each
+        // handler judges its own condition (E111/C111 pattern).
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+        | CardEffect::StartRoundGainAnimalPerEmptyRoom => trigger.site == EventKind::RoundStart,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => trigger.site == EventKind::Harvest,
         // D065 麦ふるい: the grain-harvested threshold needs farm state, so the
         // scan reports the effect as triggerable and the handler counts the
@@ -370,6 +378,19 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerSpacePlowFields { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // C090/C091/D090 (PR #809): every use of one of `spaces`, optionally
+        // paying `cost` to plow. The ordinal gate lives in the handler
+        // (needs ctx); a player who cannot pay has no trigger.
+        CardEffect::AfterWorkerSpaceOptionalPlow { spaces, cost, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && cost.is_none_or(|(good, amount)| player.supply.get(good) >= amount)
+        }
+        // D112 若い農夫 (PR #809): sow grant on Major Improvement use; the
+        // grant itself is gated on `can_sow` inside the handler.
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         // A021 家族向け住宅: after Build Rooms while rooms > people
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, .. } => {

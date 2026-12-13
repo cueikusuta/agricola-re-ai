@@ -433,6 +433,153 @@ pub(super) fn handle_start_round_gain_if_no_harvest_and_animals(
     Ok(EffectResult::Resolved)
 }
 
+// C157 資源分析者 (Resource Analyzer, PR #809): before the start of each
+// round, gain `amount` of `good` when the owner holds strictly MORE of at
+// least `min_distinct_types` of the `goods` classes than EVERY other
+// player. The owner is skipped by `Player::id` in the dispatcher's
+// `all_players` snapshot; a table with fewer than two seats (or no other
+// player present) grants nothing (fail closed).
+pub(super) fn handle_start_round_gain_if_building_resources_exceed_all(
+    ctx: &mut DispatchContext<'_>,
+    goods: &[Good],
+    min_distinct_types: u8,
+    good: &Good,
+    amount: u32,
+    all_players: &[Player],
+) -> Result<EffectResult, String> {
+    let owner = ctx.player.id;
+    let mut others = all_players.iter().filter(|other| other.id != owner);
+    let Some(first_other) = others.next() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut rivals: Vec<u32> = goods.iter().map(|g| first_other.supply.get(*g)).collect();
+    for other in others {
+        for (index, g) in goods.iter().enumerate() {
+            rivals[index] = rivals[index].max(other.supply.get(*g));
+        }
+    }
+    let leading = goods
+        .iter()
+        .enumerate()
+        .filter(|(index, g)| {
+            let own = ctx.player.supply.get(**g);
+            own > 0 && own > rivals[*index]
+        })
+        .count();
+    if leading < usize::from(min_distinct_types) {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("round-start resource comparison overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// C159 漁師の友人 (Fisherman's Friend, PR #809): at each round start, gain
+// `amount * max(0, food_on(space_a) - food_on(space_b))` food. Both spaces
+// read the public accumulation ledger threaded read-only through
+// `DispatchContext`; a missing entry is the standing zero.
+pub(super) fn handle_start_round_gain_accumulation_difference(
+    ctx: &mut DispatchContext<'_>,
+    space_a: Space,
+    space_b: Space,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(accumulations) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let higher = accumulations.get(&space_a).copied().unwrap_or(0);
+    let lower = accumulations.get(&space_b).copied().unwrap_or(0);
+    let difference = higher.saturating_sub(lower);
+    if difference == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let bonus = difference
+        .checked_mul(amount)
+        .ok_or("round-start accumulation difference overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(bonus)
+        .ok_or("round-start accumulation difference overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// D048 市民のはりぼて (Civic Facade, PR #809): before the start of each
+// round, gain `amount` of `good` when the owner's HAND holds more
+// occupations than minor improvements. Cards whose definition is missing
+// from the set are counted for neither side (fail closed).
+pub(super) fn handle_start_round_gain_if_hand_occupations_exceed_improvements(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let owner = ctx.card_owner;
+    let Some(hand) = ctx.cards.hands.get(owner) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut occupations = 0usize;
+    let mut improvements = 0usize;
+    for id in hand {
+        match ctx.card_set.definition(id).map(|card| card.kind) {
+            Some(crate::cards::CardKind::Occupation) => occupations += 1,
+            Some(crate::cards::CardKind::MinorImprovement) => improvements += 1,
+            None => {}
+        }
+    }
+    if occupations <= improvements {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("round-start hand-count overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E168 見習い調教師 (Animal Tamer's Apprentice, PR #809): at the start of
+// each round, gain 1 sheep per empty wooden room, 1 wild boar per empty
+// clay room and 1 cattle per empty stone room. Empty rooms are
+// `rooms - family` (floor 0); placement reuses `auto_animal_plan` +
+// `engine::place_animals` (overflow discarded), which also keeps the
+// round-start pause prohibition intact.
+pub(super) fn handle_start_round_gain_animal_per_empty_room(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let animal = match ctx.player.house {
+        crate::model::House::Wood => Animal::Sheep,
+        crate::model::House::Clay => Animal::Boar,
+        crate::model::House::Stone => Animal::Cattle,
+    };
+    let empty_rooms = ctx
+        .player
+        .rooms()
+        .saturating_sub(usize::from(ctx.player.family));
+    if empty_rooms == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let plan = auto_animal_plan(ctx.player, animal, empty_rooms as u32);
+    crate::engine::place_animals(
+        ctx.player,
+        &plan,
+        empty_rooms as u32,
+        &ctx.card_set.definitions,
+    )
+    .map_err(|e| format!("round-start animal placement failed: {e}"))?;
+    crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
+    Ok(EffectResult::Resolved)
+}
+
 /// Reusable `round_start` + `predicate: round_in` handler.
 pub(super) fn handle_start_round_gain_in_rounds(
     ctx: &mut DispatchContext<'_>,

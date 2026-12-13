@@ -870,6 +870,24 @@ fn card_priority(
                                 | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                // C157/C159/D048 (PR #809): conditional round-start gains,
+                // valued like the sibling conditional arms (one grant per
+                // remaining round).
+                CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                    good, amount, ..
+                }
+                | CardEffect::StartRoundGainAccumulationDifference {
+                    good, amount, ..
+                }
+                | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    good,
+                    amount,
+                } => card_good_value(*good) * i64::from(*amount) * horizon,
+                // E168 (PR #809): animals per empty room; the heuristic values
+                // a single animal unit only.
+                CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+                    card_good_value(Good::Food) * horizon
+                }
                 // B134 名家録の編纂者: the printed table pays food + bonus
                 // points (3/2/1 by renovation round); value each unit like
                 // food and halve like the other renovation follow-ups (at
@@ -1127,7 +1145,10 @@ fn card_priority(
                                     // Build stable for reduced wood cost; value depends on board state
                                     i64::from(*wood_cost) * 3 * horizon / 4
                                 }
-                                CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
+                                CardEffect::AfterWorkerSpacePlowFields { amount, .. }
+                                | CardEffect::AfterWorkerSpaceOptionalPlow {
+                                    amount, ..
+                                } => {
                                     // Plow fields; each field is worth ~3 food equivalent
                                     3 * i64::from(*amount) * horizon / 2
                                 }
@@ -1141,6 +1162,11 @@ fn card_priority(
                                 }
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
+                                    horizon * 6
+                                }
+                                CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
+                                    // D112 (PR #809): a granted sow action, valued
+                                    // like the additional bake action above.
                                     horizon * 6
                                 }
                                 CardEffect::AfterWorkerSpaceBuildRooms {

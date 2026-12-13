@@ -46,6 +46,7 @@ fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
 #[test]
 fn resolution_routes_preserve_special_cases() {
     let (set, mut players, mut cards) = setup_game();
+    let all_players_snapshot = players.to_vec();
     let mut card_accumulations = BTreeMap::new();
     let mut ctx = DispatchContext {
         card_set: &set,
@@ -93,7 +94,7 @@ fn resolution_routes_preserve_special_cases() {
             "TEST_OCC",
             effect,
             &trigger,
-            2,
+            &all_players_snapshot,
             ResolutionRoute::ChosenOrder,
         )
         .unwrap();
@@ -106,7 +107,7 @@ fn resolution_routes_preserve_special_cases() {
             "TEST_OCC",
             effect,
             &trigger,
-            2,
+            &all_players_snapshot,
             ResolutionRoute::PhaseScan,
         )
         .unwrap();
@@ -119,7 +120,7 @@ fn resolution_routes_preserve_special_cases() {
         "TEST_OCC",
         &effects[2],
         &trigger,
-        2,
+        &all_players_snapshot,
         ResolutionRoute::PhaseScan
     )
     .is_err());

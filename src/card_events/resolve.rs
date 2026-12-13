@@ -13,12 +13,17 @@ pub(super) fn resolve_effect(
     card_id: &str,
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
-    player_count: usize,
+    all_players: &[Player],
     route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
     // Read before the match: the handler arms re-borrow ctx mutably, so a
     // copy of the round number is needed for round-conditioned effects.
     let round_now = ctx.round;
+    // Player count for the draw-and-pass occupation handler; the slice
+    // itself is threaded for cross-player round-start comparisons (C157,
+    // PR #809), whose handlers judge other players' supplies from this
+    // dispatcher snapshot.
+    let player_count = all_players.len();
 
     // Dispatch to handler
     Ok(match effect {
@@ -271,6 +276,25 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
         }
+        // C090/C091/D090 (PR #809): optional extra plow on repeated use.
+        CardEffect::AfterWorkerSpaceOptionalPlow {
+            spaces,
+            amount,
+            cost,
+            first_person_only,
+        } => handle_after_worker_space_optional_plow(
+            ctx,
+            card_id,
+            spaces,
+            *amount,
+            *cost,
+            *first_person_only,
+            trigger_data,
+        )?,
+        // D112 若い農夫 (PR #809): grant a sow action on Major Improvement use.
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
+        }
         // A021 家族向け住宅
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
             handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
@@ -488,6 +512,35 @@ pub(super) fn resolve_effect(
         } => handle_start_round_gain_if_no_harvest_and_animals(
             ctx, player, *animal, *min, good, *amount, round_now,
         )?,
+        // C157/C159/D048/E168 (PR #809): round-start gains whose conditions
+        // the handlers judge (see `effect_condition_holds`).
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+            goods,
+            min_distinct_types,
+            good: gain,
+            amount,
+        } => handle_start_round_gain_if_building_resources_exceed_all(
+            ctx,
+            goods,
+            *min_distinct_types,
+            gain,
+            *amount,
+            all_players,
+        )?,
+        CardEffect::StartRoundGainAccumulationDifference {
+            space_a,
+            space_b,
+            good: gain,
+            amount,
+        } => {
+            handle_start_round_gain_accumulation_difference(ctx, *space_a, *space_b, gain, *amount)?
+        }
+        CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { good: gain, amount } => {
+            handle_start_round_gain_if_hand_occupations_exceed_improvements(ctx, gain, *amount)?
+        }
+        CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+            handle_start_round_gain_animal_per_empty_room(ctx)?
+        }
         CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount } => {
             handle_gain_if_no_minor_played(ctx, player, good, *amount)?
         }

@@ -473,6 +473,26 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Granted extra actions (e.g. D112 Young Farmer's "sow", ported from
+    /// PR #809) the owner may execute without placing a worker. A card
+    /// grants an action when its trigger resolves; one entry is consumed
+    /// per granted action at execution. Serialization follows the
+    /// `round_space_deliveries` pattern: skipped when empty so existing
+    /// saves keep byte-identical JSON, and the field is deliberately NOT
+    /// part of `PlayerHashMaterialV5` so LOG_VERSION=5 `state_hash`
+    /// values stay stable for games that never grant an action. The
+    /// granted action's *effect* (supply/farm changes at execution) is
+    /// captured by `state_hash`, keeping save/load/replay reproducible.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_actions: Vec<GrantedAction>,
+}
+
+/// One card-granted extra action waiting in a player's store (PR #809:
+/// D112's granted "sow"). `kind` is the free-action kind name ("sow").
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GrantedAction {
+    pub kind: String,
+    pub source_card: String,
 }
 
 /// What a card places on a future round space.
@@ -603,6 +623,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            granted_actions: Vec::new(),
         }
     }
 

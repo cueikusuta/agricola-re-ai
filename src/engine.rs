@@ -269,6 +269,12 @@ pub enum FreeAction {
         #[serde(default)]
         cards: Vec<CardAnimalState>,
     },
+    /// A card-granted extra "sow" action (D112 Young Farmer, PR #809).
+    /// Planted through `engine::sow` without placing a worker; one granted
+    /// `sow` is consumed from the actor's `granted_actions` store.
+    Sow {
+        plantings: Vec<Plant>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -327,7 +333,7 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
     used.iter().any(|s| s.additional_for(players))
 }
 
-fn can_sow(p: &Player) -> bool {
+pub(crate) fn can_sow(p: &Player) -> bool {
     p.farm
         .iter()
         .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
@@ -3561,6 +3567,7 @@ impl Game {
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
         let p = &mut self.public.players[id];
+        let mut granted_sow_used = false;
         match act {
             FreeAction::ConvertCrop { good, quantity } => {
                 if !matches!(good, Good::Grain | Good::Vegetable) || *quantity == 0 {
@@ -3652,6 +3659,22 @@ impl Game {
                 // animals to the general supply immediately.
                 crate::card_animal_hold::enforce_capacity(p, &self.card_set.definitions);
             }
+            // D112 若い農夫 (PR #809): a card-granted extra "sow" action,
+            // planted without placing a worker; one granted `sow` is
+            // consumed from the actor's store.
+            FreeAction::Sow { plantings } => {
+                if !p.granted_actions.iter().any(|a| a.kind == "sow") {
+                    return Err("no granted sow action available".into());
+                }
+                if !can_sow(p) {
+                    return Err("cannot sow: no empty field or no grain/vegetable".into());
+                }
+                if let Some(idx) = p.granted_actions.iter().position(|a| a.kind == "sow") {
+                    p.granted_actions.remove(idx);
+                }
+                sow(p, plantings)?;
+                granted_sow_used = true;
+            }
         }
         // Same end-of-transaction guarantee as execute_work: any capacity that
         // shrank in this free action (spent grain, removed pasture) has
@@ -3660,6 +3683,9 @@ impl Game {
             &mut self.public.players[id],
             &self.card_set.definitions,
         );
+        if granted_sow_used {
+            self.dispatch_after_sow(id)?;
+        }
         Ok(())
     }
 }

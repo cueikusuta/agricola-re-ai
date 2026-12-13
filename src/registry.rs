@@ -422,12 +422,22 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::StartRoundGainIfLessonsOccupants { .. }
                 | crate::cards::CardEffect::StartRoundGainIfAccumulationGrew { .. }
                 | crate::cards::CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
-                | crate::cards::CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
+                | crate::cards::CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
+                | crate::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                    ..
+                }
+                | crate::cards::CardEffect::StartRoundGainAccumulationDifference { .. }
+                | crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    ..
+                }
+                | crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom => {
                     EventKind::RoundStart
                 }
                 // A015/A018/A021/A023/A024 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
@@ -758,6 +768,18 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StartRoundGainIfNoMinorPlayed {
                             amount, ..
                         }
+                        | crate::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainAccumulationDifference {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed {
                             amount,
                             ..
@@ -980,6 +1002,9 @@ impl CardRegistryBuilder {
                                                         .unwrap_or(1)
                                                 }
                         // A015/A018/A021/A023/A024 after_worker_space amounts
+                        | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow {
+                            amount, ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }
@@ -1066,6 +1091,8 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+                        | crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
