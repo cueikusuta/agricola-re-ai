@@ -194,6 +194,19 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
+                crate::cards::PassiveRule::SubstituteCost {
+                    scope,
+                    material_from,
+                    material_to,
+                    max_per_action,
+                } => player
+                    .cost_substitutions
+                    .push(crate::model::CostSubstitutionRule {
+                        scope: *scope,
+                        material_from: *material_from,
+                        material_to: *material_to,
+                        max_per_action: *max_per_action,
+                    }),
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}

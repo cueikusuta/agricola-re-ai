@@ -129,6 +129,13 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume before-work card triggers from `next_card_index`, then execute
+    /// the paused work action (`completion.action`) and its post-work chain.
+    BeforeWork {
+        player: usize,
+        next_card_index: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -212,6 +219,9 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
+        /// Optional resource cost charged only when the player accepts and plows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {

@@ -30,7 +30,7 @@
 | `after_occupation` | 職業カードを出した後 | 所有者 |
 | `after_animal_acquisition` | 家畜を取得した後 | 所有者 |
 | `when_buying` | 進歩・部屋・改築の支払い時（割引の適用） | 所有者 |
-| `end_scoring` | 最終得点計算時 | 所有者（他プレイヤーに及ぶ場合は `target`） |
+| `end_scoring` | 最終得点計算時（`B133` のような資源付与・状態更新は最終収穫と保留効果完了後の**得点集計前**に解決し、ボーナス点算出より先に反映する。詳細は `docs/rule-decisions.md` Issue #699） | 所有者（他プレイヤーに及ぶ場合は `target`） |
 | `after_animal_accommodation` | 累積スペースから得た家畜を農場に収容した後 | 所有者 |
 | `after_work_phase` | 労働フェイズ終了時 | 所有者 |
 | `before_worker_space` | 特定のアクションスペースを使う直前（割引・追加建設） | 所有者 |
@@ -109,11 +109,13 @@
 ### カウント源（`count` / `per` の `source`）
 
 `grain_field` `vegetable_field` `field` `empty_field` `unplanted_field` `pasture` `pasture_at_max_capacity`
-`stable` `room` `clay_room` `person` `occupation` `improvement` `major_improvement_bottom_row`
+`stable` `room` `clay_room` `person` `occupation` `improvement` `major_improvement` `minor_improvement` `major_improvement_bottom_row`
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
 `column_with_room` `wood_on_card`
+
+- `major_improvement` は所有し自分の場にある大きい進歩の枚数（交換で市場へ返却済みは除く）、`minor_improvement` は自分の場に出ている小さい進歩のみの枚数（大進歩・未プレイ手札・左隣移動済みは除く、`B133` 等で使用）、`improvement` は両者の合計、`occupation` は場に出ている職業（`B133` 自身も含む）を指す。
 
 家畜名と品物名は**エンジンの serde 名**を正本とする（`src/model.rs` の `Animal` は
 `sheep` / `boar` / `cattle`、`Good` は `wood` / `clay` / `reed` / `stone` / `food` / `grain` / `vegetable`）。
