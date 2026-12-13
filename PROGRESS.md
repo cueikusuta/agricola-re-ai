@@ -14,14 +14,26 @@
 3. 1 Issue = 1 ブランチ = 1 PR で push する（マージはしない）。
 
 ### 現在地
-
 - 第1章（全数調査）: 完了。12枚すべてに `CardDefinition` があり、`src/registry.rs::build_default_registry` から登録されている。詳細は `result-deepai-b12-status.md` の第1章。
-- 第2章（反映）: 完了。8枚を更新（B016/B017/B058/B060/B064/B144 = `implemented`、B114/B135 = `in_progress`）。B063/B068/B097/B106 は仕様JSONをオープンPRが編集中のため据え置き（理由は結果ファイル第2章）。
-- 第3章（PR）: 完了。[#619](https://github.com/cueikusuta/agricola-re-ai/pull/619) を作成（base `main`、マージしない）。CI結果はPRへ追記する。
+- 第2章（反映）: 完了。8枚を更新（B016/B017/B058/B060/B064/B144 = `implemented`、B114/B135 = `in_progress`）。本再開分で台帳 `data/bga-card-base-ledger.csv` の6枚（B016/B017/B058/B060/B064/B144）を `not_started` → `implemented` に揃え、仕様JSONとの不一致を解消した。B063/B068/B097/B106 は仕様JSONをオープンPRが編集中のため据え置き（理由は結果ファイル第2章）。
+- 第3章（PR）: 完了。[#619](https://github.com/cueikusuta/agricola-re-ai/pull/619) を作成（base `main`、マージしない）。CI結果は下記に記録。
+
+### 今回の修正（CI失敗の修正）
+1. `scripts/build_bga_card_specs.py:783`：`notes` 行のインデントが1スペースになり、生成子モジュールとして読み込めない状態だったため8スペースに修正（`test_regeneration_matches_committed_files` / `bga-spec-contract` 対象）。
+2. `data/bga-card-base-ledger.csv`：B016/B017/B058/B060/B064/B144 の `implementation_status` を `not_started` → `implemented` に揃え、仕様JSONと台帳の不一致を解消（`check_bga_card_status_consistency.py` / `validate_bga_card_specs.py` 対象）。
+
+### CI ローカル検証結果（全て OK）
+- `cargo fmt --all -- --check`: OK（Rustソース変更なし）
+- `cargo clippy --locked --all-targets --all-features -- -D warnings`: OK
+- `python3 -m unittest discover -s tests -p 'test_bga_card_*.py'`: 37 tests OK
+- `python3 scripts/build_bga_card_specs.py --force` 再生成 vs コミット済みJSON: 249枚、差分なし（`test_regeneration_matches_committed_files` OK）
+- `python3 scripts/check_bga_card_status_consistency.py`: errors [], disagreements 0, exit 0
+- `python3 scripts/validate_bga_card_specs.py`: errors [], implementation_status_disagreements 0, exit 0
+- `python3 scripts/card_verification_blockers.py`: problems [], exit 0
+- `python3 scripts/validate_card_catalog.py --report /tmp/catalog-report.json`: errors [], exit 0
 
 ### 次にやること
-
-1. PR の Actions（`Pipeline gates` / `ci` / `bga-card-contract`）の結果をPR本文へ記録する。
+1. clippy 結果をPR本文へ記録し、全チェック緑を確認したら `atelier/pr-619` へコミット・push（マージはしない）。
 2. 据え置いた4枚は、次のPRのマージ後に同じ基準でステータスを更新する。
    - B063: PR #565（発火順の修正）→ マージ後に `in_progress` か `implemented` を判定
    - B068: PR #424（語彙統一）→ マージ後に `implemented`

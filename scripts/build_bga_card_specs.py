@@ -780,7 +780,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=1,
                    decision="owner"),
         ],
- "notes": "Gain 1 food on play; each renovation may add a stable without paying wood. Full implementation (after_renovation free-stable step) is delegated to PR #452 (m10/hermes-ch-renovation-followup, AfterRenovationGain); PR #454 drops the OnPlayGain definition here (restack ch02 4-card composition). main ships the definition (src/cards/presets.rs:1447) and the after_renovation free-stable decision (src/card_events.rs:1199, src/pending.rs:221); PR #452 is merged.",
+        "notes": "Gain 1 food on play; each renovation may add a stable without paying wood. Full implementation (after_renovation free-stable step) is delegated to PR #452 (m10/hermes-ch-renovation-followup, AfterRenovationGain); PR #454 drops the OnPlayGain definition here (restack ch02 4-card composition). main ships the definition (src/cards/presets.rs:1447) and the after_renovation free-stable decision (src/card_events.rs:1199, src/pending.rs:221); PR #452 is merged.",
         "implementation_status": "implemented",
         "tests": [
             case("B016-normal", {"food": 0}, {"play": "B016"}, {"food_delta": 1}),
