@@ -684,6 +684,55 @@ B帯の `review.status: bga_checked` 129枚のうち、進行中PRが触って�
 - **B117 情報屋（Informant）**：プレイ時即時「木材1」について一時 `needs_resolution` に戻したが、PR #654（一次出典：PlayAgricola `id=8900` の 2018-11-04 更新および BGA wiki）に基づきプレイ時即時木材1ありで確定し `bga_checked` に戻した（`scripts/build_bga_card_specs.py` 同期済み）。
 - **B168 牧畜の達人（Pasture Master）**：改築時「食料2」について一時 `needs_resolution` に戻したが、PR #654 および 2026-12-04 の人間の決定（出典が食い違う場合は BGA 優先）に基づき改築するたびに食料2を得る形で確定し `bga_checked` に戻した。
 
+## Issue #807: 牧場・厩・家畜収容関連6枚の共通基盤と選択経路（2026-12-13 決定）
+
+- **状態**: 決定済み（人間の決定を記録。実装は未反映。下記「未反映の実装差分」を参照）
+- **対象**: `A083` 羊飼いの杖、`A167` 種畜買い付け人、`B149` 屋外飼育人、`C085` ねぐら作り、`E076` 材木の山、`E090` 肥料収集家。本節が決めるのは**共通基盤の判定方式と選択経路**であり、各カードの未確定論点（U-1〜U-8）は設計書側に残す。
+- **設計書**: [`docs/vocab-design/fence-stable-livestock-six-cards.md`](vocab-design/fence-stable-livestock-six-cards.md)（実測・対応表・実装順序・他 PR との境界）
+- **仕様JSON / テスト契約**: `data/bga-card-specs/{A083,A167,B149,C085,E076,E090}.json`、`data/bga-card-tests/{same}.json`。**本 PR では 1 件も変更しない**（A167 は #975、E076 の `post_play` は #715 / #1144 が担当）
+
+### 決定
+
+| # | 論点 | 決定 |
+|---|---|---|
+| 1 | 柵・厩・部屋の「建設イベント」 | **`EventKind` を増やさない**。`EventKind::WorkerPlaced` サイトで、`PhaseTriggerData::previous_player`（`src/engine.rs:1505` で取得）と現在状態の差分として 1 回だけ評価する。サイト不一致・スナップショット欠落時は発動しない（fail closed）。先例は A068 の柵本数差分（`src/card_events/conditions.rs:40`）と粘土建設の部屋数差（`src/card_events.rs:1687`） |
+| 2 | 「新規牧場」述語 `new_pasture_created{min_spaces}` | 新規牧場 = 現在の牧場のうち**全セルが手番前スナップショットの牧場セルに含まれない**もの。分割・拡張は旧セルを含むため除外され、`id` の新旧では判定しない。条件成立時は**対象牧場ごとに 1 回**効果を適用する（A083 の 2 牧場ケース）。A083（4 マス）と B124（1 マス）が同一述語を共有する |
+| 3 | 同一手番の建設カウンタ（A167） | `rooms_built = current.rooms() - prev.rooms()`、`stables_built = current.occupied_stables() - prev.occupied_stables()`。**ラウンドスペースに予約した厩は数えない**。アクション種別ではゲートしない（`Space::FarmExpansion` の `Detail::Build` で 1 アクション同時建設が可能） |
+| 4 | 厩の予算台帳 | `stables_committed()`（農場＋予約・既存）と `stables_removed_from_stock`（新規・B149）を分離し、`stables_committed() + stables_removed_from_stock <= 4` を不変条件にする。E076 の農場→供給の撤去と B149 のストック除去は**逆方向なので兼用しない**。柵側は #1138 の `fences_paid` / `fence_budget_used()` を正とし、再定義しない |
+| 5 | 収穫中の任意支払い（E090） | 決定型を増やさない。`BreedingPlan`（`src/breeding.rs:38`）に検証つきフィールド（例 `e090_plows: u32`）を追加し、畑は `plow_at`（`src/engine.rs:3429`）を `pub(crate)` 化して置く。先例は `FeedingPlan::a118_wood_buys`（`src/harvest.rs:60`、上限検証 `:129`、実行 `:331`）。収穫経路は `pause_permitted = false`（`src/card_events/dispatch.rs:1778`）で、`Continuation` に収穫用の再開型が無いため |
+| 6 | C085 のタイミング | 本文はプレイ時限定ではない。**目標は手番内の任意時点**だが、`anytime` の受付窓（V10 / 基盤 B5）が未定義のため、**当面は `trigger: on_play` の近似を維持**し、`review.notes` に近似であることを明記する。支払い／辞退の選択は `Detail::PlayMinorChoice` と同じ形の**職業版アクションデータ**で受ける（Before フェイズの `Pending` は `dispatch_play` の `pause_permitted = false` で `Err` になる。#268 R2-P0-2） |
+| 7 | カード住居の定員 | `card_housing` 集合（`docs/vocab-design/housing-and-renovation-exceptions.md` D-4）に `"C085"` を入れる方式。失効条件は設けない。定員計算は単一関数 `Player::housing_capacity()` に集約し、`rooms() + extra_housing + homekeeper` の手書き 3 か所（`src/engine.rs:704`-`716`、`:3495` の `grow` ほか）を置き換える。`has_room_for_family_growth` という関数は存在しない（Issue #807 本文の記述を訂正） |
+| 8 | 人数適格（A167） | `src/cards/mod.rs:4849` の `no_2p` クロージャを**カード ID → 適格人数の表**へ一般化する。A167 は 2 人・3 人で登録しない。2 人プリセットの `content_hash` 再計測の運用は維持する（`src/cards/mod.rs:4985` の A145/A157 個別 filter も表へ寄せる） |
+| 9 | 追加状態の保存互換 | 新フィールドは `serde(default)`（0/空が既定のものは `skip_serializing_if`）。v5 ハッシュ材へ入れる場合も同じ skip を付け、0/空で保存・再生したハッシュが現行とバイト一致することをテストで固定する。先例は `bonus_points` と、未マージながら #1138 の `fences_paid` |
+
+### 導出した範囲（設計書の U-1〜U-8 は未確定として残す）
+
+決定 1〜3 は「手番前スナップショット差分」という単一規則から導いた。したがって **カード効果で作る牧場・建てる厩を建設イベントに含めるか（U-1）**、**容量不足で羊を置けない場合の処理（U-2）**、**新規牧場が未囲い厩の動物を畳み込む場合（U-2 の一部）**、**E090 の「子 2 頭以上」を種ごとか収穫全体か（U-6）**、**E090 の耕起に隣接条件を課すか（U-7）** は、本書では決めない。実装 PR では決定 1〜9 の範囲だけを実装し、未確定部分は `review.notes` に選択肢つきで残す。
+
+### 典拠
+
+- **公式（2016年改訂版 Lookout）**: ルールブック p.8（柵・牧場・家畜の収容、厩は後から囲える）、付録 p.2（主要改善の費用・変換）、付録 p.7（Fencing の分割）。URL は本ファイル「2026-12-04 Issue #155」節の出典一覧と同じ。**新しい一次資料の取得は行っていない**。
+- **第三者 BGA 向け wiki**: 各仕様 JSON の `bga.references` に既出の URL（A083 p=3342、A167 p=3258、B149 p=3108、C085 p=3004、E076 p=2677、E090 p=2663）を再取得せず、台帳 `card_text` と仕様 `review.notes` の要約で判断した（`docs/card-text-transcription.md` §6）。
+- **カード原文は収録しない**（`AGENTS.md` 6 項）。表の効果は自分の言葉による要約のみ。
+
+### 未反映の実装差分（本決定に対する実装の現状。`src/` は本 PR で変更しない）
+
+| 対象 | 現在 | 決定との差 |
+|---|---|---|
+| A083 | `src/` に 0 件 | 未実装。`CardEffect` 新変種＋`WorkerPlaced` 登録＋`new_pasture_created` 述語（設計 1・2） |
+| A167 | `src/` に 0 件。仕様は #975 が改稿中（`CONFLICTING`） | 未実装。設計 3・8。#975 側の `wild_boar`（廃止別名）・独自 `kind`・条件削除を解消してから着手 |
+| B149 | `src/cards/mod.rs:4875` 定義、ハンドラ `src/card_events.rs:1602` | **本文と相違**：農場の厩を撤去して動物を消す、柵 15 上限を迂回（`build_specified_pasture` は検査なし）。設計 4 の台帳へ置換し、仕様・台帳の `implementation_status` を一度戻す |
+| C085 | `src/` に 0 件。仕様はビルダー `scripts/build_bga_card_specs.py:1750` が生成 | 未実装。設計 6・7 |
+| E076 | `src/` に 0 件。`post_play` は #715 / #1144 が担当 | 未実装。設計 4 の農場方向＋`ReturnStables` 決定型（形は `PlowFields`、空選択＝辞退） |
+| E090 | `src/` に 0 件。`EventKind` に繁殖イベントなし | 未実装。設計 5。`offspring_at_least` は適用される出生計画の本数 |
+
+### 後続の作業（本 PR の範囲外）
+
+1. 共通基盤 PR：スナップショット差分述語ヘルパー（新規牧場・部屋・厩・柵）を `src/card_events/conditions.rs` に追加し A068 と共通化、`ReturnStables` 決定型、`plow_at` の `pub(crate)` 化と `BreedingPlan` フィールド、カード住居ラッチと `housing_capacity()`。
+2. カード実装 PR（依存順）：E076（`post_play` 確定後）→ B149 修正 → A083（＋B124）→ A167（＋人数適格の一般化）→ E090（U-6 判断後）→ C085（近似実装は U-5 を待たず可能）。
+3. C085 の任意時点化は V10/B5 の後。A018 `PlowFields` の `plow_at` 統一と `fences_built_this_event` の語彙文書追記（E108 と同時）も後続。
+4. #975 / #715 / #1144 / #1138 / #978 / #583 / #590 / #573 との重複調整は設計書 §9 のとおり。
+
 ## 2026-12-04 Issue #155：4人戦 10-7 ドラフトの進め方（出典調査・計測条件の確定）
 
 AI の強さの正式計測は「4人戦・10-7ドラフト」を前提としている。Lookout Games 2016年改訂版の公式資料（ルールブック・付録）を一次出典として確認したうえで、BGA（Board Game Arena）の実装・フォーラム・バグ報告・トーナメント／アリーナ設定で裏付けを行った。出典同士が食い違う箇所には 2026-12-04 の人間の決定（**出典が食い違う場合は BGA を優先する**）を適用し、出典のみで一意に定まらない項目については **2026-12-04 の人間の決定**により計測条件を確定（タイムアウト処理のみ仮の扱いとして分離）した。
@@ -774,6 +823,7 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
 
+
 ## 2026-12-14 Lane-C Batch C4-4: E063 / E064 / E075 / E112 の一次出典調査と仕様整理
 
 対象：`E063` 鉄窯（Iron Oven）、`E064` 簡易窯（Simple Oven）、`E075` 石斧（Stone Axe）、`E112` 穀物泥棒（Grain Thief）。Rust コードおよび `docs/card-catalog-ae-audit.csv` は変更しない。
@@ -819,3 +869,75 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 - BGA バグ報告（E112）：
   - `#100442`（畑単位の複数選択と供給獲得）：`https://br.boardgamearena.com/bug?id=100442`
   - `#119328`（E073 大鎌との同一畑非併用）：`https://et.boardgamearena.com/bug?id=119328`
+
+## 2026-12-14 Lane-C Batch C2-7：`E055`・`E056`・`E057`・`E059`・`E062` の出典調査・仕様確定記録
+
+E帯 `needs_resolution` 5件（`E055` 石の堰、`E056` ローマ土器、`E057` チーズフォンデュ、`E059` 刃付き櫛、`E062` 発酵生地）について、2016年改訂版 Lookout 公式ルールブック／付録の基本用語定義、Unofficial Compendium v4.1、BGA wiki（`data/bga-card-base-ledger.csv` 記載URL）、および BGA バグ報告を照合した。カード原文の逐語転記は行わず、自分の言葉で仕様と根拠を記録する（`AGENTS.md` §3・§6）。
+
+- **判定サマリー**：
+  - **`bga_checked` 昇格（1件）**：`E057` チーズフォンデュ（意味論・既存中核語彙ともに近似なしで確定）
+  - **`needs_resolution` 維持（4件・フェイルクローズ）**：`E055`・`E056`・`E059`・`E062`（いずれもルール意味論自体は一次・二次出典間で一致し確定したが、`docs/bga-card-effect-vocabulary.md` の中核語彙／エンジン基盤が V01/V02/V03/V05/V07 案のまま未整備のため、仕様JSONとテスト契約を整理したうえで `needs_resolution` を維持）
+
+### 1. `E057` チーズフォンデュ（Cheese Fondue）— `bga_checked` へ昇格
+
+- **確定した仕様**：
+  - コストは粘土1（`clay: 1`、BGA wiki の「1 レンガ」は Issue #423 の訳語統一により `clay: 1` と同一で食い違いなし）、前提なし、印刷得点1、プレイ後は `played_area`。
+  - パンを焼くアクションで小麦を1以上パンに変換するたびに、羊を1頭以上飼っていれば食料+1、牛を1頭以上飼っていればさらに食料+1（両方飼っていれば1回のパン焼きアクションにつき最大食料+2）。変換した小麦の粒数ごとではなく、**パン焼きアクション1回につき1度**発動する。
+  - 小麦を0粒しか変換しない操作はパン焼きアクションとみなされず発動しない。
+- **語彙適合と昇格理由**：
+  - BGA バグ報告 `#76854`（開発者 Tisaac 裁定）で「パン焼きアクションを行うことは少なくとも1粒の小麦をパンに焼くことを意味し、0粒はパン焼きアクションではない」と明言されており、既存の `A030`・`C061` と同じく中核語彙 `after_bake_bread` ＋ `animal_count_at_least`（`sheep: 1`, `cattle: 1`）＋ `gain_resource`（`food: 1`）＋ `frequency: "every_use"` で近似なく表現できる。
+- **出典**：
+  - Official Lookout Rules/Appendix (2016 Revised Edition): Bake Bread アクション定義（Rules p.10 / Appendix p.2）
+  - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA Bug `#76854`（BGA開発者裁定）: `https://en.boardgamearena.com/bug?id=76854`
+  - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2696`
+
+### 2. `E055` 石の堰（Stone Weir）— 意味論確定・`needs_resolution` 維持（V03語彙ブロッカー）
+
+- **確定した意味論**：
+  - コスト石1（`stone: 1`）、前提は職業2（`occupation_count(n=2)`、Compendium v4.1 と BGA wiki が一致）、印刷得点1。
+  - 対象は累積スペース **「漁（`fishing`）」のみ**（「葦原」は対象外。旧仕様の仮トリガー名 `on_use_fishing_or_reed_accumulation` は誤りであり `after_worker_space` + `worker_space_used(space="fishing")` に修正）。
+  - 参照時点は **`snapshot: "before_event"`**（取得前の「漁」上の食料数を判定。取得後の空マスを参照する旧仕様の `after_event` は誤り）。取得前に食料が 0/1/2/3 個あった場合、一般供給から追加で 4/3/2/1 食料を得る（4個以上の場合は追加なし）。
+- **残存ブロッカー（`needs_resolution` 維持理由）**：
+  - V03 語彙案 `accumulation_resource_count` に相当する「指定累積スペースの取得前在庫数を参照して表引きする式」が `schemas/bga-card-spec.schema.json` の中核 `expression.op` に未登録（現状は `custom: "fishing_accumulation_food_bonus"` を保持）。
+- **出典**：
+  - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2698`
+
+### 3. `E056` ローマ土器（Roman Pot）— 意味論確定・`needs_resolution` 維持（V07・V02語彙ブロッカー）
+
+- **確定した意味論**：
+  - コスト粘土1（`clay: 1`、BGA wiki の「1 レンガ」は Issue #423 により `clay: 1` と一致）、前提なし、印刷得点1。
+  - プレイ時に一般供給から食料4を**このカードの上**に置く（所有者のストックへ直接加算する旧仕様の `gain_resource(target: "owner")` は誤り）。
+  - 発動タイミングは **`work_phase_start`**（各労働フェイズのはじめ。旧仕様の `round_start` ではなく、Compendium v4.1・BGA wiki 双方の「各労働フェイズのはじめ」に一致）。そのラウンドの手番順が最後のプレイヤーであれば、このカードから食料1を自分のストックへ移す（カード上の食料が0なら移動なし）。
+- **残存ブロッカー（`needs_resolution` 維持理由）**：
+  - V07（カード上への品物保管・残数0での枯渇処理：`add_to_card_storage` / `take_from_card_storage`）が中核語彙・エンジンに未整備。
+  - V02（労働フェイズ開始時点のラウンド手番順が最後であることを判定する述語 `turn_order_position`）が中核語彙に未登録（旧仕様の `own_placement_index_this_round` は自分の何人目の人物配置かを指す別概念）。
+- **出典**：
+  - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2697`
+
+### 4. `E059` 刃付き櫛（Comb and Cutter）— 意味論確定・`needs_resolution` 維持（V03語彙ブロッカー）
+
+- **確定した意味論**：
+  - コスト木1（`wood: 1`）、**前提なし**（台帳の「日雇い」はシナジータグ列であり前提条件ではないことを Compendium v4.1 と台帳列構成で確認）、印刷得点0。
+  - 「日雇い労働者（`day_laborer`）」を使用するたびに（`after_worker_space` + `worker_space_used(space="day_laborer")`）、累積スペース「羊市場（`sheep_market`）」上にある羊1頭につき追加で食料1、最大食料4を得る。自分の農場にいる羊は数えない。羊市場が未公開または0頭なら追加0。
+- **残存ブロッカー（`needs_resolution` 維持理由）**：
+  - V03 語彙案 `accumulation_resource_count`（指定累積スペース上の品物・家畜数の参照）が中核 `expression.op` に未登録（中核の `resource_count` は所有者ストック専用）。
+- **出典**：
+  - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2694`
+
+### 5. `E062` 発酵生地（Sour Dough）— 意味論確定・`needs_resolution` 維持（V01・V02・V05語彙ブロッカー）
+
+- **確定した意味論**：
+  - コストなし（`[]`）、前提は **職業3枚かつパン焼き進歩1枚以上**（Compendium v4.1 と BGA wiki が一致）、印刷得点1。
+  - 各ラウンド1回まで、労働フェイズの自分の手番で人物を配置する直前に、**全プレイヤー**（自分および他プレイヤー全員）が未配置の人物を1人以上残しているなら、人物の配置をスキップして（未配置人物は消費せず同ラウンドの後の手番に残したまま）代わりに「パンを焼く」アクションを行い、手番を次のプレイヤーへ進めることができる。
+- **残存ブロッカー（`needs_resolution` 維持理由）**：
+  - V01 トリガー `before_worker_placement` が中核語彙・エンジンに未整備。
+  - V02 述語 `has_unplaced_person(scope="all_players", min=1)` および前提用 `improvement_matches(kind="baking")` が中核語彙に未登録。
+  - V05 手番構造変更（人物を消費せずに配置手番をスキップして別アクションを実行する `replace_action`）がエンジンに未対応。
+- **出典**：
+  - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2691`
+
