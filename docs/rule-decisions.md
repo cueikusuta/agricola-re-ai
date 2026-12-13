@@ -773,3 +773,62 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-14 Lane-C Batch C3-1 一次出典調査・仕様精査（C056 / D013 / D023 / D074 / D082）
+
+未解決（`needs_resolution`）5枚の一次出典（Lookout 2016年改訂版公式ルール・付録、Agricola Revised Edition Unofficial Compendium v4.1、BGA Wiki、BGA 公式ヘルプ・バグ報告・フォーラム）を照合し、既存仕様JSON・テスト契約の誤記修正と、解決済み意味論／残語彙・基盤ブロッカーの分離を実施した。全5枚とも語彙・エンジン基盤不足が残るため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持する。
+
+### 1. C056 給餌柵（Feed Fence）— `needs_resolution` 維持（誤記修正＋エッジケース整理）
+- **確定した意味論**：
+  - コスト：木材1、印刷点：0、前提条件なし、プレイ後は自分の場（`played_area`）。
+  - 効果1：新たに厩を1棟建設するたび食料1を得る。それが最後の厩であれば、代わりに食料3を得る（+1に上乗せではなく置換）。
+  - 効果2：厩を建設するたび、1回の建設アクションにつきちょうど1棟まで、**木材2の代わりにレンガ1**で建設できる（2016年改訂版公式ルール p.8 の通常厩コストは木材2。旧仕様 `effects[1].notes` の `"instead of 1 wood"` および `C056-clay-limited` の `wood_delta: -1` は誤記だったため `2 wood` / `wood_delta: -2` へ修正）。
+- **未解決論点・ブロッカー**：
+  - **語彙・基盤不足（V02）**：`stable_ordinal_built` / `is_last_stable` 述語が現行語彙・エンジンに未実装（`effects[0]` は暫定の +1 食料表現のまま）。
+  - **語彙・基盤不足（V04）**：`build_stable_alternate_cost` のエンジン支払選択配線が未実装。
+  - **ルール境界エッジケース（C054 露店との併用）**：C054 で手元の厩1棟をサプライへ返却し建設上限が3棟になった場合、「最後の厩」が **(案A) 4棟目の厩建設時のみ（`stables_on_farmyard == 4`）** か **(案B) 建設後に個人サプライの残厩が0になった時点（`stables_in_supply == 0`）** か。BGA フォーラム `t=50603`（2026-08-02、ユーザー報告・開発者未回答）では BGA 実機は案A（4棟目のみ3食料）と報告されているが、開発者確認がないため確定扱いせず論点として保持する（C054 非併用時は案A・案Bとも4棟目で一致）。
+- **典拠**：Compendium v4.1 (`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`)、BGA Wiki (`https://agricola.cloudfree.jp/?p=3033`)、BGA フォーラム `t=27818` (`https://ms.boardgamearena.com/forum/viewtopic.php?t=27818`)、`t=50603` (`https://forum.boardgamearena.com/viewtopic.php?t=50603`)。
+
+### 2. D013 こて（Trowel）— `needs_resolution` 維持（意味論確定・V10/改築コスト語彙待ち）
+- **確定した意味論**：
+  - コスト：木材1、印刷点：0、前提条件なし、`played_area`。
+  - いつでも（`anytime` フリーアクション、改築スペース不要）石の家へ改築できる。
+  - **木の家から直接石の家へ改築**：各部屋につき **石材1＋葦1＋食料1**（葦は全体1個ではなく**部屋数分**必要。BGA バグ報告 `#92281` で開発者 Tisaac が4部屋なら葦4が必要と確認済み）。
+  - **レンガの家から石の家へ改築**：各部屋につき **石材1**（葦0）。
+  - 通常の改築として扱われ、改築前トリガー（D014 ハンマー破砕機等）とも連動する（BGA バグ報告 `#142468`、開発者 alexwjb 修正済み）。
+- **残ブロッカー**：
+  - **V10（`anytime` フリーアクション受付窓）** の手番境界・取消境界・再演ハッシュ仕様およびエンジン基盤が未実装。
+  - 材質別・部屋あたりのカスタム改築コスト上書き（`wood -> stone` の `1S+1R+1F/室`、`clay -> stone` の `1S/室・葦0`）が現行 `renovate` 語彙で表現不可のため `effects: null` を維持。
+- **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2908`)、BGA バグ報告 `#92281` (`https://br.boardgamearena.com/bug?id=92281`)、`#142468` (`https://br.boardgamearena.com/bug?id=142468`)。
+
+### 3. D023 開拓者の魂（Pioneering Spirit）— `needs_resolution` 維持（意味論確定・V13待ち）
+- **確定した意味論**：
+  - コスト：なし（`[]`）、印刷点：0、前提条件なし、`played_area`。
+  - 所有者専用の永続アクションスペースを追加する（通常スペース同様に各ラウンド1人物まで配置でき、毎ラウンド再利用可能・使い切りではない）。
+  - ラウンド3〜5：通常の「改築」アクションのみ（追加入手進歩なし）。
+  - ラウンド6〜8：野菜・猪・牛から1つ選んで獲得（家畜は通常の収容・調理・廃棄規則に従う）。
+  - ラウンド1〜2および9〜14：効果なし（使用不可）。
+- **残ブロッカー**：
+  - **V13（`grant_card_action_space`）** の所有者専用動的アクションスペース生成およびラウンド帯別効果切替が語彙・エンジンに未実装のため `effects: null` を維持。
+- **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2898`)、BGA フォーラム (`https://hu.boardgamearena.com/forum/viewtopic.php?p=228268`)。
+
+### 4. D074 王家の木材（Royal Wood）— `needs_resolution` 維持（誤モデル撤去・V01/V02待ち）
+- **確定した意味論**：
+  - コスト：食料1、印刷点：0、前提条件なし、`played_area`、BGA 強カードBAN対象（`Gamehelpagricola` 確認済み）。
+  - アクションスペース「農場拡充（Farm Expansion）」を使用するか、進歩（大進歩・小進歩）を建設した自分の手番の終わりに、それらのアクションで実際に支払った木材2につき木材1（切り捨て）を払い戻す。
+  - **重要訂正**：旧仕様 `D074.json` は `passive` の `discount_cost` としてモデル化していたが、**事前割引ではなく手番終了時の事後払い戻し**である（例：木材4では5木部屋を建てられない）。語彙運用ルール5に従い誤った `discount_cost` を撤去し `effects: null` でフェイルクローズ化した。
+  - **補足（複合アクション時の合算）**：同一手番内で「農場拡充」の部屋＋厩や、コンボによる複数該当アクションで木材を支払った場合、原文「paid during those actions」から当該手番の対象アクション合計支払木材で `floor(total / 2)` を算出する解釈が自然（単一農場拡充内の部屋＋厩合算は確実）。
+- **残ブロッカー**：
+  - **V01（`on_turn_end` トリガー）** および **V02（当該手番の対象アクションで支払った木材総数カウント式）** が現行語彙・エンジンに未実装。
+- **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2847`)、BGA 公式ヘルプ (`https://en.doc.boardgamearena.com/Gamehelpagricola`)、BGA バグ報告 `#122782` (`https://lv.boardgamearena.com/bug?id=122782`)。
+
+### 5. D082 狩りの記念品（Hunting Trophy）— `needs_resolution` 維持（大幅誤記修正・V08構造化＋V04待ち）
+- **確定した意味論**：
+  - プレイコスト：猪1頭をサプライへ返す、または調理する（調理を選ぶ場合は調理進歩が必要で通常の食料を得る）。印刷点：1、前提条件なし、`played_area`。
+  - 効果1：アクションスペース「家の建て直し（House Redevelopment）」で建設する**大小進歩**のコストを、**任意の建築資材合計1つ**軽減する（Compendium v4.1 裁定：大進歩・小進歩とも対象、ただし `C096` 商人でプレイした進歩は対象外；BGA バグ報告 `#129004` 開発者回答：改築自体のコストは軽減しない）。
+  - 効果2：アクションスペース「農場の再開発（Farm Redevelopment）」で建設する柵のコストを**合計木材3**軽減する（下限0）。
+  - **重要訂正**：旧仕様 `D082.json` および `D082-renovation-discount` テストは、効果1を `substitute_cost`（各建築資材1をレンガへ代替）と誤記し、効果2も `substitute_cost`（木→木）としていた。正しくはどちらもコスト**軽減（`discount_cost`）**であり、レンガ代替ではない。誤記を撤去し `effects: null` でフェイルクローズ化、テスト契約も修正した。
+- **構造化と残ブロッカー**：
+  - `play.cost_expr` に既存 V08 閉鎖語彙 `return_or_cook_animal(boar, 1)` を記録（台帳 `cost=unknown` のため `play.cost: null` は V08 規則どおり維持）。なお調理コスト支払い時の調理ボーナス系カード連動（BGA フォーラム `t=44908`）はエンジン実装時に検証が必要。
+  - **V04（`discount_cost` 拡張）** の「家の建て直し」経由の進歩限定・所有者選択の任意建築資材1軽減、および「農場の再開発」経由の柵限定・木材3軽減が現行語彙・エンジンに未実装。
+- **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2839`)、BGA バグ報告 `#129004` (`https://br.boardgamearena.com/bug?id=129004`)、BGA フォーラム `t=44908` (`https://forum.boardgamearena.com/viewtopic.php?t=44908`)。
