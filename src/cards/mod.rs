@@ -1471,6 +1471,56 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// `trigger: after_room_construction`: after a player builds at least
+    /// `min_rooms` rooms in one construction event (optionally filtered by
+    /// `house_filter`), grant `amount` of `good` to the card owner.
+    /// Appended at the enum tail so existing serialized saves stay byte-identical.
+    AfterRoomConstructionGain {
+        scope: RoomConstructionScope,
+        house_filter: Option<House>,
+        min_rooms: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// `trigger: after_room_construction`: immediately after the owner builds
+    /// at least 1 room in one construction event, they may pay `cost` to take
+    /// a room-requiring Family Growth action (at most once per event, e.g. A093).
+    /// Appended at the enum tail so existing serialized saves stay byte-identical.
+    AfterRoomConstructionFamilyGrowth {
+        cost: Vec<(Good, u32)>,
+    },
+    /// `trigger: after_room_construction`: after the owner builds at least 1
+    /// room in one construction event, place `amount` of `good` on each of the
+    /// next `rounds` round spaces (collected via `StartRoundCollectOwnRoundSpace`).
+    /// Appended at the enum tail so existing serialized saves stay byte-identical.
+    AfterRoomConstructionPlaceOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+        once_per_game: bool,
+    },
+}
+
+/// Scope of an `after_room_construction` effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomConstructionScope {
+    /// Fires only when the card owner builds rooms.
+    OwnerOnly,
+    /// Fires when any player (including the owner) builds rooms.
+    AnyPlayer,
+}
+
+/// Batch room-construction cost discount applied when a player builds at least
+/// `min_rooms` rooms in a single construction action (e.g. A014 Carpenter's Hammer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct MultiRoomBuildDiscount {
+    pub min_rooms: u32,
+    pub reed_discount: u32,
+    pub wood_discount: u32,
+    pub clay_discount: u32,
+    pub stone_discount: u32,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1899,6 +1949,13 @@ impl CardEffect {
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
             }
+            CardEffect::AfterRoomConstructionGain { .. } => "after_room_construction_gain",
+            CardEffect::AfterRoomConstructionFamilyGrowth { .. } => {
+                "after_room_construction_family_growth"
+            }
+            CardEffect::AfterRoomConstructionPlaceOnRoundSpaces { .. } => {
+                "after_room_construction_place_on_round_spaces"
+            }
             CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
@@ -2127,6 +2184,10 @@ pub enum PassiveRule {
     ExtraSowCropPerField(u32),
     /// E084: sheep breed from this many animals instead of 2.
     SheepBreedingRequirement(u32),
+    /// A014 大工の金槌 (Carpenter's Hammer): when building at least `min_rooms`
+    /// rooms at once, reduce total reed and house-material cost by the listed
+    /// amounts. Appended at the enum tail for serde stability.
+    MultiRoomBuildDiscount(MultiRoomBuildDiscount),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2668,7 +2729,12 @@ impl CardSet {
                             .max(*points),
                         // A120 レンガ大工: the scheduled clay pays per round,
                         // so the per-round payload amount bounds the check.
-                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                        | CardEffect::AfterRoomConstructionGain { amount, .. }
+                        | CardEffect::AfterRoomConstructionPlaceOnRoundSpaces { amount, .. } => {
+                            *amount
+                        }
+                        CardEffect::AfterRoomConstructionFamilyGrowth { .. } => 1,
                         // Special breed: the grain cost is a payment, not a
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
@@ -3777,6 +3843,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::ImprovementWoodDiscount(n) => player.improvement_wood_discount += n,
                 PassiveRule::WoodenRoomCost(n) => player.wooden_room_cost = Some(*n),
                 PassiveRule::RoomCost(n) => player.room_material_cost = Some(*n),
+                PassiveRule::MultiRoomBuildDiscount(d) => {
+                    player.multi_room_build_discounts.push(*d);
+                }
                 PassiveRule::MajorStoneDiscountByRooms => {
                     player.major_stone_discount_by_rooms = true
                 }

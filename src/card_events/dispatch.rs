@@ -2042,3 +2042,153 @@ pub fn dispatch_round_end_with_accumulations(
     }
     Ok(Transition::Completed)
 }
+
+/// Dispatch `after_room_construction` effects owned by players OTHER than the
+/// room-building actor (e.g. E049 Twibil with `RoomConstructionScope::AnyPlayer`).
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_room_construction_other_players(
+    card_set: &CardSet,
+    actor: usize,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    rooms_built: u32,
+    builder_house: crate::model::House,
+) -> Result<(), String> {
+    if rooms_built == 0 {
+        return Ok(());
+    }
+    let n = players.len();
+    for offset in 1..n {
+        let owner = (actor + offset) % n;
+        let played = players[owner].played_cards.clone();
+        for card_id in played {
+            let Some(def) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &def.effects {
+                if let CardEffect::AfterRoomConstructionGain {
+                    scope: crate::cards::RoomConstructionScope::AnyPlayer,
+                    house_filter,
+                    min_rooms,
+                    good,
+                    amount,
+                } = effect
+                {
+                    if rooms_built < *min_rooms || house_filter.is_some_and(|h| h != builder_house)
+                    {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(&card_id).copied().unwrap_or(100);
+                    check_card_use(card_uses, &card_id, EventKind::AfterRoomConstruction, limit)?;
+                    let next = players[owner]
+                        .supply
+                        .get(*good)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    players[owner].supply.set(*good, next);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Dispatch `after_room_construction` effects after `player` built at least 1
+/// room in a single construction event.
+///
+/// Runs the builder's own `AfterRoomConstruction` triggers (including
+/// `AfterRoomConstructionPlaceOnRoundSpaces`, `AfterRoomConstructionGain`, and
+/// `AfterRoomConstructionFamilyGrowth`), and once the actor phase finishes
+/// without pausing, dispatches other players' `AnyPlayer` room-construction
+/// effects.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_room_construction(
+    card_set: &CardSet,
+    player: usize,
+    previous: &Player,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_pause: bool,
+) -> Result<Transition, String> {
+    let rooms_after = players[player].rooms() as u32;
+    let rooms_built = rooms_after.saturating_sub(previous.rooms() as u32);
+    if rooms_built == 0 {
+        return Ok(Transition::Completed);
+    }
+    let all_players = players.to_vec();
+    let house_after = players[player].house;
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: Some(previous.clone()),
+        used_spaces: used_spaces.clone(),
+        site: EventKind::AfterRoomConstruction,
+        event_kind: EventKind::AfterRoomConstruction,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+    };
+
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        well_food_schedule: None,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+    if let Transition::Paused(p) = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        allow_pause,
+    )? {
+        return Ok(Transition::Paused(p));
+    }
+
+    dispatch_after_room_construction_other_players(
+        card_set,
+        player,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        rooms_built,
+        house_after,
+    )?;
+    Ok(Transition::Completed)
+}

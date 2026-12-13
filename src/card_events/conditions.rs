@@ -195,6 +195,20 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
+        CardEffect::AfterRoomConstructionGain {
+            house_filter,
+            min_rooms,
+            ..
+        } => room_construction_qualifies(player, trigger).is_some_and(|(built, house)| {
+            built >= *min_rooms && house_filter.is_none_or(|h| h == house)
+        }),
+        CardEffect::AfterRoomConstructionFamilyGrowth { cost } => {
+            room_construction_qualifies(player, trigger).is_some()
+                && after_room_family_growth_eligible(player, cost)
+        }
+        CardEffect::AfterRoomConstructionPlaceOnRoundSpaces { .. } => {
+            room_construction_qualifies(player, trigger).is_some()
+        }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)
         }

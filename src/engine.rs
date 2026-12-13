@@ -2,9 +2,9 @@
 mod construction;
 use construction::*;
 pub(crate) use construction::{
-    build_free_stable, build_room_with_reed_discount, build_stable_with_wood,
-    can_build_room_with_reed_discount, default_room_build_sites, free_stable_site_candidates,
-    renovation_target, room_build_candidates, stable_site_available, take_clay_from_cells,
+    build_free_stable, build_rooms_batch, build_stable_with_wood, default_room_build_sites,
+    free_stable_site_candidates, renovation_target, room_build_candidates, stable_site_available,
+    take_clay_from_cells,
 };
 mod fencing;
 use fencing::*;
@@ -463,6 +463,34 @@ impl Game {
                 result,
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
+        }
+        // Room-construction trigger (`trigger: after_room_construction`): fires
+        // whenever this action added at least 1 room (e.g. FarmExpansion).
+        if self.public.players[player].rooms() > previous.rooms() {
+            let result = crate::card_events::dispatch_after_room_construction(
+                &self.card_set,
+                player,
+                previous,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause,
+            )?;
+            if let Transition::Paused(_) = result {
+                return Ok((
+                    result,
+                    Some(crate::pending::ChainStep::AfterRoomConstruction),
+                ));
+            }
         }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
@@ -2710,8 +2738,8 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    for &i in rooms {
-                        build_room(p, i)?
+                    if !rooms.is_empty() {
+                        build_rooms_batch(p, rooms, 0)?;
                     }
                     for &i in stables {
                         build_stable(p, i)?
@@ -3492,7 +3520,7 @@ pub fn auto_plow_fields(
     Ok(placed)
 }
 
-fn grow(p: &mut Player, room_only: bool) -> Result<()> {
+pub(crate) fn grow(p: &mut Player, room_only: bool) -> Result<()> {
     if p.family >= 5
         || room_only
             && p.rooms() + usize::from(p.extra_housing) + usize::from(p.homekeeper_extra_capacity())

@@ -54,6 +54,9 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    /// Room-construction follow-up step (`trigger: after_room_construction`).
+    /// Appended at the enum tail for serde stability.
+    AfterRoomConstruction,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -261,6 +264,13 @@ pub enum PendingKind {
         reed_discount_per_room: u32,
         trigger_space: crate::model::Space,
     },
+    /// `trigger: after_room_construction` optional family growth with room
+    /// (e.g. A093 Bed Maker): pay `cost` immediately after building rooms to
+    /// take a room-requiring Family Growth action. Appended at the enum tail.
+    AfterRoomConstructionFamilyGrowth {
+        source_card: String,
+        cost: Vec<(Good, u32)>,
+    },
 }
 
 /// A single gain option.
@@ -361,6 +371,11 @@ pub enum PendingResolution {
     BuildRooms {
         sites: Vec<usize>,
     },
+    /// Resolution for `AfterRoomConstructionFamilyGrowth` (A093): whether to
+    /// pay the printed cost and immediately grow the family (with room).
+    AfterRoomConstructionFamilyGrowth {
+        take: bool,
+    },
 }
 
 impl PendingKind {
@@ -414,6 +429,9 @@ impl PendingKind {
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
+            Self::AfterRoomConstructionFamilyGrowth { .. } => {
+                Some(PendingResolution::AfterRoomConstructionFamilyGrowth { take: false })
+            }
             _ => None,
         }
     }
@@ -587,6 +605,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::AfterRoomConstructionFamilyGrowth { .. },
+                PendingResolution::AfterRoomConstructionFamilyGrowth { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

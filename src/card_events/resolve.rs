@@ -513,6 +513,26 @@ pub(super) fn resolve_effect(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterRoomConstructionGain { good, amount, .. } => {
+            handle_after_room_construction_gain(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::AfterRoomConstructionFamilyGrowth { cost } => {
+            handle_after_room_construction_family_growth(ctx, cost, trigger_data, card_id)?
+        }
+        CardEffect::AfterRoomConstructionPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+            once_per_game,
+        } => handle_after_room_construction_place_on_round_spaces(
+            ctx,
+            card_id,
+            good,
+            *amount,
+            *rounds,
+            *once_per_game,
+            trigger_data,
+        )?,
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,

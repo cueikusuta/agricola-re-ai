@@ -213,6 +213,10 @@ pub enum EventKind {
     /// does anything. Appended at the enum tail for the same serde
     /// stability reason as `WorkPhaseEnd`.
     RoundEnd,
+    /// A player built one or more rooms. Site for `after_room_construction`
+    /// effects. Appended at the enum tail so existing serialized saves stay
+    /// byte-identical.
+    AfterRoomConstruction,
 }
 
 impl EventKind {
@@ -230,6 +234,7 @@ impl EventKind {
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
             EventKind::WorkPhaseStart,
+            EventKind::AfterRoomConstruction,
         ]
     }
 }
@@ -476,6 +481,11 @@ impl CardRegistryBuilder {
                                 // event (its collection half is the RoundStart variant).
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                                     EventKind::ClayConstruction
+                                }
+                                crate::cards::CardEffect::AfterRoomConstructionGain { .. }
+                                | crate::cards::CardEffect::AfterRoomConstructionFamilyGrowth { .. }
+                                | crate::cards::CardEffect::AfterRoomConstructionPlaceOnRoundSpaces { .. } => {
+                                    EventKind::AfterRoomConstruction
                                 }
                                 // A041 キッチンスライサー: the fireplace -> hearth
                                 // upgrade is detected at the same clay-construction
@@ -779,6 +789,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRoomConstructionGain { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRoomConstructionPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
@@ -806,7 +818,8 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                        | crate::cards::CardEffect::AfterRoomConstructionFamilyGrowth { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the

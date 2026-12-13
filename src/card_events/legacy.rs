@@ -131,6 +131,9 @@ pub fn apply_on_play_effects_legacy(
                 }
                 crate::cards::PassiveRule::WoodenRoomCost(n) => player.wooden_room_cost = Some(*n),
                 crate::cards::PassiveRule::RoomCost(n) => player.room_material_cost = Some(*n),
+                crate::cards::PassiveRule::MultiRoomBuildDiscount(d) => {
+                    player.multi_room_build_discounts.push(*d);
+                }
                 crate::cards::PassiveRule::MajorStoneDiscountByRooms => {
                     player.major_stone_discount_by_rooms = true
                 }
