@@ -268,6 +268,14 @@ pub enum FreeAction {
         #[serde(default)]
         cards: Vec<CardAnimalState>,
     },
+    /// Card-driven anytime exchange (`CardEffect::AnytimeExchange`, e.g. B080):
+    /// resolves `option` of the played card's anytime exchange effect.
+    /// Appended at the enum tail so existing serde variants and replay hashes
+    /// remain unchanged.
+    CardExchange {
+        card_id: String,
+        option: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -1674,6 +1682,75 @@ impl Game {
     pub fn validate_free(&self, player: usize, free: &FreeAction) -> Result<()> {
         let mut probe = self.search_clone();
         probe.apply_free(player, free.clone())
+    }
+
+    /// Bounded candidate list of card-driven anytime exchanges `player` may
+    /// trigger right now. Every returned entry is independently re-validated
+    /// by `apply_free`.
+    pub fn available_card_free_actions(&self, player: usize) -> Vec<FreeAction> {
+        use crate::cards::{AnytimeFrequency, CardEffect};
+        if self.public.finished || self.pending.is_some() || player >= self.public.players.len() {
+            return Vec::new();
+        }
+        let p = &self.public.players[player];
+        let round = self.public.round;
+        let mut out = Vec::new();
+        for card_id in &p.played_cards {
+            let Some(card) = self.card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AnytimeExchange { options, frequency } = effect else {
+                    continue;
+                };
+                let exhausted = match frequency {
+                    AnytimeFrequency::OncePerRound => {
+                        self.public.card_uses.get(card_id).copied().unwrap_or(0) >= 1
+                    }
+                    AnytimeFrequency::OncePerGame => {
+                        self.public
+                            .card_uses_game
+                            .get(card_id)
+                            .copied()
+                            .unwrap_or(0)
+                            >= 1
+                    }
+                    AnytimeFrequency::EachTime => false,
+                };
+                if exhausted {
+                    continue;
+                }
+                for (index, opt) in options.iter().enumerate() {
+                    let mut needed_goods: BTreeMap<Good, u32> = BTreeMap::new();
+                    for &(good, amount) in &opt.give {
+                        *needed_goods.entry(good).or_insert(0) += amount;
+                    }
+                    let goods_ok = needed_goods
+                        .iter()
+                        .all(|(&good, &amount)| p.supply.get(good) >= amount);
+                    let mut needed_animals: BTreeMap<Animal, u32> = BTreeMap::new();
+                    for &animal in &opt.give_animals {
+                        *needed_animals.entry(animal).or_insert(0) += 1;
+                    }
+                    let animals_ok = needed_animals
+                        .iter()
+                        .all(|(&animal, &count)| count_animals_on_farm(p, animal) >= count);
+                    let reserve_ok = opt.reserve.as_ref().is_none_or(|reserve| {
+                        reserve
+                            .offsets
+                            .iter()
+                            .any(|&offset| u32::from(round) + u32::from(offset) <= 14)
+                    });
+                    if goods_ok && animals_ok && reserve_ok {
+                        out.push(FreeAction::CardExchange {
+                            card_id: card_id.clone(),
+                            option: index,
+                        });
+                    }
+                }
+            }
+        }
+        out
     }
 
     pub fn apply_free(&mut self, player: usize, free: FreeAction) -> Result<()> {
@@ -3318,6 +3395,114 @@ impl Game {
                 // spent, a pasture that was removed) returns its surplus
                 // animals to the general supply immediately.
                 crate::card_animal_hold::enforce_capacity(p, &self.card_set.definitions);
+            }
+            FreeAction::CardExchange { card_id, option } => {
+                use crate::cards::{AnytimeFrequency, CardEffect};
+                if !p.played_cards.iter().any(|c| c == card_id) {
+                    return Err(format!("card not in play: {card_id}"));
+                }
+                let card = self
+                    .card_set
+                    .definition(card_id)
+                    .ok_or_else(|| format!("unknown card: {card_id}"))?;
+                let (options, frequency) = card
+                    .effects
+                    .iter()
+                    .find_map(|e| match e {
+                        CardEffect::AnytimeExchange { options, frequency } => {
+                            Some((options.clone(), *frequency))
+                        }
+                        _ => None,
+                    })
+                    .ok_or_else(|| format!("card has no anytime exchange: {card_id}"))?;
+                let opt = options.get(*option).ok_or_else(|| {
+                    format!("invalid anytime exchange option {option} for {card_id}")
+                })?;
+                match frequency {
+                    AnytimeFrequency::OncePerRound => {
+                        if self.public.card_uses.get(card_id).copied().unwrap_or(0) >= 1 {
+                            return Err(format!(
+                                "anytime exchange already used this round: {card_id}"
+                            ));
+                        }
+                    }
+                    AnytimeFrequency::OncePerGame => {
+                        if self
+                            .public
+                            .card_uses_game
+                            .get(card_id)
+                            .copied()
+                            .unwrap_or(0)
+                            >= 1
+                        {
+                            return Err(format!(
+                                "anytime exchange already used this game: {card_id}"
+                            ));
+                        }
+                    }
+                    AnytimeFrequency::EachTime => {}
+                }
+                let round = self.public.round;
+                if let Some(reserve) = &opt.reserve {
+                    let reachable = reserve
+                        .offsets
+                        .iter()
+                        .any(|&offset| u32::from(round) + u32::from(offset) <= 14);
+                    if !reachable {
+                        return Err(format!(
+                            "anytime reserve has no reachable future round: {card_id}"
+                        ));
+                    }
+                }
+                let p = &mut self.public.players[id];
+                for &(good, amount) in &opt.give {
+                    p.supply.pay(good, amount)?;
+                }
+                for &animal in &opt.give_animals {
+                    take_one_animal_from_farm(p, animal)?;
+                }
+                for &(good, amount) in &opt.receive {
+                    p.supply.gain(good, amount);
+                }
+                if opt.points > 0 {
+                    p.bonus_points = p
+                        .bonus_points
+                        .checked_add(i32::try_from(opt.points).map_err(|_| "points overflow")?)
+                        .ok_or("bonus points overflow")?;
+                }
+                let defs = self.card_set.definitions.clone();
+                for &animal in &opt.receive_animals {
+                    let plan = crate::card_events::auto_animal_plan(p, animal, 1);
+                    place_animals(p, &plan, 1, &defs)?;
+                }
+                if let Some(reserve) = &opt.reserve {
+                    for &offset in &reserve.offsets {
+                        let target = round.saturating_add(offset);
+                        if target <= 14 {
+                            p.schedule_round_space_delivery(
+                                target,
+                                card_id.as_str(),
+                                crate::model::RoundSpacePayload::Good {
+                                    good: reserve.good,
+                                    amount: reserve.amount,
+                                },
+                            );
+                        }
+                    }
+                }
+                match frequency {
+                    AnytimeFrequency::OncePerRound => {
+                        *self.public.card_uses.entry(card_id.clone()).or_insert(0) += 1;
+                    }
+                    AnytimeFrequency::OncePerGame => {
+                        *self
+                            .public
+                            .card_uses_game
+                            .entry(card_id.clone())
+                            .or_insert(0) += 1;
+                    }
+                    AnytimeFrequency::EachTime => {}
+                }
             }
         }
         // Same end-of-transaction guarantee as execute_work: any capacity that

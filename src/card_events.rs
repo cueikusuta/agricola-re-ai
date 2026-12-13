@@ -225,6 +225,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // play-time scan sees it, but the handler is a no-op (the engine arm
         // performs the move).
         CardEffect::PostPlayPassLeft => TriggerPhase::Before,
+        // Anytime free-action exchanges resolve exclusively through
+        // `FreeAction::CardExchange`, never the event phase dispatcher.
+        CardEffect::AnytimeExchange { .. } => TriggerPhase::Before,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064) — After phase
         CardEffect::StartRoundPlowFieldIfHouse { .. } => TriggerPhase::After,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => TriggerPhase::After,
