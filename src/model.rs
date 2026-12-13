@@ -2587,6 +2587,9 @@ impl Game {
                     crate::pending::ChainStep::AfterWorker => {
                         crate::registry::EventKind::WorkerPlaced
                     }
+                    crate::pending::ChainStep::AfterCardPlay => {
+                        crate::registry::EventKind::CardPlayed
+                    }
                 }
             } else {
                 // Non-post-work continuations: try to get from context phase
@@ -2802,6 +2805,7 @@ impl Game {
 
         // Determine which steps remain to run based on where we paused.
         let steps = [
+            crate::pending::ChainStep::AfterCardPlay,
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
@@ -2822,6 +2826,77 @@ impl Game {
             let all_players = players.clone();
 
             match step {
+                crate::pending::ChainStep::AfterCardPlay => {
+                    let prev_len = completion.previous_player.played_cards.len();
+                    if prev_len < played_cards.len() {
+                        for (card_index, card_id) in played_cards.iter().enumerate().skip(prev_len)
+                        {
+                            let Some(card) = card_set.definition(card_id) else {
+                                continue;
+                            };
+                            for (effect_index, effect) in card.effects.iter().enumerate() {
+                                let pos = crate::pending::ChainPosition {
+                                    card_index,
+                                    effect_index,
+                                };
+                                if after.is_some_and(|a| pos <= a) {
+                                    continue;
+                                }
+                                if let crate::cards::CardEffect::OnPlayRenovate {
+                                    cost,
+                                    optional: true,
+                                    target_house,
+                                } = effect
+                                {
+                                    if crate::engine::can_renovate_with_cost(
+                                        &players[player],
+                                        *cost,
+                                        *target_house,
+                                    ) {
+                                        let mut dec = crate::pending::PendingDecision::new(
+                                            next.next_decision_id,
+                                            player,
+                                            crate::pending::PendingKind::Renovate {
+                                                source_card: card_id.clone(),
+                                                cost: *cost,
+                                                target_house: *target_house,
+                                            },
+                                            String::new(),
+                                            serde_json::json!({
+                                                "card_index": card_index,
+                                                "effect_index": effect_index,
+                                                "phase": "After",
+                                            }),
+                                        );
+                                        next.next_decision_id += 1;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        dec.state_hash_before = next.state_hash();
+                                        dec.continuation = crate::pending::Continuation::PostWork {
+                                            player,
+                                            resume: crate::pending::PostWorkResume {
+                                                step: crate::pending::ChainStep::AfterCardPlay,
+                                                phase: crate::card_events::TriggerPhase::After,
+                                                after: pos,
+                                                space_applied: true,
+                                            },
+                                            completion: Box::new(completion),
+                                        };
+                                        next.pending = Some(dec.clone());
+                                        *self = next;
+                                        return Ok(Transition::Paused(Box::new(dec)));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 crate::pending::ChainStep::AfterHarvestBake => {
                     // Only run if this action actually baked bread.
                     if is_bake_bread_detail(&completion.action.detail) {
@@ -3869,6 +3944,19 @@ impl Game {
                     Some(cell) => crate::engine::build_stable_with_wood(player, *cell, 0)
                         .map_err(|e| format!("renovation stable failed: {e}")),
                 }
+            }
+            (
+                PendingKind::Renovate {
+                    cost, target_house, ..
+                },
+                PendingResolution::Renovate { confirmed },
+            ) => {
+                if *confirmed {
+                    let player = &mut self.public.players[pending.player];
+                    crate::engine::renovate_with_cost(player, *cost, *target_house)
+                        .map_err(|e| format!("card renovation failed: {e}"))?;
+                }
+                Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
