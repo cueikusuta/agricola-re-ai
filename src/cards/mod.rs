@@ -1471,6 +1471,28 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// Reusable `trigger: work_phase_start` resource gain (e.g. C123 フリーメイソン):
+    /// at the start of each work phase (after preparation and accumulation
+    /// refill, before the first worker placement), gain `amount` of `good` when
+    /// the optional `house` type and exact `rooms` count conditions hold.
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    WorkPhaseStartGain {
+        good: Good,
+        amount: u32,
+        house: Option<House>,
+        rooms: Option<u8>,
+    },
+    /// Reusable `trigger: work_phase_start` bonus-point gain gated by supply
+    /// thresholds (e.g. E100 博物館の館長): at the start of each work phase, if
+    /// the owner's supply holds at least `min` of every `(good, min)` pair in
+    /// `required_goods`, gain `points` bonus points (`Player::bonus_points`).
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    WorkPhaseStartGainPointsIfResources {
+        required_goods: Vec<(Good, u32)>,
+        points: u32,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1895,6 +1917,10 @@ impl CardEffect {
             }
             CardEffect::WorkPhaseStartOptionalExchange { .. } => {
                 "work_phase_start_optional_exchange"
+            }
+            CardEffect::WorkPhaseStartGain { .. } => "work_phase_start_gain",
+            CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
+                "work_phase_start_gain_points_if_resources"
             }
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
@@ -2715,6 +2741,8 @@ impl CardSet {
                         CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
                             *give_amount
                         }
+                        CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
+                        CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
                         CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | CardEffect::AfterWorkerGainFromCard { amount, .. }

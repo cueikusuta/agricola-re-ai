@@ -56,6 +56,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_worker_space",
         "passive",
         "round_start",
+        "work_phase_start",
         "end_scoring",
         "harvest_field_phase",
         "harvest_feeding",
