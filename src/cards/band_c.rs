@@ -425,6 +425,56 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C022 籠椅子 (Basket Chair): cost 1 reed, 1 VP. On play, optionally move
+        // the first person placed this work phase onto this card and immediately
+        // place another person.
+        CardDefinition {
+            use_limit: None,
+            id: "C022".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C023 雇用契約 (Job Contract): prereq 0 occupations, free, 0 VP. When Day
+        // Laborer and adjacent Lessons are both unoccupied, one person may use
+        // both in order and both count as occupied afterward.
+        CardDefinition {
+            use_limit: None,
+            id: "C023".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C150 オウムブリーダー (Parrot Breeder): 4 players. On your turn, pay 1
+        // grain to the general supply to use the action space your right neighbor
+        // just used on their turn (not Meeting Place or empty accumulation space).
+        CardDefinition {
+            use_limit: None,
+            id: "C150".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ReuseRightNeighborLastSpace,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

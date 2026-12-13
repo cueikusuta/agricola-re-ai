@@ -1029,7 +1029,13 @@ pub(super) fn resolve_effect(
         CardEffect::AfterCardPlayGainFromCard { .. } => EffectResult::Resolved,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
-        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectResult::Resolved,
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        | CardEffect::AfterWorkerSpaceJump { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => EffectResult::Resolved,
         CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
             handle_after_major_improvement_place_on_card(
                 ctx,

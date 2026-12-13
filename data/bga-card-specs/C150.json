@@ -45,7 +45,7 @@
   },
   "effects": [
     {
-      "trigger": "your_turn_in_work_phase",
+      "trigger": "passive",
       "conditions": [
         {
           "predicate": "right_neighbor_last_used",
@@ -73,30 +73,28 @@
         }
       ],
       "optional": true,
-      "frequency": "every_turn",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "On your turn you may pay 1 grain to the general supply to use the action space your right neighbor used on their just-ended turn (neighbor-restriction predicate and frequency limits flagged in unresolved)."
+      "notes": "On your turn, pay 1 grain to the general supply to use the same action space that the player to your right just used on their turn. Cannot be used on Meeting Place or an empty accumulation space (Compendium v4.1). No once-per-round cap. Still usable when the right neighbor was skipped with 0 remaining workers (references the space they last used this round)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0: predicate identifying 'action space just used by right neighbor on their turn' (excluding empty accumulation spaces) lacks turn-history vocabulary; card text specifies no per-round use cap beyond own-turn + 1 grain cost (see docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C150-normal",
       "C150-wrong-neighbor",
       "C150-timing-pending"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "Compendium v4.1 + BGA wiki cross-check",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: pay 1 grain on own turn to use the space right neighbor just used (cannot target empty accumulation space; no explicit per-round cap). Kept needs_resolution due to missing turn-history predicate."
+    "notes": "Confirmed via Agricola RE Compendium v4.1: pay 1 grain to general supply on your turn to reuse the space your right neighbor just used (no once-per-round cap; empty accumulation spaces and Meeting Place forbidden). Vocabulary predicate right_neighbor_last_used and kind reuse_neighbor_used_space registered."
   }
 }

@@ -97,8 +97,8 @@
       "B150-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Farm Expansion/Major Improvement used: pay food 1 to use the other empty space with same worker. Once per round max. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "notes": "Farm Expansion/Major Improvement used: pay 1 food to use the other unoccupied space with the same worker (max once per turn per Compendium v4.1 ERRATA; person ends on second space)."
   }
 }

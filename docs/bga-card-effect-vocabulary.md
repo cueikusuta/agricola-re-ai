@@ -684,3 +684,23 @@
 - 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
 - **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
+
+## 2026-12-08追補：ワーカー移動・再利用・帰宅前回収・同時2スペース使用（Issue #593 / 13枚）
+
+対象：A129 / A130 / B130 / B150 / B152 / C022 / C023 / C150 / D093 / D094 / D103 / D150 / E010。
+
+### 新しい predicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `right_neighbor_last_used` | 自分の手番において、右隣のプレイヤー（時計回り直前の手番者）が直前の手番で使用したアクションスペース（集会所および空の累積スペースを除く）。C150 で使用。 |
+
+### 新しい `operation:other` の kind
+| kind | params・意味 |
+|---|---|
+| `use_other_space_with_same_person` | `even_occupied`, `spaces`, `max_per_turn`（1手番1回上限）。使用したスペースから同じ人物を移動させて別スペースを使用する（移動元は空きになり、人物は移動先に残る）。A129 / B130 / B150 / B152 で使用。 |
+| `reuse_second_person_space` | `once_per_round`。各ラウンド1回、3番目以降の人物を配置する際に2番目の人物がいるアクションスペース（集会所を除く）を再利用できる。A130 で使用。 |
+| `reuse_neighbor_used_space` | `neighbor="right"`, `allow_occupied=true`。右隣プレイヤーが直前手番で使用したアクションスペースを小麦1支払いで再利用する（集会所および空の累積スペース不可）。C150 で使用。 |
+| `recall_first_placed_person` | `during="work_phase"`, `place_another_person_after=true`。この労働フェイズで最初に配置した人物をこのカードへ移動させ（元のスペースは空く、集会所は再使用不可）、直後に連続手番で別の人物を配置できる。C022 で使用。 |
+| `return_placed_person_home` | 労働フェイズ中に配置済みの人物を家へ戻す（元のスペースは空く、集会所は除外または再使用不可、`workers_placed` を1戻して同ラウンド内に再配置可能）。D093 / D094 / D150 で使用。 |
+| `place_person_on_card_for_resources` | `cost_food`, `gain_options`。手元の未配置人物をこのカード上に追加配置して資源選択肢から1つを得る（帰宅フェイズに家へ戻る）。D103 で使用。 |
+| `move_person_to_unoccupied_space_and_act` | `from`, `or_gain`。労働フェイズ終了時に指定スペース上の人物を空きアクションスペースへ移動させて実行するか、代替品物を得る。E010 で使用。 |

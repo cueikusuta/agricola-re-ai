@@ -131,6 +131,7 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "max_players",
         "all_accumulated_animals_accommodated",
         "sow_unconditional",
+        "right_neighbor_last_used",
     }
 )
 
@@ -142,6 +143,13 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "add_good_to_empty_fields",
         "forbid_house_animals",
         "substitute_cost",
+        "use_other_space_with_same_person",
+        "reuse_second_person_space",
+        "reuse_neighbor_used_space",
+        "recall_first_placed_person",
+        "return_placed_person_home",
+        "place_person_on_card_for_resources",
+        "move_person_to_unoccupied_space_and_act",
     }
 )
 

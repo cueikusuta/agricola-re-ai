@@ -161,6 +161,37 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.work_quota != pre.public.work_quota {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
+    // Worker movement / recall / dual-space / card-worker / extra-turn
+    // mechanisms legitimately alter used/workers_placed/active_player beyond
+    // the 1-worker-1-space fast path; fall back to full validation.
+    if post.public.dual_space_uses != pre.public.dual_space_uses
+        || post.public.workers_on_cards != pre.public.workers_on_cards
+        || post.public.immediate_extra_turn_player != pre.public.immediate_extra_turn_player
+        || (pre.card_set.enabled()
+            && post.public.players[pre.public.active_player]
+                .played_cards
+                .iter()
+                .any(|id| {
+                    matches!(
+                        id.as_str(),
+                        "A129"
+                            | "A130"
+                            | "B130"
+                            | "B150"
+                            | "B152"
+                            | "C022"
+                            | "C023"
+                            | "C150"
+                            | "D093"
+                            | "D094"
+                            | "D103"
+                            | "D150"
+                            | "E010"
+                    )
+                }))
+    {
+        return Verdict::Unsure;
+    }
     // 5. Exactly one worker placed by the pre-action active player.
     let n = pre.public.players.len();
     if pre.public.active_player >= n {
