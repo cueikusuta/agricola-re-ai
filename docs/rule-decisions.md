@@ -823,7 +823,7 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
 
-## 2026-12-14 Lane-C Batch C2-1：`needs_resolution` 精査（C115 / C117 / C120 / C128 / C130）
+## 2026-12-13 Lane-C Batch C2-1：`needs_resolution` 精査（C115 / C117 / C120 / C128 / C130）
 
 一次出典（Lookout 2016年改訂版公式付録・Unofficial Compendium v4.1・BGA バグ報告/フォーラム・BGA Wiki）を照合し、C帯5枚のルール意味論と語彙/基盤ブロッカーを切り分けた。5枚すべて現行コア語彙（`docs/bga-card-effect-vocabulary.md`）で近似なく表現できないため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持した。
 
@@ -844,11 +844,13 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 - **C128 木の家増築士（Wooden Hut Extender）** — `needs_resolution` 維持
   - **確定した意味論**：木の部屋の基本コストを「葦1＋R1-5木5 / R6-7木4 / R8-14木3」に置換する（Compendium v4.1）。他の基本コスト置換（大工の作業場等）とは重複不可、コスト割引や代替支払（雑木林の収集者等）とは重複可（BGA `#56478` で開発者 `alexwjb` が R8 木の部屋3室＝木12 を確認済み）。
   - **仕様JSON修正と語彙ブロッカー**：旧仕様JSONの `modify_capacity` 誤用を撤去し、運用ルール5に従い `effects: null` とした。ラウンド帯別コスト上書き `cost_override` と `non_stacking_with`（V04）がコア語彙未登録。
+  - **一次出典状況**：本カードは基本セット外の C デッキ（拡張）カードであり、2016年改訂版公式ルールブック・付録には記載がない。カード原文（印刷カード）が一次出典となるが未取得。記載は Compendium v4.1 および BGA 開発者裁定（二次資料）に基づく暫定記述であり、実物カード原文による一次確認は未完了。
 
 - **C130 郊外指導者（Outskirts Director）** — `needs_resolution` 維持
   - **確定した意味論**：自分が「小さな森（Grove）」または「窪地（Hollow）」の累積スペースを使うたび、任意で一般ストックからもう一方のスペースへ葦2を置き、即座に未配置の人物1人を配置できる。追加配置で他方のスペースを使えば再発動する連鎖が可能（BGA `#171530` で開発者 `alexwjb` が窪地→小さな森→森の連続配置を確認済み）。
   - **未確定論点・選択肢**：未配置の人物が0人の状態で「もう一方へ葦2だけ置く」ことが可能か（選択肢A：追加配置が不可能なため発動不可、選択肢B：葦2配置のみ許可）。BGA実機確認まで未確定とする。
   - **仕様JSON/テスト修正と語彙ブロッカー**：旧仕様JSON・テストにあった誤った資源獲得ダミー（小さな森でレンガ1／窪地で木1）を撤去し `effects: null` および正しいテストケースへ修正した。`add_good_to_accumulation` + `other_of_pair`（V03）と連鎖可能な即時追加配置 `place_unplaced_person`（V05）がコア語彙未登録。
+  - **一次出典状況**：本カードも C デッキ（拡張）カードであり、2016年改訂版公式ルールブック・付録には記載がない。カード原文（印刷カード）が一次出典となるが未取得。記載は Compendium v4.1 および BGA 開発者裁定（二次資料）に基づく暫定記述であり、実物カード原文による一次確認は未完了。
 
 ### 参照出典（Lane-C Batch C2-1）
 - Lookout Games Official Appendix (2016 Revised Edition): https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf

@@ -20,31 +20,31 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2972",
         "language": "ja",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
       },
       {
         "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
         "language": "en",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-13",
         "note": "Official Appendix p.4 orthogonal adjacency definition for action spaces (shared edge including across board seams, no diagonals)"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-13",
         "note": "Unofficial Compendium v4.1 C117 entry"
       },
       {
         "url": "https://nl.boardgamearena.com/forum/viewtopic.php?t=45435",
         "language": "en",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-13",
         "note": "BGA developer alexwjb confirmation: from 2nd move of the round onward, qualifying adjacent spaces yield 1 extra wood per use"
       }
     ]
@@ -100,7 +100,7 @@
       "C117-edge"
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
-    "checked_on": "2026-12-14",
+    "checked_on": "2026-12-13",
     "implementation_status": "implemented",
     "notes": "Rule semantics resolved via Official Appendix p.4, Compendium v4.1, and BGA dev comment (t=45435): orthogonally adjacent (shared edge, including across board seams; no diagonals) to another action space already occupied by one of your people grants 1 wood per use (boolean trigger, not per adjacent worker). Kept needs_resolution due to V11 vocabulary gap (orthogonally_adjacent_to not in core vocabulary) and incomplete round-card board-geometry mapping."
   }

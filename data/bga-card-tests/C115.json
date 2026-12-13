@@ -15,10 +15,10 @@
         "use_card": true
       },
       "expected": {
-        "card_reed": 1,
-        "owner_reed_delta": 0
+        "review_status": "needs_resolution",
+        "automatic_effect_execution_allowed": false
       },
-      "notes": "After building a major improvement, 1 reed from the general supply is placed on the card."
+      "notes": "After building a major improvement, 1 reed from the general supply is placed. Placement target unresolved: English \"on that card\" (the major improvement) vs Japanese \"このカードの上に\" (C115 itself). Test does not assume either interpretation until confirmed."
     },
     {
       "id": "C115-minor-no-trigger",
