@@ -13,9 +13,70 @@
       "expected": {
         "play_allowed": true,
         "multi_role_card": true,
-        "roles": ["field", "occupation", "oven"]
+        "roles": [
+          "field",
+          "occupation",
+          "oven"
+        ]
+      }
+    },
+    {
+      "id": "D025-multi-role-field",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
       },
-      "notes": "D025 is unimplemented on BGA; a sowable field, an occupation, and a big-improvement oven with no effect; playable only via the minor-improvement action. All data fields unknown (needs_resolution)."
+      "action": {
+        "sow_on_card": "D025"
+      },
+      "expected": {
+        "sowable": [
+          "grain",
+          "vegetable"
+        ],
+        "field_count_contribution": 1
+      }
+    },
+    {
+      "id": "D025-multi-role-occupation",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "count_occupation_role": "D025"
+      },
+      "expected": {
+        "card_has_occupation_role": true
+      }
+    },
+    {
+      "id": "D025-multi-role-oven",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "inspect_major_improvement_role": "D025"
+      },
+      "expected": {
+        "improvement": "Fireplace2",
+        "has_effect": false
+      },
+      "notes": "Cooking/baking, upgrade, housing, and other cross-card rules remain unresolved."
+    },
+    {
+      "id": "D025-playable-only-via-minor-improvement",
+      "scope": "legal_play",
+      "setup": {},
+      "action": {
+        "play": "D025",
+        "via": "minor_improvement_action"
+      },
+      "expected": {
+        "play_allowed": true,
+        "occupation_action_allowed": false
+      }
     }
   ]
 }

@@ -6,45 +6,50 @@
       "id": "E080-sow-stone",
       "scope": "effect_only",
       "setup": {
-        "stone_in_supply": 9
+        "card_played": true
       },
       "action": {
-        "play": "E080",
-        "sow": "stone_as_vegetables"
+        "sow": "stone",
+        "target_field": "Rock Garden"
       },
       "expected": {
-        "planted_on_card": "stone",
-        "planting_capacity": 3
-      },
-      "notes": "Stone is sown on this card as if it were 3 fields."
+        "only_stone_sowable": true,
+        "plants_as_fields": 3,
+        "counts_as_fields": 1,
+        "sown_like": "vegetable"
+      }
     },
     {
       "id": "E080-counts-as-one-field",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true
+      },
       "action": {
-        "play": "E080",
-        "count": "fields"
+        "count_fields": true
       },
       "expected": {
-        "field_count_contribution": 1
-      },
-      "notes": "The card counts as exactly 1 field for field-count purposes."
+        "field_count_contribution": 1,
+        "plants_as_fields": 3
+      }
     },
     {
-      "id": "E080-harvest-stone",
+      "id": "E080-harvest-semantics-open",
       "scope": "effect_only",
       "setup": {
-        "stone_on_card": 3
+        "card_played": true,
+        "stone_on_card_field": 1
       },
       "action": {
-        "play": "E080",
-        "harvest": "stone_as_vegetables"
+        "harvest_from_card_field": true
       },
       "expected": {
-        "harvested_stone": 3
+        "source_harvest_rule": "vegetable",
+        "harvested_good_mapping": "unresolved",
+        "harvest_quantity": "unresolved",
+        "crop_scoring_mapping": "unresolved"
       },
-      "notes": "Stone on this card is harvested as vegetables would be."
+      "notes": "Records the source analogy without choosing an output Good, quantity, or scoring bucket."
     }
   ]
 }
