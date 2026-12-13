@@ -551,6 +551,124 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationBuildStable { free_stables } => {
             handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
         }
+        CardEffect::AfterWorkerExchangeToSpace {
+            spaces,
+            give_good,
+            give_amount,
+            return_to_space_min_players,
+            min_taken_native,
+            receive_goods,
+            receive_animal,
+            receive_bonus_points,
+        } => handle_after_worker_exchange_to_space(
+            ctx,
+            card_id,
+            spaces,
+            *give_good,
+            *give_amount,
+            *return_to_space_min_players,
+            *min_taken_native,
+            receive_goods,
+            *receive_animal,
+            *receive_bonus_points,
+            trigger_data,
+            player_count,
+        )?,
+        CardEffect::AfterWorkerTakeFromAccumulation {
+            min_remaining,
+            building_resources_only,
+            amount,
+        } => handle_after_worker_take_from_accumulation(
+            ctx,
+            card_id,
+            *min_remaining,
+            *building_resources_only,
+            *amount,
+            trigger_data,
+            player_count,
+        )?,
+        CardEffect::AfterWorkerTakeFromPairedSpace {
+            space_a,
+            space_b,
+            amount,
+        } => handle_after_worker_take_from_paired_space(
+            ctx,
+            card_id,
+            *space_a,
+            *space_b,
+            *amount,
+            trigger_data,
+            player_count,
+        )?,
+        CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn {
+            space_a,
+            space_b,
+            good,
+            amount,
+        } => handle_after_worker_place_on_paired_space_for_consecutive_turn(
+            ctx,
+            card_id,
+            *space_a,
+            *space_b,
+            *good,
+            *amount,
+            trigger_data,
+            player_count,
+        )?,
+        CardEffect::AfterWorkerPlaceGoodAndPlow {
+            spaces,
+            good,
+            amount,
+            plow_amount,
+        } => handle_after_worker_place_good_and_plow(
+            ctx,
+            card_id,
+            spaces,
+            *good,
+            *amount,
+            *plow_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerReturnGoodAndPlayOccupation {
+            spaces,
+            good,
+            amount,
+            occupation_food_cost,
+        } => handle_after_worker_return_good_and_play_occupation(
+            ctx,
+            card_id,
+            spaces,
+            *good,
+            *amount,
+            *occupation_food_cost,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerLeaveSingleAnimalForBonus { receive_goods } => {
+            handle_after_worker_leave_single_animal_for_bonus(
+                ctx,
+                card_id,
+                receive_goods,
+                trigger_data,
+            )?
+        }
+        CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal {
+            space_a,
+            space_b,
+            food_amount,
+            receive_animal,
+        } => handle_after_worker_move_food_between_spaces_for_animal(
+            ctx,
+            card_id,
+            *space_a,
+            *space_b,
+            *food_amount,
+            *receive_animal,
+            trigger_data,
+            player_count,
+        )?,
+        CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => EffectResult::Resolved,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,

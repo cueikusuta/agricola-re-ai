@@ -105,10 +105,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: placing 2 reed from general supply onto the other space of Grove/Hollow pair and immediately placing another person lacks inter-space placement operation vocabulary (rule semantics confirmed in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C130-normal",
       "C130-small-forest",
@@ -116,7 +114,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Confirmed via Compendium v4.1: own use of Grove or Hollow may place 2 reed from general supply onto the other space to immediately place another person (chainable). Kept needs_resolution due to missing inter-space placement vocabulary."
   }
 }

@@ -494,6 +494,23 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainInRounds { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerExchangeToSpace { .. }
+                | crate::cards::CardEffect::AfterWorkerTakeFromAccumulation { .. }
+                | crate::cards::CardEffect::AfterWorkerTakeFromPairedSpace { .. }
+                | crate::cards::CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. }
+                | crate::cards::CardEffect::AfterWorkerPlaceGoodAndPlow { .. }
+                | crate::cards::CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. }
+                | crate::cards::CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
+                | crate::cards::CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::StartRoundTakeFromAccumulationThreshold { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+                | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => {
+                    EventKind::Harvest
+                }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
@@ -806,7 +823,18 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                        | crate::cards::CardEffect::AfterWorkerExchangeToSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerTakeFromAccumulation { .. }
+                        | crate::cards::CardEffect::AfterWorkerTakeFromPairedSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. }
+                        | crate::cards::CardEffect::AfterWorkerPlaceGoodAndPlow { .. }
+                        | crate::cards::CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. }
+                        | crate::cards::CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
+                        | crate::cards::CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
+                        | crate::cards::CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+                        | crate::cards::CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+                        | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the

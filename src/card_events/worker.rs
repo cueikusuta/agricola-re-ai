@@ -1348,3 +1348,443 @@ pub(super) fn handle_after_worker_gain_in_rounds(
     grant_goods_and_points(ctx.player, goods, points)?;
     Ok(EffectResult::Resolved)
 }
+
+// =============================================================================
+// Common Space-Goods Foundation Handlers (A056/A082/A108/A137/A164/B028/C036/
+// C093/C102/C114/C130/D019/D068/D101/D138/E166)
+// =============================================================================
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_exchange_to_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    give_good: Good,
+    give_amount: u32,
+    return_to_space_min_players: u8,
+    min_taken_native: u32,
+    receive_goods: &[(Good, u32)],
+    receive_animal: Option<Animal>,
+    receive_bonus_points: i32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if trigger.taken_native_goods < min_taken_native {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(give_good) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some(animal) = receive_animal {
+        if auto_animal_plan(ctx.player, animal, 1).discard > 0 {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let place_on_space = player_count >= return_to_space_min_players as usize;
+    let action = crate::pending::SpaceGoodsPendingAction::ExchangeToSpace {
+        space,
+        give_good,
+        give_amount,
+        place_on_space,
+        receive_goods: receive_goods.to_vec(),
+        receive_animal,
+        receive_bonus_points,
+    };
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_take_from_accumulation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_remaining: u32,
+    building_resources_only: bool,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space.is_none() {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(accums) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut candidates: Vec<(u8, u32, Space)> = Vec::new();
+    for (&space, &count) in accums {
+        if count < min_remaining || count < amount {
+            continue;
+        }
+        let Some((good, _)) = space.accumulation_for(player_count) else {
+            continue;
+        };
+        let prio = match good {
+            Good::Stone => 4,
+            Good::Reed => 3,
+            Good::Clay => 2,
+            Good::Wood => 1,
+            _ if !building_resources_only => 0,
+            _ => continue,
+        };
+        candidates.push((prio, count, space));
+    }
+    if candidates.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    // Highest-priority resource first, then largest pile, then deterministic Space order.
+    candidates.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    let eligible_spaces: Vec<Space> = candidates.into_iter().map(|c| c.2).collect();
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::TakeFromAccumulation {
+            eligible_spaces,
+            amount,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_take_from_paired_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space_a: Space,
+    space_b: Space,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let target_space = if space == space_a {
+        space_b
+    } else if space == space_b {
+        space_a
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    if target_space.accumulation_for(player_count).is_some() {
+        let count = ctx
+            .accumulations
+            .as_deref()
+            .and_then(|m| m.get(&target_space).copied())
+            .unwrap_or(0);
+        if count < amount {
+            return Ok(EffectResult::Resolved);
+        }
+    } else {
+        let species = match target_space {
+            Space::SheepMarket => Animal::Sheep,
+            Space::PigMarket => Animal::Boar,
+            Space::CattleMarket => Animal::Cattle,
+            _ => return Ok(EffectResult::Resolved),
+        };
+        let count = ctx
+            .animal_accumulations
+            .and_then(|m| m.get(&target_space).copied())
+            .unwrap_or(0);
+        if count < amount || auto_animal_plan(ctx.player, species, amount).discard > 0 {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::TakeFromPairedSpace {
+            target_space,
+            amount,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "target_space": target_space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_place_on_paired_space_for_consecutive_turn(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space_a: Space,
+    space_b: Space,
+    good: Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let target_space = if space == space_a {
+        space_b
+    } else if space == space_b {
+        space_a
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !Space::regular_for(player_count).contains(&target_space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::PlaceOnPairedSpaceForConsecutiveTurn {
+            target_space,
+            good,
+            amount,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "target_space": target_space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_place_good_and_plow(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    good: Good,
+    amount: u32,
+    plow_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || plow_amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || ctx.player.supply.get(good) < amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let has_fields = ctx
+        .player
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, Tile::Field { .. }));
+    let mut valid_sites = Vec::new();
+    for i in 0..crate::model::FARM_CELLS {
+        if matches!(ctx.player.farm[i].tile, Tile::Empty)
+            && !ctx.player.farm[i].stable
+            && (!has_fields
+                || crate::model::neighbors(i)
+                    .iter()
+                    .any(|&j| matches!(ctx.player.farm[j].tile, Tile::Field { .. })))
+        {
+            valid_sites.push(i);
+        }
+    }
+    if valid_sites.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::PlaceGoodAndPlow {
+            space,
+            good,
+            amount,
+            valid_sites,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_return_good_and_play_occupation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    good: Good,
+    amount: u32,
+    occupation_food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || ctx.player.supply.get(good) < amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut after_return = ctx.player.clone();
+    if after_return.supply.pay(good, amount).is_err() {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(hand) = ctx.cards.hands.get(ctx.card_owner) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut playable_occupations: Vec<String> = hand
+        .iter()
+        .filter(|cid| {
+            ctx.card_set.definition(cid).is_some_and(|def| {
+                def.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play(
+                        ctx.card_set,
+                        def,
+                        &after_return,
+                        ctx.round,
+                        occupation_food_cost,
+                    )
+            })
+        })
+        .cloned()
+        .collect();
+    playable_occupations.sort();
+    if playable_occupations.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::ReturnGoodAndPlayOccupation {
+            space,
+            good,
+            amount,
+            occupation_food_cost,
+            playable_occupations,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_leave_single_animal_for_bonus(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    receive_goods: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.taken_animals != 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !matches!(
+        space,
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+    ) {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::LeaveSingleAnimalForBonus {
+            space,
+            receive_goods: receive_goods.to_vec(),
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_move_food_between_spaces_for_animal(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space_a: Space,
+    space_b: Space,
+    food_amount: u32,
+    receive_animal: Animal,
+    trigger: &PhaseTriggerData,
+    player_count: usize,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let target_space = if space == space_a {
+        space_b
+    } else if space == space_b {
+        space_a
+    } else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !Space::regular_for(player_count).contains(&target_space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if trigger.taken_native_goods < food_amount || ctx.player.supply.food < food_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    if auto_animal_plan(ctx.player, receive_animal, 1).discard > 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::SpaceGoodsChoice {
+        source_card: card_id.to_string(),
+        action: crate::pending::SpaceGoodsPendingAction::MoveFoodBetweenSpacesForAnimal {
+            target_space,
+            food_amount,
+            receive_animal,
+        },
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "target_space": target_space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}

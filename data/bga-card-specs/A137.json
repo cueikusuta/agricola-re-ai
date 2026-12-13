@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Sheep Market or Reed Bank use: may take 1 good from the respective other accumulation space."
   }
 }

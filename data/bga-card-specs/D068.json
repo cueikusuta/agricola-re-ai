@@ -51,21 +51,61 @@
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "reed_bank"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "reed",
+                "amount": 1,
+                "destination_if_4p_plus": "used_space"
+              }
+            ],
+            "receive": [
+              {
+                "good": "vegetable",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Each time you use Reed Bank, you can pay 1 reed to get 1 vegetable. In 4+ player games, place that 1 reed on Reed Bank."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 4人以上ゲーム時に支払った葦を葦原累積スペースへ戻す操作（place_resource_on_space: reed_bank）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D068-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1）: 葦原使用時に任意で葦1を支払い野菜1を得られる。4人以上ゲームでは支払った葦1は一般ストックではなく葦原スペース上に置かれる。残課題はスペース上配置操作の基盤不足のみ。"
   }
 }

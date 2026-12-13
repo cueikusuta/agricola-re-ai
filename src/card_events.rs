@@ -251,6 +251,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // AfterClayConstructionGain they share the ClayConstruction site with.
         CardEffect::AfterRenovationGain { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerExchangeToSpace { .. }
+        | CardEffect::AfterWorkerTakeFromAccumulation { .. }
+        | CardEffect::AfterWorkerTakeFromPairedSpace { .. }
+        | CardEffect::AfterWorkerPlaceOnPairedSpaceForConsecutiveTurn { .. }
+        | CardEffect::AfterWorkerPlaceGoodAndPlow { .. }
+        | CardEffect::AfterWorkerReturnGoodAndPlayOccupation { .. }
+        | CardEffect::AfterWorkerLeaveSingleAnimalForBonus { .. }
+        | CardEffect::AfterWorkerMoveFoodBetweenSpacesForAnimal { .. }
+        | CardEffect::StartRoundTakeFromAccumulationThreshold { .. }
+        | CardEffect::BeforeFinalHarvestTakeAllBoardBuildingResources
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => TriggerPhase::After,
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
@@ -664,6 +675,8 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            taken_native_goods: trigger_data.taken_native_goods,
+            taken_animals: trigger_data.taken_animals,
         };
 
         // Collect all players for snapshot
@@ -957,6 +970,12 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// Native goods taken from the space on this worker action (before clearing).
+    #[serde(default)]
+    pub taken_native_goods: u32,
+    /// Animals taken from the animal accumulation space on this worker action.
+    #[serde(default)]
+    pub taken_animals: u32,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -978,6 +997,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            taken_native_goods: Option<u32>,
+            taken_animals: Option<u32>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -997,6 +1018,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            taken_native_goods: h.taken_native_goods.unwrap_or(0),
+            taken_animals: h.taken_animals.unwrap_or(0),
         })
     }
 }

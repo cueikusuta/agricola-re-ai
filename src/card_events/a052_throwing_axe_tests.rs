@@ -498,6 +498,8 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        taken_native_goods: 0,
+        taken_animals: 0,
     };
     resolve_phase(
         &mut ctx,

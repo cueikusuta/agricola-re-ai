@@ -698,3 +698,9 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-08 C156 装蹄師（Hoof Caregiver）：牛市場未公開時の挙動
+
+- 対象カード：`C156` 装蹄師（4人用職業、0点）。効果：「すぐに『牛市場』の累積スペースに共通のストックから牛1を加える。その後、『牛市場』にある牛1につき小麦1と食料1を得る。」
+- 人間裁定（案2採用）：**牛市場（`CattleMarket`）が未公開のラウンド（ラウンド1〜9）でもプレイ可能とし、未公開の間は牛の配置・小麦/食料の獲得はいずれも0（不発）とする**。牛市場が公開済みであれば、共通ストックから牛1を `CattleMarket` に追加し、追加後の `CattleMarket` 上の牛頭数と同数の小麦・食料を獲得する。
+- 実装：`CardEffect::OnPlayAddAnimalToSpaceAndGainPerAnimal`（`required_round_card: Some(RoundCard::CattleMarket)`）および `Game::apply_on_play_space_goods`。回帰テスト：`tests/space_goods_foundation.rs`（`c156_hoof_caregiver_unrevealed_noop_and_revealed_gain`）。
