@@ -349,6 +349,7 @@ mod animal_relocation_before_birth {
                 species: Animal::Sheep,
                 destination: BirthDestination::Pet,
             }],
+            e090_plows: 0,
         };
         plan.apply(&mut player).unwrap();
         assert_eq!(player.animal_count(Animal::Sheep), 3);
@@ -375,6 +376,7 @@ mod animal_relocation_before_birth {
                 species: Animal::Sheep,
                 destination: BirthDestination::Discard,
             }],
+            e090_plows: 0,
         };
         assert!(plan.apply(&mut player).is_err());
         assert_eq!(player, before);
