@@ -12,7 +12,65 @@
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Fail-closed: effect details need resolution before executable test can be written."
+      "notes": "Fail-closed: remaining_harvests expression and mandatory on-play cost-gate vocabulary are not yet registered."
+    },
+    {
+      "id": "C165-two-harvests-remaining-plus-occ-cost",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "remaining_harvests": 2,
+        "occupation_cost_food": 1,
+        "food": 3
+      },
+      "action": {
+        "play": "C165"
+      },
+      "expected": {
+        "play_allowed": true,
+        "food_delta": -3,
+        "cattle_delta": 1,
+        "boar_delta": 1
+      },
+      "notes": "Per BGA bug #200695, playing C165 with 2 remaining harvests (R13, R14) via 1-food Lessons pays 1 food occupation cost + 2 food effect cost (3 total) and grants 1 cattle + 1 boar"
+    },
+    {
+      "id": "C165-round-1-six-harvests-remaining",
+      "scope": "legal_play",
+      "setup": {
+        "round": 1,
+        "remaining_harvests": 6,
+        "occupation_cost_food": 0,
+        "food": 6
+      },
+      "action": {
+        "play": "C165"
+      },
+      "expected": {
+        "play_allowed": true,
+        "food_delta": -6,
+        "cattle_delta": 1,
+        "boar_delta": 1
+      },
+      "notes": "In round 1 (all 6 harvests R4/7/9/11/13/14 remaining) with 0 occupation cost (first occupation on base Lessons), total payment is 6 food"
+    },
+    {
+      "id": "C165-insufficient-food-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "round": 12,
+        "remaining_harvests": 2,
+        "occupation_cost_food": 1,
+        "food": 2
+      },
+      "action": {
+        "play": "C165"
+      },
+      "expected": {
+        "play_rejected": true,
+        "reason": "cannot afford occupation cost plus 1 food per remaining harvest"
+      },
+      "notes": "Cannot play C165 without enough food for both occupation cost and remaining-harvest payment (and if forced via A003 Paper Knife, removed from game per Compendium v4.1)"
     }
   ]
 }
