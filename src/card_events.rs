@@ -1349,6 +1349,19 @@ fn handle_passive(
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }
+        crate::cards::PassiveRule::SubstituteCost {
+            scope,
+            material_from,
+            material_to,
+            max_per_action,
+        } => p
+            .cost_substitutions
+            .push(crate::model::CostSubstitutionRule {
+                scope: *scope,
+                material_from: *material_from,
+                material_to: *material_to,
+                max_per_action: *max_per_action,
+            }),
     }
     Ok(EffectResult::Resolved)
 }
