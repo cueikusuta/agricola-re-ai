@@ -161,7 +161,7 @@ class ReportHonestyTests(unittest.TestCase):
                 "effect-hook-unresolved-in-code", card["finding_class"]["hard"]
             )
 
-    def test_the_hard_findings_are_the_eight_reviewed_ones(self):
+    def test_the_hard_findings_are_the_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
         hard = {
@@ -171,7 +171,27 @@ class ReportHonestyTests(unittest.TestCase):
         }
         self.assertEqual(
             sorted(hard),
-            ["A005", "A037", "B054", "B117", "B151", "B160", "C117", "D043"],
+            [
+                "A005",
+                "A037",
+                "B021",
+                "B048",
+                "B054",
+                "B055",
+                "B117",
+                "B151",
+                "B160",
+                "C075",
+                "C117",
+                "C120",
+                "D020",
+                "D043",
+                "E031",
+                "E038",
+                "E051",
+                "E052",
+                "E056",
+            ],
         )
         self.assertEqual(
             hard["D043"], ["points-differ-from-spec"]
