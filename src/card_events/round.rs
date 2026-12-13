@@ -667,17 +667,59 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
 /// policy (`Player::plow_field` places the first legal cell) so a full farm
 /// leaves the printed "may" unsatisfied without failing the round.
 /// Deliveries belonging to other cards are put back untouched.
-/// Legacy round-start collector retained as a compatibility no-op.
+/// Round-start collector for direct `dispatch_start_round` callers.
 ///
-/// Automatic `action.is_none()` round-space deliveries are now collected in a
-/// single ledger-driven pass by `Game::collect_due_round_space_deliveries` at
-/// round start (`docs/vocab-design/future-round-deliveries.md` §4.5, F1), so
-/// left-neighbor-passed cards (D040/D041/D044/D045/D067) collect without
-/// staying in `played_cards` and existing cards never double-collect.
+/// In full-game execution (`Game::start_round`), automatic `action.is_none()`
+/// deliveries are already collected and removed from `round_space_deliveries`
+/// by `Game::collect_due_round_space_deliveries` before `EventKind::RoundStart`
+/// fires (so passed-left cards also collect and nothing double-collects).
+/// Retaining this handler ensures unit tests invoking `dispatch_start_round`
+/// directly continue to collect due deliveries identically.
 pub(super) fn handle_start_round_collect_own_round_space(
-    _ctx: &mut DispatchContext<'_>,
-    _card_id: &str,
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
 ) -> Result<EffectResult, String> {
+    let round = ctx.round;
+    let entries = ctx
+        .player
+        .round_space_deliveries
+        .remove(&round)
+        .unwrap_or_default();
+    let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
+    for delivery in entries {
+        if delivery.card_id != card_id || delivery.action.is_some() {
+            others.push(delivery);
+            continue;
+        }
+        match delivery.payload {
+            crate::model::RoundSpacePayload::Good { good, amount } => {
+                let next = ctx
+                    .player
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                ctx.player.supply.set(good, next);
+            }
+            crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                let plan = auto_animal_plan(ctx.player, animal, amount);
+                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
+            }
+            crate::model::RoundSpacePayload::FieldTile => {
+                let _ = ctx.player.plow_field();
+            }
+            crate::model::RoundSpacePayload::Stable
+            | crate::model::RoundSpacePayload::Room
+            | crate::model::RoundSpacePayload::Marker => others.push(delivery),
+        }
+    }
+    if !others.is_empty() {
+        ctx.player
+            .round_space_deliveries
+            .entry(round)
+            .or_default()
+            .extend(others);
+    }
     Ok(EffectResult::Resolved)
 }
 
