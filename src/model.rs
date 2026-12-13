@@ -2128,9 +2128,10 @@ impl Game {
         if self.card_set.enabled() {
             self.event_budget = default_event_budget();
             // dispatch_start_round already walks every player, so one call covers them all.
-            let _ = crate::card_events::dispatch_start_round(
+            let _ = crate::card_events::dispatch_start_round_with_accumulations(
                 &self.card_set,
                 &mut self.public.players,
+                &mut self.public.card_accumulations,
                 &mut self.cards,
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
@@ -2160,9 +2161,10 @@ impl Game {
             // placement" snapshot the printed timing describes. A fresh
             // budget: this is a new event site, not a continuation of the
             // round-start chain.
-            let _ = crate::card_events::dispatch_work_phase_start(
+            let _ = crate::card_events::dispatch_work_phase_start_with_accumulations(
                 &self.card_set,
                 &mut self.public.players,
+                &mut self.public.card_accumulations,
                 &mut self.cards,
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
@@ -2704,6 +2706,7 @@ impl Game {
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
+                            card_accumulations: &mut next.public.card_accumulations,
                             cards: &mut cards,
                             improvement_market: &mut improvement_market,
                             delayed_well: &mut delayed_well,
@@ -2857,6 +2860,7 @@ impl Game {
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
+                        card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
@@ -2981,6 +2985,7 @@ impl Game {
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
+                        card_accumulations: &mut next.public.card_accumulations,
                         cards: &mut cards,
                         improvement_market: &mut improvement_market,
                         delayed_well: &mut delayed_well,
@@ -3407,6 +3412,7 @@ impl Game {
                 let mut ctx = crate::card_events::DispatchContext {
                     card_set: &self.card_set,
                     player: &mut self.public.players[card_owner],
+                    card_accumulations: &mut self.public.card_accumulations,
                     cards: &mut self.cards,
                     improvement_market: &mut self.public.improvement_market,
                     delayed_well: &mut self.delayed_well,

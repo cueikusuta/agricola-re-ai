@@ -67,7 +67,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [],
       "steps": [
         {
@@ -91,7 +91,7 @@
       ],
       "optional": true,
       "frequency": "unlimited",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "owner",

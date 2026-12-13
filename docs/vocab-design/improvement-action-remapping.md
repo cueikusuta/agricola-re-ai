@@ -106,7 +106,7 @@
 
 - **B007・D030（下段の数え方）**：`major_improvement_bottom_row` は正本語彙のカウント源として定義済み（`docs/bga-card-effect-vocabulary.md:109`）。本番は B007（`src/cards/band_b.rs:126-146`）・D030（`src/cards/band_d.rs:134-152`）で同じ集合を使う。D131 のスコープ表現はこの語を再利用するのが自然だが、集合の確証は U1。
 - **C140（汎用置換の先行例）**：`substitute_action: {original: minor_improvement, replacement: bake_bread}`（`data/bga-card-specs/C140.json`）。アクション種別を差し替える語彙の形として唯一の先例であり、§4.1 のパラメータ形の参考になる。ただし C140 自体は本番未実装で、置換先が「別アクション」である点で本テーマ（置換先が同アクション内の大進歩購入）とは異なる。
-- **E165・A109 ほか（イベント分類）**：`improvement_played_from_hand` に `via_major_or_minor_action: true` を付ける形が5件にある（A109, C137, D117, D118, E165）。本番の A109 相当は小進歩を手札から出した経路でのみ発火し（`src/card_events.rs:6724-6755`。対象が小進歩カードの場合に限る）、市場購入（`Buy`）では発火しない。「小進歩アクションで買った大進歩」がどの述語に数えられるかは未定義である（U6）。
+- **E165・A109 ほか（イベント分類）**：`improvement_played_from_hand` に `via_major_or_minor_action: true` を付ける形が5件にある（A109, C137, D117, D118, E165）。**2026-12-12 決定**（`docs/rule-decisions.md` の Issue #390 節）で、この述語は「Major or Minor Improvement アクションで手札から小進歩を出す」に限ると確定した。改築併用（House Redevelopment の後段）は発火、集会所・家族成長・カード付与の Minor のみのアクションと市場購入（`Buy`）・職業は不発。A109 の実装は未追随で、`src/engine.rs` の `is_improvement_action` が集会所で true、`PlayMinorChoice` で false のままである（下記 §6 の次アクション）。「小進歩アクションで買った大進歩」がどの述語に数えられるかは引き続き未確定（U6 の Building a major 側）。
 
 ## 3. 現行エンジン語彙の棚卸しと指摘
 
@@ -233,7 +233,7 @@ fn major_via_minor_allowed(card_set, played_cards, improvement) -> bool;  // 権
 | U3 | E109 の `cost` の意味 | (a) 印刷価格への置換（後に通常割引適用） (b) 印刷価格からの差引 (c) 割引を受けない固定価格 | 仕様が未例・未定義と明記。テストは3解釈を区別できない | E109 の支払い額。他割引保持時の価格が変わる |
 | U4 | C027 の石割引の適用範囲 | (a) 対象3種を買うとき常に（仕様の `when_buying` 無条件形） (b) 小進歩経路で買うときのみ | 仕様形は (a)。公式未確認 | 大進歩スペース経由の購入価格。スコープ判定の置き場所が変わる |
 | U5 | 読み替え権限の発動源 | (a) 盤面 MeetingPlace のみ（現行本番） (b) カード付与の小進歩アクションも含む | 本番は (a)。E024 の仕様備考は「付与されたとき」と書き、テストは盤面スペース形で、内部で不整合 | 付与アクション（PendingDecision 経路）の実装要否に直結 |
-| U6 | イベント分類 | 読み替え購入を「大進歩を建設」「進歩アクション使用」「手札から出した進歩」のどれに数えるか | 本番は未発火（F7）。仕様側の述語は5件に `via_major_or_minor_action` が付くが定義が割れる | A109・B075・C137・D117・D118・E165 等の発火可否 |
+| U6 | イベント分類 | 読み替え購入を「大進歩を建設」「進歩アクション使用」「手札から出した進歩」のどれに数えるか | **2026-12-12 部分確定**（`docs/rule-decisions.md` の Issue #390 節）: 手札から出した進歩は「Major or Minor Improvement アクション」でのみ数え、読み替え購入（小進歩アクションでの大進歩建設）は含めない。Building a major improvement 自体を数える効果（E165 形）は未確定のまま | A109 の発火可否は確定（B075・C137・D117・D118・E165 は各カードの残論点） |
 | U7 | 同一行動での自己有効化 | 小進歩カード自身（C027/D026/E024）を出したその配置で大進歩も買えるか | 構造上は不可（1配置1詳細）。規則としての可否は未確認 | 不可なら現行設計のまま。可能なら詳細の新形が要る |
 | U8 | 大進歩の前提条件・かまど交換 | 前提条件の有無（現行エンジンには無い）。Fireplace→Hearth 交換が読み替え `any`（E024）で許されるか（現行本番は自動交換で可） | 前提条件はリポジトリ内証拠なし。交換は本番挙動のみ | `buy_improvement` 共通化の範囲。免除語彙を置くか否か |
 | U9 | 即時パン焼きの詳細形 | 読み替え購入でも配分付き詳細（`BuyDetailed`）を受け付けるか | 本番は MeetingPlace で不可（F3）。Stone Oven 等で意味を持つ | UI/API の詳細形の統一範囲 |
@@ -267,7 +267,7 @@ fn major_via_minor_allowed(card_set, played_cards, improvement) -> bool;  // 権
 ### P2 — 接続面と文書
 
 13. 詳細生成ポリシーを解決関数駆動に寄せ、解決後価格で `affordable` を判定する（F6。探索・評価の変更はしない）。
-14. U6 の決定後、購入後イベントの発火点と述語の接続を設計する（A109 形・E165 形）。
+14. U6 の Building-a-major 側（大進歩を建設したイベントの述語）の決定後、購入後イベントの発火点を設計する（E165 形）。A109 形の分類は 2026-12-12 に確定済みで、残るのは `src/engine.rs` のフラグ修正（`docs/rule-decisions.md` Issue #390 節の「後続の作業」）。
 15. `docs/bga-card-effect-vocabulary.md` に `cost_mode`・領域スコープ・改善名写像を追記し、C027 の別名を廃止として記録する（本書では行わない）。
 
 ## 7. 本書 PR の検証

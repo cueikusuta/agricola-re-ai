@@ -24,7 +24,7 @@ pub(crate) use animals::rearrange_animals;
 use animals::*;
 
 use crate::breeding::BreedingPlan;
-use crate::card_events::dispatch_play;
+use crate::card_events::dispatch_play_with_accumulations;
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -443,11 +443,12 @@ impl Game {
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if is_bake_bread_detail(&action.detail) {
-            let result = crate::card_events::dispatch_after_harvest_bake(
+            let result = crate::card_events::dispatch_after_harvest_bake_with_accumulations(
                 &self.card_set,
                 player,
                 &mut self.cards,
                 &mut self.public.players,
+                &mut self.public.card_accumulations,
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
                 self.public.round,
@@ -470,13 +471,14 @@ impl Game {
         } else {
             None
         };
-        let result = crate::card_events::dispatch_after_clay_construction(
+        let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
             &self.card_set,
             player,
             previous,
             bought,
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -503,47 +505,50 @@ impl Game {
                 | Space::GrainUtilization
                 | Space::Cultivation
                 | Space::Farmland
+                | Space::FarmExpansion
         ) {
             Some(action.detail.clone())
         } else {
             None
         };
-        let result = crate::card_events::dispatch_after_worker_with_board_context(
-            &self.card_set,
-            player,
-            action.space,
-            sow_detail,
-            &mut self.cards,
-            &mut self.public.players,
-            &mut self.public.improvement_market,
-            &mut self.delayed_well,
-            self.public.round,
-            self.public.start_player,
-            &self.public.used,
-            &self.public.used_by_player,
-            self.config.players,
-            self.config.additional_action_space_enabled,
-            &mut self.public.accumulations,
-            &self.public.animal_accumulations,
-            &mut self.event_budget,
-            &mut self.public.card_uses,
-            &mut self.public.card_uses_game,
-            &self.card_use_limits,
-            &mut self.pending,
-            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-            &mut self.public.well_food_schedule,
-            Some(previous.clone()),
-            // t_128d1f02 pre-placement snapshots: the caller passes the
-            // PRE-action public accumulations (this method runs on the
-            // post-action clone), so the accumulation-count tier cards
-            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
-            // standing before the action took it. The worker ordinal is the
-            // just-placed worker's position among this player's workers this
-            // round. This dispatch precedes `commit_worker_placement`.
-            Some(previous_accumulations),
-            Some(previous_animal_accumulations),
-            self.public.workers_placed[player] + 1,
-        )?;
+        let result =
+            crate::card_events::dispatch_after_worker_with_board_context_and_accumulations(
+                &self.card_set,
+                player,
+                action.space,
+                sow_detail,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                self.public.start_player,
+                &self.public.used,
+                &self.public.used_by_player,
+                self.config.players,
+                self.config.additional_action_space_enabled,
+                &mut self.public.accumulations,
+                &self.public.animal_accumulations,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+                &mut self.public.well_food_schedule,
+                Some(previous.clone()),
+                // t_128d1f02 pre-placement snapshots: the caller passes the
+                // PRE-action public accumulations (this method runs on the
+                // post-action clone), so the accumulation-count tier cards
+                // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
+                // standing before the action took it. The worker ordinal is the
+                // just-placed worker's position among this player's workers this
+                // round. This dispatch precedes `commit_worker_placement`.
+                Some(previous_accumulations),
+                Some(previous_animal_accumulations),
+                self.public.workers_placed[player] + 1,
+            )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
@@ -1020,11 +1025,12 @@ impl Game {
     /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
     /// after `engine::sow` succeeded with at least one planting.
     fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
-        crate::card_events::dispatch_after_sow(
+        crate::card_events::dispatch_after_sow_with_accumulations(
             &self.card_set,
             player,
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -1044,10 +1050,11 @@ impl Game {
     /// the round counter advances; each card's own condition (non-harvest
     /// rounds only) gates whether anything happens.
     fn dispatch_round_end(&mut self) -> Result<()> {
-        crate::card_events::dispatch_round_end(
+        crate::card_events::dispatch_round_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -1066,10 +1073,11 @@ impl Game {
     /// `next_worker_or_round` once the round's quota is filled, before the
     /// harvest begins.
     fn dispatch_work_phase_end(&mut self) -> Result<()> {
-        crate::card_events::dispatch_work_phase_end(
+        crate::card_events::dispatch_work_phase_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -2285,13 +2293,14 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, player, card_id)?;
-                        dispatch_play(
+                        dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
@@ -2349,13 +2358,14 @@ impl Game {
                 }
             });
         }
-        crate::card_events::dispatch_after_worker(
+        crate::card_events::dispatch_after_worker_with_accumulations(
             &sow_cards,
             player,
             Space::GrainUtilization,
             Some(detail.clone()),
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -2582,13 +2592,14 @@ impl Game {
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
-                        dispatch_play(
+                        dispatch_play_with_accumulations(
                             &self.card_set,
                             id,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
@@ -2655,13 +2666,14 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
-                        dispatch_play(
+                        dispatch_play_with_accumulations(
                             &self.card_set,
                             id,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
@@ -2777,13 +2789,14 @@ impl Game {
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play(
+                dispatch_play_with_accumulations(
                     &self.card_set,
                     id,
                     card_id,
                     fee,
                     &mut self.cards,
                     &mut self.public.players,
+                    &mut self.public.card_accumulations,
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,
@@ -2899,13 +2912,14 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
-                    dispatch_play(
+                    dispatch_play_with_accumulations(
                         &self.card_set,
                         id,
                         card_id,
                         0,
                         &mut self.cards,
                         &mut self.public.players,
+                        &mut self.public.card_accumulations,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
@@ -3048,13 +3062,14 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
-                    dispatch_play(
+                    dispatch_play_with_accumulations(
                         &self.card_set,
                         id,
                         card_id,
                         0,
                         &mut self.cards,
                         &mut self.public.players,
+                        &mut self.public.card_accumulations,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
@@ -3125,13 +3140,14 @@ impl Game {
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
-                    dispatch_play(
+                    dispatch_play_with_accumulations(
                         &self.card_set,
                         id,
                         card_id,
                         0,
                         &mut self.cards,
                         &mut self.public.players,
+                        &mut self.public.card_accumulations,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,

@@ -64,7 +64,7 @@
       "id": "E084-boar-and-cattle-keep-threshold-two",
       "scope": "effect_only",
       "setup": {
-        "wild_boar": 1,
+        "boar": 1,
         "cattle": 1
       },
       "action": {

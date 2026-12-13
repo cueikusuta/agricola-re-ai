@@ -46,9 +46,11 @@ fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
 #[test]
 fn resolution_routes_preserve_special_cases() {
     let (set, mut players, mut cards) = setup_game();
+    let mut card_accumulations = BTreeMap::new();
     let mut ctx = DispatchContext {
         card_set: &set,
         player: &mut players[0],
+        card_accumulations: &mut card_accumulations,
         cards: &mut cards,
         improvement_market: &mut vec![],
         delayed_well: &mut BTreeMap::new(),
@@ -261,9 +263,11 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     let resumed_limits = std::collections::BTreeMap::new();
     let mut resumed_pending = None;
     {
+        let mut resumed_card_accumulations = BTreeMap::new();
         let mut ctx = DispatchContext {
             card_set: &set,
             player: &mut resumed_players[0],
+            card_accumulations: &mut resumed_card_accumulations,
             cards: &mut resumed_cards,
             improvement_market: &mut resumed_market,
             delayed_well: &mut resumed_well,

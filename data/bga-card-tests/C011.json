@@ -20,7 +20,7 @@
       "scope": "effect_only",
       "setup": {
         "sheep": 1,
-        "wild_boar": 1,
+        "boar": 1,
         "cattle": 1
       },
       "action": {
