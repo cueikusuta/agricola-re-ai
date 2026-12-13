@@ -470,6 +470,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C112 脱穀者 (Thresher): occupation, 0 cost, 0 points, no prerequisites.
+        // Immediately before each time you use the "Grain Utilization", "Farmland",
+        // or "Cultivation" action space, you can buy 1 grain for 1 food
+        // (agricola.cloudfree.jp ?p=2977).
+        card(
+            "C112",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::BeforeWorkerSpaceOptionalExchange {
+                spaces: vec![Space::GrainUtilization, Space::Farmland, Space::Cultivation],
+                give: Good::Food,
+                give_amount: 1,
+                receive: Good::Grain,
+                receive_amount: 1,
+            }],
+        ),
     ]
 }
 #[cfg(test)]

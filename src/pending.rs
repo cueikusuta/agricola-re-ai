@@ -56,6 +56,10 @@ pub enum ChainStep {
     AfterFieldGained,
     AfterWorker,
     AfterCardPlay,
+    /// Pre-worker card-effect chain running immediately before `execute_work`
+    /// (e.g., C112 脱穀者, D016 木製ホエイ桶). Appended at the enum tail for
+    /// serde stability.
+    BeforeWorker,
 }
 
 /// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
@@ -323,6 +327,17 @@ pub enum PendingKind {
         gain_good: Good,
         gain_amount: u32,
     },
+    /// Optional resource exchange triggered by a card effect (e.g., C112
+    /// 脱穀者: before Grain Utilization / Farmland / Cultivation, pay 1 food
+    /// to gain 1 grain). Appended at the enum tail for serde stability.
+    BeforeWorkerSpaceExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -436,6 +451,10 @@ pub enum PendingResolution {
     OptionalExchange {
         take: bool,
     },
+    /// Optional resource exchange confirmation (`false` declines the exchange).
+    BeforeWorkerSpaceExchange {
+        confirmed: bool,
+    },
 }
 
 impl PendingKind {
@@ -497,6 +516,11 @@ impl PendingKind {
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
             Self::OptionalExchange { .. } => {
                 Some(PendingResolution::OptionalExchange { take: false })
+            }
+            // BeforeWorkerSpaceExchange is only offered when the owner can afford the
+            // payment, so accepting is always legal on the one-shot path.
+            Self::BeforeWorkerSpaceExchange { .. } => {
+                Some(PendingResolution::BeforeWorkerSpaceExchange { confirmed: true })
             }
             _ => None,
         }
@@ -643,6 +667,9 @@ impl PendingDecision {
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
+            (PendingKind::BeforeWorkerSpaceExchange { .. }, PendingResolution::BeforeWorkerSpaceExchange { .. }) => {
+                Ok(())
+            }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

@@ -498,6 +498,25 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D016 木製ホエイ桶 (Wooden Whey Bucket): minor improvement, cost 1 wood +
+        // 1 food, 0 points, no prerequisites. Immediately before using Sheep Market,
+        // you may build 1 stable for 1 wood; immediately before using Cattle Market,
+        // you may build 1 stable at no cost (agricola.cloudfree.jp ?p=2905).
+        card(
+            "D016",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1), (Good::Food, 1)],
+            vec![
+                CardEffect::BeforeWorkerSpaceBuildStable {
+                    spaces: vec![Space::SheepMarket],
+                    wood_cost: 1,
+                },
+                CardEffect::BeforeWorkerSpaceBuildStable {
+                    spaces: vec![Space::CattleMarket],
+                    wood_cost: 0,
+                },
+            ],
+        ),
     ]
 }
 

@@ -219,6 +219,10 @@ pub enum EventKind {
     /// The owner gained one or more new field tiles. Site for
     /// `after_field_gained` effects. Appended at the enum tail.
     AfterFieldGained,
+    /// Immediately before the active player resolves a worker action space
+    /// (e.g. C112 脱穀者, D016 木製ホエイ桶). Appended at the enum tail for
+    /// serde stability.
+    BeforeWorkerSpace,
 }
 
 impl EventKind {
@@ -238,6 +242,7 @@ impl EventKind {
             EventKind::WorkPhaseStart,
             EventKind::BeforeBakeBread,
             EventKind::AfterFieldGained,
+            EventKind::BeforeWorkerSpace,
         ]
     }
 }
@@ -441,6 +446,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
                     EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::BeforeWorkerSpaceGain { .. }
+                | crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
+                | crate::cards::CardEffect::BeforeWorkerSpaceBuildStable { .. } => {
+                    EventKind::BeforeWorkerSpace
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
@@ -1053,6 +1063,15 @@ impl CardRegistryBuilder {
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::BeforeWorkerSpaceGain { amount, .. } => *amount,
+                        | crate::cards::CardEffect::BeforeWorkerSpaceOptionalExchange {
+                            receive_amount,
+                            ..
+                        } => *receive_amount,
+                        | crate::cards::CardEffect::BeforeWorkerSpaceBuildStable {
+                            wood_cost,
+                            ..
+                        } => (*wood_cost).max(1),
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

@@ -395,6 +395,28 @@ pub(super) fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // BeforeWorkerSpace triggers — fire immediately before execute_work.
+        CardEffect::BeforeWorkerSpaceGain { spaces, .. } => {
+            trigger.event_kind == EventKind::BeforeWorkerSpace
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::BeforeWorkerSpaceOptionalExchange {
+            spaces,
+            give,
+            give_amount,
+            ..
+        } => {
+            trigger.event_kind == EventKind::BeforeWorkerSpace
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.get(*give) >= *give_amount
+        }
+        CardEffect::BeforeWorkerSpaceBuildStable { spaces, wood_cost } => {
+            trigger.event_kind == EventKind::BeforeWorkerSpace
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.wood >= *wood_cost
+                && (0..crate::model::FARM_CELLS)
+                    .any(|i| crate::engine::stable_site_available(player, i))
+        }
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
