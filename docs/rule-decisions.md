@@ -911,6 +911,56 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
   - BGA バグ報告 `#72146`: https://br.boardgamearena.com/bug?id=72146
   - BGA アグリコラカード情報 wiki（B137）: https://agricola.cloudfree.jp/?p=3120
 
+## 2026-12-14 Lane-C Batch C2-3：`D008` / `D085` / `D087` / `D100` / `D101` の一次出典照合・仕様確定記録
+
+`needs_resolution` 5件（`D008` シダの胞子・`D085` 読書家・`D087` 建築士・`D100` 君主・`D101` 菓子職人）について、Lookout 2016年改訂版公式付録・Unofficial Compendium v4.1・BGA wiki・BGA ヘルプおよび BGA 開発者バグ回答を照合した。全5件で**ルール上の意味論は確定**し、既存語彙と Rust 実装・テストが揃っている `D100` のみ `bga_checked` へ昇格、残り4件（`D008`・`D085`・`D087`・`D101`）は語彙／エンジン基盤（V02/V03/V05/V10/V11）の未実装を理由に fail-closed で `needs_resolution` を維持した（Rust コードおよび `docs/card-catalog-ae-audit.csv` は変更なし）。
+
+### 1. `D100` 君主（Lord of the Manor）— `bga_checked` へ昇格（意味論・語彙・実装すべて確定）
+
+- **確定した意味論**：最終得点計算時（`end_scoring`）、基礎得点表で最大点が4点に設定されている**8カテゴリ**（畑・牧場・小麦・野菜・羊・猪・牛、および柵で囲われた厩〔上限4棟＝4点〕）のうち、最大点の4点に達しているカテゴリ1つにつきボーナス1点を得る。上限が4点ではないカテゴリ（部屋・家族・カード点・未使用マス・物乞い）や他カード由来のボーナス点は対象外。対象8カテゴリはいずれも基礎点が4点を超えないため、`== 4` と `>= 4` は数学的に同値である。
+- **語彙・実装整合**：`docs/bga-card-effect-vocabulary.md` の `end_scoring` + `gain_points` + `custom(["count", "max_scoring_categories_count"])`（V06 登録済）で近似なく表現可能であり、Rust 実装（`src/cards/mod.rs` の `ScoreBonusRule::CategoriesAtMaxFour`・`src/cards/band_d.rs` の単体テスト群）も正確に8カテゴリを判定している。旧テスト契約の `rooms: 4` 誤計上と不可能な `fields: 5` 点ケースを修正し、`bga_checked`（`unresolved_fields: []`）へ昇格した。
+- **出典**：
+  - Lookout Appendix EN (2016) p.11 Scoring: `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2821`): `https://agricola.cloudfree.jp/?p=2821`
+
+### 2. `D008` シダの胞子（Fern Seeds）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V11・V02）
+
+- **確定した意味論**：コスト無料・前提条件は「空の畑1つ以上かつ栽培中の畑2つ以上」。プレイ時に食料2と小麦1を得て、**その得た小麦1を即座に空の畑へまく義務**がある（前提条件により空の畑は必ず1つ以上存在し、複数ある場合は所有者が選ぶ。一般の「種をまく」アクション付与ではなく、手元ストックの他作物はまけない）。プレイ後は左隣プレイヤーの手札へ渡す（`left_neighbor_hand`）。
+- **残ブロッカー（fail-closed 理由）**：(1) 獲得小麦1の即時播種義務 `must_sow_immediately`（V11 案・エンジン未実装）、(2) 前提条件の畑状態複合判定（`empty_field_count` + `cultivated_fields_at_least` / V02 `field_state_count` のエンジン前提配線）。
+- **出典**：
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2913`): `https://agricola.cloudfree.jp/?p=2913`
+
+### 3. `D085` 読書家（Reader）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V11・V02）
+
+- **確定した意味論**：常時有効（`passive` / `live_state`）。自分の前に（`D085` 自身を含めて）規定枚数の職業が並んだ時点で、このカードが人物1人分の居住枠を提供する（部屋あり家族増員に使用可能）。カードの居住枠は家の部屋タイルではないため、部屋点・改築コスト・部屋数条件には数えない。
+  - **必要枚数の確定（BGA 開発者裁定）**：通常（完全ランダム手札の非ドラフト戦）は **6枚**、ドラフトバリアント使用時は **7枚**。BGA バグ報告 `#195340`（開発者 Acerbic、2025-12-03）により、BGA ではパス式ドラフトだけでなく `Keep 7 out of 10`（簡易ドラフト）もドラフト扱いとなり **7枚** が必要と確定している。
+- **残ブロッカー（fail-closed 理由）**：(1) 非部屋居住枠を付与する V11 `grant_residence_slot` がエンジン未実装、(2) 非ドラフト（6枚）とドラフトバリアント（7枚、`Keep 7 out of 10` 含む）を分岐させるゲーム設定述語（V02）が未登録。
+- **出典**：
+  - BGA Bug `#195340`（開発者 Acerbic 回答）: `https://en.boardgamearena.com/bug?id=195340`
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2836`): `https://agricola.cloudfree.jp/?p=2836`
+
+### 4. `D087` 建築士（Master Builder）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V10・V02・V05）
+
+- **確定した意味論**：自分の家の部屋数が **5部屋以上**（`>= 5`、非部屋の居住枠カードは含めない）になった後、ゲーム中1回限り「いつでも」（`anytime`・任意・`once_per_game`）、コスト無料で現在の家と同材質の部屋を1部屋追加できる（通常の隣接配置規則に従い、既存部屋に直交隣接する未使用マスへ配置）。
+  - **「部屋を増やす」アクション該当性（BGA 開発者修正）**：BGA バグ報告 `#77890`（開発者 titanxxh、2023-12-21 修正済）により、建築士による無料部屋追加は「部屋を増やす（Build Rooms）」アクションの実行には該当せず、同アクションをトリガーとする他カード（Family Friendly Home 等）を発動させない。
+- **残ブロッカー（fail-closed 理由）**：(1) V10 `anytime` フリーアクション受付窓・`once_per_game` 状態管理・リプレイハッシュがエンジン未実装、(2) V02 部屋数下限比較述語（`room_count >= 5`）、(3) V05 `build_room` の無料・非アクション扱い（`counts_as_build_rooms_action: false`）対応。
+- **出典**：
+  - BGA Bug `#77890`（開発者 titanxxh 修正）: `https://sv.boardgamearena.com/bug?id=77890`
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2834`): `https://agricola.cloudfree.jp/?p=2834`
+
+### 5. `D101` 菓子職人（Sugar Baker）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V03）
+
+- **確定した意味論**：`D101` が既に自分の場に出ている状態で、自分がアクションスペース「穀物活用（`grain_utilization`）」を使用するたび、その解決後に任意で食料1を支払ってボーナス1点を購入できる（`D101` 自身が「穀物活用」の解決中に場に出た場合〔例: `A097` 新入生経由〕はその回には発動しない。Compendium v4.1）。支払った食料1は一般供給へ戻さず「穀物活用」スペース上に置き、**次に「穀物活用」を使用したプレイヤー**がその食料を受け取る。BGA では弱カード BAN リスト対象（`ban_status: "weak"`）。
+- **残ブロッカー（fail-closed 理由）**：V03 `add_good_to_accumulation` のうち、本来は累積スペースではない「穀物活用（`grain_utilization`）」上へ食料を配置し次回の使用者へ渡す仕組みがエンジン未実装。
+- **出典**：
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA Help (`Gamehelpagricola`): `https://en.doc.boardgamearena.com/Gamehelpagricola`
+  - BGA wiki (`?p=2820`): `https://agricola.cloudfree.jp/?p=2820`
+
 ## 2026-12-14 Lane-C Batch C2-7：`E055`・`E056`・`E057`・`E059`・`E062` の出典調査・仕様確定記録
 
 E帯 `needs_resolution` 5件（`E055` 石の堰、`E056` ローマ土器、`E057` チーズフォンデュ、`E059` 刃付き櫛、`E062` 発酵生地）について、2016年改訂版 Lookout 公式ルールブック／付録の基本用語定義、Unofficial Compendium v4.1、BGA wiki（`data/bga-card-base-ledger.csv` 記載URL）、および BGA バグ報告を照合した。カード原文の逐語転記は行わず、自分の言葉で仕様と根拠を記録する（`AGENTS.md` §3・§6）。

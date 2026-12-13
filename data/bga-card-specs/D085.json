@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2836",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 cross-check: 6 occupations (including Reader) or 7 in draft variant provides room for 1 person"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=195340",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #195340 developer ruling (Acerbic): both passing draft and Keep 7 out of 10 count as draft variant (7 occupations required); only completely random hand uses 6"
       }
     ]
   },
@@ -45,7 +57,9 @@
         {
           "predicate": "occupation_count",
           "params": {
-            "min": 6
+            "min": 6,
+            "draft_variant_min": 7,
+            "includes_this_card": true
           }
         }
       ],
@@ -55,7 +69,8 @@
           "target": "owner",
           "params": {
             "kind": "grant_residence_slot",
-            "slots": 1
+            "slots": 1,
+            "counts_as_house_room": false
           }
         }
       ],
@@ -64,7 +79,8 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Passive live_state check: active as soon as owner has 6 played occupations (non-draft random hand) or 7 played occupations (draft variant, including BGA Keep 7 out of 10), counting D085 itself. Grants 1 residence slot for Family Growth with Room; does not count as a house room for scoring, renovation cost, or room-count conditions."
     }
   ],
   "post_play": {
@@ -74,18 +90,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: occupation_count min=6 for '職業が6枚' - draft variant 7枚 is separate flag",
-      "effects[0].steps[0].params.kind: grant_residence_slot not in vocabulary - needs formalization",
-      "effects[0].trigger: passive condition check timing for occupation count needs clarification"
+      "vocabulary/engine blocker (V11): effects[0].steps[0].params.kind=grant_residence_slot (non-house living space for 1 person) is proposed in V11 but not yet implemented in the Rust engine",
+      "vocabulary/engine blocker (V02): game-mode predicate distinguishing non-draft random hand (6 occupations) vs draft variant including Keep 7 out of 10 (7 occupations, per BGA #195340) is not yet in core vocabulary or engine state"
     ],
     "test_case_ids": [
       "D085-5-occupations-no-slot",
       "D085-6-occupations-grant-slot",
-      "D085-draft-variant-7-occupations"
+      "D085-draft-variant-6-occupations-no-slot",
+      "D085-draft-variant-7-occupations-grant-slot",
+      "D085-does-not-count-as-house-room"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: When player has 6 occupations (7 in draft variant), this card provides 1 residence slot. Stage 3: residence slot. Stays in play area as occupation."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2836), Compendium v4.1, and BGA bug #195340: passive live_state check; as soon as owner has 6 played occupations (including D085) in non-draft random-hand mode, or 7 played occupations in draft variant (including BGA Keep 7 out of 10), this card provides 1 non-house residence slot for 1 person (enables Family Growth with Room without counting as a house room for scoring or renovation). Remains needs_resolution solely due to V11 grant_residence_slot and game-mode draft_variant predicate engine blockers."
   }
 }
