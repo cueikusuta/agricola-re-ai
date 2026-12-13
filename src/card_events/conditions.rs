@@ -103,6 +103,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
+        CardEffect::AfterOtherPlayerWorkerGain { .. } => false,
+        CardEffect::AfterOtherPlayerWorkerOptionalExchange { .. } => false,
+        CardEffect::AfterOtherPlayerRenovationGain { .. } => false,
+        CardEffect::OnPlayGainIfPlayerCount { .. } => true,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
             trigger.site == EventKind::Harvest

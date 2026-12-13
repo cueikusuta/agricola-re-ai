@@ -33,7 +33,8 @@ pub use dispatch::{
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
     dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
     dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
-    dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_worker,
+    dispatch_after_renovation_other_players, dispatch_after_sow,
+    dispatch_after_sow_with_accumulations, dispatch_after_worker, dispatch_after_worker_any_player,
     dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_harvest_field,
@@ -184,9 +185,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => TriggerPhase::After,
         // A118 optional exchange — Interrupt phase (requires player decision)
         CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
-        // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
+        // Any-player / other-player-only worker & renovation triggers — After phase
+        // (fired by dispatch_after_worker_any_player / dispatch_after_renovation_other_players)
         CardEffect::AfterAnyWorkerGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
+        CardEffect::AfterOtherPlayerWorkerGain { .. } => TriggerPhase::After,
+        CardEffect::AfterOtherPlayerWorkerOptionalExchange { .. } => TriggerPhase::After,
+        CardEffect::AfterOtherPlayerRenovationGain { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGainIfPlayerCount { .. } => TriggerPhase::Before,
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBuildRooms { .. } => TriggerPhase::After,
@@ -1705,6 +1711,13 @@ fn handle_after_clay_construction_gain(
 // renovations the 2016 rules define). Shared by the trigger condition
 // (`effect_condition_holds`) and the D081/B016 handlers so the gate can never
 // disagree with the execution.
+/// Shared `predicate: other_player_only` gate for cross-player card triggers.
+/// Returns `true` iff the card owner is strictly different from the acting player.
+#[inline]
+pub fn is_other_player(actor: usize, card_owner: usize) -> bool {
+    card_owner != actor
+}
+
 fn renovation_qualifies(player: &crate::model::Player, trigger: &PhaseTriggerData) -> bool {
     trigger.site == EventKind::ClayConstruction
         && trigger

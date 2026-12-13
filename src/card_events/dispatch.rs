@@ -753,12 +753,11 @@ pub fn dispatch_play_with_accumulations(
     Ok(())
 }
 
-// Dispatch AfterAnyWorkerGain / AfterAnyWorkerOthersGain effects for ALL players.
-// These effects trigger when ANY player uses a space, so we scan all players'
-// cards (not just the actor's). This is called from `dispatch_after_worker`
-// after the actor's own effects have resolved.
+// Dispatch cross-player worker triggers (`AfterAnyWorker*` and
+// `predicate: other_player_only` `AfterOtherPlayerWorker*`) for ALL players.
+// Called after the actor's own After and Interrupt phases complete.
 #[allow(clippy::too_many_arguments)]
-fn dispatch_after_worker_any_player(
+pub fn dispatch_after_worker_any_player(
     card_set: &CardSet,
     actor: usize,
     space: Space,
@@ -774,9 +773,10 @@ fn dispatch_after_worker_any_player(
     _pending: &mut Option<PendingDecision>,
     trigger: &PhaseTriggerData,
     _all_players: &[Player],
-) -> Result<(), String> {
-    // For each player (as card owner), check their played cards for the new variants
-    // Use index-based loop to avoid borrow checker issues with mutable access
+    allow_pause: bool,
+) -> Result<Transition, String> {
+    let actor_played_len = players[actor].played_cards.len();
+    // For each player (as card owner), check their played cards for cross-player variants.
     for card_owner in 0..players.len() {
         let played_cards = players[card_owner].played_cards.clone();
         for card_id in played_cards {
@@ -784,15 +784,23 @@ fn dispatch_after_worker_any_player(
                 continue;
             };
             for effect in &card.effects {
-                let effect_space = match effect {
-                    CardEffect::AfterAnyWorkerGain { space, .. } => *space,
-                    CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
-                    CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
+                let (effect_space, other_only) = match effect {
+                    CardEffect::AfterAnyWorkerGain { space, .. } => (*space, false),
+                    CardEffect::AfterAnyWorkerOthersGain { space, .. } => (*space, false),
+                    CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => (*space, true),
+                    CardEffect::AfterOtherPlayerWorkerGain { space, .. } => (*space, true),
+                    CardEffect::AfterOtherPlayerWorkerOptionalExchange { space, .. } => {
+                        (*space, true)
+                    }
                     _ => continue,
                 };
 
-                // Check condition: space matches and event is WorkerPlaced
+                // Check condition: space matches, event is WorkerPlaced, and
+                // `predicate: other_player_only` holds when required.
                 if effect_space != space || trigger.site != EventKind::WorkerPlaced {
+                    continue;
+                }
+                if other_only && !is_other_player(actor, card_owner) {
                     continue;
                 }
 
@@ -851,8 +859,96 @@ fn dispatch_after_worker_any_player(
                             trigger,
                         )?;
                     }
+                    CardEffect::AfterOtherPlayerWorkerGain { goods, .. } => {
+                        let p = &mut players[card_owner];
+                        for (good, amount) in goods {
+                            let next = p
+                                .supply
+                                .get(*good)
+                                .checked_add(*amount)
+                                .ok_or("resource overflow")?;
+                            p.supply.set(*good, next);
+                        }
+                    }
+                    CardEffect::AfterOtherPlayerWorkerOptionalExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        ..
+                    } => {
+                        if allow_pause && players[card_owner].supply.get(*give) >= *give_amount {
+                            let decision = PendingDecision::new(
+                                0, // stamped by the engine when committed
+                                card_owner,
+                                crate::pending::PendingKind::Custom {
+                                    source_card: card_id.clone(),
+                                    payload: serde_json::json!({
+                                        "type": "after_worker_optional",
+                                        "card": card_id,
+                                        "space": effect_space,
+                                        "action": "optional_exchange",
+                                        "cost_good": give,
+                                        "cost_amount": give_amount,
+                                        "receive_good": receive,
+                                        "receive_amount": receive_amount,
+                                    }),
+                                },
+                                String::new(), // stamped by the engine
+                                serde_json::json!({
+                                    "card_index": actor_played_len,
+                                    "effect_index": 0,
+                                    "phase": "Interrupt",
+                                }),
+                            );
+                            return Ok(Transition::Paused(Box::new(decision)));
+                        }
+                    }
                     _ => unreachable!(),
                 }
+            }
+        }
+    }
+    Ok(Transition::Completed)
+}
+
+/// Dispatch `predicate: other_player_only` renovation triggers (`AfterOtherPlayerRenovationGain`)
+/// for all non-actor players after a renovation resolves.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_renovation_other_players(
+    card_set: &CardSet,
+    actor: usize,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    trigger: &PhaseTriggerData,
+) -> Result<(), String> {
+    if !renovation_qualifies(&players[actor], trigger) {
+        return Ok(());
+    }
+    for (card_owner, p) in players.iter_mut().enumerate() {
+        if !is_other_player(actor, card_owner) {
+            continue;
+        }
+        let played_cards = p.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterOtherPlayerRenovationGain { good, amount } = effect else {
+                    continue;
+                };
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, &card_id, EventKind::ClayConstruction, limit)?;
+                let next = p
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                p.supply.set(*good, next);
             }
         }
     }
@@ -1196,56 +1292,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         return Ok(Transition::Paused(p));
     }
 
-    // AfterAnyWorkerGain / AfterAnyWorkerOthersGain: scan ALL players' cards
-    // (not just the actor's) because these effects trigger on any player's
-    // use of the space. We do this after the actor's own effects so that
-    // ChooseTriggerOrder pause only applies to the active player's effects.
-    dispatch_after_worker_any_player(
-        card_set,
-        player,
-        space,
-        cards,
-        players,
-        improvement_market,
-        delayed_well,
-        round,
-        used_spaces,
-        event_budget,
-        card_uses,
-        card_use_limits,
-        pending,
-        &trigger,
-        &all_players,
-    )?;
-
-    // Recreate ctx for Interrupt phase (re-borrow the mutables)
-    let mut ctx = DispatchContext {
-        card_set,
-        player: &mut players[player],
-        card_accumulations,
-        cards,
-        improvement_market,
-        delayed_well,
-        round,
-        start_player,
-        used_spaces,
-        accumulations: Some(accumulations),
-        well_food_schedule: Some(well_food_schedule),
-        animal_accumulations: Some(animal_accumulations),
-        event_budget,
-        card_uses,
-        card_uses_game,
-        card_use_limits,
-        pending,
-        actor: player,
-        card_owner: player,
-        beneficiary: player,
-        pause_permitted: allow_choose_trigger_order_pause,
-        previous_accumulations,
-        previous_animal_accumulations,
-        worker_ordinal,
-    };
-
+    // Interrupt phase for the actor's own cards.
     let trigger = PhaseTriggerData {
         space: Some(space),
         improvement: None,
@@ -1269,6 +1316,33 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         &all_players,
         allow_choose_trigger_order_pause,
     )?;
+    if let Transition::Paused(p) = interrupt_result {
+        return Ok(Transition::Paused(p));
+    }
+
+    // Cross-player worker triggers (AfterAnyWorker* and `other_player_only`
+    // AfterOtherPlayerWorker*): scan ALL players' cards after the actor's own
+    // After and Interrupt phases complete.
+    if let Transition::Paused(p) = dispatch_after_worker_any_player(
+        card_set,
+        player,
+        space,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )? {
+        return Ok(Transition::Paused(p));
+    }
 
     // C117 補助作業員 (Legworker): after the worker is placed, if the player has
     // the orthogonal_adjacent_wood passive and the newly used space is
@@ -1294,7 +1368,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         }
     }
 
-    Ok(interrupt_result)
+    Ok(Transition::Completed)
 }
 
 // Dispatch StartRound phase for all players at round start.
@@ -1555,6 +1629,15 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     )? {
         return Ok(Transition::Paused(p));
     }
+    dispatch_after_renovation_other_players(
+        card_set,
+        player,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        &trigger,
+    )?;
     Ok(Transition::Completed)
 }
 

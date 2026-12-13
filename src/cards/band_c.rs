@@ -404,6 +404,33 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C144 葦屋根の改装業者 (Reed Roof Renovator): 3-4 player occupation,
+        // no cost, 0 points. Each time another player renovates, you immediately
+        // gain 1 reed; when you play this card in a 3-player game, you
+        // immediately gain 1 reed. Spec: data/bga-card-specs/C144.json.
+        // Source: https://agricola.cloudfree.jp/?p=2945
+        CardDefinition {
+            use_limit: None,
+            id: "C144".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterOtherPlayerRenovationGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfPlayerCount {
+                    players: 3,
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

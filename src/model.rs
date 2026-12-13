@@ -2946,6 +2946,15 @@ impl Game {
                     if let Transition::Paused(p) = transition {
                         return Err(format!("unexpected pause during resume: {p:?}"));
                     }
+                    crate::card_events::dispatch_after_renovation_other_players(
+                        &card_set,
+                        player,
+                        &mut players,
+                        &mut event_budget,
+                        &mut card_uses,
+                        &card_use_limits,
+                        &trigger,
+                    )?;
                 }
                 crate::pending::ChainStep::AfterWorker => {
                     let placement = completion.placement.as_ref();
@@ -3089,6 +3098,49 @@ impl Game {
                     };
                     if let Transition::Paused(p) = transition {
                         return Err(format!("unexpected pause during resume: {p:?}"));
+                    }
+                    // If this resume was NOT already resuming from a cross-player
+                    // pause at the end of AfterWorker, run cross-player worker triggers.
+                    let already_ran_any_player = is_paused_step
+                        && resume.phase == crate::card_events::TriggerPhase::Interrupt
+                        && resume.after.card_index >= played_cards.len();
+                    if !already_ran_any_player {
+                        if let Transition::Paused(p) =
+                            crate::card_events::dispatch_after_worker_any_player(
+                                &card_set,
+                                player,
+                                completion.action.space,
+                                &mut cards,
+                                &mut players,
+                                &mut improvement_market,
+                                &mut delayed_well,
+                                round,
+                                &used_spaces,
+                                &mut event_budget,
+                                &mut card_uses,
+                                &card_use_limits,
+                                &mut pending,
+                                &trigger,
+                                &all_players,
+                                true,
+                            )?
+                        {
+                            next.public.players = players;
+                            next.cards = cards;
+                            next.public.improvement_market = improvement_market;
+                            next.delayed_well = delayed_well;
+                            next.public.well_food_schedule = well_food_schedule;
+                            next.event_budget = event_budget;
+                            next.public.card_uses = card_uses;
+                            next.public.card_uses_game = card_uses_game;
+                            return self.commit_second_pause(
+                                next,
+                                p.as_ref(),
+                                player,
+                                step,
+                                &completion,
+                            );
+                        }
                     }
                 }
             }
