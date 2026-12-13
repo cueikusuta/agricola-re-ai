@@ -557,6 +557,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
+                // Anytime free-action exchange: triggered via FreeAction::CardExchange,
+                // not the event phase dispatcher.
+                crate::cards::CardEffect::AnytimeExchange { .. } => continue,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -899,6 +902,9 @@ impl CardRegistryBuilder {
                         }
                         // Zone-move metadata carries no gain amount.
                         crate::cards::CardEffect::PostPlayPassLeft => 1,
+                        crate::cards::CardEffect::AnytimeExchange { options, .. } => {
+                            crate::cards::validate_anytime_exchange_options(options)
+                        }
                         // A001/C002/E001: the on-play stable build carries its
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,

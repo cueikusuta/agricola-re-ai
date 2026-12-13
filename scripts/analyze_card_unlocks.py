@@ -69,6 +69,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "after_animal_accommodation",
         "before_sow",
+        "anytime",
     }
 )
 

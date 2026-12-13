@@ -800,6 +800,10 @@ pub(super) fn resolve_effect(
             // Zone move executed by the engine play arm, not here.
             EffectResult::Resolved
         }
+        CardEffect::AnytimeExchange { .. } => {
+            // Anytime free-action exchanges resolve via FreeAction::CardExchange.
+            EffectResult::Resolved
+        }
         // B-band ch01 remaining effects (B054/B117/B160)
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?

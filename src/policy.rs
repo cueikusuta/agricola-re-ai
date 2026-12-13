@@ -1176,6 +1176,8 @@ fn card_priority(
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
+                                // Anytime free-action exchange is a separate free-action decision.
+                                CardEffect::AnytimeExchange { .. } => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

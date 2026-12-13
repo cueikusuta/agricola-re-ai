@@ -430,6 +430,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
+        // Anytime free-action exchanges resolve via FreeAction::CardExchange.
+        CardEffect::AnytimeExchange { .. } => true,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064).
         //
         // Optional round-start actions stay dormant in the generic scan for
