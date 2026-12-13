@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "card_id": "B102",
+  "cases": [
+    {
+      "id": "B102-normal-two-players",
+      "scope": "effect_only",
+      "setup": {
+        "player_count": 2,
+        "clay": 0
+      },
+      "action": {
+        "play": "B102"
+      },
+      "expected": {
+        "clay_delta": 3
+      }
+    },
+    {
+      "id": "B102-normal-three-players",
+      "scope": "effect_only",
+      "setup": {
+        "player_count": 3,
+        "reed": 0
+      },
+      "action": {
+        "play": "B102"
+      },
+      "expected": {
+        "reed_delta": 2
+      }
+    },
+    {
+      "id": "B102-normal-four-players",
+      "scope": "effect_only",
+      "setup": {
+        "player_count": 4,
+        "sheep": 0
+      },
+      "action": {
+        "play": "B102"
+      },
+      "expected": {
+        "sheep_delta": 2
+      }
+    }
+  ]
+}

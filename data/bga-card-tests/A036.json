@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "card_id": "A036",
+  "cases": [
+    {
+      "id": "A036-normal",
+      "scope": "effect_only",
+      "setup": {
+        "completed_harvests": 3,
+        "food": 5,
+        "clay": 2
+      },
+      "action": {
+        "play": "A036",
+        "exchange_food": 3
+      },
+      "expected": {
+        "clay_delta": -2,
+        "food_delta": -3,
+        "bonus_points": 3
+      }
+    },
+    {
+      "id": "A036-capped",
+      "scope": "effect_only",
+      "setup": {
+        "completed_harvests": 2,
+        "food": 5,
+        "clay": 2
+      },
+      "action": {
+        "play": "A036",
+        "exchange_food": 2
+      },
+      "expected": {
+        "clay_delta": -2,
+        "food_delta": -2,
+        "bonus_points": 2
+      },
+      "notes": "Exchange is capped at min(food, completed_harvests)."
+    }
+  ]
+}

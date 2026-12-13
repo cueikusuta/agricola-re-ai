@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "card_id": "A008",
+  "cases": [
+    {
+      "id": "A008-normal",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 2,
+        "improvements": 2,
+        "reed": 1,
+        "grain": 0,
+        "vegetable": 0
+      },
+      "action": {
+        "play": "A008"
+      },
+      "expected": {
+        "play_legal": true,
+        "reed_delta": -1,
+        "grain_delta": 1,
+        "vegetable_delta": 1,
+        "post_play": "left_neighbor_hand"
+      }
+    },
+    {
+      "id": "A008-not-triggered",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 1,
+        "improvements": 2,
+        "reed": 1
+      },
+      "action": {
+        "play": "A008"
+      },
+      "expected": {
+        "play_legal": false,
+        "grain_delta": 0,
+        "vegetable_delta": 0
+      },
+      "notes": "Prerequisite requires at least 2 occupations and 2 improvements."
+    }
+  ]
+}

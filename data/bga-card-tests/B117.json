@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "card_id": "B117",
+  "cases": [
+    {
+      "id": "B117-normal",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 0
+      },
+      "action": {
+        "play": "B117"
+      },
+      "expected": {
+        "wood_delta": 1
+      }
+    },
+    {
+      "id": "B117-work-phase",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "stone": 2,
+        "clay": 1,
+        "wood": 0
+      },
+      "action": {
+        "event": "after_work_phase"
+      },
+      "expected": {
+        "wood_delta": 1
+      }
+    },
+    {
+      "id": "B117-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "stone": 1,
+        "clay": 1,
+        "wood": 0
+      },
+      "action": {
+        "event": "after_work_phase"
+      },
+      "expected": {
+        "wood_delta": 0
+      }
+    }
+  ]
+}

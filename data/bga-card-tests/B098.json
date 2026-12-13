@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "card_id": "B098",
+  "cases": [
+    {
+      "id": "B098-scoring",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pastures": [
+          {
+            "animals": 1,
+            "capacity": 4
+          },
+          {
+            "animals": 0,
+            "capacity": 4
+          }
+        ]
+      },
+      "action": {
+        "event": "end_scoring"
+      },
+      "expected": {
+        "bonus_points": 1
+      },
+      "notes": "Only occupied pastures with >=3 spare capacity score; empty pastures score 0."
+    },
+    {
+      "id": "B098-insufficient-spare",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "pastures": [
+          {
+            "animals": 2,
+            "capacity": 4
+          }
+        ]
+      },
+      "action": {
+        "event": "end_scoring"
+      },
+      "expected": {
+        "bonus_points": 0
+      },
+      "notes": "Spare capacity 2 < 3 yields 0 bonus points."
+    }
+  ]
+}

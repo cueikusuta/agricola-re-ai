@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "card_id": "A085",
+  "cases": [
+    {
+      "id": "A085-normal",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "house": "clay",
+        "room_adjacent_to_field_and_pasture": true
+      },
+      "action": {
+        "query": "housing_capacity_bonus"
+      },
+      "expected": {
+        "extra_persons": 1
+      }
+    },
+    {
+      "id": "A085-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "house": "wood",
+        "room_adjacent_to_field_and_pasture": true
+      },
+      "action": {
+        "query": "housing_capacity_bonus"
+      },
+      "expected": {
+        "extra_persons": 0
+      },
+      "notes": "Only applies to clay or stone rooms."
+    },
+    {
+      "id": "A085-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "house": "stone",
+        "qualifying_rooms": 2
+      },
+      "action": {
+        "query": "housing_capacity_bonus"
+      },
+      "expected": {
+        "extra_persons": 1
+      },
+      "notes": "Applies to at most 1 qualifying room (+1 person max)."
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "card_id": "A025",
+  "cases": [
+    {
+      "id": "A025-normal",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "first_worker_space_of_work_phase": "forest",
+        "occupants_on_space": 1
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "space_legal": true
+      },
+      "notes": "May use the first action space occupied in the work phase if only 1 person is on it."
+    },
+    {
+      "id": "A025-crowded",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "first_worker_space_of_work_phase": "forest",
+        "occupants_on_space": 2
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "space_legal": false
+      },
+      "notes": "Cannot use the space when 2 or more people already occupy it."
+    }
+  ]
+}

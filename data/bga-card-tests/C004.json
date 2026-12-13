@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "card_id": "C004",
+  "cases": [
+    {
+      "id": "C004-normal",
+      "scope": "legal_play",
+      "setup": {
+        "food": 1,
+        "occupations": 3,
+        "wood": 0
+      },
+      "action": {
+        "play": "C004"
+      },
+      "expected": {
+        "play_legal": true,
+        "food_delta": -1,
+        "wood_delta": 3,
+        "post_play": "left_neighbor_hand"
+      }
+    },
+    {
+      "id": "C004-zero",
+      "scope": "legal_play",
+      "setup": {
+        "food": 1,
+        "occupations": 0,
+        "wood": 0
+      },
+      "action": {
+        "play": "C004"
+      },
+      "expected": {
+        "play_legal": true,
+        "food_delta": -1,
+        "wood_delta": 0,
+        "post_play": "left_neighbor_hand"
+      }
+    }
+  ]
+}
