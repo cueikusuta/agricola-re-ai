@@ -431,7 +431,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
+                | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -927,7 +928,11 @@ impl CardRegistryBuilder {
                             };
                             amount(first).max(amount(second))
                         },
-                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                            payloads,
+                            ..
+                        } => {
                             payloads
                                 .iter()
                                 .map(|payload| match payload {

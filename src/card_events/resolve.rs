@@ -284,6 +284,18 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
         }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            spaces,
+            targets,
+            payloads,
+        } => handle_after_worker_space_place_on_round_spaces(
+            ctx,
+            card_id,
+            spaces,
+            targets,
+            payloads,
+            trigger_data,
+        )?,
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,

@@ -1272,7 +1272,10 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
-                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
+                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                                | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                                    payloads, ..
+                                } => payloads
                                     .iter()
                                     .map(|payload| match payload {
                                         crate::model::RoundSpacePayload::Good { good, amount } => {

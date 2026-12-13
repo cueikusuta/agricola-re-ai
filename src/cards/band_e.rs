@@ -299,6 +299,230 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E041 泥水 (Muddy Waters): minor improvement, no cost, prereq 5 cards
+        // in front, 1 pt. Place 1 food and 1 clay alternately on remaining even
+        // round spaces starting with food (at most 7 even rounds in a 14-round
+        // game); gain at those round starts. Source: agricola.cloudfree.jp ?p=2712.
+        CardDefinition {
+            use_limit: None,
+            id: "E041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCardsInFront(5),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::RemainingEven,
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Clay,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Clay,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Clay,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Food,
+                            amount: 1,
+                        },
+                    ],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E042 水路 (Water Gully): minor improvement, cost 1 stone, prereq Well
+        // major improvement, 0 pts. Place 1 cattle, 1 grain, 1 cattle on the
+        // next 3 round spaces in that order; gain at those round starts.
+        // Source: agricola.cloudfree.jp ?p=2711.
+        CardDefinition {
+            use_limit: None,
+            id: "E042".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasImprovement(crate::model::Improvement::Well),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    payloads: vec![
+                        crate::model::RoundSpacePayload::Animal {
+                            animal: crate::model::Animal::Cattle,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Good {
+                            good: Good::Grain,
+                            amount: 1,
+                        },
+                        crate::model::RoundSpacePayload::Animal {
+                            animal: crate::model::Animal::Cattle,
+                            amount: 1,
+                        },
+                    ],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E043 納屋の猫 (Barn Cats): minor improvement, no cost, prereq 1
+        // stable, 1 pt. With 1/2/3/4 stables on farm, place 1 food on each of
+        // the next 2/3/4/5 round spaces; gain at those round starts.
+        // Source: agricola.cloudfree.jp ?p=2710.
+        CardDefinition {
+            use_limit: None,
+            id: "E043".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumStables(1),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::ByStableCountThresholds {
+                        thresholds: vec![(1, 2), (2, 3), (3, 4), (4, 5)],
+                    },
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E044 飼料ビート (Fodder Beets): minor improvement, no cost, prereq 3
+        // field tiles, 1 pt. Place 1 food on each remaining odd round space;
+        // gain at those round starts. Source: agricola.cloudfree.jp ?p=2709.
+        CardDefinition {
+            use_limit: None,
+            id: "E044".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(3),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::RemainingOdd,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E045 折りたたみはしご (Fruit Ladder): minor improvement, cost 2 wood,
+        // 1 pt, no prereq. Place 1 food on each remaining even round space;
+        // gain at those round starts. Source: agricola.cloudfree.jp ?p=2708.
+        CardDefinition {
+            use_limit: None,
+            id: "E045".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::RemainingEven,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E046 睡蓮の池 (Waterlily Pond): minor improvement, no cost, prereq
+        // exactly 2 occupations, 1 pt. Place 1 food on each of the next 2 round
+        // spaces; gain at those round starts. Source: agricola.cloudfree.jp ?p=2707.
+        CardDefinition {
+            use_limit: None,
+            id: "E046".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E104 スパイス商人 (Spice Trader): occupation, no cost, 0 pts. If
+        // played in round 4 or earlier, place 3 vegetables on round 11 space;
+        // gain them at the start of round 11. Played in round 5+, no placement.
+        // Source: agricola.cloudfree.jp ?p=2649.
+        CardDefinition {
+            use_limit: None,
+            id: "E104".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::AbsoluteIfPlayedBy {
+                        max_play_round: 4,
+                        rounds: vec![11],
+                    },
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Vegetable,
+                        amount: 3,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
