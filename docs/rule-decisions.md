@@ -530,6 +530,7 @@ C帯で `review.status: needs_resolution` となっていたカード（PR #641 
 
 ### `bga_checked` へ昇格したカード（5枚）
 - **D073 補給ボート (Supply Boat)**: 漁使用後に任意で食料1→小麦1または食料3→野菜1を購入可。プレイ後は左隣の手札へ渡る（`left_neighbor_hand`）。
+  - **2026-12-13 訂正（Issue #715）**: 左隣へ渡す（traveling）のは各デッキ `001`–`009` のみで、D073 は該当しない。`post_play.destination` は `played_area` が正しい。詳細は本稿末尾の「Issue #715」節。
 - **D090 鋤鍛冶 (Plow Maker)**: 農地または耕作使用後に任意で食料1を支払い畑1を耕せる。
 - **D104 耕作者 (Cultivator)**: 新しい畑タイル1枚を得るたび（耕作・カード効果の畑タイル獲得を含む。畑カードは除外）木1・食料1を得る。
 - **D105 彫刻家 (Sculptor)**: レンガ累積スペース（レンガ採掘場／窪地）で食料1、石材累積スペース（西の石切り場／東の石切り場）で小麦1を得る（仕様JSONの石材側への食料誤混入を修正）。
@@ -893,3 +894,51 @@ E帯 `needs_resolution` 5件（`E055` 石の堰、`E056` ローマ土器、`E057
 - **出典**：
   - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
   - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2691`
+
+## Issue #715: 番号 010 以降の小進歩の `post_play: left_neighbor_hand` 一掃（2026-12-13）
+
+### 決定
+
+各デッキで使用後に左隣の手札へ渡る（traveling / 矢印アイコン）小進歩は **`001`–`009` のみ**である。
+番号 `010` 以降の小進歩は、効果の解決後に**所有者の前へ表向きで残る**（`post_play.destination = "played_area"`）。
+したがって `010` 以降の `left_neighbor_hand` は仕様データの誤りであり、本 Issue で一括して `played_area` へ修正した。
+
+- 根拠: Lookout Games 公式付録（改訂版 / 15th Anniversary Appendix）の traveling cards の記述。
+  矢印アイコンを持つ移動カードは各デッキの `001`–`009` に限られ、それ以外の小進歩は所有者の前に残る。
+  `B024` の仕様 JSON が同じ結論の参照（AgricolaDB・公式付録）を既に記録している。
+- 本 Issue の対象 42 枚のうち、`B024` は PR #716、`B069`・`D075` は先行修正で既に `played_area` だった。
+  残る **39 枚**を本 PR で修正した。
+
+### 修正した 39 枚（B帯10枚・D帯27枚・E帯2枚）
+
+- B帯（10枚）: `B022` `B036` `B068` `B070` `B072` `B074` `B076` `B078` `B083` `B084`
+- D帯（27枚）: `D022` `D039` `D040` `D041` `D042` `D044` `D045` `D046` `D048` `D049` `D050` `D051` `D053`
+  `D055` `D056` `D058` `D064` `D067` `D068` `D069` `D070` `D071` `D072` `D073` `D076` `D077` `D080`
+- E帯（2枚）: `E076` `E078`
+
+各カードの `post_play.notes` と `review.notes` に「traveling ではない」「2026-12-13 に `left_neighbor_hand` から修正した」旨を残した。
+`B022` のテスト契約（`data/bga-card-tests/B022.json`）が `post_play: left_neighbor_hand` を期待していたため、あわせて `played_area` に直した。
+
+### 過去記録との食い違い（本節で解消）
+
+- 本稿の「D帯 `needs_resolution` 解釈確定記録（2026-12-03）」は `D073` を「プレイ後は左隣の手札へ渡る」と確定していたが、
+  これは誤り。同節に訂正注記を追加済み。
+- [`docs/dband-spec-check.md`](dband-spec-check.md) の Q-1（D070–D073, D076, D077, D080 の移動先）は、
+  本 Issue の決定により「7枚とも `played_area`」で決着した（同稿に追記済み）。
+- [`docs/same-shape-remainder-ledger.md`](same-shape-remainder-ledger.md) の B068/B070/D039/D040 の「未修正」記載は
+  本 PR で解消済み（同稿は調査時点のスナップショットであり、書き換えない）。
+
+### 未反映の実装差分（本 Issue は非 Rust。`src/` は変更しない）
+
+- `B070` 新規購入 (New Purchase) は `src/cards/presets.rs` で `PostPlayDestination::LeftNeighborHand` のまま実装されている。
+  仕様 JSON を正とすると、Rust 側を `PlayedArea` に直す必要がある（Rust 側の別 Issue で扱う）。
+- 他の 38 枚は `src/` にカード定義が無い（`data/bga-card-base-ledger.csv` の `implementation_status` も `not_started`）ため、
+  コード側の追随は不要。`B068` など帯テスト内の固定定義は `PlayedArea` で一致している。
+
+### 再発防止（`scripts/validate_bga_card_specs.py`）
+
+1. 番号 `010` 以降の仕様に `post_play.destination = "left_neighbor_hand"` があればエラーにする
+   （`TRAVELING_MAX_NUMBER = 9`）。例外が必要な場合は、公式資料で特定カードが traveling と確認できた場合に限り、
+   本節と検査を同時に更新する。
+2. テスト契約の `expected.post_play` が仕様の `post_play.destination` と食い違えばエラーにする
+   （`B022` と同じ取り違えを再発させない）。
