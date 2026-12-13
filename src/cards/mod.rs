@@ -2083,7 +2083,7 @@ pub struct ChoiceGainOption {
     pub per_animal: Option<Animal>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PassiveRule {
     PastureCapacity(u32),

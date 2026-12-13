@@ -345,6 +345,10 @@ fn can_buy(defs: &[crate::cards::CardDefinition], p: &Player, market: &[Improvem
         .iter()
         .any(|&i| affordable_with_cards(defs, p, i, false) || can_exchange_fireplace_for(p, i))
 }
+#[cfg(test)]
+fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
+    apply_global_major_discounts(p, i.cost())
+}
 fn apply_global_major_discounts(p: &Player, cost: Vec<(Good, u32)>) -> Vec<(Good, u32)> {
     cost.into_iter()
         .map(|(good, amount)| {
