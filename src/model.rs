@@ -473,6 +473,19 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): active when a
+    /// played card carries `PassiveRule::ForbidRenovation` (e.g. A010 Wooden Shed,
+    /// B033 Mantlepiece). Blocks all house renovations via `renovation_target` without
+    /// forbidding room construction. Excluded from `PlayerHashMaterialV5` because it is
+    /// derived from `played_cards`.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub renovation_forbidden: bool,
+    /// D-4 (`docs/vocab-design/housing-and-renovation-exceptions.md`): set of card IDs
+    /// currently latched as extra person-housing slots (e.g. A010, C085, E085, A127).
+    /// Contributes +1 per latched card to [`Player::housing_capacity`] without altering
+    /// [`Player::rooms`] or end-game room scoring.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub card_housing_latches: BTreeSet<String>,
 }
 
 /// What a card places on a future round space.
@@ -603,6 +616,8 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            renovation_forbidden: false,
+            card_housing_latches: BTreeSet::new(),
         }
     }
 
@@ -1016,6 +1031,28 @@ impl Player {
             }
         }
         0
+    }
+
+    /// D-3 (`docs/vocab-design/housing-and-renovation-exceptions.md`): single source of
+    /// truth for person-housing capacity, combining built rooms, permanent bonuses
+    /// (`extra_housing`), live derived room bonuses (`homekeeper_extra_capacity`), and
+    /// active card-housing latches (`card_housing_latches`). Distinct from [`Self::rooms`],
+    /// which counts physical room tiles for renovation cost and end-game scoring.
+    pub fn housing_capacity(&self) -> usize {
+        self.rooms()
+            + usize::from(self.extra_housing)
+            + usize::from(self.homekeeper_extra_capacity())
+            + self.card_housing_latches.len()
+    }
+
+    /// D-4: latch `card_id` as an active card-housing slot (idempotent).
+    pub fn grant_card_housing(&mut self, card_id: &str) {
+        self.card_housing_latches.insert(card_id.to_owned());
+    }
+
+    /// D-4: remove `card_id` from active card-housing latches (e.g. expiring card housing).
+    pub fn revoke_card_housing(&mut self, card_id: &str) -> bool {
+        self.card_housing_latches.remove(card_id)
     }
 }
 

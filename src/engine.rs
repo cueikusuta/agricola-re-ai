@@ -756,20 +756,13 @@ impl Game {
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
-                    me.family < 5
-                        && me.rooms()
-                            + usize::from(me.extra_housing)
-                            + usize::from(me.homekeeper_extra_capacity())
-                            > me.family as usize
+                    me.family < 5 && me.housing_capacity() > me.family as usize
                 }
                 Space::FamilyGrowthNoRoom => me.family < 5,
                 Space::ModestFamilyGrowth => {
                     self.public.round >= 5
                         && me.family < 5
-                        && me.rooms()
-                            + usize::from(me.extra_housing)
-                            + usize::from(me.homekeeper_extra_capacity())
-                            > me.family as usize
+                        && me.housing_capacity() > me.family as usize
                 }
                 Space::Cultivation => available_field(me) || can_sow(me),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => can_renovate(me),
@@ -3826,11 +3819,7 @@ pub fn auto_plow_fields(
 }
 
 fn grow(p: &mut Player, room_only: bool) -> Result<()> {
-    if p.family >= 5
-        || room_only
-            && p.rooms() + usize::from(p.extra_housing) + usize::from(p.homekeeper_extra_capacity())
-                <= p.family as usize
-    {
+    if p.family >= 5 || room_only && p.housing_capacity() <= p.family as usize {
         return Err("family growth not permitted".into());
     }
     p.family += 1;

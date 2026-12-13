@@ -207,6 +207,12 @@ pub fn apply_on_play_effects_legacy(
                         material_to: *material_to,
                         max_per_action: *max_per_action,
                     }),
+                crate::cards::PassiveRule::ForbidRenovation => {
+                    player.renovation_forbidden = true;
+                }
+                crate::cards::PassiveRule::CardHousingLatch => {
+                    player.grant_card_housing(id);
+                }
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}
