@@ -99,6 +99,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainByUnstartedRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -209,7 +210,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterSowGain { .. } => TriggerPhase::After,
         CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
         // End game scoring — After phase
-        CardEffect::EndGameBonus { .. } => TriggerPhase::After,
+        CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => {
+            TriggerPhase::After
+        }
         // B149 屋外飼育人 (on play: stables, wood, two-space pasture).
         CardEffect::OpenAirFarmer => TriggerPhase::Before,
         // A040 陶工の中庭: place clay on unused farm spaces (on play).

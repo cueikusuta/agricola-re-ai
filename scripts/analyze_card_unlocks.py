@@ -135,6 +135,9 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "all_player_building_resource_thresholds",
+        "all_player_no_negative_points",
+        "all_player_most_metric",
     }
 )
 

@@ -84,6 +84,9 @@ pub(super) fn resolve_effect(
         } => {
             handle_on_play_gain_if_remaining_rounds(ctx, player, *remaining_rounds, good, *amount)?
         }
+        CardEffect::OnPlayGainByUnstartedRounds { good, thresholds } => {
+            handle_on_play_gain_by_unstarted_rounds(ctx, player, good, thresholds)?
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }
@@ -750,7 +753,7 @@ pub(super) fn resolve_effect(
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
-        CardEffect::EndGameBonus { .. } => {
+        CardEffect::EndGameBonus { .. } | CardEffect::AllPlayerEndGameBonus { .. } => {
             // Scoring is handled separately in evaluation; no runtime effect.
             EffectResult::Resolved
         }
