@@ -74,7 +74,7 @@ jobs:
       - name: Display summary
         run: python3 scripts/perf_display.py baseline.json
 
-      - name: Upload baseline JSON artifact (90-day retention; long-term
+      - name: Upload baseline JSON artifact (7-day retention; long-term
           archival is an explicit commit to docs/perf/ by the orchestrator
           after the official run — see docs/perf/README.md)
         uses: actions/upload-artifact@v4
@@ -84,7 +84,7 @@ jobs:
             baseline.json
             baseline_timing.json
             baseline_alloc.json
-          retention-days: 90
+          retention-days: 7
 
       - name: Write step summary
         run: python3 scripts/perf_summary.py baseline.json
