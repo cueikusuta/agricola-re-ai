@@ -39,8 +39,8 @@ pub use dispatch::{
     dispatch_after_worker_with_previous, dispatch_harvest_field,
     dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
-    dispatch_start_round_with_accumulations, dispatch_work_phase_end,
-    dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
+    dispatch_start_round_with_accumulations, dispatch_timed_phase_with_accumulations,
+    dispatch_work_phase_end, dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations,
 };
 
@@ -273,7 +273,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // C084 ライ麦飼料 family — After phase of the round-end site
         // (`EventKind::RoundEnd`); the condition scan keeps it to
         // non-harvest rounds only.
-        CardEffect::SpecialBreed { .. } => TriggerPhase::After,
+        CardEffect::SpecialBreed { .. }
+        | CardEffect::HomeGain { .. }
+        | CardEffect::HomeGainPerCount { .. }
+        | CardEffect::HomeGainPointsPerCount { .. } => TriggerPhase::After,
         // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
@@ -664,6 +667,7 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            worker_placements: Vec::new(),
         };
 
         // Collect all players for snapshot
@@ -957,6 +961,10 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// Worker placements for the current round (populated during returning-home
+    /// and round-end dispatches; empty elsewhere so v5 saves stay byte-identical).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worker_placements: Vec<crate::model::WorkerPlacement>,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -978,6 +986,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            worker_placements: Option<Vec<crate::model::WorkerPlacement>>,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -997,6 +1006,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            worker_placements: h.worker_placements.unwrap_or_default(),
         })
     }
 }

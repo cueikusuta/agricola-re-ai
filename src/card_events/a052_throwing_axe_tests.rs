@@ -498,6 +498,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_placements: Vec::new(),
     };
     resolve_phase(
         &mut ctx,

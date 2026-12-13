@@ -889,6 +889,40 @@ fn card_priority(
                 // animal per non-harvest round that fires: average animal
                 // value minus the grain paid each time, for the remaining
                 // horizon (same shape as the other recurring-gain arms).
+                CardEffect::HomeGain {
+                    rounds,
+                    good,
+                    amount,
+                    ..
+                } => {
+                    let occurrences = if rounds.is_empty() {
+                        horizon / 2
+                    } else {
+                        rounds.iter().filter(|&&r| r >= round).count() as i64
+                    };
+                    card_good_value(*good) * i64::from(*amount) * occurrences
+                }
+                CardEffect::HomeGainPerCount {
+                    rounds,
+                    good,
+                    amount,
+                    ..
+                } => {
+                    let occurrences = if rounds.is_empty() {
+                        horizon / 2
+                    } else {
+                        rounds.iter().filter(|&&r| r >= round).count() as i64
+                    };
+                    card_good_value(*good) * i64::from(*amount) * occurrences
+                }
+                CardEffect::HomeGainPointsPerCount { rounds, points, .. } => {
+                    let occurrences = if rounds.is_empty() {
+                        horizon / 2
+                    } else {
+                        rounds.iter().filter(|&&r| r >= round).count() as i64
+                    };
+                    card_good_value(Good::Food) * i64::from(*points) * occurrences / 2
+                }
                 CardEffect::SpecialBreed { grain, .. } => {
                     (card_animal_value(Animal::Boar)
                         - card_good_value(Good::Grain) * i64::from(*grain))

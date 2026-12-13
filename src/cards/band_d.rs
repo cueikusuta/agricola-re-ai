@@ -1,7 +1,8 @@
 //! D-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, HomeCondition,
+    HomeCountKind, HomeStage, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -441,6 +442,51 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // D052 麺棒 (Rolling Pin): minor improvement, cost 1 wood, 0 pts.
+        // Returning-home phase: gain 1 food if clay in supply exceeds wood.
+        // Spec: data/bga-card-specs/D052.json.
+        card(
+            "D052",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::HomeGain {
+                stage: HomeStage::Return,
+                rounds: vec![],
+                condition: HomeCondition::SupplyGreaterThan {
+                    good: Good::Clay,
+                    than: Good::Wood,
+                },
+                good: Good::Food,
+                amount: 1,
+            }],
+        ),
+        // D079 人参博物館 (Carrot Museum): minor improvement, cost 1 wood + 2 clay, 2 pts.
+        // At the end of rounds 8, 10, and 12: gain 1 stone per vegetable field
+        // and 1 wood per vegetable in supply. Spec: data/bga-card-specs/D079.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 2)],
+            points: 2,
+            effects: vec![
+                CardEffect::HomeGainPerCount {
+                    stage: HomeStage::RoundEnd,
+                    rounds: vec![8, 10, 12],
+                    count_kind: HomeCountKind::VegetableFields,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::HomeGainPerCount {
+                    stage: HomeStage::RoundEnd,
+                    rounds: vec![8, 10, 12],
+                    count_kind: HomeCountKind::VegetableInSupply,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

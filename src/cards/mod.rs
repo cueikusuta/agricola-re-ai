@@ -43,8 +43,94 @@ pub enum CardKind {
     MinorImprovement,
 }
 
+/// Sub-stage of the returning-home phase and round-end boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeStage {
+    /// Start of the returning-home phase (before workers return; before harvest).
+    Start,
+    /// Workers returning home (before harvest).
+    Return,
+    /// Immediately after workers return home (before harvest).
+    AfterReturn,
+    /// Immediately after the returning-home phase (before harvest).
+    AfterHome,
+    /// Very end of the round (after harvest, if any).
+    RoundEnd,
+}
+
+impl From<HomeStage> for crate::registry::EventKind {
+    fn from(stage: HomeStage) -> Self {
+        use crate::registry::EventKind;
+        match stage {
+            HomeStage::Start => EventKind::HomeStart,
+            HomeStage::Return => EventKind::HomeReturn,
+            HomeStage::AfterReturn => EventKind::HomeAfterReturn,
+            HomeStage::AfterHome => EventKind::AfterHome,
+            HomeStage::RoundEnd => EventKind::RoundEnd,
+        }
+    }
+}
+
+/// Condition evaluated at a returning-home or round-end stage.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeCondition {
+    #[default]
+    Always,
+    /// Every listed action space was occupied during this round's work phase.
+    AllSpacesOccupied(Vec<Space>),
+    /// Owner's supply strictly has more `good` than `than`.
+    SupplyGreaterThan { good: Good, than: Good },
+    /// Owner gained at least `min` building materials (wood/clay/reed/stone)
+    /// during this round's work phase.
+    WorkMaterialsGainedAtLeast(u32),
+}
+
+/// Scalable count evaluated at a returning-home or round-end stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeCountKind {
+    /// Fields currently growing vegetables (`Crop::Vegetable` with remaining > 0).
+    VegetableFields,
+    /// Vegetables currently in the owner's personal supply.
+    VegetableInSupply,
+    /// Newborns returned by the owner from `Space` during this round.
+    NewbornsReturnedFrom(Space),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardEffect {
+    /// Fixed resource grant at a returning-home or round-end stage,
+    /// optionally restricted to specific rounds and gated by `condition`.
+    HomeGain {
+        stage: HomeStage,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rounds: Vec<u8>,
+        #[serde(default)]
+        condition: HomeCondition,
+        good: Good,
+        amount: u32,
+    },
+    /// Resource grant scaled by `count_kind` at a returning-home or round-end
+    /// stage, optionally restricted to specific rounds.
+    HomeGainPerCount {
+        stage: HomeStage,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rounds: Vec<u8>,
+        count_kind: HomeCountKind,
+        good: Good,
+        amount: u32,
+    },
+    /// Bonus points grant scaled by `count_kind` at a returning-home or
+    /// round-end stage, optionally restricted to specific rounds.
+    HomeGainPointsPerCount {
+        stage: HomeStage,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rounds: Vec<u8>,
+        count_kind: HomeCountKind,
+        points: i32,
+    },
     /// Test-only probe: an effect whose resolution requires a player decision.
     /// Compiled only in the crate's own test build, so the production card pool
     /// and `CardSet::content_hash` are unaffected. It exists so the dispatcher's
@@ -1900,6 +1986,9 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces"
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::HomeGain { .. } => "home_gain",
+            CardEffect::HomeGainPerCount { .. } => "home_gain_per_count",
+            CardEffect::HomeGainPointsPerCount { .. } => "home_gain_points_per_count",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
@@ -2673,6 +2762,24 @@ impl CardSet {
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
                         CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        CardEffect::HomeGain { rounds, amount, .. }
+                        | CardEffect::HomeGainPerCount { rounds, amount, .. } => {
+                            if rounds.iter().any(|r| !(1..=14).contains(r)) {
+                                0
+                            } else {
+                                *amount
+                            }
+                        }
+                        CardEffect::HomeGainPointsPerCount { rounds, points, .. } => {
+                            if rounds.iter().any(|r| !(1..=14).contains(r))
+                                || *points == 0
+                                || !(-10..=20).contains(points)
+                            {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

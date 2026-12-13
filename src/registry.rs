@@ -213,6 +213,14 @@ pub enum EventKind {
     /// does anything. Appended at the enum tail for the same serde
     /// stability reason as `WorkPhaseEnd`.
     RoundEnd,
+    /// Start of the returning-home phase (before workers return).
+    HomeStart,
+    /// Returning-home phase (workers returning from action spaces).
+    HomeReturn,
+    /// Immediately after workers return home.
+    HomeAfterReturn,
+    /// Immediately after the returning-home phase (before harvest).
+    AfterHome,
 }
 
 impl EventKind {
@@ -230,6 +238,10 @@ impl EventKind {
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
             EventKind::WorkPhaseStart,
+            EventKind::HomeStart,
+            EventKind::HomeReturn,
+            EventKind::HomeAfterReturn,
+            EventKind::AfterHome,
         ]
     }
 }
@@ -554,6 +566,11 @@ impl CardRegistryBuilder {
                 }
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
+                crate::cards::CardEffect::HomeGain { stage, .. }
+                | crate::cards::CardEffect::HomeGainPerCount { stage, .. }
+                | crate::cards::CardEffect::HomeGainPointsPerCount { stage, .. } => {
+                    (*stage).into()
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
@@ -809,6 +826,26 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
+                        crate::cards::CardEffect::HomeGain { rounds, amount, .. }
+                        | crate::cards::CardEffect::HomeGainPerCount { rounds, amount, .. } => {
+                            if rounds.iter().any(|r| !(1..=14).contains(r)) {
+                                0
+                            } else {
+                                *amount
+                            }
+                        }
+                        crate::cards::CardEffect::HomeGainPointsPerCount {
+                            rounds, points, ..
+                        } => {
+                            if rounds.iter().any(|r| !(1..=14).contains(r))
+                                || *points == 0
+                                || !(-10..=20).contains(points)
+                            {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {

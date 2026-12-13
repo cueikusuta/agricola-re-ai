@@ -863,6 +863,18 @@ pub(super) fn resolve_effect(
             *require_good,
             *require_amount,
         )?,
+        CardEffect::HomeGain { good, amount, .. } => {
+            handle_on_play_gain(ctx, player, good, *amount)?
+        }
+        CardEffect::HomeGainPerCount {
+            count_kind,
+            good,
+            amount,
+            ..
+        } => handle_home_gain_per_count(ctx, player, *count_kind, good, *amount, trigger_data)?,
+        CardEffect::HomeGainPointsPerCount {
+            count_kind, points, ..
+        } => handle_home_gain_points_per_count(ctx, *count_kind, *points, trigger_data)?,
         CardEffect::SpecialBreed {
             grain,
             allow_field_grain,

@@ -758,3 +758,72 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
     ctx.player.supply.set(good, next);
     Ok(())
 }
+
+/// Evaluate a [`crate::cards::HomeCountKind`] for `player` at a returning-home
+/// or round-end stage.
+pub(super) fn home_count(
+    player: &Player,
+    count_kind: crate::cards::HomeCountKind,
+    worker_placements: &[crate::model::WorkerPlacement],
+) -> u32 {
+    use crate::cards::HomeCountKind;
+    match count_kind {
+        HomeCountKind::VegetableFields => player
+            .farm
+            .iter()
+            .filter(|cell| {
+                matches!(
+                    cell.tile,
+                    Tile::Field {
+                        crop: Some(Crop::Vegetable),
+                        remaining,
+                    } if remaining > 0
+                )
+            })
+            .count() as u32,
+        HomeCountKind::VegetableInSupply => player.supply.vegetable,
+        HomeCountKind::NewbornsReturnedFrom(space) => worker_placements
+            .iter()
+            .filter(|placement| placement.player == player.id && placement.space == space)
+            .map(|placement| u32::from(placement.newborns))
+            .sum(),
+    }
+}
+
+pub(super) fn handle_home_gain_per_count(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    count_kind: crate::cards::HomeCountKind,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let count = home_count(ctx.player, count_kind, &trigger.worker_placements);
+    if count == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let total = count.checked_mul(amount).ok_or("resource overflow")?;
+    handle_on_play_gain(ctx, player, good, total)
+}
+
+pub(super) fn handle_home_gain_points_per_count(
+    ctx: &mut DispatchContext<'_>,
+    count_kind: crate::cards::HomeCountKind,
+    points: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let count = home_count(ctx.player, count_kind, &trigger.worker_placements);
+    if count == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let delta = i32::try_from(count)
+        .ok()
+        .and_then(|c| c.checked_mul(points))
+        .ok_or("bonus points overflow")?;
+    ctx.player.bonus_points = ctx
+        .player
+        .bonus_points
+        .checked_add(delta)
+        .ok_or("bonus points overflow")?;
+    Ok(EffectResult::Resolved)
+}

@@ -477,6 +477,43 @@ pub(super) fn effect_condition_holds(
         CardEffect::SpecialBreed { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        CardEffect::HomeGain {
+            stage,
+            rounds,
+            condition,
+            ..
+        } => {
+            trigger.site == (*stage).into()
+                && (rounds.is_empty() || rounds.contains(&round))
+                && match condition {
+                    crate::cards::HomeCondition::Always => true,
+                    crate::cards::HomeCondition::AllSpacesOccupied(spaces) => {
+                        spaces.iter().all(|space| used_spaces.contains(space))
+                    }
+                    crate::cards::HomeCondition::SupplyGreaterThan { good, than } => {
+                        player.supply.get(*good) > player.supply.get(*than)
+                    }
+                    crate::cards::HomeCondition::WorkMaterialsGainedAtLeast(min) => {
+                        player.supply.work_materials_gained >= *min
+                    }
+                }
+        }
+        CardEffect::HomeGainPerCount {
+            stage,
+            rounds,
+            count_kind,
+            ..
+        }
+        | CardEffect::HomeGainPointsPerCount {
+            stage,
+            rounds,
+            count_kind,
+            ..
+        } => {
+            trigger.site == (*stage).into()
+                && (rounds.is_empty() || rounds.contains(&round))
+                && super::round::home_count(player, *count_kind, &trigger.worker_placements) > 0
+        }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
