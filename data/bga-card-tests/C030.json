@@ -9,7 +9,7 @@
         "stone_rooms": 5
       },
       "action": {
-        "final_scoring": true
+        "end_scoring": true
       },
       "expected": {
         "bonus_points": 5
@@ -22,7 +22,7 @@
         "stone_rooms": 0
       },
       "action": {
-        "final_scoring": true
+        "end_scoring": true
       },
       "expected": {
         "bonus_points": 0
@@ -36,7 +36,7 @@
         "other_stone_house_bonus_card": true
       },
       "action": {
-        "final_scoring": true
+        "end_scoring": true
       },
       "expected": {
         "bonus_points": 0,

@@ -90,7 +90,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "After each Quarry accumulation space: a Major/Minor Improvement action that must spend at least 1 stone."
   }
 }
