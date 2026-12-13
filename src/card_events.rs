@@ -497,6 +497,14 @@ CardEffect::Anytime(_) => TriggerPhase::After,
         // documents that it fires on the play turn itself.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => TriggerPhase::Before,
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => TriggerPhase::Before,
+        // B5 turn-flow & anytime free-action foundation (V05/V10)
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::ForbidAction { .. } => TriggerPhase::Replace,
+        CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => TriggerPhase::Before,
+        CardEffect::GrantActionAfterSpace { .. } => TriggerPhase::After,
     }
 }
 

@@ -1976,6 +1976,17 @@ fn card_priority(
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
+                                CardEffect::AnytimeFreeAction { .. }
+                                | CardEffect::ConsecutivePlacement { .. }
+                                | CardEffect::ReplaceAction { .. }
+                                | CardEffect::GrantActionAfterSpace { .. } => horizon,
+                                CardEffect::OnPlaySkipPhase { .. }
+                                | CardEffect::ForbidAction { .. } => 0,
+                                CardEffect::OnPlayOptionalExchange {
+                                    receive_good,
+                                    receive_amount,
+                                    ..
+                                } => card_good_value(*receive_good) * i64::from(*receive_amount) / 2,
                             };
     }
     Some(value)

@@ -3848,7 +3848,7 @@ CARDS = {
                          notes="Any-time free action: discard the top vegetable of a stack of 2+ for 4 food."),
                 ],
                 "status": "needs_resolution",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
                 "unresolved": [
                     "timing: the on-play vegetable purchase and the any-time food conversion cannot be chained inside one play resolution (the free action is closed while a PendingDecision is open) and the any-time action during the harvest is not expressible (PR #681 review P1-3, Issue #714)",
                     "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)",

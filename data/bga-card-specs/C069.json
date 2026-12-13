@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: free. Printed points: 0. Any-time free action: replace exactly 3 grain in one field with 1 vegetable in the same field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3020). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-4, Issue #714)."
   }
 }

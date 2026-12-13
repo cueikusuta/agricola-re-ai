@@ -1124,6 +1124,9 @@ impl Game {
         for player in &mut self.public.players {
             player.c108_next_harvest_skip.consume_on_harvest();
         }
+        for id in 0..self.public.players.len() {
+            self.public.turn_flow.consume_skip_next_harvest(id);
+        }
         Ok(())
     }
 

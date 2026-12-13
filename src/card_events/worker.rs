@@ -2485,6 +2485,69 @@ pub(super) fn handle_after_worker_gain_in_rounds(
     Ok(EffectResult::Resolved)
 }
 
+/// V05 GrantActionAfterSpace (e.g. E115 Seed Servant): after using one of
+/// `spaces`, offer a `PendingKind::GrantedAction` for `action` when the player
+/// can legally perform it.
+pub(super) fn handle_grant_action_after_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    action: crate::turn_flow::GrantedActionKind,
+    optional: bool,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger_data.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let can_perform = match action {
+        crate::turn_flow::GrantedActionKind::BakeBread => {
+            let has_baking = ctx.player.improvements.iter().any(|imp| {
+                matches!(
+                    imp,
+                    crate::model::Improvement::Fireplace2
+                        | crate::model::Improvement::Fireplace3
+                        | crate::model::Improvement::Hearth4
+                        | crate::model::Improvement::Hearth5
+                        | crate::model::Improvement::ClayOven
+                        | crate::model::Improvement::StoneOven
+                )
+            });
+            has_baking && ctx.player.supply.grain > 0
+        }
+        crate::turn_flow::GrantedActionKind::Sow => {
+            let has_empty_field = ctx.player.farm.iter().any(|cell| {
+                matches!(
+                    cell.tile,
+                    crate::model::Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            });
+            has_empty_field && (ctx.player.supply.grain > 0 || ctx.player.supply.vegetable > 0)
+        }
+    };
+    if !can_perform {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: card_id.to_string(),
+        action,
+        trigger_space: space,
+        optional,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "action": action }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
 /// D089 厩番 (Stablehand): after building 1 or more fences in a single action,
 /// the owner may optionally build 1 stable without paying wood (or paying `wood_cost`).
 /// Triggers at most once per fence-building action regardless of how many fences were

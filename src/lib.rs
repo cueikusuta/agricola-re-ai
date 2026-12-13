@@ -134,6 +134,7 @@ pub mod stone_house_bonus_ops;
 pub mod strict_budget_guard;
 pub mod synergy_eval;
 pub mod trigger_phase;
+pub mod turn_flow;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
 pub mod undeployed_person_ops;
