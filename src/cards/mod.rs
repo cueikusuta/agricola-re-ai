@@ -642,6 +642,20 @@ pub enum CardEffect {
         wood_cost: u32,
         scope: StablePlacementScope,
     },
+    /// Card-triggered `operation: renovate` on play (e.g., A013 Renovation
+    /// Company, B088 Established Person, E002 Renovation Materials, E094
+    /// Prophet). Mandatory (`optional: false`) renovations execute immediately
+    /// in `TriggerPhase::Before`; optional (`optional: true`) renovations pause
+    /// right after the card play (`ChainStep::AfterCardPlay`) with
+    /// `PendingKind::Renovate` before `AfterClayConstruction` so the owner can
+    /// choose whether to renovate (and confirming triggers all
+    /// `AfterRenovation*` cards).
+    OnPlayRenovate {
+        cost: RenovateCost,
+        optional: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_house: Option<House>,
+    },
     /// A066 餌皿 (Feeding Dish): after the owner uses a sheep/pig/cattle
     /// market, if the owner already keeps that animal type
     /// (`player.animal_count(kind) > 0` after the event resolves — animals
@@ -1471,6 +1485,38 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// Reusable `operation: plow_field` foundation: plow `amount` farmyard
+    /// field(s) when `trigger` fires, using the typed `PendingKind::PlowFields`
+    /// decision (or deterministic auto-plow for play-time `OnPlay`).
+    /// Optional `cost` is charged only if accepted; `once_per_game` records
+    /// usage in `card_uses_game` so the effect cannot refire once used.
+    PlowField {
+        trigger: PlowFieldTrigger,
+        amount: u32,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default)]
+        once_per_game: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(Good, u32)>,
+    },
+}
+
+/// When a [`CardEffect::PlowField`] effect triggers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlowFieldTrigger {
+    /// Immediately when this card is played (`trigger: on_play`).
+    OnPlay,
+    /// After the owner uses one of `spaces` (`trigger: after_worker_space`).
+    AfterWorkerSpaces { spaces: Vec<Space> },
+    /// Before the owner takes an unconditional Sow action (`trigger: before_sow`,
+    /// `predicate: sow_unconditional`; e.g., D017 Drill Harrow).
+    BeforeUnconditionalSow,
+    /// After the owner takes animals from an animal accumulation space and
+    /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
+    /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
+    AfterAccumulatedAnimalsAccommodated,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1813,6 +1859,7 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
+            CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
                 "after_any_worker_gain_by_count_if_not_actor"
@@ -1940,6 +1987,7 @@ impl CardEffect {
             CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
                 "exchange_card_counter_for_boar_on_card"
             }
+            CardEffect::PlowField { .. } => "plow_field",
         }
     }
 }
@@ -2127,6 +2175,15 @@ pub enum PassiveRule {
     ExtraSowCropPerField(u32),
     /// E084: sheep breed from this many animals instead of 2.
     SheepBreedingRequirement(u32),
+    /// Cost substitution rule (`other.kind: substitute_cost`): allows paying
+    /// `material_from` with `material_to` (1-for-1, optionally capped at
+    /// `max_per_action` units per action) within `scope`.
+    SubstituteCost {
+        scope: crate::model::CostSubstitutionScope,
+        material_from: Good,
+        material_to: Good,
+        max_per_action: Option<u32>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2249,6 +2306,27 @@ pub enum CardRequirement {
     /// C035 ランタンの家 (Lantern House): the player must not have discarded
     /// any unplayed cards from hand.
     NoHandDiscard,
+    /// Prerequisite `house_is`: the player's house must have this exact material
+    /// (e.g., A013 Renovation Company requires a wooden house).
+    HouseIs(House),
+    /// Prerequisite `room_count`: the player must have exactly `n` rooms
+    /// (e.g., A013 Renovation Company requires exactly 2 rooms).
+    ExactRoomCount(u8),
+}
+
+/// How a card-triggered `operation: renovate` pays for the renovation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenovateCost {
+    /// Normal renovation payment (1 clay/stone per room + 1 reed, honoring
+    /// passive discounts such as StoneDiscount, C013, and D081).
+    Normal,
+    /// Pay no building resources (0 clay/stone and 0 reed), e.g., A013
+    /// Renovation Company, B088 Established Person, E002 Renovation Materials.
+    FreeBuildingResources,
+    /// Normal renovation payment minus 1 building resource (1 clay/stone if
+    /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
+    DiscountOneBuildingResource,
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2541,6 +2619,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -2739,7 +2818,8 @@ impl CardSet {
                         }
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
-                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. } => *amount,
+                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
+                        | CardEffect::PlowField { amount, .. } => *amount,
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
@@ -3205,16 +3285,17 @@ pub(crate) fn card_costs(
         .collect()
 }
 
-fn payable_costs(
+pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    card_costs(card, player, extra_food).filter(|costs| {
-        costs
-            .iter()
-            .all(|(&good, &amount)| player.supply.get(good) >= amount)
-    })
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+    };
+    card_costs(card, player, extra_food)
+        .and_then(|costs| player.resolve_cost_with_substitutions(scope, &costs))
 }
 
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
@@ -3419,6 +3500,8 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MinimumRound(min) => round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(round),
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
+            CardRequirement::HouseIs(house) => player.house == *house,
+            CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -3575,6 +3658,19 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         break;
                     };
                     crate::engine::build_free_stable(player, cell, *wood_cost)?;
+                }
+            }
+            CardEffect::OnPlayRenovate {
+                cost,
+                optional,
+                target_house,
+            } => {
+                if *optional {
+                    if crate::engine::can_renovate_with_cost(player, *cost, *target_house) {
+                        crate::engine::renovate_with_cost(player, *cost, *target_house)?;
+                    }
+                } else {
+                    crate::engine::renovate_with_cost(player, *cost, *target_house)?;
                 }
             }
             CardEffect::OnPlayGainEachWithAtLeast {
@@ -3817,6 +3913,19 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
+                PassiveRule::SubstituteCost {
+                    scope,
+                    material_from,
+                    material_to,
+                    max_per_action,
+                } => player
+                    .cost_substitutions
+                    .push(crate::model::CostSubstitutionRule {
+                        scope: *scope,
+                        material_from: *material_from,
+                        material_to: *material_to,
+                        max_per_action: *max_per_action,
+                    }),
                 PassiveRule::FutureBuildingSite => player.future_building_site = true,
                 PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
                 PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
