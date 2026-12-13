@@ -208,6 +208,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::BeforeWorkerSpaceGain { .. }
         | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
         | CardEffect::BeforeWorkerSpaceBuildStable { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
@@ -1295,6 +1296,24 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::ExactPastureCount(n) => p.pastures.len() == usize::from(*n),
+        crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
+        crate::cards::CardRequirement::MinimumStables(min) => {
+            p.occupied_stables() >= usize::from(*min)
+        }
+        crate::cards::CardRequirement::HasImprovement(imp) => p.improvements.contains(imp),
+        crate::cards::CardRequirement::MinimumCardsInFront(min) => {
+            let occ_count = p
+                .played_cards
+                .iter()
+                .filter(|id| {
+                    ctx.card_set
+                        .definition(id)
+                        .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+                })
+                .count() as u32;
+            occ_count + crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
+        }
     };
 
     if !ok {

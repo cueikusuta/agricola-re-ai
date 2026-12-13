@@ -431,6 +431,10 @@ pub(super) fn effect_condition_holds(
                 && (0..crate::model::FARM_CELLS)
                     .any(|i| crate::engine::stable_site_available(player, i))
         }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

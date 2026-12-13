@@ -486,6 +486,55 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 receive_amount: 1,
             }],
         ),
+        // C047 園芸用熊手 (Garden Claw): minor improvement, cost 1 wood, 0 pts.
+        // Place 1 food on each remaining round space up to 3x planted fields;
+        // gain that food at the start of those rounds. Source: agricola.cloudfree.jp ?p=3042.
+        CardDefinition {
+            use_limit: None,
+            id: "C047".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::PerPlantedField { multiplier: 3 },
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C166 牛使い (Cattle Whisperer): 4-player occupation, no cost, 0 pts.
+        // Add 5 and 8 to the current round and place 1 cattle on each matching
+        // round space; gain them at the start of those rounds. Source: agricola.cloudfree.jp ?p=2923.
+        CardDefinition {
+            use_limit: None,
+            id: "C166".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![5, 8]),
+                    payloads: vec![crate::model::RoundSpacePayload::Animal {
+                        animal: Animal::Cattle,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
