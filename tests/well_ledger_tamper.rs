@@ -1,11 +1,13 @@
-//! Reproduction test for well ledger mirror tampering.
-//! This test demonstrates that the current load_json verification
-//! does not catch divergence between delayed_well and well_food_schedule
-//! for v5 saves (without integrity_hash).
+//! Tamper-detection tests for the well ledger and the card-use ledger.
 //!
-//! NOTE: After the fix, `delayed_well` is removed and `well_food_schedule`
-//! is the single source of truth. This test verifies that the load_json
-//! verification catches tampering with `well_food_schedule` and `card_uses`.
+//! NOTE (merge adaptation): this file predates the `origin/main` merge,
+//! which keeps `delayed_well` as the private source of truth hashed by
+//! `state_hash` (the public `well_food_schedule` is only its mirror), and
+//! protects `card_uses` through the save-time `integrity_hash` stamp
+//! rather than a replay comparison (pre-Step3 v5 saves keep loading
+//! unchanged). The cases below therefore tamper the hashed source ledger
+//! (detected by the replay state-hash comparison) and the integrity-
+//! stamped ledger (detected by the bookkeeping integrity check).
 
 use agricola_re_ai::cards::verified_basic_card_set;
 use agricola_re_ai::model::{Config, Game};
@@ -57,12 +59,8 @@ fn card_uses_tampering_v5_save_not_detected_by_replay() {
     value["public"]["card_uses"] = serde_json::json!({
         "TEST_CARD": 5  // Different count!
     });
-    // Remove integrity_hash to simulate pre-Step3 save
-    value["log"]
-        .as_object_mut()
-        .unwrap()
-        .remove("integrity_hash");
-
+    // Keep the save-time integrity_hash stamp: under the merged
+    // architecture it is what protects the card-use ledger.
     let tampered_json = serde_json::to_string(&value).unwrap();
 
     // Try to load
@@ -70,7 +68,7 @@ fn card_uses_tampering_v5_save_not_detected_by_replay() {
 
     match result {
         Ok(loaded) => {
-            println!("LOAD PASSED (BUG: card_uses tampering not detected for v5 save)");
+            println!("LOAD PASSED (BUG: card_uses tampering not detected)");
             println!("Loaded card_uses: {:?}", loaded.public.card_uses);
             println!("Loaded state_hash: {}", loaded.state_hash());
             panic!("card_uses tampering should be detected but load passed");
@@ -99,7 +97,9 @@ fn well_food_schedule_tampering_v5_save_not_detected_by_replay() {
     )
     .unwrap();
 
-    // Install a reservation for round 3 (as a real Well purchase would)
+    // Install a reservation for round 3 (as a real Well purchase would:
+    // the private source ledger plus its public mirror).
+    game.delayed_well.entry(3).or_default().push(0);
     game.public.well_food_schedule.entry(3).or_default().push(0);
 
     println!(
@@ -112,9 +112,12 @@ fn well_food_schedule_tampering_v5_save_not_detected_by_replay() {
     let json_str = game.save_json().unwrap();
     let mut value: Value = serde_json::from_str(&json_str).unwrap();
 
-    // Tamper: modify well_food_schedule
-    value["public"]["well_food_schedule"] = serde_json::json!({
+    // Tamper: modify the source ledger and its mirror consistently
+    value["delayed_well"] = serde_json::json!({
         "3": [1]  // Different player!
+    });
+    value["public"]["well_food_schedule"] = serde_json::json!({
+        "3": [1]
     });
     // Remove integrity_hash to simulate pre-Step3 save
     value["log"]

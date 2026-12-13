@@ -1,6 +1,7 @@
 //! E-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
+    CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 
@@ -190,6 +191,91 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             // post_play is left at PlayedArea: this card prints no pass-left
             // effect (scoring-only card).
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E050".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterWorkerAccumulationCountGain {
+                    matcher: AccumulationMatcher::Space(Space::Fishing),
+                    mode: AccumulationCountMode::Exact,
+                    tiers: vec![
+                        (0, vec![(Good::Food, 4)]),
+                        (1, vec![(Good::Food, 3)]),
+                        (2, vec![(Good::Food, 2)]),
+                        (3, vec![(Good::Food, 1)]),
+                    ],
+                    bonus_same_good: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E059".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGainPerMarketAnimal {
+                space: Space::DayLaborer,
+                market: Space::SheepMarket,
+                good: Good::Food,
+                amount: 1,
+                cap: 4,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E067".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerGainPerBakingImprovement {
+                space: Space::GrainSeeds,
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E116".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerOrdinalAccumulationGain {
+                    matcher: AccumulationMatcher::Livestock,
+                    tiers: vec![
+                        (None, vec![(Good::Wood, 1)]),
+                        (None, vec![(Good::Wood, 1)]),
+                        (None, vec![(Good::Wood, 2)]),
+                        (None, vec![(Good::Wood, 2)]),
+                        (None, vec![(Good::Wood, 3)]),
+                    ],
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E019 牛突き棒 (Cattle Prod): cost 1 wood, prerequisite 3 occupations,
@@ -614,17 +700,17 @@ mod verified_band_e_tests {
         p.supply.clay = 2;
         p.supply.stone = 2;
         p.supply.food = 0;
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 1, 0));
         p.farm[2].tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 1,
         };
-        assert!(!can_play(&set, card, &p, 0));
+        assert!(!can_play(&set, card, &p, 1, 0));
         p.farm[3].tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 1,
         };
-        assert!(can_play(&set, card, &p, 0));
+        assert!(can_play(&set, card, &p, 1, 0));
 
         // Harvest start: 4 food each harvest, with or without fields.
         let mut cards = CardState::default();

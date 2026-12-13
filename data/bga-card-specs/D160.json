@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 語彙・基盤不足 — 他プレイヤーの「1人目の人物」による家族を増やすアクション使用トリガー（other_player_first_worker_family_growth）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D160-other-player-family-growth"
@@ -52,6 +58,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Trigger on other player's first-person Family Growth action. Gain 1 grain. Exact action identification unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーがそのラウンドの1人目の人物で「家族を増やす」アクションを使用したとき、所有者は小麦1を得る。残課題は配置順付き他プレイヤートリガーの基盤不足のみ。"
   }
 }

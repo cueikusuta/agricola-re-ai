@@ -36,7 +36,7 @@
         "adults": 2
       },
       "action": {
-        "end_game_scoring": true
+        "end_scoring": true
       },
       "expected": {
         "printed_points": 2

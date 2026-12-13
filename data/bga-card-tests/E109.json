@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "card_id": "E109",
+  "cases": [
+    {
+      "id": "E109-reed-to-food",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "owner_reed": 1
+      },
+      "action": {
+        "trigger": "harvest"
+      },
+      "expected": {
+        "owner_reed_delta": -1,
+        "owner_food_delta": 2
+      },
+      "notes": "Each harvest, the card may exchange 1 reed for 2 food."
+    },
+    {
+      "id": "E109-no-reed-no-conversion",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "owner_reed": 0
+      },
+      "action": {
+        "trigger": "harvest"
+      },
+      "expected": {
+        "owner_reed_delta": 0,
+        "owner_food_delta": 0
+      },
+      "notes": "Without reed in the supply, no conversion happens."
+    },
+    {
+      "id": "E109-basketry-via-minor-action",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "owner_reed": 1,
+        "owner_stone": 1
+      },
+      "action": {
+        "trigger": "minor_improvement_action",
+        "improvement": "basketry"
+      },
+      "expected": {
+        "built_improvement": "basketry",
+        "owner_reed_delta": -1,
+        "owner_stone_delta": -1
+      },
+      "notes": "Basketry may be built on a Minor Improvement action for 1 reed and 1 stone."
+    }
+  ]
+}

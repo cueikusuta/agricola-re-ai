@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C124 entry; effect semantics confirmed"
       }
     ]
   },
@@ -243,9 +249,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact mapping of harvest number to food cost (2/2/3/3/4/1)",
-      "effects: whether this is usable once per harvest or once per game per harvest",
-      "effects: timing within Breeding Phase relative to other effects"
+      "effects: harvest breeding-phase trigger and harvest-ordinal cost table (2/2/3/3/4/1 food for 2 stone in harvests 1-6, once per harvest) lack vocabulary in docs/bga-card-effect-vocabulary.md (rule semantics confirmed in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C124-normal",
@@ -253,9 +257,9 @@
       "C124-harvest-3",
       "C124-harvest-6"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "During each harvest's Breeding Phase (1-6), may pay food (2/2/3/3/4/1 respectively) to gain 1 stone. Usable once per harvest."
+    "notes": "Confirmed via Compendium v4.1: once per harvest breeding phase (1st-6th), buy exactly 2 stone for 2/2/3/3/4/1 food. Kept needs_resolution due to missing breeding-phase trigger and harvest-ordinal vocabulary."
   }
 }

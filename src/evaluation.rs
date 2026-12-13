@@ -425,7 +425,7 @@ fn project_play_card(
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
-    crate::cards::play(&set, &mut hand, player, id, kind, fee).ok()?;
+    crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
     Some(())
 }
 
@@ -473,7 +473,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 fee,
             )?;
         }
-        (Space::MeetingPlace | Space::MajorImprovement, Detail::PlayMinor { card_id }) => {
+        (
+            Space::MeetingPlace | Space::MajorImprovement,
+            Detail::PlayMinor { card_id } | Detail::PlayMinorRoundSpaceOrder { card_id, .. },
+        ) => {
             project_play_card(
                 obs,
                 &mut p,

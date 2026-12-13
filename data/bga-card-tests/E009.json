@@ -87,7 +87,7 @@
         "wood_delta": -2,
         "clay_delta": -3,
         "stone_delta": -2,
-        "wild_boar_delta": 1,
+        "boar_delta": 1,
         "cattle_delta": 1
       }
     },

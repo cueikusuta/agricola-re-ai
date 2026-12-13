@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -105,8 +111,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.steps[1]: 'あなたが現在持っていない種類の建築資材1つ' needs a predicate for building-resource types the owner currently holds none of (no precedent)",
-      "effects.0.steps[0]: whether the food moved onto the card comes from the owner's supply or the general supply is not stated by the source"
+      "effects: 語彙・基盤不足 — 所有者の個人ストックからカード上への食料保管移動（move_food_supply_to_card）および引き出し機構が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E162-move",
@@ -117,6 +122,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Round start: move 1 food onto the card or discard 1 food from it; doing either grants 1 building resource of a type not currently held. Status: needs_resolution due to the missing-type selection and the food source ambiguity. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "解釈確定（Compendium v4.1）: カード上に移す食料は所有者の個人ストックから移動する。残課題はカード上食料保管基盤不足のみ。"
   }
 }

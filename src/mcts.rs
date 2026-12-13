@@ -300,6 +300,7 @@ pub fn sample_game(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<Game> {
         obs.public.clone(),
         deck,
         rng_streams,
+        obs.public.well_food_schedule.clone(),
         card_set,
         cards,
         None,                   // pending
@@ -1213,8 +1214,11 @@ mod tests {
         // verified_passive_cards — they enter the two-player preset for all
         // player counts (51 -> 55 total); digest re-measured on the merge
         // tree.
+        // Updated (PR #671 merge): A040/B030/B038/B100 joined the two-player
+        // verified preset via new_mechanism_card_definitions (55 -> 59 total);
+        // digest re-measured on the merge tree.
         assert_eq!(
-            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
+            digest, "d0863f6cb1cbf7ac0e0b008a3e7509743e8a2cacd00421c547d02914553f5f72",
             "sample_game distribution changed — update this test only if intentional"
         );
     }
@@ -1708,6 +1712,7 @@ mod tests {
         .unwrap();
 
         // Set up well reservation for round 2.
+        game.delayed_well.entry(2).or_default().push(0);
         game.public.well_food_schedule.entry(2).or_default().push(0);
 
         // Set up some card_uses (simulating a card was used this round).
@@ -1765,6 +1770,7 @@ mod tests {
         )
         .unwrap();
         // Install a well reservation for round 2 (single source of truth).
+        game.delayed_well.entry(2).or_default().push(1);
         game.public.well_food_schedule.entry(2).or_default().push(1);
 
         game.start_round().expect("start_round must succeed");

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,8 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects",
-      "play.prerequisites"
+      "effects: 語彙・基盤不足 — プレイ時にカード上へ小麦3・食料3を保管し、資材市場（Resource Market）使用ごとにカード上から小麦1・食料1を獲得する保管トークン基盤が未定義"
     ],
     "test_case_ids": [
       "D156-initial-setup",
@@ -54,6 +59,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Initial placement of 3 grain + 3 food on card. Gain 1 grain + 1 food per Building Materials use. Prerequisite 'Building Materials' action space usage unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "解釈確定（Compendium v4.1）: プレイ時にカード上に小麦3・食料3を置き、資材市場を使用するたびカード上から小麦1・食料1を取る（前提条件なし）。残課題はカード上トークン保管基盤不足のみ。"
   }
 }

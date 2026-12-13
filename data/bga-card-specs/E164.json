@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -72,7 +78,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0: the card triggers on '畑を耕すたびに' (each time you plow), while after_field_gained fires for all field gains including non-plow gains (A105 notes 'Covers all ways of gaining new field tiles'); whether field tiles gained without plowing (e.g., A019 take_field_from_round_space) should trigger the effect is not stated by the source"
+      "effects: 語彙・基盤不足 — 耕作（plow）による畑タイル獲得のみに限定したトリガー（after_plow_field_only、非耕作の畑獲得は除外）の区別が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E164-one",
@@ -82,6 +88,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Plowing: 1 sheep per field tile plowed; after_field_gained covers gained/plowed fields per the vocabulary, and fields_gained_this_event is the A105 count source. Status: needs_resolution due to the plow-vs-gain scope ambiguity. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "解釈確定（Compendium v4.1）: 畑を1枚以上「耕す（plow）」たびにのみ発動し、耕作以外の手段での畑獲得には発動しない。残課題は耕作限定トリガーの語彙不足のみ。"
   }
 }

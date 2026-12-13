@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -85,9 +91,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact list of 'non-accumulating' action spaces in rounds 1-9",
-      "effects: whether this applies once per round or per action space use",
-      "effects: whether '日雇い労働者' is the Day Laborer space"
+      "effects: 語彙・基盤不足 — 日雇い労働者に自分の人物がある条件で、R1〜9の既占有非累積スペースを使用許可するルール上書き（allow_occupied_non_accum_r1_9）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E129-normal"
@@ -95,6 +99,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "If person on Day Laborer: in rounds 1-9, may use any non-accumulating action space even if occupied. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: 日雇い労働者に自分の人物を置いている間、ラウンド1〜9の非累積アクションスペースが他者に占有されていても使用できる。残課題は配置ルール上書き基盤不足のみ。"
   }
 }
