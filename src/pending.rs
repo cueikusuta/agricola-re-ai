@@ -348,6 +348,14 @@ pub enum PendingKind {
         source_card: String,
         cost: Vec<(Good, u32)>,
     },
+    /// Reusable `operation: spend_resource` decision: the owner may choose one
+    /// of the pre-evaluated affordable `options` (by index) or decline (`None`
+    /// when `optional == true`).
+    SpendResource {
+        source_card: String,
+        options: Vec<crate::cards::ResolvedSpendOption>,
+        optional: bool,
+    },
 }
 
 /// A single gain option.
@@ -470,6 +478,11 @@ pub enum PendingResolution {
     AfterRoomConstructionFamilyGrowth {
         take: bool,
     },
+    /// Resolution for [`PendingKind::SpendResource`]: `Some(i)` executes
+    /// `options[i]`; `None` declines when `optional == true`.
+    SpendResource {
+        option_index: Option<usize>,
+    },
 }
 
 impl PendingKind {
@@ -539,6 +552,22 @@ impl PendingKind {
             }
             Self::AfterRoomConstructionFamilyGrowth { .. } => {
                 Some(PendingResolution::AfterRoomConstructionFamilyGrowth { take: false })
+            }
+            // Optional spend_resource defaults to decline on the one-shot
+            // headless path so MCTS/headless simulations never spend resources
+            // unexpectedly or stall; mandatory spend takes option 0.
+            Self::SpendResource {
+                options, optional, ..
+            } => {
+                if *optional {
+                    Some(PendingResolution::SpendResource { option_index: None })
+                } else if !options.is_empty() {
+                    Some(PendingResolution::SpendResource {
+                        option_index: Some(0),
+                    })
+                } else {
+                    None
+                }
             }
             _ => None,
         }
@@ -702,6 +731,17 @@ impl PendingDecision {
                     }
                 }
             }
+            (
+                PendingKind::SpendResource {
+                    options, optional, ..
+                },
+                PendingResolution::SpendResource { option_index },
+            ) => match option_index {
+                None if *optional => Ok(()),
+                None => Err("cannot decline mandatory spend_resource decision".into()),
+                Some(i) if *i < options.len() => Ok(()),
+                Some(_) => Err("invalid spend_resource option index".into()),
+            },
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites },

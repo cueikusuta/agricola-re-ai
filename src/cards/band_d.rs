@@ -2,7 +2,8 @@
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, HomeCondition,
-    HomeCountKind, HomeStage, PassiveRule, ScoreBonusRule,
+    HomeCountKind, HomeStage, PassiveRule, ResourceAmount, ScoreBonusRule, SpendResourceOption,
+    SpendResourceTrigger,
 };
 use crate::model::{Animal, CostSubstitutionScope, Good, Space};
 
@@ -663,6 +664,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D108 石工 (Stone Carver): once per harvest feeding phase, you may
+        // spend 1 stone to gain 3 food.
+        card(
+            "D108",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::SpendResource {
+                trigger: SpendResourceTrigger::HarvestFeeding,
+                options: vec![SpendResourceOption {
+                    costs: vec![(Good::Stone, ResourceAmount::Fixed(1))],
+                    gain_goods: vec![(Good::Food, ResourceAmount::Fixed(3))],
+                    gain_animal: None,
+                    gain_points: 0,
+                }],
+                optional: true,
+            }],
+        ),
     ]
 }
 

@@ -27,6 +27,8 @@ mod counter_cards;
 #[cfg(test)]
 mod place_on_round_spaces_tests;
 mod presets;
+#[cfg(test)]
+mod spend_resource_tests;
 
 pub use after_worker_space::*;
 pub use animal_holding::*;
@@ -1751,6 +1753,21 @@ pub enum CardEffect {
         targets: RoundSpaceTargets,
         payloads: Vec<RoundSpacePayload>,
     },
+    /// Reusable `operation: spend_resource` foundation: at `trigger`, the owner
+    /// may (when `optional == true`) choose one affordable option from `options`
+    /// to spend its `costs` and receive its `gain_goods`, `gain_animal`, and/or
+    /// `gain_points`.
+    ///
+    /// - Work-phase triggers (`AfterWorkerSpaces`, `AfterBakeBread`) pause with
+    ///   [`crate::pending::PendingKind::SpendResource`] when at least one option
+    ///   is affordable.
+    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`)
+    ///   are executed plan-driven via `FeedingPlan::spend_choices`.
+    SpendResource {
+        trigger: SpendResourceTrigger,
+        options: Vec<SpendResourceOption>,
+        optional: bool,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1891,6 +1908,132 @@ pub struct MultiRoomBuildDiscount {
     pub wood_discount: u32,
     pub clay_discount: u32,
     pub stone_discount: u32,
+}
+
+
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+/// How a spend-resource cost or reward quantity is evaluated at trigger time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceAmount {
+    /// Fixed constant quantity (e.g. 1 wood, 2 food).
+    Fixed(u32),
+    /// `per_person * player.family` (e.g. A138: 1 food per person).
+    PerPerson(u32),
+    /// `base.saturating_sub(player.pastures.len() as u32)` (e.g. A166: max(0, 4 - pastures)).
+    BaseMinusPastures(u32),
+}
+
+impl ResourceAmount {
+    pub fn evaluate(&self, player: &Player) -> u32 {
+        match self {
+            Self::Fixed(n) => *n,
+            Self::PerPerson(per) => per.saturating_mul(u32::from(player.family)),
+            Self::BaseMinusPastures(base) => base.saturating_sub(player.pastures.len() as u32),
+        }
+    }
+
+    pub fn max_static_hint(&self) -> u32 {
+        match self {
+            Self::Fixed(n) | Self::PerPerson(n) | Self::BaseMinusPastures(n) => *n,
+        }
+    }
+}
+
+/// Trigger site for [`CardEffect::SpendResource`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SpendResourceTrigger {
+    /// After the owner places a worker on any of `spaces`.
+    /// When `match_market_animal` is true (A147), the option's `gain_animal`
+    /// species is overridden at trigger time to match the used animal market.
+    AfterWorkerSpaces {
+        spaces: Vec<Space>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        match_market_animal: bool,
+    },
+    /// After the owner takes a Bake Bread action (e.g. A030).
+    AfterBakeBread,
+    /// Immediately before each harvest, before the field phase (e.g. A166).
+    HarvestStart,
+    /// During each harvest's field phase (e.g. C098).
+    HarvestFieldPhase,
+    /// During each harvest's feeding phase, before feeding (e.g. D108).
+    HarvestFeeding,
+}
+
+/// One declarative spend-resource option on [`CardEffect::SpendResource`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpendResourceOption {
+    pub costs: Vec<(Good, ResourceAmount)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_goods: Vec<(Good, ResourceAmount)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain_animal: Option<(Animal, u32)>,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub gain_points: i32,
+}
+
+/// Concrete evaluated spend-resource option carried inside
+/// [`crate::pending::PendingKind::SpendResource`] and applied atomically.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedSpendOption {
+    pub costs: Vec<(Good, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_goods: Vec<(Good, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain_animal: Option<(Animal, u32)>,
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub gain_points: i32,
+}
+
+impl SpendResourceOption {
+    pub fn resolve(&self, player: &Player, market_animal: Option<Animal>) -> ResolvedSpendOption {
+        let costs = self
+            .costs
+            .iter()
+            .map(|(g, amt)| (*g, amt.evaluate(player)))
+            .filter(|(_, amt)| *amt > 0)
+            .collect();
+        let gain_goods = self
+            .gain_goods
+            .iter()
+            .map(|(g, amt)| (*g, amt.evaluate(player)))
+            .filter(|(_, amt)| *amt > 0)
+            .collect();
+        let gain_animal = self
+            .gain_animal
+            .map(|(default_animal, count)| (market_animal.unwrap_or(default_animal), count));
+        ResolvedSpendOption {
+            costs,
+            gain_goods,
+            gain_animal,
+            gain_points: self.gain_points,
+        }
+    }
+}
+
+impl ResolvedSpendOption {
+    pub fn is_affordable(&self, player: &Player) -> bool {
+        let mut needed: std::collections::BTreeMap<Good, u32> = std::collections::BTreeMap::new();
+        for &(good, amount) in &self.costs {
+            *needed.entry(good).or_insert(0) = needed
+                .get(&good)
+                .copied()
+                .unwrap_or(0)
+                .saturating_add(amount);
+        }
+        needed
+            .into_iter()
+            .all(|(good, amount)| player.supply.get(good) >= amount)
+    }
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -2472,6 +2615,7 @@ impl CardEffect {
             CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                 "after_worker_space_place_on_round_spaces"
             }
+            CardEffect::SpendResource { .. } => "spend_resource",
         }
     }
 }
@@ -2811,6 +2955,12 @@ pub enum CardRequirement {
     /// At least `n` cards in front of the player (occupations + major/minor
     /// improvements, e.g. E041 泥水: 5枚, D047 教会墓地: 10枚).
     MinimumCardsInFront(u8),
+    /// A030 パン焼き天板 (Baking Sheet): exact number of fields currently sown
+    /// with `crop` (e.g. `grain_field_count == 0` -> no grain fields).
+    ExactCropFields {
+        crop: Crop,
+        count: u8,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3384,6 +3534,21 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        CardEffect::SpendResource { options, .. } => options
+                            .iter()
+                            .map(|opt| {
+                                let g = opt
+                                    .gain_goods
+                                    .iter()
+                                    .map(|(_, amt)| amt.max_static_hint())
+                                    .max()
+                                    .unwrap_or(0);
+                                let a = opt.gain_animal.map(|(_, n)| n).unwrap_or(0);
+                                let p = u32::try_from(opt.gain_points.max(0)).unwrap_or(0);
+                                g.max(a).max(p).max(1)
+                            })
+                            .max()
+                            .unwrap_or(1),
                     };
                     amount == 0 || amount > 30
                 })
@@ -4057,6 +4222,22 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
+            CardRequirement::ExactCropFields { crop, count } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(
+                            cell.tile,
+                            Tile::Field {
+                                crop: Some(found),
+                                remaining: 1..,
+                            } if found == *crop
+                        )
+                    })
+                    .count()
+                    == usize::from(*count)
+            }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,

@@ -176,6 +176,17 @@ impl Session {
                 "reed_discount_per_room": reed_discount_per_room,
                 "trigger_space": trigger_space,
             }),
+            PendingKind::SpendResource {
+                source_card,
+                options,
+                optional,
+            } => json!({
+                "type": "spend_resource",
+                "player": pending.player,
+                "source_card": source_card,
+                "options": options,
+                "optional": optional,
+            }),
             _ => json!({"type": "unsupported"}),
         });
         let harvest = match &self.pending {
@@ -759,6 +770,16 @@ impl Session {
                 )
                 .map_err(|e| format!("invalid room-site sequence: {e}"))?;
                 PendingResolution::BuildRooms { sites }
+            }
+            PendingKind::SpendResource { .. } => {
+                let option_index: Option<usize> = match input.get("option_index") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(
+                        serde_json::from_value(v.clone())
+                            .map_err(|e| format!("invalid spend_resource option_index: {e}"))?,
+                    ),
+                };
+                PendingResolution::SpendResource { option_index }
             }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())

@@ -5,7 +5,7 @@ use crate::cards::{CardDefinition, CardEffect};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -89,6 +89,11 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
+    /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
+    /// maps `card_id -> chosen option index`. Omitted entries decline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spend_choices: BTreeMap<String, usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +109,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            spend_choices: BTreeMap::new(),
         }
     }
 }
@@ -281,6 +287,16 @@ impl Game {
         // field grain was secured (the supply half is settled there).
         // For indivisible exchange: if supply grain is unavailable at feeding
         // time, the field grain is restored (spec: both or neither).
+        // Reusable harvest-start SpendResource cards (e.g. A166 Haydryer) run
+        // immediately before the harvest begins (before field phase).
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                feeding,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestStart,
+            )?;
+        }
         let mut c063_field_cell = vec![None; self.public.players.len()];
         if self.card_set.enabled() {
             for (id, plan) in feeding.iter().enumerate() {
@@ -324,6 +340,15 @@ impl Game {
             }
         }
         self.harvest_fields()?;
+        // Reusable harvest-field-phase SpendResource cards (e.g. C098 Cube Cutter).
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                feeding,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestFieldPhase,
+            )?;
+        }
         // A118 樹木庭師: plan-driven optional exchanges, run after the field
         // dispatcher granted the printed fixed wood. The plan count is
         // validated (<= 2) and bounded by the food actually available.
@@ -352,6 +377,16 @@ impl Game {
             &c063_field_cell,
             &self.card_set.definitions,
         )?;
+        // Reusable harvest-feeding SpendResource cards (e.g. D108 Stone Carver),
+        // executed before feeding so converted food can feed the family.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                feeding,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestFeeding,
+            )?;
+        }
         self.feed_after_fields(feeding)?;
         for (player, plan) in self.public.players.iter_mut().zip(breeding) {
             plan.apply(player)?;
@@ -758,6 +793,59 @@ fn execute_harvest_feeding_exchanges(
                 && place_one_animal(player, animal)
             {
                 player.supply.vegetable -= 1;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Execute plan-driven [`CardEffect::SpendResource`] choices matching `trigger`
+/// for each player. Best-effort on unaffordable/unowned choices (matches the
+/// sibling `execute_harvest_feeding_exchanges` contract).
+fn execute_harvest_spend_resources(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &crate::cards::CardSet,
+    trigger: crate::cards::SpendResourceTrigger,
+) -> Result<()> {
+    let card_effects: std::collections::HashMap<&str, &Vec<CardEffect>> = card_set
+        .definitions
+        .iter()
+        .map(|c| (c.id.as_str(), &c.effects))
+        .collect();
+
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        if plan.spend_choices.is_empty() {
+            continue;
+        }
+        let played = player.played_cards.clone();
+        for cid in &played {
+            let Some(&option_idx) = plan.spend_choices.get(cid.as_str()) else {
+                continue;
+            };
+            let Some(effects) = card_effects.get(cid.as_str()) else {
+                continue;
+            };
+            for effect in effects.iter() {
+                if let CardEffect::SpendResource {
+                    trigger: effect_trigger,
+                    options,
+                    ..
+                } = effect
+                {
+                    if *effect_trigger != trigger {
+                        continue;
+                    }
+                    let Some(option) = options.get(option_idx) else {
+                        continue;
+                    };
+                    let resolved = option.resolve(player, None);
+                    if resolved.is_affordable(player) {
+                        crate::card_events::apply_resolved_spend_option(
+                            player, &resolved, card_set,
+                        )?;
+                    }
+                }
             }
         }
     }

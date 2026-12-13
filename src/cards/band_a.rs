@@ -2,9 +2,10 @@
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, HomeCondition, HomeCountKind,
-    HomeStage, PassiveRule, RenovateCost, ScoreBonusRule,
+    HomeStage, PassiveRule, RenovateCost, ResourceAmount, ScoreBonusRule, SpendResourceOption,
+    SpendResourceTrigger,
 };
-use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
+use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -1073,6 +1074,163 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     }],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A030 パン焼き天板 (Baking Sheet): prerequisite no grain fields;
+        // each time you take a Bake Bread action, you may exchange 1 grain
+        // for 2 food and 1 bonus point.
+        CardDefinition {
+            use_limit: None,
+            id: "A030".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactCropFields {
+                        crop: Crop::Grain,
+                        count: 0,
+                    },
+                },
+                CardEffect::SpendResource {
+                    trigger: SpendResourceTrigger::AfterBakeBread,
+                    options: vec![SpendResourceOption {
+                        costs: vec![(Good::Grain, ResourceAmount::Fixed(1))],
+                        gain_goods: vec![(Good::Food, ResourceAmount::Fixed(2))],
+                        gain_animal: None,
+                        gain_points: 1,
+                    }],
+                    optional: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A138 もり打ち (Harpooner, 3+ players): each time you use Fishing,
+        // you may pay 1 wood to gain 1 reed and 1 food per person.
+        CardDefinition {
+            use_limit: None,
+            id: "A138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::SpendResource {
+                    trigger: SpendResourceTrigger::AfterWorkerSpaces {
+                        spaces: vec![Space::Fishing],
+                        match_market_animal: false,
+                    },
+                    options: vec![SpendResourceOption {
+                        costs: vec![(Good::Wood, ResourceAmount::Fixed(1))],
+                        gain_goods: vec![
+                            (Good::Food, ResourceAmount::PerPerson(1)),
+                            (Good::Reed, ResourceAmount::Fixed(1)),
+                        ],
+                        gain_animal: None,
+                        gain_points: 0,
+                    }],
+                    optional: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A147 家畜追い (Animal Dealer, 3+ players): each time you use Sheep,
+        // Pig, or Cattle Market, you may pay 1 food to gain 1 additional animal
+        // of the same type.
+        CardDefinition {
+            use_limit: None,
+            id: "A147".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::SpendResource {
+                    trigger: SpendResourceTrigger::AfterWorkerSpaces {
+                        spaces: vec![Space::SheepMarket, Space::PigMarket, Space::CattleMarket],
+                        match_market_animal: true,
+                    },
+                    options: vec![SpendResourceOption {
+                        costs: vec![(Good::Food, ResourceAmount::Fixed(1))],
+                        gain_goods: vec![],
+                        gain_animal: Some((Animal::Sheep, 1)),
+                        gain_points: 0,
+                    }],
+                    optional: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A166 草干し (Haydryer, 4 players): immediately before each harvest,
+        // you may pay max(0, 4 - pasture count) food to buy 1 cattle.
+        CardDefinition {
+            use_limit: None,
+            id: "A166".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::SpendResource {
+                    trigger: SpendResourceTrigger::HarvestStart,
+                    options: vec![SpendResourceOption {
+                        costs: vec![(Good::Food, ResourceAmount::BaseMinusPastures(4))],
+                        gain_goods: vec![],
+                        gain_animal: Some((Animal::Cattle, 1)),
+                        gain_points: 0,
+                    }],
+                    optional: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A168 動物訓練士 (Animal Teacher, 4 players): each time you use
+        // Lessons (or Extra Lessons), you may pay 0/1/2 food to buy 1
+        // sheep/boar/cattle.
+        CardDefinition {
+            use_limit: None,
+            id: "A168".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::SpendResource {
+                    trigger: SpendResourceTrigger::AfterWorkerSpaces {
+                        spaces: vec![Space::Lessons, Space::ExtraLessons],
+                        match_market_animal: false,
+                    },
+                    options: vec![
+                        SpendResourceOption {
+                            costs: vec![],
+                            gain_goods: vec![],
+                            gain_animal: Some((Animal::Sheep, 1)),
+                            gain_points: 0,
+                        },
+                        SpendResourceOption {
+                            costs: vec![(Good::Food, ResourceAmount::Fixed(1))],
+                            gain_goods: vec![],
+                            gain_animal: Some((Animal::Boar, 1)),
+                            gain_points: 0,
+                        },
+                        SpendResourceOption {
+                            costs: vec![(Good::Food, ResourceAmount::Fixed(2))],
+                            gain_goods: vec![],
+                            gain_animal: Some((Animal::Cattle, 1)),
+                            gain_points: 0,
+                        },
+                    ],
+                    optional: true,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
