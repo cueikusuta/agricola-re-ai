@@ -213,6 +213,9 @@ pub enum EventKind {
     /// does anything. Appended at the enum tail for the same serde
     /// stability reason as `WorkPhaseEnd`.
     RoundEnd,
+    /// Immediately before the acting player executes a Bake Bread action. Site
+    /// for `before_bake_bread` effects. Appended at the enum tail.
+    BeforeBakeBread,
 }
 
 impl EventKind {
@@ -230,6 +233,7 @@ impl EventKind {
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
             EventKind::WorkPhaseStart,
+            EventKind::BeforeBakeBread,
         ]
     }
 }
@@ -596,6 +600,10 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
+                crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
+                | crate::cards::CardEffect::BeforeBakeOptionalExchange { .. } => {
+                    EventKind::BeforeBakeBread
+                }
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
@@ -807,6 +815,14 @@ impl CardRegistryBuilder {
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                            amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                            gain_amount,
+                            ..
+                        } => *gain_amount,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the
