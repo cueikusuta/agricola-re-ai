@@ -17,24 +17,23 @@ fn make_card(
 ) -> CardDefinition {
     CardDefinition {
         id: id.to_owned(),
-        name: id.to_owned(),
         kind,
         cost: vec![],
         points: 0,
-        prerequisite: None,
         effects,
         post_play,
-        min_players: 1,
-        deck: "test".to_owned(),
+        use_limit: None,
     }
 }
 
 fn game_with_cards(seed: u64, players: usize, defs: Vec<CardDefinition>) -> Game {
-    let mut card_set = CardSet::default();
-    card_set.definitions = defs;
-    let mut config = Config::new(seed, players);
-    config.cards = Some(card_set);
-    Game::new(config).expect("create game with custom card set")
+    let card_set = CardSet { definitions: defs };
+    let config = Config {
+        players,
+        seed,
+        additional_action_space_enabled: false,
+    };
+    Game::with_cards(config, card_set).expect("create game with custom card set")
 }
 
 fn advance_to_next_round(game: &mut Game) {
@@ -85,7 +84,7 @@ fn advance_to_next_round(game: &mut Game) {
 fn ledger_driven_auto_collection_works_after_pass_left_and_isolates_owners() {
     let card = make_card(
         "T_PASS_LEFT",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::OnPlayPlaceOnRoundSpacesSpec {
             spec: RoundSpacePlacementSpec {
                 targets: RoundSpaceTargets::Offsets(vec![1, 2]),
@@ -182,7 +181,7 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
     // B046-style PerRound: R+1..4 food 1, R+5 stone 1. Played in R11 -> R12..14 food 1, stone discarded.
     let per_round_card = make_card(
         "T_PER_ROUND",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::OnPlayPlaceOnRoundSpacesSpec {
             spec: RoundSpacePlacementSpec {
                 targets: RoundSpaceTargets::Offsets(vec![1, 2, 3, 4, 5]),
@@ -218,7 +217,7 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
     // E120-style Alternating: wood / clay for 6 rounds. Played in R11 -> R12=wood, R13=clay, R14=wood.
     let alternating_card = make_card(
         "T_ALTERNATING",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::OnPlayPlaceOnRoundSpacesSpec {
             spec: RoundSpacePlacementSpec {
                 targets: RoundSpaceTargets::Offsets(vec![1, 2, 3, 4, 5, 6]),
@@ -267,7 +266,7 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
     // Play alternating card in R11 via MajorImprovement (minor play)
     game.public.players[0].round_space_deliveries.clear();
     game.public.used.clear();
-    game.public.turn = 0;
+    game.public.active_player = 0;
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -306,7 +305,7 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
     game.public.players[0].played_cards.clear();
     game.cards.hands[0].push("T_PER_ROUND".to_owned());
     game.public.used.clear();
-    game.public.turn = 0;
+    game.public.active_player = 0;
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -348,7 +347,7 @@ fn bundle_pattern_places_multiple_goods_on_same_round_and_collects_all() {
     // E119-style Bundle: place 4 wood AND 4 clay on R9.
     let bundle_card = make_card(
         "T_BUNDLE",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::OnPlayPlaceOnRoundSpacesSpec {
             spec: RoundSpacePlacementSpec {
                 targets: RoundSpaceTargets::Absolute(vec![2]),
@@ -412,9 +411,9 @@ fn dynamic_next_n_resolves_wood_sheep_sown_and_fences_built_delta() {
         crop: Some(Crop::Vegetable),
         remaining: 2,
     };
-    curr.fences.insert(10);
-    curr.fences.insert(11);
-    curr.fences.insert(12);
+    curr.fences.insert((0, 1));
+    curr.fences.insert((1, 2));
+    curr.fences.insert((2, 3));
 
     assert_eq!(
         RoundSpaceTargets::DynamicNextN(RoundCountSource::WoodInStock).resolve(12, &curr),
@@ -503,7 +502,7 @@ fn after_worker_multi_use_stacking_mixes_goods_and_animals_across_rounds() {
     assert_eq!(game.public.round, 2);
 
     // Round 2: player 0 uses DayLaborer again -> R3 gets 2nd food 1, R4 gets food 1 stacked with boar 1, R5 gets boar 1.
-    if game.public.turn != 0 {
+    if game.public.active_player != 0 {
         game.apply(Action {
             space: Space::Forest,
             detail: Detail::None,
@@ -543,7 +542,7 @@ fn after_good_gain_same_round_multi_fire_stacks_on_next_round() {
     // E047-style: each time owner gains >=1 wood from an action space, place 1 food on R+1.
     let sap_collector = make_card(
         "T_SAP",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::AfterGoodGainPlaceOnRoundSpaces {
             good: Good::Wood,
             min_amount: 1,
@@ -606,7 +605,7 @@ fn after_good_gain_same_round_multi_fire_stacks_on_next_round() {
 fn buy_payload_action_accept_reject_insufficient_and_decline() {
     let greenhouse = make_card(
         "T_GREENHOUSE",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::OnPlayPlaceOnRoundSpacesSpec {
             spec: RoundSpacePlacementSpec {
                 targets: RoundSpaceTargets::Offsets(vec![1, 2]),
@@ -712,7 +711,7 @@ fn buy_payload_action_accept_reject_insufficient_and_decline() {
 fn save_load_replay_verifies_automatic_round_space_deliveries() {
     let card = make_card(
         "T_AUTO_REPLAY",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::OnPlayPlaceOnRoundSpacesSpec {
             spec: RoundSpacePlacementSpec {
                 targets: RoundSpaceTargets::Offsets(vec![2]),
@@ -834,7 +833,7 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
     // 2nd renovation: Clay -> Stone in R6.
     game.public.round = 6;
     game.public.used.clear();
-    game.public.turn = 0;
+    game.public.active_player = 0;
     game.apply(Action {
         space: Space::HouseRedevelopment,
         detail: Detail::None,
@@ -861,7 +860,7 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
 fn after_build_major_improvement_places_on_round_spaces() {
     let card = make_card(
         "T_AFTER_MAJOR",
-        CardKind::Minor,
+        CardKind::MinorImprovement,
         vec![CardEffect::AfterBuildPlaceOnRoundSpaces {
             kind: RoundSpaceBuildTrigger::MajorImprovement,
             spec: RoundSpacePlacementSpec {
