@@ -2221,6 +2221,17 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::OnPlayPlaceOnRoundSpacesSpec { .. } => "on_play_place_on_round_spaces_spec",
+            CardEffect::AfterWorkerPlaceOnRoundSpaces { .. } => {
+                "after_worker_place_on_round_spaces"
+            }
+            CardEffect::AfterRenovationPlaceOnRoundSpacesSpec { .. } => {
+                "after_renovation_place_on_round_spaces_spec"
+            }
+            CardEffect::AfterGoodGainPlaceOnRoundSpaces { .. } => {
+                "after_good_gain_place_on_round_spaces"
+            }
+            CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => "after_build_place_on_round_spaces",
         }
     }
 }
@@ -3061,7 +3072,12 @@ impl CardSet {
                         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
-                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::OnPlayPlaceOnRoundSpacesSpec { .. }
+                        | CardEffect::AfterWorkerPlaceOnRoundSpaces { .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesSpec { .. }
+                        | CardEffect::AfterGoodGainPlaceOnRoundSpaces { .. }
+                        | CardEffect::AfterBuildPlaceOnRoundSpaces { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
