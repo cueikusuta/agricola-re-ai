@@ -464,7 +464,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
-<<<<<<< HEAD
         // D047 教会墓地 (Churchyard): minor improvement, cost 1 stone + 1 reed,
         // prereq 10 cards in front (occupations + improvements), 1 pt. Place 2
         // food on each remaining round space; gain at those round starts.

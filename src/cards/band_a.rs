@@ -868,7 +868,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-<<<<<<< HEAD
         // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, prereq
         // exactly 1 pasture, 0 points. Each time you use Sheep Market, place 1
         // food on each of the next 2 round spaces and collect it at the start
