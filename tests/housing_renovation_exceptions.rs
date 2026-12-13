@@ -240,10 +240,11 @@ fn forbid_renovation_still_allows_building_rooms() {
         game.legal_spaces().contains(&Space::FarmExpansion),
         "building rooms must remain legal when renovation is forbidden"
     );
+    let room_cell = game.detail_hints(Space::FarmExpansion).room_cells[0];
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
-            rooms: vec![0],
+            rooms: vec![room_cell],
             stables: vec![],
         },
     })
