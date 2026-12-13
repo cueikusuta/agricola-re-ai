@@ -96,8 +96,7 @@ fn forbid_renovation_blocks_wood_to_clay_and_clay_to_stone() {
     game.public.players[0].supply.stone = 10;
     game.public.players[0].supply.reed = 5;
     assert!(
-        game.legal_spaces()
-            .contains(&Space::Round(RoundCard::HouseRedevelopment)),
+        game.legal_spaces().contains(&Space::HouseRedevelopment),
         "before playing ForbidRenovation, HouseRedevelopment should be legal"
     );
 
@@ -114,14 +113,12 @@ fn forbid_renovation_blocks_wood_to_clay_and_clay_to_stone() {
     // Switch back to player 0 for the renovation check (Wood -> Clay).
     game.public.active_player = 0;
     assert!(
-        !game
-            .legal_spaces()
-            .contains(&Space::Round(RoundCard::HouseRedevelopment)),
+        !game.legal_spaces().contains(&Space::HouseRedevelopment),
         "HouseRedevelopment must be excluded from legal_spaces once renovation is forbidden"
     );
     let err = game
         .apply(Action {
-            space: Space::Round(RoundCard::HouseRedevelopment),
+            space: Space::HouseRedevelopment,
             detail: Detail::Renovate {
                 bonus_improvement: None,
                 instant_bake: 0,
@@ -139,14 +136,12 @@ fn forbid_renovation_blocks_wood_to_clay_and_clay_to_stone() {
     game.public.players[0].house = House::Clay;
     reveal_round_card(&mut game, RoundCard::FarmRedevelopment);
     assert!(
-        !game
-            .legal_spaces()
-            .contains(&Space::Round(RoundCard::FarmRedevelopment)),
+        !game.legal_spaces().contains(&Space::FarmRedevelopment),
         "FarmRedevelopment must be excluded when renovation is forbidden"
     );
     assert!(game
         .apply(Action {
-            space: Space::Round(RoundCard::FarmRedevelopment),
+            space: Space::FarmRedevelopment,
             detail: Detail::Renovate {
                 bonus_improvement: None,
                 instant_bake: 0,
@@ -177,14 +172,12 @@ fn forbid_renovation_overrides_conservator_wood_to_stone() {
 
     game.public.active_player = 0;
     assert!(
-        !game
-            .legal_spaces()
-            .contains(&Space::Round(RoundCard::HouseRedevelopment)),
+        !game.legal_spaces().contains(&Space::HouseRedevelopment),
         "ForbidRenovation must block Conservator Wood -> Stone direct renovation"
     );
     assert!(game
         .apply(Action {
-            space: Space::Round(RoundCard::HouseRedevelopment),
+            space: Space::HouseRedevelopment,
             detail: Detail::Renovate {
                 bonus_improvement: None,
                 instant_bake: 0,
@@ -268,9 +261,7 @@ fn housing_capacity_and_card_housing_latch_work_across_family_growth_and_scoring
     assert_eq!(game.public.players[0].rooms(), 2);
     assert_eq!(game.public.players[0].housing_capacity(), 2);
     assert!(
-        !game
-            .legal_spaces()
-            .contains(&Space::Round(RoundCard::FamilyGrowthWithRoom)),
+        !game.legal_spaces().contains(&Space::FamilyGrowthWithRoom),
         "without extra housing, 2-room / 2-family player cannot take FamilyGrowthWithRoom"
     );
 
@@ -287,8 +278,7 @@ fn housing_capacity_and_card_housing_latch_work_across_family_growth_and_scoring
     assert_eq!(game.public.players[0].rooms(), 2);
     assert_eq!(game.public.players[0].housing_capacity(), 3);
     assert!(
-        game.legal_spaces()
-            .contains(&Space::Round(RoundCard::FamilyGrowthWithRoom)),
+        game.legal_spaces().contains(&Space::FamilyGrowthWithRoom),
         "with CardHousingLatch active, FamilyGrowthWithRoom must be legal"
     );
 
@@ -300,12 +290,12 @@ fn housing_capacity_and_card_housing_latch_work_across_family_growth_and_scoring
     let base_player = Player::new(0, 0);
     let mut latched_player = Player::new(0, 0);
     latched_player.grant_card_housing("T_LATCH");
-    assert_eq!(score(&base_player).rooms, score(&latched_player).rooms);
+    assert_eq!(score(&base_player), score(&latched_player));
     assert_eq!(score(&base_player).total, score(&latched_player).total);
 
     // Grow family using the card housing slot.
     game.apply(Action {
-        space: Space::Round(RoundCard::FamilyGrowthWithRoom),
+        space: Space::FamilyGrowthWithRoom,
         detail: Detail::None,
     })
     .expect("FamilyGrowthWithRoom should succeed with card housing slot");
