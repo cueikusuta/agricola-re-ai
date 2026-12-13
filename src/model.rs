@@ -1,4 +1,5 @@
 //! Public model types and private game state. No card text is bundled.
+use crate::card_stack::{CardStackMode, CardStackRegistry};
 use crate::cards::{CardDefinition, CardSet, CardState};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
@@ -1224,6 +1225,13 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Per-card token stacks/multisets on played cards. Cards that place
+    /// ordered stacks (LIFO) or token multisets on themselves store them here.
+    /// Keyed by (player, card_id). `serde(default)` keeps pre-card_stacks
+    /// saves loading. `skip_serializing_if = "BTreeMap::is_empty"` keeps the
+    /// empty ledger out of JSON so legacy saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_stacks: CardStackRegistry,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1623,6 +1631,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            card_stacks: BTreeMap::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1738,9 +1747,10 @@ impl Game {
         let data = match (
             self.public.card_accumulations.is_empty(),
             self.any_deliveries_scheduled(),
+            self.public.card_stacks.is_empty(),
         ) {
             // Nothing scheduled anywhere: the historical 8-element tuple.
-            (true, false) => serde_json::to_vec(&(
+            (true, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1752,7 +1762,7 @@ impl Game {
             )),
             // Round-space deliveries only: the ledger gains the per-seat
             // schedule material.
-            (true, true) => serde_json::to_vec(&(
+            (true, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1764,7 +1774,7 @@ impl Game {
                 self.next_decision_id,
             )),
             // card_accumulations only: the PR #371 tuple, unchanged.
-            (false, false) => serde_json::to_vec(&(
+            (false, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1775,8 +1785,8 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Both ledgers in use: accumulations first, then the schedules.
-            (false, true) => serde_json::to_vec(&(
+            // Both ledgers in use (without card_stacks): accumulations first, then schedules.
+            (false, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1785,6 +1795,58 @@ impl Game {
                 &self.public.card_uses_game,
                 &self.public.card_accumulations,
                 &self.round_space_delivery_material(),
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // card_stacks only:
+            (true, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_stacks,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // round_space_deliveries + card_stacks:
+            (true, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.public.card_stacks,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // card_accumulations + card_stacks:
+            (false, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.public.card_stacks,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // All three ledgers in use:
+            (false, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.public.card_stacks,
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
@@ -2337,6 +2399,47 @@ impl Game {
                         return Err(format!(
                                             "card_accumulations: player {player_idx} card {card_id} has zero amount"
                                         ));
+                    }
+                }
+            }
+        }
+        // Validate card_stacks: player index must be valid, the card must be
+        // played by that player, and a registered stack must be non-empty with
+        // consistent per-mode contents.
+        for (key, stack) in &p.card_stacks {
+            if key.player >= p.players.len() {
+                return Err(format!("card_stacks: invalid player index {}", key.player));
+            }
+            let player = &p.players[key.player];
+            if !player.played_cards.contains(&key.card_id) {
+                return Err(format!(
+                    "card_stacks: player {} has stack on unplayed card {}",
+                    key.player, key.card_id
+                ));
+            }
+            if stack.is_empty() {
+                return Err(format!(
+                    "card_stacks: player {} card {} has empty stack",
+                    key.player, key.card_id
+                ));
+            }
+            match stack.mode() {
+                CardStackMode::Stack => {}
+                CardStackMode::Multiset => {
+                    let total_count: u32 = stack.counts.values().sum();
+                    if total_count as usize != stack.items.len() {
+                        return Err(format!(
+                            "card_stacks: player {} card {} multiset counts mismatch",
+                            key.player, key.card_id
+                        ));
+                    }
+                    for &count in stack.counts.values() {
+                        if count == 0 {
+                            return Err(format!(
+                                "card_stacks: player {} card {} has zero count in multiset",
+                                key.player, key.card_id
+                            ));
+                        }
                     }
                 }
             }

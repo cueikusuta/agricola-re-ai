@@ -135,6 +135,19 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "card_stack_load",
+        "card_stack_load_multiset",
+        "after_worker_pop_card_stack",
+        "after_worker_take_from_card_stack",
+        "harvest_field_pop_card_stack",
+        "card_stack_free_take_top",
+        "card_stack_free_buy_multiset",
+        "card_stack_free_deposit_unique_for_gain",
+        "card_stack_grant_on_achievement",
+        "after_any_take_gain_from_card_stack",
+        "stack_goods_on_card",
+        "place_rewards_on_card",
+        "take_top_good_from_card",
     }
 )
 

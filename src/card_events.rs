@@ -29,19 +29,21 @@ use counters::*;
 #[cfg(test)]
 mod counter_card_tests;
 mod dispatch;
+pub(crate) use dispatch::grant_card_stack_token;
 pub use dispatch::{
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
     dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
     dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
     dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_worker,
-    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
+    dispatch_after_worker_card_stacks, dispatch_after_worker_with_accumulations,
+    dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_harvest_field,
-    dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
-    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
-    dispatch_start_round_with_accumulations, dispatch_work_phase_end,
+    dispatch_harvest_field_card_stacks, dispatch_harvest_field_with_accumulations, dispatch_play,
+    dispatch_play_with_accumulations, dispatch_round_end, dispatch_round_end_with_accumulations,
+    dispatch_start_round, dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations,
+    dispatch_work_phase_start_with_accumulations, load_card_stacks_on_play,
 };
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
@@ -98,7 +100,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
-        CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfRemainingRounds { .. }
+        | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
+        | CardEffect::CardStackFreeTakeTop { .. }
+        | CardEffect::CardStackFreeBuyMultiset { .. }
+        | CardEffect::CardStackFreeDepositUniqueForGain { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerPopCardStack { .. }
+        | CardEffect::AfterWorkerTakeFromCardStack { .. }
+        | CardEffect::HarvestFieldPopCardStack
+        | CardEffect::CardStackGrantOnAchievement { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -1240,6 +1252,9 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::ResourceAtLeast { good, number } => {
+            p.supply.get(*good) >= *number
+        }
     };
 
     if !ok {

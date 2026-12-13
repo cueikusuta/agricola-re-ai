@@ -682,3 +682,22 @@
 - 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
 - **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
+
+## 2026-12-08追補：カード上積み上げ（スタック）＆異種トークン配置・取り出し共通基盤
+
+`src/card_stack.rs`（`PublicState.card_stacks`：`CardStackMode::Stack` / `CardStackMode::Multiset`、`CardStackToken::{Good, Animal, Marker}`）および `src/engine.rs` のフリーアクション拡張に対応する語彙。
+
+### `CardEffect` / `operation: other` 対応語彙
+
+| 語彙 / CardEffect | モード | 意味・対象カード例 |
+|---|---|---|
+| `card_stack_load` (`stack_goods_on_card`) | Stack (LIFO) | プレイ時に下から上の順で `tokens` をカード上へ積む（A102 / B083 / D126 / E040） |
+| `card_stack_load_multiset` (`place_rewards_on_card`) | Multiset | プレイ時に種別ごとの個数で異種トークンをカード上へ置く（A144 / C081 / D114 / D156） |
+| `after_worker_pop_card_stack` (`take_top_good_from_card`) | Stack (LIFO) | 所有者が指定スペースを使うたび一番上のトークンを取り出して得る（E040） |
+| `after_worker_take_from_card_stack` | Multiset | 所有者が指定スペースを使うたび指定トークンをカード上から取り出して得る（D156） |
+| `harvest_field_pop_card_stack` | Stack (LIFO) | 収穫の畑フェイズで実際に収穫した畑タイル1枚につき一番上のトークンを1つ得る（D126） |
+| `card_stack_free_take_top` (`FreeAction::TakeTopFromCardStack`) | Stack (LIFO) | いつでも指定コストを支払い一番上のトークンを取り出す（A102 / B083） |
+| `card_stack_free_buy_multiset` (`FreeAction::BuyFromCardStack`) | Multiset | いつでもカード定義価格を支払い指定トークンを1つ買い取る（D114） |
+| `card_stack_free_deposit_unique_for_gain` (`FreeAction::DepositUniqueToCardStack`) | Multiset | いつでも未配置の供給品物（食料含む）1つをカード上へ置き指定品物を得る（D124） |
+| `card_stack_grant_on_achievement` | Multiset | いずれかのプレイヤー（所有者含む）が閾値を非遡及で跨いだとき対応トークンをそのプレイヤーへ渡す（A144） |
+| `after_any_take_gain_from_card_stack` | Multiset | いずれかのプレイヤー（所有者含む）の労働アクションで閾値以上の品物を得たとき所有者が同種1つをカード上から得る（C081） |

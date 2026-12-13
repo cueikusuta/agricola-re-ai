@@ -316,6 +316,20 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayBuildStable { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
+        // Card-stack effects are dispatched by dedicated `card_stacks` hooks
+        // (load_card_stacks_on_play / dispatch_after_worker_card_stacks /
+        // dispatch_harvest_field_card_stacks / FreeAction), never by the
+        // generic phase scan.
+        CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
+        | CardEffect::AfterWorkerPopCardStack { .. }
+        | CardEffect::AfterWorkerTakeFromCardStack { .. }
+        | CardEffect::HarvestFieldPopCardStack
+        | CardEffect::CardStackFreeTakeTop { .. }
+        | CardEffect::CardStackFreeBuyMultiset { .. }
+        | CardEffect::CardStackFreeDepositUniqueForGain { .. }
+        | CardEffect::CardStackGrantOnAchievement { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => false,
         CardEffect::OnPlayGainAnimal { .. } => true,
         CardEffect::OnPlayPlowField { .. } => true,
         // A019/A044/A047/B020/D043: the placement writes the owner's
