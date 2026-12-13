@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -88,9 +94,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.steps[0]: moving food from the used accumulation space onto the other accumulation space has no established encoding (A056 uses 'return_to': 'accumulation_space' where the given goods stay on the space; here the food moves between spaces); the exchange model with source=used_space + move_food_to=other_space is provisional",
-      "effects.0.conditions: the JA page names the accumulation space '小劇場' (small_theater per B155) while the EN list row says Traveling Players; whether both refer to the same space needs confirmation",
-      "effects.0: the legality when the used space holds no food is not stated by the source"
+      "effects: 語彙・基盤不足 — 小劇場（Traveling Players）および漁（Fishing）の使用前食料数>=1条件（space_food_at_least: 1）の判定が語彙に未定義"
     ],
     "test_case_ids": [
       "E166-theater",
@@ -100,6 +104,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Using Small Theater or Fishing: may move 1 food to the other space for 1 cattle. Status: needs_resolution due to the inter-space food movement and the JA/EN space-name discrepancy. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "解釈確定（Compendium v4.1）: 対象スペースは小劇場（Traveling Players）と漁（Fishing）で、使用前にスペース上に食料が1以上あるときのみ発動（0個では不可）。残課題はスペース上食料数判定述語の語彙不足のみ。"
   }
 }

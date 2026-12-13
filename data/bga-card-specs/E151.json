@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -39,14 +45,12 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects",
-      "post_play.destination"
+      "effects: 語彙・基盤不足 — ゲーム中1回限り、3種全家畜所有条件で空き部屋なしに「家族を増やす」を実行可能にするルール上書き（once_per_game_wish_for_children_without_room）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E151-play"
@@ -54,6 +58,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 6.50. Goods hint: none. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "解釈確定（Compendium v4.1）: ゲーム中1回限り、羊・猪・牛の3種すべてを所有していれば空き部屋なしで「家族を増やす」アクションを実行できる。残課題は語彙・基盤不足のみ。"
   }
 }

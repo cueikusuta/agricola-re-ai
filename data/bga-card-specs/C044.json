@@ -34,43 +34,22 @@
     ]
   },
   "play": {
-    "action": "minor_improvement",
-    "cost": null,
-    "prerequisites": [],
-    "printed_points": 1,
-    "alternative_cost_notes": "2 wood OR 2 clay, plus 1 reed (choose one when playing)",
+      "action": "minor_improvement",
+      "cost": null,
+      "prerequisites": [],
+      "printed_points": 1,
+      "alternative_cost_notes": "2 wood OR 2 clay, plus 1 reed (choose one when playing)",
     "cost_expr": {
       "type": "all_of",
       "items": [
         {
           "type": "one_of",
           "options": [
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "wood",
-                "amount": 2
-              }
-            },
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "clay",
-                "amount": 2
-              }
-            }
+            { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 2 } },
+            { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 2 } }
           ]
         },
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "reed",
-            "amount": 1
-          }
-        }
+        { "type": "item", "item": { "kind": "good", "good": "reed", "amount": 1 } }
       ]
     }
   },
@@ -102,8 +81,10 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+      "status": "needs_resolution",
+      "unresolved_fields": [
+      "the wiki reports 2 wood / 2 clay plus 1 reed as an alternative cost; the printed base resource cost is not stated"
+    ],
     "test_case_ids": [
       "C044-8-rounds-food",
       "C044-cost-wood-clay",
@@ -114,6 +95,6 @@
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
     "implementation_status": "not_started",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3045. Alternative cost: 2 wood/2 clay OR 1 reed."
   }
 }

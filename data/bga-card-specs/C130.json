@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C130 entry; effect semantics confirmed"
       }
     ]
   },
@@ -101,18 +107,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact BGA names for 'Small Forest' and 'Hollow' accumulation spaces",
-      "effects: whether gain is from common supply or bank",
-      "effects: whether this triggers on opponent's use or only own use"
+      "effects: placing 2 reed from general supply onto the other space of Grove/Hollow pair and immediately placing another person lacks inter-space placement operation vocabulary (rule semantics confirmed in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "C130-normal",
       "C130-small-forest",
       "C130-hollow"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Each time you use Small Forest, gain 1 clay. Each time you use Hollow, gain 1 wood. Gains from common supply. Not available in 2-player games."
+    "notes": "Confirmed via Compendium v4.1: own use of Grove or Hollow may place 2 reed from general supply onto the other space to immediately place another person (chainable). Kept needs_resolution due to missing inter-space placement vocabulary."
   }
 }

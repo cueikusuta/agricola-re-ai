@@ -51,41 +51,7 @@
       }
     ],
     "printed_points": 5,
-    "alternative_cost_notes": null,
-    "cost_expr": {
-      "type": "one_of",
-      "options": [
-        {
-          "type": "all_of",
-          "items": [
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "clay",
-                "amount": 2
-              }
-            },
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "stone",
-                "amount": 1
-              }
-            }
-          ]
-        },
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "clay",
-            "amount": 4
-          }
-        }
-      ]
-    }
+    "alternative_cost_notes": null
   },
   "effects": [
     {
@@ -147,7 +113,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V01/V02 remaining)"
+      "play.cost: the base ledger records clay:2 only while the wiki reports 2 clay + 1 stone / 4 clay; the confirmed resource cost stays open and play.cost_expr records the reported alternatives",
+      "play.prerequisites: returning the Clay Oven or Stone Oven major improvement is encoded as has_improvement and flagged",
+      "effects.1.timing: the wiki allows building Clay Oven or Stone Oven before each Bake Bread action; a pre-action build window has no established trigger - modeled with after_worker_space on the bake_bread space and flagged"
     ],
     "test_case_ids": [
       "C060-normal",
@@ -158,6 +126,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
     "implementation_status": "not_started",
-    "notes": "V08 (OR cost 2 clay+1 stone / 4 clay) resolved via play.cost_expr; remaining gaps: V01/V02."
+    "notes": "On play, immediately gain 5 food. Each time before you get a Bake Bread action, you may build the Clay Oven or Stone Oven major improvement."
   }
 }

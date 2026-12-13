@@ -65,14 +65,14 @@
       "notes": "Track all sheep gained (excluding breeding) and whether any sheep were converted to food."
     },
     {
-      "trigger": "scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": 3,
+            "points": 3,
             "condition": "sheep_limit_2_and_never_cooked"
           }
         }

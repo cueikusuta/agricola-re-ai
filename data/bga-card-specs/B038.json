@@ -67,7 +67,7 @@
       "notes": "Unused farm spaces adjacent to your house cannot be used until all other farm spaces are used."
     },
     {
-      "trigger": "scoring",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {

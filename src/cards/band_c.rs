@@ -173,6 +173,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C084 ライ麦飼料 (Perennial Rye): minor improvement, cost 1 food,
+        // prerequisite 2 occupations, 0 points. At the end of each round
+        // WITHOUT a harvest, the owner may pay 1 grain (from the supply —
+        // unlike A084 穀物飼料 the field grain cannot be used) to breed
+        // exactly one eligible species (1 offspring). This is not a breeding
+        // phase. The engine resolves the printed "may" greedily: it fires
+        // whenever the owner can pay and has at least one breedable species
+        // (>=2 animals and room for one more); species are picked in the
+        // fixed order sheep -> boar -> cattle. The card text lives in
+        // data/bga-card-specs/C084.json.
+        card(
+            "C084",
+            minor,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::SpecialBreed {
+                    grain: 1,
+                    allow_field_grain: false,
+                },
+            ],
+        ),
         // C147 牛の飼育士 (Cowherd): occupation, 0 points, each time owner uses CattleMarket gain 1 cattle.
         card(
             "C147",
@@ -1116,7 +1140,7 @@ mod verified_band_c_tests {
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(4));
+        minors0.extend(minors.by_ref().take(5));
         minors1.extend(minors);
         assert!(
             minors1.len() <= 7,

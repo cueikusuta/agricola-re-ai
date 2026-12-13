@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -46,9 +52,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"このカードはあなただけ使えるアクションスペース\" - owner-only action space creation needs formalization",
-      "effects: round-dependent behavior (rounds 3-5: renovate action; rounds 6-8: gain vegetable/boar/cattle) needs trigger and timing definition",
-      "effects: whether the action space persists across rounds or is consumed need confirmation"
+      "effects: 語彙・基盤不足 — 所有者専用アクションスペース（owner_only_action_space）の動的生成およびラウンド帯別効果（R3-5: 改築、R6-8: 野菜/猪/牛1）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D023-rounds3to5",
@@ -57,6 +61,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost none. Effect: your-only action space. Rounds 3-5: perform a renovation action. Rounds 6-8: gain one of vegetable/boar/cattle. Action-space formalization needs resolution."
+    "notes": "解釈確定（Compendium v4.1）: 所有者専用の永続アクションスペースで、R3〜5の各ラウンドは改築アクション、R6〜8の各ラウンドは野菜・猪・牛いずれか1頭を得る（毎ラウンド使用可、使い切りではない）。残課題は語彙・エンジン基盤不足のみ。"
   }
 }

@@ -23,7 +23,7 @@ pub(crate) use animals::rearrange_animals;
 use animals::*;
 
 use crate::breeding::BreedingPlan;
-use crate::card_events::dispatch_play;
+use crate::card_events::dispatch_play_with_accumulations;
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -37,6 +37,10 @@ pub type Result<T> = std::result::Result<T, String>;
 pub struct Plant {
     pub cell: usize,
     pub crop: Crop,
+    /// Whether to place the extra crop from B115 板金工の親方 on this field.
+    /// Defaults to false for backward compatibility with older saves/replays.
+    #[serde(default)]
+    pub extra: bool,
 }
 
 #[cfg(test)]
@@ -49,6 +53,11 @@ pub struct AnimalPlan {
     pub pet: bool,
     pub cook: u32,
     pub discard: u32,
+    /// Animals kept on card holding spaces (the common card-holding
+    /// infrastructure, see `crate::card_animal_hold`): one entry per target
+    /// card. Empty for saves and replays written before the feature existed.
+    #[serde(default)]
+    pub to_cards: Vec<CardAnimalMove>,
 }
 impl AnimalPlan {
     pub fn discard_all(animal: Animal, n: u32) -> Self {
@@ -59,8 +68,22 @@ impl AnimalPlan {
             pet: false,
             cook: 0,
             discard: n,
+            to_cards: vec![],
         }
     }
+}
+/// One placement onto a played card's animal-holding space.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardAnimalMove {
+    pub card_id: String,
+    pub quantity: u32,
+}
+/// The complete final animal list of one card holding space, submitted by a
+/// rearrangement free action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardAnimalState {
+    pub card_id: String,
+    pub animals: Vec<Animal>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PastureOccupancy {
@@ -202,6 +225,8 @@ pub enum AnimalLocation {
     Pet,
     Stable(usize),
     Pasture(u8),
+    /// An animal kept on a played card's holding space.
+    Card(String),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FreeAction {
@@ -223,10 +248,25 @@ pub enum FreeAction {
         source: AnimalLocation,
         quantity: u32,
     },
+    /// E086 檻作り (Pen Builder): place wood from the player's supply on the
+    /// card, which turns it into capacity for twice as many animals.
+    PlaceWoodOnCard {
+        card_id: String,
+        quantity: u32,
+    },
     RearrangeAnimals {
         pasture: Vec<(u8, Option<Animal>, u32)>,
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
+        /// Extra animals held in each unfenced stable beyond the first
+        /// (`Cell::stable_extra`, raised by E012 家畜の寝床). Empty for saves
+        /// written before multi-animal stables.
+        #[serde(default)]
+        stable_extras: Vec<(usize, u32)>,
+        /// Final animal list of every card holding space. Must name each
+        /// holding exactly once, like `pasture`.
+        #[serde(default)]
+        cards: Vec<CardAnimalState>,
     },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -371,11 +411,12 @@ impl Game {
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if is_bake_bread_detail(&action.detail) {
-            let result = crate::card_events::dispatch_after_harvest_bake(
+            let result = crate::card_events::dispatch_after_harvest_bake_with_accumulations(
                 &self.card_set,
                 player,
                 &mut self.cards,
                 &mut self.public.players,
+                &mut self.public.card_accumulations,
                 &mut self.public.improvement_market,
                 &mut self.delayed_well,
                 self.public.round,
@@ -398,13 +439,14 @@ impl Game {
         } else {
             None
         };
-        let result = crate::card_events::dispatch_after_clay_construction(
+        let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
             &self.card_set,
             player,
             previous,
             bought,
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -431,47 +473,50 @@ impl Game {
                 | Space::GrainUtilization
                 | Space::Cultivation
                 | Space::Farmland
+                | Space::FarmExpansion
         ) {
             Some(action.detail.clone())
         } else {
             None
         };
-        let result = crate::card_events::dispatch_after_worker_with_board_context(
-            &self.card_set,
-            player,
-            action.space,
-            sow_detail,
-            &mut self.cards,
-            &mut self.public.players,
-            &mut self.public.improvement_market,
-            &mut self.delayed_well,
-            self.public.round,
-            self.public.start_player,
-            &self.public.used,
-            &self.public.used_by_player,
-            self.config.players,
-            self.config.additional_action_space_enabled,
-            &mut self.public.accumulations,
-            &self.public.animal_accumulations,
-            &mut self.event_budget,
-            &mut self.public.card_uses,
-            &mut self.public.card_uses_game,
-            &self.card_use_limits,
-            &mut self.pending,
-            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-            &mut self.public.well_food_schedule,
-            Some(previous.clone()),
-            // t_128d1f02 pre-placement snapshots: the caller passes the
-            // PRE-action public accumulations (this method runs on the
-            // post-action clone), so the accumulation-count tier cards
-            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
-            // standing before the action took it. The worker ordinal is the
-            // just-placed worker's position among this player's workers this
-            // round. This dispatch precedes `commit_worker_placement`.
-            Some(previous_accumulations),
-            Some(previous_animal_accumulations),
-            self.public.workers_placed[player] + 1,
-        )?;
+        let result =
+            crate::card_events::dispatch_after_worker_with_board_context_and_accumulations(
+                &self.card_set,
+                player,
+                action.space,
+                sow_detail,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                self.public.start_player,
+                &self.public.used,
+                &self.public.used_by_player,
+                self.config.players,
+                self.config.additional_action_space_enabled,
+                &mut self.public.accumulations,
+                &self.public.animal_accumulations,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+                &mut self.public.well_food_schedule,
+                Some(previous.clone()),
+                // t_128d1f02 pre-placement snapshots: the caller passes the
+                // PRE-action public accumulations (this method runs on the
+                // post-action clone), so the accumulation-count tier cards
+                // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
+                // standing before the action took it. The worker ordinal is the
+                // just-placed worker's position among this player's workers this
+                // round. This dispatch precedes `commit_worker_placement`.
+                Some(previous_accumulations),
+                Some(previous_animal_accumulations),
+                self.public.workers_placed[player] + 1,
+            )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
@@ -893,11 +938,36 @@ impl Game {
     /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
     /// after `engine::sow` succeeded with at least one planting.
     fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
-        crate::card_events::dispatch_after_sow(
+        crate::card_events::dispatch_after_sow_with_accumulations(
             &self.card_set,
             player,
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )?;
+        Ok(())
+    }
+
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
+    /// trigger for every player (`card_events::dispatch_round_end`). Called by
+    /// `next_worker_or_round` after the harvest (if any) resolved and before
+    /// the round counter advances; each card's own condition (non-harvest
+    /// rounds only) gates whether anything happens.
+    fn dispatch_round_end(&mut self) -> Result<()> {
+        crate::card_events::dispatch_round_end_with_accumulations(
+            &self.card_set,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -916,10 +986,11 @@ impl Game {
     /// `next_worker_or_round` once the round's quota is filled, before the
     /// harvest begins.
     fn dispatch_work_phase_end(&mut self) -> Result<()> {
-        crate::card_events::dispatch_work_phase_end(
+        crate::card_events::dispatch_work_phase_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -2027,7 +2098,12 @@ impl Game {
                     animal,
                     amount,
                 );
-                place_animals(&mut self.public.players[player], &plan, amount)?;
+                place_animals(
+                    &mut self.public.players[player],
+                    &plan,
+                    amount,
+                    &self.card_set.definitions,
+                )?;
             }
             _ => {}
         }
@@ -2121,13 +2197,14 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, player, card_id)?;
-                        dispatch_play(
+                        dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
@@ -2185,13 +2262,14 @@ impl Game {
                 }
             });
         }
-        crate::card_events::dispatch_after_worker(
+        crate::card_events::dispatch_after_worker_with_accumulations(
             &sow_cards,
             player,
             Space::GrainUtilization,
             Some(detail.clone()),
             &mut self.cards,
             &mut self.public.players,
+            &mut self.public.card_accumulations,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -2237,6 +2315,13 @@ impl Game {
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+        }
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
+        // resolved (workers placed, harvest done). The dispatch fires in
+        // every round; each card's own condition (non-harvest rounds only)
+        // gates whether anything happens.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
         }
         if self.public.round == 14 {
             self.public.finished = true
@@ -2372,13 +2457,14 @@ impl Game {
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
-                        dispatch_play(
+                        dispatch_play_with_accumulations(
                             &self.card_set,
                             id,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
@@ -2445,13 +2531,14 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
-                        dispatch_play(
+                        dispatch_play_with_accumulations(
                             &self.card_set,
                             id,
                             card_id,
                             0,
                             &mut self.cards,
                             &mut self.public.players,
+                            &mut self.public.card_accumulations,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
@@ -2567,13 +2654,14 @@ impl Game {
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play(
+                dispatch_play_with_accumulations(
                     &self.card_set,
                     id,
                     card_id,
                     fee,
                     &mut self.cards,
                     &mut self.public.players,
+                    &mut self.public.card_accumulations,
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,
@@ -2676,13 +2764,14 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
-                    dispatch_play(
+                    dispatch_play_with_accumulations(
                         &self.card_set,
                         id,
                         card_id,
                         0,
                         &mut self.cards,
                         &mut self.public.players,
+                        &mut self.public.card_accumulations,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
@@ -2818,13 +2907,14 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
-                    dispatch_play(
+                    dispatch_play_with_accumulations(
                         &self.card_set,
                         id,
                         card_id,
                         0,
                         &mut self.cards,
                         &mut self.public.players,
+                        &mut self.public.card_accumulations,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
@@ -2895,13 +2985,14 @@ impl Game {
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
-                    dispatch_play(
+                    dispatch_play_with_accumulations(
                         &self.card_set,
                         id,
                         card_id,
                         0,
                         &mut self.cards,
                         &mut self.public.players,
+                        &mut self.public.card_accumulations,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
                         self.public.round,
@@ -3115,7 +3206,7 @@ impl Game {
                     } else {
                         self.public.animal_accumulations.remove(&space).unwrap_or(0)
                     };
-                    place_animals(p, plan, quantity)?;
+                    place_animals(p, plan, quantity, &self.card_set.definitions)?;
                     // A153/B154: market/accumulation acquisition completed —
                     // the spec trigger `after_animal_acquisition` evaluates
                     // after every acquisition route.
@@ -3125,6 +3216,14 @@ impl Game {
                 }
             }
         }
+        // End of a worker action: a space that shrank during the action (a
+        // field sown on under A011, grain spent under C086, a pasture removed
+        // under B011/C012) has already returned its surplus animals to the
+        // general supply.
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[id],
+            &self.card_set.definitions,
+        );
         Ok(())
     }
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
@@ -3165,6 +3264,13 @@ impl Game {
                 }
                 p.supply.pay(*good, *quantity)?;
             }
+            FreeAction::PlaceWoodOnCard { card_id, quantity } => {
+                if *quantity == 0 {
+                    return Err("place zero wood".into());
+                }
+                p.supply.pay(Good::Wood, *quantity)?;
+                crate::card_animal_hold::store_wood(p, card_id, *quantity)?;
+            }
             FreeAction::CookAnimal {
                 animal,
                 source,
@@ -3195,11 +3301,32 @@ impl Game {
             FreeAction::RearrangeAnimals {
                 pasture,
                 stables,
+                stable_extras,
                 pet,
+                cards,
             } => {
-                rearrange_animals(p, pasture, stables, *pet)?;
+                rearrange_animals(
+                    p,
+                    pasture,
+                    stables,
+                    stable_extras,
+                    *pet,
+                    cards,
+                    &self.card_set.definitions,
+                )?;
+                // A shrinking space (a field that was sown on, grain that was
+                // spent, a pasture that was removed) returns its surplus
+                // animals to the general supply immediately.
+                crate::card_animal_hold::enforce_capacity(p, &self.card_set.definitions);
             }
         }
+        // Same end-of-transaction guarantee as execute_work: any capacity that
+        // shrank in this free action (spent grain, removed pasture) has
+        // already returned its surplus animals.
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[id],
+            &self.card_set.definitions,
+        );
         Ok(())
     }
 }
@@ -3402,10 +3529,18 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };
-        p.supply.pay(good, 1)?;
+        // B115 板金工の親方: the player MAY place 1 additional crop of the sown type
+        // on each field. The choice is per field (a.extra).
+        let extra = if a.extra && p.extra_sow_crop_per_field > 0 {
+            1
+        } else {
+            0
+        };
+        p.supply.pay(good, 1 + extra)?;
+        let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: if a.crop == Crop::Grain { 3 } else { 2 },
+            remaining: base + extra as u8,
         };
     }
     Ok(())

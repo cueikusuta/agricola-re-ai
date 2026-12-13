@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
         {
           "predicate": "action_space_name",
           "params": {
-            "name": "子供がほしい"
+            "space": "子供がほしい"
           }
         }
       ],
@@ -74,9 +80,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: which resource cost is reduced by 1 (player chooses?)",
-      "effects: whether this applies to both minor and major improvements",
-      "effects: exact mechanics of 'cost reduced by 1 in chosen resource'"
+      "effects: 語彙・基盤不足 — 家族を増やす（Wish for Children）使用時に大小進歩を任意資材1軽減で追加プレイ/建設する複合操作が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E130-normal"
@@ -84,6 +88,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "When using 'Want Child' space, may additionally play/build 1 improvement with cost reduced by 1 in chosen resource. Occupations stay in play area."
+    "notes": "解釈確定（Compendium v4.1）: 家族を増やすアクション使用時、大進歩または小進歩1枚を任意の資材1つ安くプレイ/建設できる。残課題は語彙・基盤不足のみ。"
   }
 }

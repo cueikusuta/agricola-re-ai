@@ -211,6 +211,7 @@ fn b054_sow_grants_one_food_per_stable() {
             plantings: vec![Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             }],
             bake: 0,
         },
@@ -251,6 +252,7 @@ fn b054_zero_stables_grants_nothing() {
             plantings: vec![Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             }],
             bake: 0,
         },
@@ -354,6 +356,7 @@ fn b054_cultivation_planting_fires_the_after_sow_gain() {
             plantings: vec![Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             }],
         },
     );
