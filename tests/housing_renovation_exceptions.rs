@@ -9,7 +9,7 @@ use agricola_re_ai::cards::{
     PostPlayDestination, RenovateCost,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, House, Player, RoundCard, Space};
+use agricola_re_ai::model::{Config, House, Player, RoundCard, Space, Tile};
 use agricola_re_ai::score::score;
 use agricola_re_ai::Game;
 
@@ -240,10 +240,11 @@ fn forbid_renovation_still_allows_building_rooms() {
         game.legal_spaces().contains(&Space::FarmExpansion),
         "building rooms must remain legal when renovation is forbidden"
     );
+    // Cell 1 is adjacent to the initial room at cell 0 and is empty.
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
-            rooms: vec![0],
+            rooms: vec![1],
             stables: vec![],
         },
     })
@@ -315,15 +316,28 @@ fn housing_capacity_combines_rooms_extra_homekeeper_and_latches() {
     p.extra_housing = 1;
     assert_eq!(p.housing_capacity(), 3);
 
-    // Homekeeper adds +1 only when house is Clay or Stone.
+    // Homekeeper adds +1 only when player has a clay/stone room adjacent to
+    // both a field and a pasture. Without that layout, no bonus.
     p.has_homekeeper = true;
     assert_eq!(p.housing_capacity(), 3);
     p.house = House::Clay;
-    assert_eq!(p.housing_capacity(), 4);
+    assert_eq!(p.housing_capacity(), 3);
+
+    // Set up homekeeper layout: room at cell 1, field at cell 2, pasture at cell 6.
+    // Cell 1 is adjacent to cell 0 (existing room), cell 2, and cell 6.
+    p.farm[1].tile = Tile::Room;
+    p.farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    p.farm[6].tile = Tile::Pasture { id: 1 };
+    // rooms() = 3 (cells 0, 1, 5), extra_housing = 1, homekeeper = 1 → total = 5
+    assert_eq!(p.housing_capacity(), 5);
 
     p.grant_card_housing("CARD_A");
     p.grant_card_housing("CARD_B");
-    assert_eq!(p.housing_capacity(), 6);
+    // rooms() = 3, extra_housing = 1, homekeeper = 1, latches = 2 → total = 7
+    assert_eq!(p.housing_capacity(), 7);
 }
 
 #[test]
