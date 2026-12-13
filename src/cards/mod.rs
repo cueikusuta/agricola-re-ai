@@ -1493,6 +1493,38 @@ pub enum CardEffect {
         required_goods: Vec<(Good, u32)>,
         points: u32,
     },
+    /// Reusable `operation: plow_field` foundation: plow `amount` farmyard
+    /// field(s) when `trigger` fires, using the typed `PendingKind::PlowFields`
+    /// decision (or deterministic auto-plow for play-time `OnPlay`).
+    /// Optional `cost` is charged only if accepted; `once_per_game` records
+    /// usage in `card_uses_game` so the effect cannot refire once used.
+    PlowField {
+        trigger: PlowFieldTrigger,
+        amount: u32,
+        #[serde(default)]
+        optional: bool,
+        #[serde(default)]
+        once_per_game: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cost: Option<(Good, u32)>,
+    },
+}
+
+/// When a [`CardEffect::PlowField`] effect triggers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlowFieldTrigger {
+    /// Immediately when this card is played (`trigger: on_play`).
+    OnPlay,
+    /// After the owner uses one of `spaces` (`trigger: after_worker_space`).
+    AfterWorkerSpaces { spaces: Vec<Space> },
+    /// Before the owner takes an unconditional Sow action (`trigger: before_sow`,
+    /// `predicate: sow_unconditional`; e.g., D017 Drill Harrow).
+    BeforeUnconditionalSow,
+    /// After the owner takes animals from an animal accumulation space and
+    /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
+    /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
+    AfterAccumulatedAnimalsAccommodated,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1966,6 +1998,7 @@ impl CardEffect {
             CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
                 "exchange_card_counter_for_boar_on_card"
             }
+            CardEffect::PlowField { .. } => "plow_field",
         }
     }
 }
@@ -2153,6 +2186,15 @@ pub enum PassiveRule {
     ExtraSowCropPerField(u32),
     /// E084: sheep breed from this many animals instead of 2.
     SheepBreedingRequirement(u32),
+    /// Cost substitution rule (`other.kind: substitute_cost`): allows paying
+    /// `material_from` with `material_to` (1-for-1, optionally capped at
+    /// `max_per_action` units per action) within `scope`.
+    SubstituteCost {
+        scope: crate::model::CostSubstitutionScope,
+        material_from: Good,
+        material_to: Good,
+        max_per_action: Option<u32>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2767,7 +2809,8 @@ impl CardSet {
                         }
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
-                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. } => *amount,
+                        | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
+                        | CardEffect::PlowField { amount, .. } => *amount,
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
@@ -3233,16 +3276,17 @@ pub(crate) fn card_costs(
         .collect()
 }
 
-fn payable_costs(
+pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    card_costs(card, player, extra_food).filter(|costs| {
-        costs
-            .iter()
-            .all(|(&good, &amount)| player.supply.get(good) >= amount)
-    })
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+    };
+    card_costs(card, player, extra_food)
+        .and_then(|costs| player.resolve_cost_with_substitutions(scope, &costs))
 }
 
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
@@ -3845,6 +3889,19 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
+                PassiveRule::SubstituteCost {
+                    scope,
+                    material_from,
+                    material_to,
+                    max_per_action,
+                } => player
+                    .cost_substitutions
+                    .push(crate::model::CostSubstitutionRule {
+                        scope: *scope,
+                        material_from: *material_from,
+                        material_to: *material_to,
+                        max_per_action: *max_per_action,
+                    }),
                 PassiveRule::FutureBuildingSite => player.future_building_site = true,
                 PassiveRule::PalisadePerimeterFences => player.palisade_perimeter_fences = true,
                 PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
