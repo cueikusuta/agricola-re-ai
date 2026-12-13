@@ -603,7 +603,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerBonusPoints { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
-                | crate::cards::CardEffect::EndGameBonus { .. }
+| crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 | crate::cards::CardEffect::AnimalHolding { .. } => continue,
@@ -635,6 +635,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
+                // Card-field effects are dispatched on play / inside the harvest
+                // phase, not through the event index.
+                crate::cards::CardEffect::AddCardField { .. }
+                | crate::cards::CardEffect::SowOnCardField { .. }
+                | crate::cards::CardEffect::PlowField { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -723,19 +728,22 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FreePlayRoundOneLaborStart
                         | crate::cards::CardEffect::OpenAirFarmer
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
-                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
-                                                // t_128d1f02 action-space trigger chapter: every tier row
-                                                // grants one unit (or one animal), so the ceiling is 1.
-                                                | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
-                                                | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
-                                                | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
-                                                | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
-                                                | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
-                                                | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
-                                                #[cfg(test)]
-                                                crate::cards::CardEffect::PendingProbe { .. } => 1,
+                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        | crate::cards::CardEffect::AddCardField { .. }
+                        | crate::cards::CardEffect::SowOnCardField { .. }
+                        | crate::cards::CardEffect::PlowField { .. }
                         | crate::cards::CardEffect::AnimalHolding { .. } => 1,
+                        // t_128d1f02 action-space trigger chapter: every tier row
+                        // grants one unit (or one animal), so the ceiling is 1.
+                        crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                        | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
+                        | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                        | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
+                        | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
+                        | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
+                        | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                        #[cfg(test)]
+                        crate::cards::CardEffect::PendingProbe { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
@@ -1463,6 +1471,12 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_c_counter_cards(),
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
+        // Special field cards (D025, D075): card-field platform batch t_85a3bee7.
+        crate::cards::special_field_band_d_cards(),
+        // Special field cards (E068, E069, E070, E072, E080): card-field platform batch t_85a3bee7.
+        crate::cards::special_field_band_e_cards(),
+        // Special field cards (B072, B113, B141): card-field platform batch t_85a3bee7.
+        crate::cards::special_field_band_b_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {

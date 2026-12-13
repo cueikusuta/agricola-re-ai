@@ -2,8 +2,8 @@
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
 use crate::model::{
-    Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
-    RoundSpacePayload, Space, Tile,
+    Animal, CardFieldHook, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
+    RoundSpacePayload, SowableGood, Space, Tile,
 };
 use crate::registry::{
     build_default_registry, card_set_from_pool, card_set_from_registry, CardId, CardPool,
@@ -1471,6 +1471,25 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// Create a card field (virtual field on a played card) on play.
+    /// Used by special field cards (B113, B141, D025, D075, E068, E069, E070, E072, E080).
+    AddCardField {
+        name: String,
+        allowed_goods: Vec<SowableGood>,
+        multiplier: u8,
+        counts_as_field: bool,
+        on_last_harvest: Option<CardFieldHook>,
+        on_any_harvest: Option<CardFieldHook>,
+    },
+    /// Sow a good on a card field (for E070 crop rotation).
+    SowOnCardField {
+        card_field_name: String,
+        good: SowableGood,
+    },
+    /// Plow a regular field (for E069).
+    PlowField {
+        fields: u8,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1940,6 +1959,9 @@ impl CardEffect {
             CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
                 "exchange_card_counter_for_boar_on_card"
             }
+            CardEffect::AddCardField { .. } => "add_card_field",
+            CardEffect::SowOnCardField { .. } => "sow_on_card_field",
+            CardEffect::PlowField { .. } => "plow_field",
         }
     }
 }
@@ -2489,7 +2511,10 @@ impl CardSet {
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
-                        | CardEffect::AnimalHolding { .. } => 1,
+                        | CardEffect::AnimalHolding { .. }
+                        | CardEffect::AddCardField { .. }
+                        | CardEffect::SowOnCardField { .. }
+                        | CardEffect::PlowField { .. } => 1,
                         // t_128d1f02 action-space trigger chapter: every row of
                         // every tier grants a single unit of a good (or one
                         // animal), so the per-effect ceiling is 1.
@@ -3222,14 +3247,17 @@ pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bo
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
-    player
+    let played = player
         .played_cards
         .iter()
         .filter(|id| {
             set.definition(id)
                 .is_some_and(|card| card.kind == CardKind::Occupation)
         })
-        .count()
+        .count();
+    // D025 魔女の踊り場 is playable only via the minor-improvement action
+    // (kind MinorImprovement in the registry) yet also counts as 1 occupation.
+    played + usize::from(player.played_cards.iter().any(|id| id == "D025"))
 }
 
 /// Count completed harvests strictly before `round`.
@@ -5545,7 +5573,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 20] = [
+        let count_independent: [Vec<CardDefinition>; 23] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5579,6 +5607,12 @@ mod p1_2_repro_tests {
             verified_band_c_counter_cards(),
             verified_band_d_counter_cards(),
             verified_band_e_counter_cards(),
+            // Special field cards (B072/B113/B141, D025/D075, E068/E069/E070/E072/E080):
+            // card-field platform batch t_85a3bee7 — mirrors
+            // build_default_registry's independent_cards collection.
+            special_field_band_b_cards(),
+            special_field_band_d_cards(),
+            special_field_band_e_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {
