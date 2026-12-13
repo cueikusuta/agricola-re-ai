@@ -823,55 +823,233 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
 
+## 2026-12-14 Lane-C Batch C2-2：`needs_resolution` 5枚（C131・C145・C149・C165・D001）の一次出典調査・仕様/テスト整合記録
+
+対象5枚（`C131` 個人教師、`C145` 森林評論家、`C149` 資材再生業者、`C165` 獲物捕り、`D001` ジグザグ鍬）について、Agricola: Revised Edition (2016) の一次/準一次出典（Unofficial Compendium v4.1・PlayAgricola・BGA wiki・BGA フォーラム／バグ報告）を再照合し、既存仕様JSON・テストJSONの誤転記を修正した。5枚ともコア語彙（`docs/bga-card-effect-vocabulary.md`）またはエンジン基盤が未整備であるため、フェイルクローズ原則に従い全5枚 `review.status: "needs_resolution"` を維持する。
+
+### 1. カード別の調査結果・修正点・残ブロッカー
+
+1. **C131 個人教師（Private Teacher）— `needs_resolution` 維持（仕様/テスト誤記修正）**
+   - **確定したルール意味論**：3〜4人戦適格、コストなし、前提なし、0点。いずれかの「授業（Lessons）」アクションスペース（基本・3+/4人用を含む）が誰かの人物で占有されている状態で自分が「小麦の種（Grain Seeds）」を使うたび、**任意**で**職業コスト食料1**を支払って手札から職業1枚を出せる。この効果で出した職業が「小麦の種」使用時効果を持つ場合、その効果も即座に発動する（Compendium v4.1、BGA フォーラム `p=119236` の Field Watchman 事例と一致）。
+   - **仕様/テスト修正**：旧 `C131.json` と `data/bga-card-tests/C131.json` が「無料（`play_occupation_from_hand_free`）」「強制（`optional: false`）」「`trigger: passive`」と誤記していた点を、食料1コスト・任意（`optional: true`）・`after_worker_space`（`every_use`）へ修正し、授業未占有時の不発ケースと新規プレイ職業の即時発火ケースを追加した。
+   - **残る語彙・エンジン論点**：
+     - 複数の授業スペースを対象とする「いずれかの授業スペースが占有済み」述語がコア語彙に未登録。
+     - 固定1食料コストでの職業プレイ＋新規プレイ職業の同一アクション即時発火の語彙・発火順序基盤が未整備。なお BGA バグ報告 `#136771`（情報待ち・未解決）では「小麦取得前に個人教師の職業プレイを尋ねられる」挙動が報告されており、小麦取得と職業プレイの解決順（(A) プレイヤー任意順 vs (B) BGA 実機どおり職業プレイ先行）は実装時に BGA 優先方針と照合して確定する。
+
+2. **C145 森林評論家（Forest Reviewer）— `needs_resolution` 維持（参照・テスト補強）**
+   - **確定したルール意味論**：3〜4人戦適格、コストなし、前提なし、0点。いずれかのプレイヤー（所有者自身を含む）が、「小さな森（Grove）」または「森林（Forest）」のうち**未占有だった一方**の累積スペースを使用した際、**もう一方が占有済み**であれば、所有者は葦1を得る（Compendium v4.1、BGA wiki `?p=2944` で一致）。占有無視カード等で既に占有済みのマスを再使用した場合は対象外。
+   - **仕様/テスト修正**：Compendium v4.1 を参照へ追加し、所有者自身による発火ケース（`C145-owner-uses-grove-while-forest-occupied`）および既占有マス再使用時の不発ケース（`C145-already-occupied-no-trigger`）を追加した。
+   - **残る語彙・エンジン論点**：V03 提案の対スペース関係述語 `other_of_pair([grove, forest])` および配置前未占有判定がコア語彙・エンジンに未実装。
+
+3. **C149 資材再生業者（Resource Recycler）— `needs_resolution` 維持（仕様/テスト誤記修正）**
+   - **確定したルール意味論**：4人戦適格、コストなし、前提なし、0点。他のプレイヤーが石の家に改築するたび（**木の家から石の家への直接改築も含む**：Compendium v4.1）、所有者がレンガの家に住んでいれば、**任意**で食料2を支払い、**建築資材コストなし**でレンガの部屋1を建設できる（通常の部屋建設の隣接空きマス規則に従う）。他者のレンガ家への改築や所有者自身の改築では発動しない。
+   - **仕様/テスト修正**：旧 `C149.json` の誤記 `discount: {reed: 1, clay: 1}`（正しくは建築資材不要の無料レンガ部屋）および `duration: "instant"`（正しくは `"permanent"`）を修正し、述語を V02 案の `renovation_target_is(house="stone")` に揃えた。テストへ木→石直接改築の発火ケースとレンガ改築時の不発ケースを追加した。
+   - **残る語彙・エンジン論点**：他プレイヤー改築を監視する `after_renovation` + `other_player_only` + `renovation_target_is`（V01/V02 案）および、他プレイヤーの手番中に所有者が食料2支払い＋隣接マス選択を行う手番外 `PendingDecision`（V05/B5 案）が未実装。
+
+4. **C165 獲物捕り（Game Catcher）— `needs_resolution` 維持（BGA 一次証跡・テスト補強）**
+   - **確定したルール意味論**：4人戦適格、コストなし（印刷コスト）、前提なし、0点。このカードをプレイしたとき、**通常の職業プレイコストに加えて**、残りの収穫数（R4/7/9/11/13/14 の未完了収穫数；R1〜R4 労働フェイズは 6、R14 労働フェイズは 1）と同じ数の食料を支払い、即座に牛1と猪1を得る。BGA バグ報告 `#200695`（開発者 `alexwjb` 2026-01-31「Not a bug」）により、残り2収穫＋授業コスト1食料で計3食料を支払う実機挙動が確認された。Compendium v4.1 により、強制プレイ（例：`A003` ペーパーナイフ）で追加食料を払えない場合はプレイできずゲームから除外される。
+   - **仕様/テスト修正**：`effects: null` は語彙運用ルール5に従い維持し、BGA バグ報告 `#200695` を参照追加、残り2収穫（＋職業コスト1食料＝計3食料）・R1（6食料）・食料不足拒否の契約テストを追加した。
+   - **残る語彙・エンジン論点**：`remaining_harvests` は V02 提案段階でありコア効果式に未登録。また V08 節のとおり台帳 `cost: none` との兼ね合いで `play.cost_expr` は保留されており、通常職業コスト＋動的追加コストのプレイ可否ゲートおよび強制プレイ時除外処理が未実装。
+
+5. **D001 ジグザグ鍬（Zigzag Harrow）— `needs_resolution` 維持（任意性修正・幾何エッジケース記録）**
+   - **確定したルール意味論**：2〜4人戦適格、コスト木1、前提「L字型の畑3」、0点、使用後は自分の前に置かず左隣の手札へ渡す（`left_neighbor_hand`）。プレイ時、**任意**で（`"You can immediately plow 1 field"`／「耕せる」）ジグザグ型（テトリスの S/Z テトロミノ、回転・反転含む4種）を完成させるように畑1を耕せる（Compendium v4.1・PlayAgricola `id=9936`・BGA wiki `?p=2920`）。
+   - **仕様/テスト修正**：旧 `D001.json` の `optional: false` / `decision_owner: "none"` を `optional: true` / `decision_owner: "owner"` へ修正し、テストの座標を明示化するとともに耕作辞退ケース（`D001-declined-plow`）を追加した。
+   - **残る語彙・幾何論点**：
+     - V11 提案の農場幾何述語（Lトロミノ前提・S/Zテトロミノ完成制約）がコア語彙に未登録（`play.prerequisites` は `raw_text` 維持）。
+     - **未検証エッジケース（畑4枚以上の部分集合 vs 孤立判定）**：既に4枚以上の畑がある場合に、他の畑と隣接する部分集合としてのL字3マス／ジグザグ4マスを認めるか（選択肢 A：部分集合としてL字・S/Zを含めば可 / 選択肢 B：連結成分全体が厳密にL字・S/Zである必要あり）について、Compendium v4.1 の補足文全文および BGA バグ報告 `#169917`（報告者取り下げで開発者説明なし）から一次確定できなかったため、推測せず未解決として保持する。
+
+### 2. 出典一覧
+- Lookout Games 公式ルールブック／付録（2016年改訂版）：`https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf` / `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+- Unofficial Compendium v4.1：`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
+- BGA wiki：`https://agricola.cloudfree.jp/?p=2958`（C131）、`?p=2944`（C145）、`?p=2940`（C149）、`?p=2924`（C165）、`?p=2920`（D001）
+- PlayAgricola：`http://playagricola.com/Agricola/Cards/index.php?id=9936`（D001）
+- BGA フォーラム／バグ報告：
+  - C131 フォーラム（`p=119236`）：`https://fi.boardgamearena.com/forum/viewtopic.php?p=119236`
+  - C131 バグ報告（`#136771`）：`https://br.boardgamearena.com/bug?id=136771`
+  - C165 バグ報告（`#200695`、開発者 `alexwjb` 回答）：`https://gl.boardgamearena.com/bug?id=200695`
+  - D001 バグ報告（`#169917`）：`https://zh.boardgamearena.com/bug?id=169917`
+
+## 2026-12-14 Lane-C Batch C4-4: E063 / E064 / E075 / E112 の一次出典調査と仕様整理
+
+対象：`E063` 鉄窯（Iron Oven）、`E064` 簡易窯（Simple Oven）、`E075` 石斧（Stone Axe）、`E112` 穀物泥棒（Grain Thief）。Rust コードおよび `docs/card-catalog-ae-audit.csv` は変更しない。
+
+### 判定サマリー
+
+| カード | 判定 | 確定した意味論 | 残存ブロッカー（`needs_resolution` 維持理由） |
+|---|---|---|---|
+| `E063` 鉄窯 | `needs_resolution` 維持 | コスト石3・2点・前提なし・パン焼き進歩。プレイ時に任意で即時「パンを焼く」アクション可。各「パンを焼く」アクションで最大1回、小麦1→食料6に変換可能（他のパン焼き進歩と併用可・置換ではない）。 | **V04 語彙・エンジン基盤**: 小進歩のパン焼き枠（`modify_cooking_or_baking` / `max_uses_per_action=1` / `BakeAllocation` への小進歩スロット登録・パン焼き進歩タグ）が確定コア語彙・エンジン未整備（旧 spec の誤記由来だった `V01/V05` タグは除去）。 |
+| `E064` 簡易窯 | `needs_resolution` 維持 | コストレンガ2・1点・前提なし・パン焼き進歩。プレイ時に任意で即時「パンを焼く」アクション可。各「パンを焼く」アクションで最大1回、小麦1→食料3に変換可能（他のパン焼き進歩と併用可・置換ではない）。 | **V04 語彙・エンジン基盤**: `E063` と同一（旧 spec の誤記由来だった `V01/V05` タグは除去）。 |
+| `E075` 石斧 | **`bga_checked` へ昇格** | コスト **木1＋レンガ1（AND）**・前提 職業2・1点。木材累積スペース（`forest`/`copse`/`grove`）使用後、任意で石1を一般供給へ戻し追加で木3を得る（`after_worker_space` + `worker_space_used` + `exchange`）。 | なし（確定コア語彙で過不足なく表現可能。E帯の人数適格 `unknown` は `docs/bga-card-eligibility.md` の全E帯共通方針に従う。台帳 CSV の `cost=unknown` 列は本 PR の編集対象外）。 |
+| `E112` 穀物泥棒 | `needs_resolution` 維持 | 職業・追加コストなし・前提なし・0点。各収穫の畑フェイズで、収穫する**各小麦畑ごと**に独立して「小麦を畑に残し、代わりに一般供給から小麦1を得る」かを選択可能。野菜畑には非適用。`E073` 大鎌とは同一畑で併用不可。 | (1) **V11 語彙・エンジン基盤**: 畑単位の収穫置換操作（`gain_grain_without_removing_from_field`）と畑フェイズ選択フックが未整備。(2) **副次トリガー相互作用**: 本効果で畑から取り除かなかった小麦畑が「小麦畑を収穫した」系トリガー（例：`A064` 大麦製粉機）に数えられるか（下記候補）。 |
+
+### 個別論点・候補と典拠
+
+1. **`E063` 鉄窯 / `E064` 簡易窯**
+   - **修正した旧仕様の誤り**：旧 `E063.json` / `E064.json` は `trigger: "before_bake_bread"`, `optional: false`, `"instead of normal conversion"` としており、他のパン焼き進歩を置換する強制効果に見えていた（これにより誤って `V01/V05` に分類されていた）。
+   - **確定内容**：公式2016改訂版付録 p.2（Major Improvements / Bake Bread）および Unofficial Compendium v4.1・BGA wiki（`?p=2690` / `?p=2689`）により、両カードは基本セットのレンガ窯（Clay Oven）と同型の「パン焼き進歩（1回のパン焼きアクションにつき最大1小麦を変換）」であり、他のパン焼き進歩（かまど・調理場・レンガ窯・石窯等）と同一の「パンを焼く」アクション内で併用できる。プレイ時の即時「パンを焼く」アクションでも所有する全パン焼き進歩を利用できる。
+   - **残存課題**：小進歩を `BakeAllocation` の独立スロット（上限1回）および「パン焼き進歩」カテゴリ（`E062` 発酵生地・`E067` 穀物袋・`C137` 炭焼き等が参照）として登録する V04 語彙・エンジン基盤。
+
+2. **`E075` 石斧**
+   - **コスト表記の確定**：BGA wiki（`?p=2678`）の `1 木, 1_レンガ` は、旧仕様ではカンマ＋アンダースコア混在のため OR 費用候補・基本コスト不明と誤認されていた。しかし Unofficial Compendium v4.1 は明確に `Cost 1W+1C.`（木1＋レンガ1の固定 AND コスト）と記載しており、同 wiki 上の他 E 帯カード（`E053` ボアスピア `1 木, 1_石`＝木1＋石1、`E002` 改築資材 `3 レンガ, 1_葦`＝レンガ3＋葦1）と同一の AND 表記（OR は `E030` のように `/` を使用）であることが確認できた。
+   - **語彙適合**：`after_worker_space` + `worker_space_used(spaces: ["forest", "copse", "grove"])` + 任意 `exchange(stone: 1 -> wood: 3)` は、`bga_checked` 済みの `A015` 大工の手斧・`A164` 柴刈りと完全に同一の確定コア語彙で表現可能。よって `bga_checked` へ昇格した。
+
+3. **`E112` 穀物泥棒**
+   - **畑単位の粒度確定**：BGA バグ報告 `#100442`（開発者確認・修正済み）および Compendium v4.1 により、収穫の畑フェイズに複数の小麦畑がある場合、各小麦畑について個別に適用有無を選べる（例：3畑のうち2畑に適用し、残り1畑は通常収穫する）ことが確定。あわせて `data/bga-card-tests/E112.json` の野菜畑ケースで通常収穫量が誤って `2` になっていた箇所を `1`（2個植えられた畑から1個収穫し1個残る）へ修正した。
+   - **`E073` 大鎌との相互作用（確定）**：BGA バグ報告 `#119328` により、大鎌（1畑の全作物を収穫する置換効果）と穀物泥棒は同一畑では併用できず、別の小麦畑に適用する。
+   - **未確定の相互作用（候補記録）**：穀物泥棒で小麦を畑に残して一般供給から1小麦を得た場合、その畑が「小麦畑を収穫した」ことを参照する他カード（例：`A064` 大麦製粉機）に計上されるか。
+     - **候補 A（非計上・置換解釈）**：英語テキストが「収穫する代わりに（instead）」と述べる置換効果であり、畑から小麦を実際に収穫していないため計上しない（BGA UI 文言も `"choose grain fields not to harvest"`）。
+     - **候補 B（計上・みなし収穫解釈）**：畑フェイズの収穫対象になった小麦畑ごとに1小麦を得ているため、畑数ベースのトリガーには計上する。
+     - 一次裁定・BGA 実測コードの直接確認が未取得のため、V11 語彙導入・実装時に BGA 挙動を確認して確定する。
+
+### 典拠一覧
+
+- Lookout Games 公式付録（2016年改訂版・英語）p.2（Major Improvements / Bake Bread）：`https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+- Agricola Revised Edition Unofficial Compendium v4.1（E063 / E064 / E075 / E112）：`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+- BGA アグリコラカード情報 wiki：
+  - `E063`: `https://agricola.cloudfree.jp/?p=2690`
+  - `E064`: `https://agricola.cloudfree.jp/?p=2689`
+  - `E075`: `https://agricola.cloudfree.jp/?p=2678`
+  - `E112`: `https://agricola.cloudfree.jp/?p=2641`
+  - 英語一覧：`https://agricola.cloudfree.jp/cardlist_en/`
+- BGA バグ報告（E112）：
+  - `#100442`（畑単位の複数選択と供給獲得）：`https://br.boardgamearena.com/bug?id=100442`
+  - `#119328`（E073 大鎌との同一畑非併用）：`https://et.boardgamearena.com/bug?id=119328`
+
+## 2026-12-14 Lane-C Batch C2-9（E116 / E157 / E158 / E163 / E165）
+
+一次出典（Lookout Games 2016年改訂版公式ルールブック／公式付録、Unofficial Agricola (Revised Edition) Compendium v4.1）および BGA Wiki 台帳（`data/bga-card-base-ledger.csv`）を照合し、未着手 `needs_resolution` 5枚（`E116`・`E157`・`E158`・`E163`・`E165`）のルール解釈を確定・整理した。いずれも `docs/bga-card-effect-vocabulary.md` の 2026-12-04 追補（V01〜V03 提案語彙・エンジン未実装）に依存するため、フェイルクローズ方針に従い全5枚とも `review.status: "needs_resolution"` を維持し、確定済み仕様と残る語彙・エンジン不足を分離した。
+
+### 共通出典
+- Lookout Games Official Rules (2016 Revised Edition): https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+- Lookout Games Official Appendix (2016 Revised Edition): https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+- Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+- BGA Wiki 各カードページ: `E116` (`?p=2637`) / `E157` (`?p=2596`) / `E158` (`?p=2595`) / `E163` (`?p=2590`) / `E165` (`?p=2588`)
+
+### カード別の確定結果と残課題（全5枚 `needs_resolution` 維持）
+
+- **E116 もみの木切り（Fir Cutter）**：
+  - **確定仕様**：プレイ時即座に食料1。以後、自分のそのラウンドにおける 1/2/3/4/5 番目の人物で家畜累積スペース（羊市場・猪市場・牛市場、公式付録 p.4）を使用した後にそれぞれ木 1/1/2/2/3 を得る（序数はラウンドごとにリセット）。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：`effects[1-5]` の条件を V02 `worker_placement_ordinal` (`scope: "owner"`)・V03 `worker_space_used(space: "any_animal_accumulation")` に揃え、テスト契約 `E116.json` のスペース名を標準ID（`sheep_market` / `boar_market` / `cattle_market` / `forest`）に正規化し 2・4 番目人物ケースを追加。
+  - **残ブロッカー**：V02 `worker_placement_ordinal`（1〜5番目）および V03 `any_animal_accumulation` のエンジン未登録・未実装。
+
+- **E157 使用権利人（Usufructuary）**：
+  - **確定仕様**：プレイ前提条件はない。自分の1枚目の職業として出した場合のみ、すでに場に出ている他の職業（全プレイヤー合計、自身を除く）1枚につき食料1を即座に得る（最大7食料）。2枚目以降の職業として出すことも合法だが食料は0。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：`effects[0].snapshot` を `after_event` → `before_event` に修正し（場に出る前の自職業数 0 判定と自身除外を整合）、カウント源を V02 `all_occupations_in_play_excluding_this` に揃えた。テスト契約 `E157.json` に他職業0枚境界ケースを追加。
+  - **残ブロッカー**：V02 `all_occupations_in_play_excluding_this` カウント源および `on_play` における `before_event` の `occupation_count(n=0)` 評価のエンジン未実装。
+
+- **E158 石材保管人（Stone Custodian）**：
+  - **確定仕様**：各労働フェイズの終了時、石材が1個以上置かれている公開済み石材累積スペース1か所につき食料1を得る（石の総個数ではなくスペース数）。なお旧 `unresolved_fields` にあった「2人戦1か所・3–4人戦2か所」の記述は誤りであり、2016年改訂版公式ルール p.2–3 の通り西の石切り場（ステージ2）と東の石切り場（ステージ4）は1〜4人戦すべてでラウンドカードとして登場するため、公開状況に応じて 0/1/2 か所となる。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：`unresolved_fields` と `notes` の人数依存誤記を訂正し、テスト契約 `E158.json` に「1スペースに石3個でも食料1」の境界ケースを追加。
+  - **残ブロッカー**：V02/V03 `stone_accumulation_spaces_with_stone`（`any_stone_accumulation` + `accumulation_resource_count`）のエンジン未実装。
+
+- **E163 女パトロン（Patroness）**：
+  - **確定仕様**：このカードを出した後で自分が職業を出すたびに、建築資材（木・レンガ・葦・石、公式ルール p.2）から好きな1つを得る。E163 自身・E163 より前に出した職業・他プレイヤーの職業では発動しない。BGA Wiki と Compendium v4.1 は完全一致（補足：BGA バグ報告 `#158035` https://br.boardgamearena.com/bug?id=158035 は E097 との1手番2職業同時プレイ時の挙動報告だが開発者回答なしのため傍証扱い）。
+  - **仕様・テスト整理**：テスト契約 `E163.json` に自身プレイ（`E163-self-play`）および他プレイヤー職業プレイ（`E163-other-player`）の非発火ケースを追加。
+  - **残ブロッカー**：V02 述語 `occupation_played_from_hand(after_this_card=true)` および `after_occupation` 内の所有者4択選択チャネルのエンジン未実装。
+
+- **E165 熟練猟師（Master Huntsman）**：
+  - **確定仕様**：このカードを出したとき、および自分が大きい進歩を建設するたびに猪1を得る。大きい進歩は市場ボードから建設するものであり（公式付録 p.3）、大進歩スペース・改築併用（House Redevelopment）・カード効果付与のどの合法経路でも発動する（小進歩では不発）。BGA Wiki と Compendium v4.1 は完全一致。
+  - **仕様・テスト整理**：旧 `E165.json` は `improvement_played_from_hand(via_major_or_minor_action=true)` を誤用していたが、Issue #390（2026-12-12 決定）により同述語は市場からの大進歩購入を除外する定義であるため、V02 述語 `improvement_matches(kind="major")` へ修正した。テスト契約 `E165.json` に改築経由の大進歩建設ケース（`E165-major-via-renovation`）を追加。
+  - **残ブロッカー**：V02 述語 `improvement_matches(kind="major")` のエンジン未登録・未実装。
 
 ## 2026-12-13 Lane-C Batch C1-2: B帯 `needs_resolution` 5枚（B056 / B124 / B129 / B131 / B137）の一次出典検証・語彙ブロッカー整理
 
 対象5枚はいずれもルール解釈自体は一次出典・BGA 開発者回答・2026-12-04 の BGA 優先方針で確定できたが、`docs/bga-card-effect-vocabulary.md` の現行確定語彙およびエンジン基盤が未整備であるため、フェイルクローズ原則に従い全5枚とも `review.status: "needs_resolution"` を維持し、確定済み仕様と残存語彙ブロッカーを分離記録した（`AGENTS.md` §6 に従いカード原文の転記は行わない）。
 
 ### B056 小川（Brook、小進歩）
-- **確定した解釈**：前提条件は「自分の人物1人が漁にいること」。標準メインボードで「漁」の上部にある4つのアクションスペース＝**ラウンド1のアクションスペースカード、森林、粘土採掘場、葦原**のいずれかを使うたび、強制で食料1を追加獲得する。BGA フォーラムでも印刷版と同じ文面が確認でき、出典間の食い違いはない。
-- **残存ブロッカー（`needs_resolution` 維持）**：V03 語彙・基盤不足。ゲームごとにシャッフルされるラウンド1のアクションスペースカードを盤面位置（`round_slot_space(slot=1)`）で参照する語彙・エンジン対応が未整備。
-- **出典**：
+- **確定した解釈**: 前提条件は「自分の人物1人が漁にいること」。標準メインボードで「漁」の上部にある4つのアクションスペース＝**ラウンド1のアクションスペースカード、森林、粘土採掘場、葦原**のいずれかを使うたび、強制で食料1を追加獲得する。BGA フォーラムでも印刷版と同じ文面が確認でき、出典間の食い違いはない。
+- **残存ブロッカー（`needs_resolution` 維持）**: V03 語彙・基盤不足。ゲームごとにシャッフルされるラウンド1のアクションスペースカードを盤面位置（`round_slot_space(slot=1)`）で参照する語彙・エンジン対応が未整備。
+- **出典**:
   - Lookout 公式ルールブック p.2（メインボード配置）: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
-  - Agricola Revised Edition Unofficial Compendium v4.1（B056 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - Agricola Revised Edition Unofficial Compendium v4.1（B056 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
   - BGA フォーラム（`p=234758`）: https://hu.boardgamearena.com/forum/viewtopic.php?p=234758
   - BGA アグリコラカード情報 wiki（B056）: https://agricola.cloudfree.jp/?p=3201
 
 ### B124 整地人（Trimmer、職業）
-- **確定した解釈**：
-  - **発動対象**：柵で新たな農場スペースを1マス以上囲って牧場を作った（または広げた）直後に石材2を得る。既存牧場の内部仕切り（分割）、畑の耕作、部屋や厩の建設では発動しない（BGA バグ報告 `#149263`・`#157946` で開発者確認済み）。
-  - **出典間の差異と確定方針**：Unofficial Compendium v4.1（英語版）には回数上限の記載がない一方、BGA アグリコラカード情報 wiki（`?p=3133`）および台帳は**「各労働フェイズに1回まで（once per work phase）」**の上限を記載している。2026-12-04 のプロジェクト方針（出典同士が食い違う場合は BGA 優先）に基づき、**各労働フェイズ1回まで**を確定解釈とする（一次出典による確定ではなくプロジェクト方針による確定として区別して記録）。
-- **残存ブロッカー（`needs_resolution` 維持）**：V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装。
-- **出典**：
+- **確定した解釈**:
+  - **発動対象**: 柵で新たな農場スペースを1マス以上囲って牧場を作った（または広げた）直後に石材2を得る。既存牧場の内部仕切り（分割）、畑の耕作、部屋や厩の建設では発動しない（BGA バグ報告 `#149263`・`#157946` で開発者確認済み）。
+  - **出典間の差異と確定方針**: Unofficial Compendium v4.1（英語版）には回数上限の記載がない一方、BGA アグリコラカード情報 wiki（`?p=3133`）および台帳は**「各労働フェイズに1回まで（once per work phase）」**の上限を記載している。2026-12-04 のプロジェクト方針（出典同士が食い違う場合は BGA 優先）に基づき、**各労働フェイズ1回まで**を確定解釈とする（一次出典による確定ではなくプロジェクト方針による確定として区別して記録）。
+- **残存ブロッカー（`needs_resolution` 維持）**: V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装。
+- **出典**:
   - BGA アグリコラカード情報 wiki（B124）: https://agricola.cloudfree.jp/?p=3133
-  - Agricola Revised Edition Unofficial Compendium v4.1（B124 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - Agricola Revised Edition Unofficial Compendium v4.1（B124 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
   - BGA バグ報告 `#149263`（開発者回答）: https://gl.boardgamearena.com/bug?id=149263
   - BGA バグ報告 `#157946`: https://en.boardgamearena.com/bug?id=157946
 
 ### B129 隣り合わせた人（Seatmate、職業）
-- **確定した解釈**：ラウンドスペース13に置かれたアクションスペースカード（ステージ5の「耕作」または「急ぐ子供欲しい」のうち13番目に配られた方）について、自分の**すぐ左隣または右隣のプレイヤー**の人物（1人以上、両隣同時も可）が占有していても使用できる。4人戦で対面に座るプレイヤーの人物、および自分自身の人物による占有は免除されない。3人戦では他プレイヤー2名とも隣接プレイヤーとなる。
-- **残存ブロッカー（`needs_resolution` 維持）**：V03 + V05 語彙・基盤不足。シャッフル結果に依存する `round_slot_space(slot=13)` 参照（V03）と、隣接プレイヤー限定で占有を無視する `ignore_occupation(occupied_by_scope="neighbors_only")`（V05）が現行確定語彙・エンジンで未整備。
-- **出典**：
+- **確定した解釈**: ラウンドスペース13に置かれたアクションスペースカード（ステージ5の「耕作」または「急ぐ子供欲しい」のうち13番目に配られた方）について、自分の**すぐ左隣または右隣のプレイヤー**の人物（1人以上、両隣同時も可）が占有していても使用できる。4人戦で対面に座るプレイヤーの人物、および自分自身の人物による占有は免除されない。3人戦では他プレイヤー2名とも隣接プレイヤーとなる。
+- **残存ブロッカー（`needs_resolution` 維持）**: V03 + V05 語彙・基盤不足。シャッフル結果に依存する `round_slot_space(slot=13)` 参照（V03）と、隣接プレイヤー限定で占有を無視する `ignore_occupation(occupied_by_scope="neighbors_only")`（V05）が現行確定語彙・エンジンで未整備。
+- **出典**:
   - Lookout 公式ルールブック p.2, p.6（ステージ5・ラウンドスペース12–13）: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
-  - Agricola Revised Edition Unofficial Compendium v4.1（B129 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - Agricola Revised Edition Unofficial Compendium v4.1（B129 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
   - BGA アグリコラカード情報 wiki（B129）: https://agricola.cloudfree.jp/?p=3128
 
 ### B131 装備品揃え（Equipper、職業）
-- **確定した解釈**：木材の累積スペース（森林・雑木林・林）を使うたび、その直後に任意で手札から小さい進歩を1枚プレイできる（通常の前提条件・コストは支払う）。Compendium v4.1 の裁定および BGA バグ報告 `#73640` での開発者回答がいずれも一致しており、**この効果は「小さい進歩（Minor Improvement）」アクションではない**。したがって、「小さい進歩」アクションを要求する効果（例：D131 職人技術奨励者の `allow_major_via_minor` や、進歩アクション辞退トリガー `after_improvement_declined`）とは連鎖しない（通常の小進歩配置トリガーは対象）。
-- **残存ブロッカー（`needs_resolution` 維持）**：語彙・基盤不足。現行の `docs/bga-card-effect-vocabulary.md` には `grant_action(action: "minor_improvement")` しかなく、アクション扱いを伴わない小進歩プレイ（`counts_as_minor_improvement_action: false` 相当）を区別する語彙・エンジン契約が未整備。
-- **出典**：
-  - Lookout 公式付録 p.4（The Card Text：引用符付きアクション名との区別）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
-  - Agricola Revised Edition Unofficial Compendium v4.1（B131 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+- **確定した解釈**: 木材の累積スペース（森林・雑木林・林）を使うたび、その直後に任意で手札から小さい進歩を1枚プレイできる（通常の前提条件・コストは支払う）。Compendium v4.1 の裁定および BGA バグ報告 `#73640` での開発者回答がいずれも一致しており、**この効果は「小さい進歩（Minor Improvement）」アクションではない**。したがって、「小さい進歩」アクションを要求する効果（例: D131 職人技術奨励者の `allow_major_via_minor` や、進歩アクション辞退トリガー `after_improvement_declined`）とは連鎖しない（通常の小進歩配置トリガーは対象）。
+- **残存ブロッカー（`needs_resolution` 維持）**: 語彙・基盤不足。現行の `docs/bga-card-effect-vocabulary.md` には `grant_action(action: "minor_improvement")` しかなく、アクション扱いを伴わない小進歩プレイ（`counts_as_minor_improvement_action: false` 相当）を区別する語彙・エンジン契約が未整備。
+- **出典**:
+  - Lookout 公式付録 p.4（The Card Text: 引用符付きアクション名との区別）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（B131 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
   - BGA バグ報告 `#73640`（開発者回答）: https://br.boardgamearena.com/bug?id=73640
   - BGA アグリコラカード情報 wiki（B131）: https://agricola.cloudfree.jp/?p=3126
 
 ### B137 卸売業者（Wholesaler、職業）
-- **確定した解釈**：プレイ時にカード上へ野菜1・猪1・石材1・牛1を（積載順のない集合として）置く。ラウンドスペース8〜11に公開される4種のアクションスペースカード（野菜の種→野菜、猪市場→猪、西の石切場→石、牛市場→牛）を使うたび、公開後であればラウンド14等を含む任意のラウンドで、対応する品物をカード上から1回限り受け取る（家畜の収容・調理・返却は通常ルールに従う）。2026-12-04 記録を再確認し、後半ラウンド使用・2回目不発のテスト契約を補完した。
-- **残存ブロッカー（`needs_resolution` 維持）**：V07 語彙・基盤不足。現行確定語彙の `stack_goods_on_card` / `take_top_good_from_card` は LIFO スタック前提であり、順序のないカード上保管と指定品物の個別取り出し（V07 `add_to_card_storage` / `take_from_card_storage`）が未整備。
-- **出典**：
-  - Agricola Revised Edition Unofficial Compendium v4.1（B137 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+- **確定した解釈**: プレイ時にカード上へ野菜1・猪1・石材1・牛1を（積載順のない集合として）置く。ラウンドスペース8〜11に公開される4種のアクションスペースカード（野菜の種→野菜、猪市場→猪、西の石切場→石、牛市場→牛）を使うたび、公開後であればラウンド14等を含む任意のラウンドで、対応する品物をカード上から1回限り受け取る（家畜の収容・調理・返却は通常ルールに従う）。2026-12-04 記録を再確認し、後半ラウンド使用・2回目不発のテスト契約を補完した。
+- **残存ブロッカー（`needs_resolution` 維持）**: V07 語彙・基盤不足。現行確定語彙の `stack_goods_on_card` / `take_top_good_from_card` は LIFO スタック前提であり、順序のないカード上保管と指定品物の個別取り出し（V07 `add_to_card_storage` / `take_from_card_storage`）が未整備。
+- **出典**:
+  - Agricola Revised Edition Unofficial Compendium v4.1（B137 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
   - BGA バグ報告 `#72146`: https://br.boardgamearena.com/bug?id=72146
   - BGA アグリコラカード情報 wiki（B137）: https://agricola.cloudfree.jp/?p=3120
+
+## 2026-12-14 Lane-C Batch C2-3：`D008` / `D085` / `D087` / `D100` / `D101` の一次出典照合・仕様確定記録
+
+`needs_resolution` 5件（`D008` シダの胞子・`D085` 読書家・`D087` 建築士・`D100` 君主・`D101` 菓子職人）について、Lookout 2016年改訂版公式付録・Unofficial Compendium v4.1・BGA wiki・BGA ヘルプおよび BGA 開発者バグ回答を照合した。全5件で**ルール上の意味論は確定**し、既存語彙と Rust 実装・テストが揃っている `D100` のみ `bga_checked` へ昇格、残り4件（`D008`・`D085`・`D087`・`D101`）は語彙／エンジン基盤（V02/V03/V05/V10/V11）の未実装を理由に fail-closed で `needs_resolution` を維持した（Rust コードおよび `docs/card-catalog-ae-audit.csv` は変更なし）。
+
+### 1. `D100` 君主（Lord of the Manor）— `bga_checked` へ昇格（意味論・語彙・実装すべて確定）
+
+- **確定した意味論**：最終得点計算時（`end_scoring`）、基礎得点表で最大点が4点に設定されている**8カテゴリ**（畑・牧場・小麦・野菜・羊・猪・牛、および柵で囲われた厩〔上限4棟＝4点〕）のうち、最大点の4点に達しているカテゴリ1つにつきボーナス1点を得る。上限が4点ではないカテゴリ（部屋・家族・カード点・未使用マス・物乞い）や他カード由来のボーナス点は対象外。対象8カテゴリはいずれも基礎点が4点を超えないため、`== 4` と `>= 4` は数学的に同値である。
+- **語彙・実装整合**：`docs/bga-card-effect-vocabulary.md` の `end_scoring` + `gain_points` + `custom(["count", "max_scoring_categories_count"])`（V06 登録済）で近似なく表現可能であり、Rust 実装（`src/cards/mod.rs` の `ScoreBonusRule::CategoriesAtMaxFour`・`src/cards/band_d.rs` の単体テスト群）も正確に8カテゴリを判定している。旧テスト契約の `rooms: 4` 誤計上と不可能な `fields: 5` 点ケースを修正し、`bga_checked`（`unresolved_fields: []`）へ昇格した。
+- **出典**：
+  - Lookout Appendix EN (2016) p.11 Scoring: `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2821`): `https://agricola.cloudfree.jp/?p=2821`
+
+### 2. `D008` シダの胞子（Fern Seeds）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V11・V02）
+
+- **確定した意味論**：コスト無料・前提条件は「空の畑1つ以上かつ栽培中の畑2つ以上」。プレイ時に食料2と小麦1を得て、**その得た小麦1を即座に空の畑へまく義務**がある（前提条件により空の畑は必ず1つ以上存在し、複数ある場合は所有者が選ぶ。一般の「種をまく」アクション付与ではなく、手元ストックの他作物はまけない）。プレイ後は左隣プレイヤーの手札へ渡す（`left_neighbor_hand`）。
+- **残ブロッカー（fail-closed 理由）**：(1) 獲得小麦1の即時播種義務 `must_sow_immediately`（V11 案・エンジン未実装）、(2) 前提条件の畑状態複合判定（`empty_field_count` + `cultivated_fields_at_least` / V02 `field_state_count` のエンジン前提配線）。
+- **出典**：
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2913`): `https://agricola.cloudfree.jp/?p=2913`
+
+### 3. `D085` 読書家（Reader）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V11・V02）
+
+- **確定した意味論**：常時有効（`passive` / `live_state`）。自分の前に（`D085` 自身を含めて）規定枚数の職業が並んだ時点で、このカードが人物1人分の居住枠を提供する（部屋あり家族増員に使用可能）。カードの居住枠は家の部屋タイルではないため、部屋点・改築コスト・部屋数条件には数えない。
+  - **必要枚数の確定（BGA 開発者裁定）**：通常（完全ランダム手札の非ドラフト戦）は **6枚**、ドラフトバリアント使用時は **7枚**。BGA バグ報告 `#195340`（開発者 Acerbic、2025-12-03）により、BGA ではパス式ドラフトだけでなく `Keep 7 out of 10`（簡易ドラフト）もドラフト扱いとなり **7枚** が必要と確定している。
+- **残ブロッカー（fail-closed 理由）**：(1) 非部屋居住枠を付与する V11 `grant_residence_slot` がエンジン未実装、(2) 非ドラフト（6枚）とドラフトバリアント（7枚、`Keep 7 out of 10` 含む）を分岐させるゲーム設定述語（V02）が未登録。
+- **出典**：
+  - BGA Bug `#195340`（開発者 Acerbic 回答）: `https://en.boardgamearena.com/bug?id=195340`
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2836`): `https://agricola.cloudfree.jp/?p=2836`
+
+### 4. `D087` 建築士（Master Builder）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V10・V02・V05）
+
+- **確定した意味論**：自分の家の部屋数が **5部屋以上**（`>= 5`、非部屋の居住枠カードは含めない）になった後、ゲーム中1回限り「いつでも」（`anytime`・任意・`once_per_game`）、コスト無料で現在の家と同材質の部屋を1部屋追加できる（通常の隣接配置規則に従い、既存部屋に直交隣接する未使用マスへ配置）。
+  - **「部屋を増やす」アクション該当性（BGA 開発者修正）**：BGA バグ報告 `#77890`（開発者 titanxxh、2023-12-21 修正済）により、建築士による無料部屋追加は「部屋を増やす（Build Rooms）」アクションの実行には該当せず、同アクションをトリガーとする他カード（Family Friendly Home 等）を発動させない。
+- **残ブロッカー（fail-closed 理由）**：(1) V10 `anytime` フリーアクション受付窓・`once_per_game` 状態管理・リプレイハッシュがエンジン未実装、(2) V02 部屋数下限比較述語（`room_count >= 5`）、(3) V05 `build_room` の無料・非アクション扱い（`counts_as_build_rooms_action: false`）対応。
+- **出典**：
+  - BGA Bug `#77890`（開発者 titanxxh 修正）: `https://sv.boardgamearena.com/bug?id=77890`
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA wiki (`?p=2834`): `https://agricola.cloudfree.jp/?p=2834`
+
+### 5. `D101` 菓子職人（Sugar Baker）— 意味論確定・`needs_resolution` 維持（語彙/基盤ブロッカー: V03）
+
+- **確定した意味論**：`D101` が既に自分の場に出ている状態で、自分がアクションスペース「穀物活用（`grain_utilization`）」を使用するたび、その解決後に任意で食料1を支払ってボーナス1点を購入できる（`D101` 自身が「穀物活用」の解決中に場に出た場合〔例: `A097` 新入生経由〕はその回には発動しない。Compendium v4.1）。支払った食料1は一般供給へ戻さず「穀物活用」スペース上に置き、**次に「穀物活用」を使用したプレイヤー**がその食料を受け取る。BGA では弱カード BAN リスト対象（`ban_status: "weak"`）。
+- **残ブロッカー（fail-closed 理由）**：V03 `add_good_to_accumulation` のうち、本来は累積スペースではない「穀物活用（`grain_utilization`）」上へ食料を配置し次回の使用者へ渡す仕組みがエンジン未実装。
+- **出典**：
+  - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+  - BGA Help (`Gamehelpagricola`): `https://en.doc.boardgamearena.com/Gamehelpagricola`
+  - BGA wiki (`?p=2820`): `https://agricola.cloudfree.jp/?p=2820`
 
 ## 2026-12-14 Lane-C Batch C2-7：`E055`・`E056`・`E057`・`E059`・`E062` の出典調査・仕様確定記録
 
@@ -1070,5 +1248,3 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
 - **残るルール上の未確定エッジケース**：`E076`（材木の山）や `C054`（露店）等で厩をストックへ返却した後に再度厩を建設した場合の扱い（案A：各序数につきゲーム中1回限り `once_per_game`／案B：農場上の現在厩数が1〜4に達するたびに再発火）。一次出典に明記がないため実装前に確認要。
 - **残ブロッカー（V02）**：述語 `stable_ordinal_built`（厩の序数追跡）が V02 提案段階であり、有効語彙登録・エンジン実装が未整備。
 - **典拠**：BGA wiki（`https://agricola.cloudfree.jp/?p=2639`）、Compendium v4.1。
-
->>>>>>> origin/main
