@@ -773,3 +773,41 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-14 Lane-C Batch C3-3：`D145` / `D151` / `D156` / `D158` / `D160` 仕様・出典照合
+
+対象5枚（すべて未実装の職業カード）について、2016年改訂版 Lookout 公式付録（Appendix PDF）、Agricola Revised Edition Unofficial Compendium v4.1、BGA wiki（`agricola.cloudfree.jp`）、BGA フォーラム／バグ報告を照合し、フェイルクローズ原則に従って仕様JSON・テスト契約を更新した（Rust コードおよび `docs/card-catalog-ae-audit.csv` は未変更）。
+
+### 1. `bga_checked` へ昇格（1枚）
+
+- **D145 屋根点検者（Roof Examiner）**：
+  - **確定仕様**：プレイ時に自分の場にある大きい進歩（交換で市場へ返却済みは除く）が 1/2/3/4 枚以上であれば、即座に単一最高段階の葦 2/3/4/5 を得る（0枚なら0、5枚以上でも5。段階報酬の重複加算はしない）。
+  - **語彙適合**：`docs/bga-card-effect-vocabulary.md` 既存の `trigger: "on_play"`、`gain_resource`、`custom("threshold_table", "major_improvement", ...)`（`A057` と同型）および既登録カウント源 `major_improvement` で近似なく表現できるため、`review.status` を `bga_checked`（`unresolved_fields: []`）へ昇格し、5枚上限の境界テスト `D145-5-mi-5-reed` を追加した。
+  - **典拠**：Lookout 公式付録 §5（スラッシュ表記は「以上」かつ単一最高段階）、Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2776`）。
+
+### 2. `needs_resolution` 維持（4枚：意味論確定＋語彙/基盤不足、または細部未確定）
+
+- **D151 スピンドクター（Spin Doctor）**：
+  - **確定した基本仕様**：4人戦累積スペース「小劇場（公式 Traveling Players）」を使用した直後、任意で手元の未配置人物1人を好きなアクションスペース（占有済み可）へ即座に追加配置し、そのアクションを実行できる（配置した人物はそのラウンドで消費される。テスト契約の未配置人物数 2→0 / 2→1 を整合化）。トリガー・頻度・操作種別を標準語彙（`after_worker_space` / `every_use` / `place_unplaced_person`）へ正規化した。
+  - **未確定のルール細部（選択肢と証拠強度）**：
+    1. **占有済み「集会所（Meeting Place）」への配置可否**：
+       - **案A（配置不可、または配置できてもスタートプレイヤー不移動）**：Compendium v4.1（p.3 Meeting Place 欄）は「どの効果も2人目のプレイヤーに Meeting Place を使用させない（仮にできても SP にはならない）」と明記（中〜強）。
+       - **案B（BGA 上で errata 未適用なら占有済み Meeting Place へ配置可能）**：BGA フォーラム（2024-11-10、`flying_halflings`「Suggestion: Add Meeting Place errata to cards like Lazy Sowman and Spin Doctor」）で errata 追加要望が投稿されている（弱〜中、開発者回答未確認）。
+    2. **小劇場自身への連続再配置時の再帰発火可否**：公式・BGA 開発者裁定の一次証拠が未取得のため未確定。なお BGA バグ報告 `#119051`（`https://en.boardgamearena.com/bug?id=119051`）は開発者返信なしで自動クローズされており、弱い傍証に留める。
+  - **語彙・基盤ブロッカー**：`G-06`（`small_theater` / `traveling_players` のエンジン `Space` ID 未登録）および `V05`（手番内連続配置・占有済みスペース実行の基盤未実装）。
+  - **典拠**：Lookout 公式付録 §6、Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2770`）、BGA `#119051`。
+
+- **D156 小売業者（Retail Dealer）**：
+  - **確定したルール意味論**：プレイ時に共通ストックから小麦3・食料3をカード上へ置く。所有者が4人戦スペース「資材市場（Resource Market）」を使用するたび、カード上から小麦1・食料1を強制的に個人ストックへ移す（最大3回で枯渇。カード上に残った小麦は個人ストック扱いにならず終了時得点に含めない）。
+  - **残ブロッカー**：`V07` カード上複数品物保管・枯渇取得基盤（`add_to_card_storage` / `take_from_card_storage`）が語彙・エンジン未確定のため `effects: null`・`needs_resolution` を維持。テスト契約を具体ケース4件へ拡充した。
+  - **典拠**：Lookout 公式付録 §5・§6、Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2765`）。
+
+- **D158 マメな会計士（Bean Counter）**：
+  - **確定したルール意味論**：ラウンドスペース1〜8に配置されたアクションスペースカード（ステージ1〜2の全7枚＋ステージ3の1枚目）を所有者が使用するたび、**現在のラウンド番号に関係なく**（例：ラウンド12にスロット6を使っても発火）共通ストックから食料1をカード上へ置く（基本ボード上のスペースおよびラウンドスペース9〜14は対象外）。カード上の食料が3個に達するたび、即座に3食料すべてを個人ストックへ移す（ゲーム中何度でも繰返し可。3個未満の残余は個人ストックに入らず使用不可）。
+  - **残ブロッカー**：`V03`（`round_slot_range(1..8)`）および `V07`（カード上食料カウンタ＋3到達時自動移動 `trigger_when_reaches: 3`）が語彙・エンジン未確定のため `effects: null`・`needs_resolution` を維持。テスト契約を具体ケース4件へ拡充した。
+  - **典拠**：Lookout 公式付録 §5・§6、Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2763`）。
+
+- **D160 助産師（Midwife）**：
+  - **確定したルール意味論**：他のプレイヤーがそのラウンドで**自分の1人目**に配置した人物で「家族を増やす」アクション（`Basic Wish for Children` の家族成長、`Urgent Wish for Children`、および1人目配置で実行するカード付与の家族成長を含む。`Basic Wish` で小進歩のみ行い家族成長を行わない場合は不発）を実行するたび、所有者は共通ストックから小麦1を強制獲得する。所有者の家族成長や他プレイヤーの2人目以降の人物では不発。
+  - **残ブロッカー**：`V01` / `V02`（`after_family_growth` + `other_player_only` + 行動者のラウンド内配置順 `ordinal=1` を運ぶイベントペイロード・述語）が語彙・エンジン未確定のため `effects: null`・`needs_resolution` を維持。テスト契約を具体ケース4件へ拡充した。
+  - **典拠**：Lookout 公式付録 §6、Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2761`）。
