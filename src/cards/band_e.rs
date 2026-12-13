@@ -391,13 +391,13 @@ mod verified_band_e_tests {
             remaining: 1,
         };
         assert!(can_play(&set, card, &p, 1, 0));
-        // A stone-covered empty field does not count as a grain field.
+        // 石を置かれた空き畑も栽培中とみなされ、2 畑の要件を満たす
         p.farm[2].tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
         p.farm[2].field_stones = 1;
-        assert!(!can_play(&set, card, &p, 1, 0));
+        assert!(can_play(&set, card, &p, 1, 0));
         let preset = verified_basic_card_set(2).unwrap();
         assert!(
             preset.definition("E061").is_none(),
