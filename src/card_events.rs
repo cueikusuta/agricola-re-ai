@@ -36,7 +36,7 @@ pub use dispatch::{
     dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_worker,
     dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
-    dispatch_after_worker_with_previous, dispatch_harvest_field,
+    dispatch_after_worker_with_previous, dispatch_before_work_step, dispatch_harvest_field,
     dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
@@ -306,6 +306,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
+        CardEffect::PlowField { trigger, .. } => match trigger {
+            crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
+            crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
+            | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+                TriggerPhase::After
+            }
+        },
     }
 }
 
@@ -664,6 +672,7 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
         };
 
         // Collect all players for snapshot
@@ -957,6 +966,11 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// True when the triggering worker action took animals from an animal
+    /// accumulation space (`SheepMarket`/`PigMarket`/`CattleMarket`) and
+    /// accommodated all of them on the farm without cooking or discarding.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_accumulated_animals_accommodated: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -978,6 +992,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            #[serde(default)]
+            all_accumulated_animals_accommodated: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -997,6 +1013,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
         })
     }
 }

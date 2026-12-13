@@ -1044,5 +1044,21 @@ pub(super) fn resolve_effect(
         CardEffect::FeedingPhaseGainPerCardCounter { from, to } => {
             handle_feeding_phase_gain_per_card_counter(ctx, player, card_id, from, to)?
         }
+        CardEffect::PlowField {
+            trigger,
+            amount,
+            optional,
+            once_per_game,
+            cost,
+        } => handle_plow_field(
+            ctx,
+            card_id,
+            trigger,
+            *amount,
+            *optional,
+            *once_per_game,
+            *cost,
+            trigger_data,
+        )?,
     })
 }

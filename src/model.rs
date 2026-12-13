@@ -2511,6 +2511,17 @@ impl Game {
                     "resume cannot use space {space:?}: not available at resume time"
                 ));
             }
+        } else if let crate::pending::Continuation::BeforeWork {
+            player, completion, ..
+        } = &pending.continuation
+        {
+            let space = completion.action.space;
+            let available = self.available_spaces_for_resume();
+            if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
+                return Err(format!(
+                    "resume cannot use space {space:?}: not available at resume time"
+                ));
+            }
         }
         // P1-2 FIX: Atomicity - snapshot the ENTIRE game (including the still-
         // stored pending decision) before any fallible operation, so any Err
@@ -2556,6 +2567,17 @@ impl Game {
                     Ok(t) => t,
                 }
             }
+            crate::pending::Continuation::BeforeWork {
+                player,
+                next_card_index,
+                completion,
+            } => match self.resume_before_work(player, next_card_index, *completion) {
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                Ok(t) => t,
+            },
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -2710,6 +2732,7 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
+                            all_accumulated_animals_accommodated: false,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -2861,6 +2884,7 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail: None,
+                        all_accumulated_animals_accommodated: false,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -3005,6 +3029,10 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail,
+                        all_accumulated_animals_accommodated:
+                            crate::engine::action_accommodated_all_accumulated_animals(
+                                &completion.action,
+                            ),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -3369,7 +3397,8 @@ impl Game {
                 let all_players = self.public.players.clone();
 
                 let placement = match &pending.continuation {
-                    crate::pending::Continuation::PostWork { completion, .. } => {
+                    crate::pending::Continuation::PostWork { completion, .. }
+                    | crate::pending::Continuation::BeforeWork { completion, .. } => {
                         completion.placement.as_ref()
                     }
                     crate::pending::Continuation::None
@@ -3572,12 +3601,14 @@ impl Game {
                 crate::engine::build_free_stable(player, site, *wood_cost)
             }
             (
-                PendingKind::PlowFields { valid_sites, .. },
+                PendingKind::PlowFields {
+                    valid_sites, cost, ..
+                },
                 PendingResolution::PlowFields { site_indices },
             ) => {
-                // An empty choice declines the optional effect (spec A018 is
-                // `optional: true`); otherwise the positions address the
-                // offered candidate list.
+                // An empty choice declines the optional effect (nothing paid,
+                // nothing plowed); otherwise the positions address the offered
+                // candidate list.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
@@ -3590,6 +3621,12 @@ impl Game {
                     if player.farm[site].stable {
                         return Err("cannot plow where stable exists".into());
                     }
+                }
+                if let Some((good, cost_amt)) = cost {
+                    player.supply.pay(*good, *cost_amt)?;
+                }
+                for &idx in site_indices {
+                    let site = valid_sites[idx];
                     player.farm[site].tile = crate::model::Tile::Field {
                         crop: None,
                         remaining: 0,
