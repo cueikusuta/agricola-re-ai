@@ -1369,7 +1369,6 @@ pub(super) fn handle_plow_field(
         }
         crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
     }
-
 }
 
 /// Collect empty non-stable cells reachable within `max_steps` orthogonal

@@ -416,7 +416,6 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-
 /// Typed action offered by the common space-goods foundation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -913,9 +912,10 @@ impl PendingDecision {
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
-            (PendingKind::BeforeWorkerSpaceExchange { .. }, PendingResolution::BeforeWorkerSpaceExchange { .. }) => {
-                Ok(())
-            }
+            (
+                PendingKind::BeforeWorkerSpaceExchange { .. },
+                PendingResolution::BeforeWorkerSpaceExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::SpaceGoodsChoice { action, .. },
                 PendingResolution::SpaceGoodsChoice { selected },

@@ -40,7 +40,11 @@ fn card_stacks_field_exists_and_serializes() {
         card_uses: std::collections::BTreeMap::new(),
         card_uses_game: std::collections::BTreeMap::new(),
         card_accumulations: std::collections::BTreeMap::new(),
+        worker_placements: vec![],
         card_stacks: std::collections::BTreeMap::new(),
+        space_extra_goods: std::collections::BTreeMap::new(),
+        consecutive_turn_player: None,
+        last_work_taken: None,
     };
 
     // Test serde round-trip

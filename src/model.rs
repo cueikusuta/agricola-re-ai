@@ -184,7 +184,7 @@ impl SowableGood {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Supply {
     pub wood: u32,
     pub clay: u32,
@@ -1701,16 +1701,6 @@ pub struct PublicState {
     /// empty ledger out of JSON so legacy saves stay byte-identical.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_stacks: CardStackRegistry,
-}
-
-/// One worker placed on an action space in the current round.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WorkerPlacement {
-    pub player: usize,
-    pub space: Space,
-    /// Newborns created by this placement return home from the same space.
-    #[serde(default)]
-    pub newborns: u8,
     /// Extra goods placed on any action space (heterogeneous goods on
     /// accumulation spaces such as stone on Forest/ClayPit or reed on
     /// Grove/Hollow, and goods placed on non-accumulation spaces such as food
@@ -1728,6 +1718,16 @@ pub struct WorkerPlacement {
     /// cleared once the worker placement commits or a new round starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_work_taken: Option<(u32, u32)>,
+}
+
+/// One worker placed on an action space in the current round.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkerPlacement {
+    pub player: usize,
+    pub space: Space,
+    /// Newborns created by this placement return home from the same space.
+    #[serde(default)]
+    pub newborns: u8,
 }
 
 impl PublicState {
@@ -2515,112 +2515,112 @@ impl Game {
             }
         } else {
             match (
-            self.public.card_accumulations.is_empty(),
-            self.any_deliveries_scheduled(),
-            self.public.card_stacks.is_empty(),
-        ) {
-            // Nothing scheduled anywhere: the historical 8-element tuple.
-            (true, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // Round-space deliveries only: the ledger gains the per-seat
-            // schedule material.
-            (true, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.round_space_delivery_material(),
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // card_accumulations only: the PR #371 tuple, unchanged.
-            (false, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.public.card_accumulations,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // Both ledgers in use (without card_stacks): accumulations first, then schedules.
-            (false, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.public.card_accumulations,
-                &self.round_space_delivery_material(),
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // card_stacks only:
-            (true, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.public.card_stacks,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // round_space_deliveries + card_stacks:
-            (true, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.round_space_delivery_material(),
-                &self.public.card_stacks,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // card_accumulations + card_stacks:
-            (false, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.public.card_accumulations,
-                &self.public.card_stacks,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-            // All three ledgers in use:
-            (false, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
-                &self.public.well_food_schedule,
-                &self.pending,
-                self.event_budget,
-                &self.public.card_uses,
-                &self.public.card_uses_game,
-                &self.public.card_accumulations,
-                &self.round_space_delivery_material(),
-                &self.public.card_stacks,
-                &self.card_use_limits,
-                self.next_decision_id,
-            )),
-        }
+                self.public.card_accumulations.is_empty(),
+                self.any_deliveries_scheduled(),
+                self.public.card_stacks.is_empty(),
+            ) {
+                // Nothing scheduled anywhere: the historical 8-element tuple.
+                (true, false, true) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // Round-space deliveries only: the ledger gains the per-seat
+                // schedule material.
+                (true, true, true) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.round_space_delivery_material(),
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // card_accumulations only: the PR #371 tuple, unchanged.
+                (false, false, true) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // Both ledgers in use (without card_stacks): accumulations first, then schedules.
+                (false, true, true) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &self.round_space_delivery_material(),
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // card_stacks only:
+                (true, false, false) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_stacks,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // round_space_deliveries + card_stacks:
+                (true, true, false) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.round_space_delivery_material(),
+                    &self.public.card_stacks,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // card_accumulations + card_stacks:
+                (false, false, false) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &self.public.card_stacks,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+                // All three ledgers in use:
+                (false, true, false) => serde_json::to_vec(&(
+                    self.state_hash(),
+                    &self.public.well_food_schedule,
+                    &self.pending,
+                    self.event_budget,
+                    &self.public.card_uses,
+                    &self.public.card_uses_game,
+                    &self.public.card_accumulations,
+                    &self.round_space_delivery_material(),
+                    &self.public.card_stacks,
+                    &self.card_use_limits,
+                    self.next_decision_id,
+                )),
+            }
         }
         .expect("integrity serialization");
         // Keep historical hashes for saves written before the placement and
@@ -3676,7 +3676,13 @@ impl Game {
                 next_owner,
                 next_card_index,
                 completion,
-            } => match self.resume_before_work(player, stage, next_owner, next_card_index, *completion) {
+            } => match self.resume_before_work(
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                *completion,
+            ) {
                 Err(err) => {
                     *self = state_snapshot;
                     return Err(err);
@@ -3808,10 +3814,12 @@ impl Game {
                     revealed_round_cards: Vec::new(),
                     c066_take_food_instead: false,
                     sow_detail: None,
-                
-        all_accumulated_animals_accommodated: false,
-        worker_placements: Vec::new(),
-};
+
+                    all_accumulated_animals_accommodated: false,
+                    taken_native_goods: 0,
+                    taken_animals: 0,
+                    worker_placements: Vec::new(),
+                };
                 crate::card_events::resolve_phase_from(
                     &mut ctx,
                     player,
@@ -3998,6 +4006,7 @@ impl Game {
                 crate::pending::ChainStep::OnPlay => {
                     // On-play pending resolution was already applied by
                     // `apply_pending_resolution`; continue into post-work steps.
+                }
                 crate::pending::ChainStep::AfterCardPlay => {
                     let prev_len = completion.previous_player.played_cards.len();
                     if prev_len < played_cards.len() {
@@ -4448,10 +4457,12 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
-                        
-        all_accumulated_animals_accommodated: false,
-        worker_placements: Vec::new(),
-};
+
+                            all_accumulated_animals_accommodated: false,
+                            taken_native_goods: 0,
+                            taken_animals: 0,
+                            worker_placements: Vec::new(),
+                        };
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
@@ -5294,8 +5305,7 @@ impl Game {
                         completion.placement.as_ref()
                     }
                     crate::pending::Continuation::None
-                    | crate::pending::Continuation::RoundSpace
-                    | crate::pending::Continuation::BeforeWork { .. } => None,
+                    | crate::pending::Continuation::RoundSpace => None,
                 };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {

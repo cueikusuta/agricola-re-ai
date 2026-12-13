@@ -2062,7 +2062,6 @@ pub enum PlowFieldTrigger {
     AfterAccumulatedAnimalsAccommodated,
 }
 
-
 /// Use period of an anytime card effect.
 ///
 /// `OncePerRound` rides `PublicState::card_uses` (cleared at every round
@@ -2162,7 +2161,6 @@ pub fn validate_anytime_exchange_options(options: &[AnytimeExchangeOption]) -> u
         .unwrap_or(0)
 }
 
-
 /// Scope of an `after_room_construction` effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2184,7 +2182,6 @@ pub struct MultiRoomBuildDiscount {
     pub clay_discount: u32,
     pub stone_discount: u32,
 }
-
 
 fn is_zero_i32(v: &i32) -> bool {
     *v == 0
@@ -3797,8 +3794,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::AddCardField { .. }
-                        | CardEffect::SowOnCardField { .. }
-                        | CardEffect::PlowField { .. } => 1,
+                        | CardEffect::SowOnCardField { .. } => 1,
                         // t_128d1f02 action-space trigger chapter: every row of
                         // every tier grants a single unit of a good (or one
                         // animal), so the per-effect ceiling is 1.

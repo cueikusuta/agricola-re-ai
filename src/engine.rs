@@ -2,10 +2,9 @@
 mod construction;
 use construction::*;
 pub(crate) use construction::{
-    build_free_stable, build_room_with_reed_discount, build_rooms_batch, build_stable_with_wood,
-    can_build_room_with_reed_discount, can_renovate_with_cost, default_room_build_sites,
-    free_stable_site_candidates, renovate_with_cost, renovation_target, room_build_candidates,
-    stable_site_available, take_clay_from_cells,
+    build_free_stable, build_rooms_batch, build_stable_with_wood, can_renovate_with_cost,
+    default_room_build_sites, free_stable_site_candidates, renovate_with_cost, renovation_target,
+    room_build_candidates, stable_site_available, take_clay_from_cells,
 };
 mod fencing;
 use fencing::*;
@@ -283,6 +282,7 @@ pub enum FreeAction {
     CardExchange {
         card_id: String,
         option: usize,
+    },
     /// Anytime free action: pay the card's defined cost to pop and gain the
     /// top token from a LIFO card stack (e.g. A102 Grocer, B083 Muddy Puddles).
     TakeTopFromCardStack {
@@ -492,6 +492,7 @@ impl Game {
                 Transition::Paused(Box::new(pending)),
                 Some(crate::pending::ChainStep::OnPlay),
             ));
+        }
         // Optional `operation: renovate` on a card played by this action
         // (e.g., A013 Renovation Company). Runs BEFORE `AfterClayConstruction`
         // so confirming the renovation lets `renovation_qualifies` see

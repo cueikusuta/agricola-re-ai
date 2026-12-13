@@ -63,6 +63,21 @@ pub(super) fn effect_condition_holds(
     round: u8,
     card_id: &str,
 ) -> bool {
+    // `EventKind::BeforeWorkerSpace` shares `TriggerPhase::Before` with on-play
+    // effects (many of which return `true` unconditionally because
+    // `dispatch_on_play` scopes `TriggerPhase::Before` to `new_card_id` only).
+    // Gate `BeforeWorkerSpace` strictly to `BeforeWorkerSpace*` effects so
+    // already-played cards' `OnPlay*` effects never re-fire on worker actions.
+    if trigger.site == EventKind::BeforeWorkerSpace
+        && !matches!(
+            effect,
+            CardEffect::BeforeWorkerSpaceGain { .. }
+                | CardEffect::BeforeWorkerSpaceOptionalExchange { .. }
+                | CardEffect::BeforeWorkerSpaceBuildStable { .. }
+        )
+    {
+        return false;
+    }
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

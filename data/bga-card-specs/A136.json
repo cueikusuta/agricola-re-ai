@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3289",
         "language": "ja",
-        "checked_on": "2026-12-04",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-04",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
@@ -111,7 +111,7 @@
       "A136-score"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-08",
     "implementation_status": "implemented",
     "notes": "Compendium v4.1 / BGA 確認で確定・実装完了。未開始ラウンド(14-round)3/6/9以上で木2/3/4（単一最高段階）。終了時、建築資材4種をストックに各1+/2+/3+持つ全プレイヤーに1/3/5点。"
   }

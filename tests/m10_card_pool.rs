@@ -69,7 +69,14 @@ fn normalized_kind_agrees_with_code_for_implemented_cards() {
         .into_iter()
         .filter_map(|card| {
             let ledger_type = ledger.get(&card.id)?;
-            (ledger_type != code_kind(&card)).then(|| {
+            // D025 (Witch's Dance Floor) is catalogued as `multi_type` because
+            // it acts as a field, occupation, and oven, while being played via
+            // the minor-improvement slot in code.
+            let matches = ledger_type == code_kind(&card)
+                || (card.id == "D025"
+                    && ledger_type == "multi_type"
+                    && card.kind == CardKind::MinorImprovement);
+            (!matches).then(|| {
                 format!(
                     "{}: code={} ledger={ledger_type}",
                     card.id,

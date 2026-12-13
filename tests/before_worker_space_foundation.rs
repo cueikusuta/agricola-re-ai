@@ -137,7 +137,9 @@ fn c112_thresher_buys_grain_before_grain_utilization_and_sows_it_immediately() {
     );
 
     let done = game
-        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange { confirmed: true })
+        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange {
+            confirmed: true,
+        })
         .expect("confirming C112 should buy 1 grain and sow it");
     assert_eq!(done, Transition::Completed);
     assert_eq!(game.public.players[0].supply.food, 1);
@@ -169,7 +171,9 @@ fn c112_thresher_decline_on_farmland_and_cultivation_and_non_trigger() {
         .expect("Farmland should pause for C112");
     assert!(matches!(transition, Transition::Paused(_)));
     let done = game
-        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange { confirmed: false })
+        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange {
+            confirmed: false,
+        })
         .expect("declining C112 should still plow cell 2");
     assert_eq!(done, Transition::Completed);
     assert_eq!(game.public.players[0].supply.food, 2);
@@ -206,7 +210,9 @@ fn c112_thresher_decline_on_farmland_and_cultivation_and_non_trigger() {
         .expect("Cultivation should pause for C112");
     assert!(matches!(transition, Transition::Paused(_)));
     let done = game2
-        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange { confirmed: true })
+        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange {
+            confirmed: true,
+        })
         .expect("confirming C112 should allow plowing and sowing newly bought grain");
     assert_eq!(done, Transition::Completed);
     assert_eq!(game2.public.players[0].supply.food, 0);
@@ -647,7 +653,9 @@ fn mandatory_before_worker_gain_and_chained_before_plus_after_worker_pauses() {
     ));
 
     let second = chained
-        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange { confirmed: true })
+        .resolve_pending_and_resume(PendingResolution::BeforeWorkerSpaceExchange {
+            confirmed: true,
+        })
         .expect("resuming C112 should run Farmland and pause on A024");
     assert!(matches!(
         second,

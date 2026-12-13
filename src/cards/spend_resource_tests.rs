@@ -556,7 +556,13 @@ fn c098_cube_cutter_on_play_wood_and_harvest_field_phase_spend() {
     game.public.players[p0].supply.wood = 1;
     game.public.players[p0].supply.food = 5;
     let mut plan0 = FeedingPlan::default();
-    plan0.spend_choices.insert("C098".to_owned(), 0);
+    plan0
+        .harvest_exchanges
+        .push(crate::harvest::HarvestExchangeChoice {
+            card_id: "C098".to_owned(),
+            option_index: 0,
+            times: 1,
+        });
     let feeding = vec![plan0, FeedingPlan::default()];
     let breeding = vec![
         BreedingPlan::simple(&game.public.players[0]),
@@ -579,7 +585,13 @@ fn d108_stone_carver_converts_stone_to_food_before_feeding() {
     game.public.players[p0].supply.stone = 2;
     game.public.players[p0].supply.food = 1;
     let mut plan0 = FeedingPlan::default();
-    plan0.spend_choices.insert("D108".to_owned(), 0);
+    plan0
+        .harvest_exchanges
+        .push(crate::harvest::HarvestExchangeChoice {
+            card_id: "D108".to_owned(),
+            option_index: 0,
+            times: 1,
+        });
     let feeding = vec![plan0, FeedingPlan::default()];
     let breeding = vec![
         BreedingPlan::simple(&game.public.players[0]),
@@ -597,7 +609,13 @@ fn d108_stone_carver_converts_stone_to_food_before_feeding() {
     no_stone.public.players[np0].supply.stone = 0;
     no_stone.public.players[np0].supply.food = 4;
     let mut nplan0 = FeedingPlan::default();
-    nplan0.spend_choices.insert("D108".to_owned(), 0);
+    nplan0
+        .harvest_exchanges
+        .push(crate::harvest::HarvestExchangeChoice {
+            card_id: "D108".to_owned(),
+            option_index: 0,
+            times: 1,
+        });
     let nfeeding = vec![nplan0, FeedingPlan::default()];
     let nbreeding = vec![
         BreedingPlan::simple(&no_stone.public.players[0]),

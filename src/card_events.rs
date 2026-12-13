@@ -38,17 +38,16 @@ pub use dispatch::{
     dispatch_after_renovation_other_players, dispatch_after_room_construction,
     dispatch_after_room_construction_other_players, dispatch_after_sow,
     dispatch_after_sow_with_accumulations, dispatch_after_worker, dispatch_after_worker_any_player,
-    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
+    dispatch_after_worker_card_stacks, dispatch_after_worker_with_accumulations,
+    dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_work_step, dispatch_before_worker,
-    dispatch_harvest_field,
+    dispatch_harvest_field, dispatch_harvest_field_card_stacks,
     dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
     dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_timed_phase_with_accumulations,
     dispatch_work_phase_end, dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations,
-    dispatch_after_worker_card_stacks, dispatch_harvest_field_card_stacks,
-    load_card_stacks_on_play,
+    dispatch_work_phase_start_with_accumulations, load_card_stacks_on_play,
 };
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
@@ -2644,32 +2643,6 @@ pub(super) fn handle_sow_on_card_field(
         .find(|f| f.name == card_field_name)
         .ok_or_else(|| format!("Card field '{}' not found", card_field_name))?;
     card_field.sow(good)?;
-    Ok(EffectResult::Resolved)
-}
-
-/// Handle PlowField: plow a regular field (for E069).
-pub(super) fn handle_plow_field(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    fields: u8,
-) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    let mut plowed = 0u8;
-    for cell in &mut p.farm {
-        if plowed >= fields {
-            break;
-        }
-        if matches!(cell.tile, crate::model::Tile::Empty) {
-            cell.tile = crate::model::Tile::Field {
-                crop: None,
-                remaining: 0,
-            };
-            plowed += 1;
-        }
-    }
-    if plowed < fields {
-        return Err(format!("Not enough empty spaces to plow {} fields", fields));
-    }
     Ok(EffectResult::Resolved)
 }
 

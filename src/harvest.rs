@@ -326,6 +326,7 @@ impl Game {
                     &mut self.public.card_stacks,
                 )?;
             }
+            let p = &mut self.public.players[p_idx];
             // Harvest card fields (processed after the grid fields): exactly
             // 1 unit per card field per field phase. Wood/stone return as
             // Good::Wood/Good::Stone and never enter crop scoring; grain and
