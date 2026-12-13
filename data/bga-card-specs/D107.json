@@ -68,7 +68,7 @@
         {
           "predicate": "resource_greater_than",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "than": 0
           }
         }
@@ -86,11 +86,11 @@
                     "operation": "spend_resource",
                     "target": "owner",
                     "params": {
-                      "good": "brick",
+                      "good": "clay",
                       "amount": {
                         "op": "resource_count",
                         "args": [
-                          "brick"
+                          "clay"
                         ]
                       }
                     }
@@ -111,11 +111,11 @@
                     "operation": "spend_resource",
                     "target": "owner",
                     "params": {
-                      "good": "brick",
+                      "good": "clay",
                       "amount": {
                         "op": "resource_count",
                         "args": [
-                          "brick"
+                          "clay"
                         ]
                       }
                     }
@@ -156,6 +156,6 @@
     "checked_by": "BGA wiki + PlayAgricola DB + Unofficial Compendium v4.1 + BGA forum cross-check",
     "checked_on": "2026-12-06",
     "implementation_status": "not_started",
-    "notes": "Confirmed (BGA wiki, PlayAgricola DB id=6713, Compendium v4.1, Official Appendix p.3, BGA forum p=123389): D107 stores no clay on itself (no STACK). In the returning home phase of each round, if the owner has at least 1 clay ('brick' in spec/test tokens) in personal supply, they may discard all clay from personal supply to general supply to get 3 food or 1 bonus point. Clay stored on other cards is outside personal supply and unaffected. See docs/rule-decisions.md (2026-12-06)."
+    "notes": "Confirmed (BGA wiki, PlayAgricola DB id=6713, Compendium v4.1, Official Appendix p.3, BGA forum p=123389): D107 stores no clay on itself (no STACK). In the returning home phase of each round, if the owner has at least 1 clay in personal supply, they may discard all clay from personal supply to general supply to get 3 food or 1 bonus point. Clay stored on other cards is outside personal supply and unaffected. See docs/rule-decisions.md (2026-12-06)."
   }
 }

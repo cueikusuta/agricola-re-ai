@@ -46,9 +46,11 @@ fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
 #[test]
 fn resolution_routes_preserve_special_cases() {
     let (set, mut players, mut cards) = setup_game();
+    let mut card_accumulations = BTreeMap::new();
     let mut ctx = DispatchContext {
         card_set: &set,
         player: &mut players[0],
+        card_accumulations: &mut card_accumulations,
         cards: &mut cards,
         improvement_market: &mut vec![],
         delayed_well: &mut BTreeMap::new(),
@@ -262,9 +264,11 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     let resumed_limits = std::collections::BTreeMap::new();
     let mut resumed_pending = None;
     {
+        let mut resumed_card_accumulations = BTreeMap::new();
         let mut ctx = DispatchContext {
             card_set: &set,
             player: &mut resumed_players[0],
+            card_accumulations: &mut resumed_card_accumulations,
             cards: &mut resumed_cards,
             improvement_market: &mut resumed_market,
             delayed_well: &mut resumed_well,
@@ -5951,6 +5955,61 @@ fn post_work_chain_grants_each_effect_once_per_event_kind() {
         "C076 Forest effect granted exactly once in the worker dispatcher"
     );
 }
+// E061: unconditional 4 food at the start of each harvest, owner only,
+// repeating on every harvest dispatch.
+#[test]
+fn e061_harvest_start_gain_fires_for_owner_each_harvest() {
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    let mut c = Ctx::new();
+    c.players[0].played_cards = vec!["E061".into()];
+    c.players[0].supply.food = 0;
+    let mut market = vec![];
+    let mut well = BTreeMap::new();
+    let mut pending = None;
+    for expected in [4, 8] {
+        dispatch_harvest_field(
+            &set,
+            0,
+            &mut c.cards,
+            &mut c.players,
+            &mut market,
+            &mut well,
+            4,
+            &std::collections::BTreeSet::new(),
+            &BTreeMap::new(),
+            &mut c.budget,
+            &mut c.uses,
+            &c.limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert_eq!(c.players[0].supply.food, expected);
+    }
+    assert!(pending.is_none());
+    // Without the played card, the same dispatch grants nothing.
+    let mut c = Ctx::new();
+    c.players[0].supply.food = 0;
+    dispatch_harvest_field(
+        &set,
+        0,
+        &mut c.cards,
+        &mut c.players,
+        &mut market,
+        &mut well,
+        4,
+        &std::collections::BTreeSet::new(),
+        &BTreeMap::new(),
+        &mut c.budget,
+        &mut c.uses,
+        &c.limits,
+        &mut pending,
+    )
+    .unwrap();
+    assert_eq!(c.players[0].supply.food, 0);
+}
+
 // --- A118/A145/C066 dispatch tests (PR #385 review) ---
 
 // A118: fixed 1 wood per harvest field phase fires; optional exchange is plan-driven

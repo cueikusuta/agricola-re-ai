@@ -23,8 +23,11 @@
 | 効果テストの期待値 | `data/bga-card-tests/<ID>.json` | 1カード/ファイル |
 | 効果仕様スキーマ | `schemas/bga-card-spec.schema.json` | v1 |
 | テスト契約スキーマ | `schemas/bga-card-test.schema.json` | v1 |
+| 実装状態の突合 | `scripts/check_bga_card_status_consistency.py` | 台帳・仕様JSON・Rust定義を1回の実行で照合 |
 
-**存在するJSONファイル数＝完成カード数ではない。** 全840IDの基本情報は既存CSVに保持し、個々のJSONファイルは実際に仕様を整理したカードについてのみ作成する。未作成カードは当然 `inventory_only` とみなす。
+**存在するJSONファイル数＝完成カード数ではない。** 現在は840IDすべてについて1カード1ファイルのJSONを保持する。`python3 scripts/validate_bga_card_specs.py` の `spec_records` と `without_spec` で台帳とのカバレッジを確認し、現行データではそれぞれ840件・0件である。全件がJSON化済みでも、`review.status` が `needs_resolution` / `partial` のカードは未確定事項を残した調査記録であり、実装済み・公式照合済みとはみなさない。
+
+C帯を含む各JSONの出典は `bga.references` にカード単位で記録する。BGA向けWikiの日英ページを照合できない場合や、効果・費用・時点を確定できない場合は、推測で補わず `review.unresolved_fields` と `review.status` に理由を残す。全件カバレッジの検査は、出典の質やルール解釈の確定を昇格させない。
 
 ## 仕様フィールドの要点
 
@@ -36,6 +39,7 @@
 - `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
 - `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。
 - `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。
+- `review.implementation_status` は台帳 `data/bga-card-base-ledger.csv` の同名列と同じ値でなければならない。判定方法、CIゲート、移行経緯は [`docs/rust-effect-migration.md`](rust-effect-migration.md) を参照。
 
 `bga_checked` は「BGA向けWikiの仕様データとして手作業で内容確認済み」を意味し、**Lookout公式照合済み `verified` とは別**。この状態だけで既存の `verified_eligible_pool` を通してはならない。BGA実験プールを追加する場合は、明示的なオプトインの専用モードを #105 側で設けること。
 

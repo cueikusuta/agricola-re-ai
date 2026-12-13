@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
           "predicate": "stable_number_built",
@@ -67,7 +67,7 @@
       "notes": "When building your 1st stable, gain 1 grain."
     },
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
           "predicate": "stable_number_built",
@@ -95,7 +95,7 @@
       "notes": "When building your 2nd stable, gain 1 grain."
     },
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
           "predicate": "stable_number_built",
@@ -123,7 +123,7 @@
       "notes": "When building your 3rd stable, gain 1 vegetable."
     },
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
           "predicate": "stable_number_built",

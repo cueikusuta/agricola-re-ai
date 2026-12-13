@@ -902,6 +902,7 @@ pub fn dispatch_field_gained(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
     // All field gains (plow or card-placed) fire `after_field_gained`.
     let mut result = resolve_phase(

@@ -58,7 +58,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1）: ラウンド1〜8のアクションスペースカードを使用するたびカード上に食料1を置き、3個溜まるたびに個人ストックへ移す。残課題はカード上カウンタ基盤不足のみ。"
   }
 }

@@ -73,6 +73,70 @@ const ALLOWANCE: &[AllowEntry] = &[
         player: None,
         reason: "spec implementation_status=implemented but not in default_registry(): D009 is defined in verified_exchange_cards which build_default_registry does not collect; implemented but unregistered, left as allowance entry",
     },
+    // Merge adaptation (origin/main brought these cards in via
+    // new_mechanism_card_definitions; the branch reconcile test measures
+    // registration by default_registry membership, which does not collect
+    // that pool - same situation as A036/D009 above):
+    AllowEntry {
+        test: 'b',
+        card_id: "B030",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B030 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "B038",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B038 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "B100",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B100 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "B149",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): B149 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C016",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C016 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C035",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C035 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C117",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C117 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "C132",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): C132 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "D036",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): D036 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
+    AllowEntry {
+        test: 'b',
+        card_id: "E096",
+        player: None,
+        reason: "spec implementation_status=implemented but not in default_registry(): E096 is defined in new_mechanism_card_definitions (src/cards/mod.rs), which build_default_registry does not collect (only the A/B two-player preset does); implemented but unregistered in the default registry, left as allowance entry",
+    },
     // test (c): spec eligibility vs Rust eligibility_at. Each card below has
     // no MinimumPlayers/MaximumPlayers prerequisite, so Rust treats it as
     // eligible at every player count while the spec restricts it.

@@ -135,7 +135,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Free cost; prereq 2 occupations. Place 3 food on card; each wood accumulation space use takes 1 food from card; each renovation refills card to 3 food. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

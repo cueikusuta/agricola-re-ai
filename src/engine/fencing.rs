@@ -188,7 +188,10 @@ pub(super) fn fence_proposal(
 ) -> Option<crate::hints::FenceProposal> {
     let edges = fence_edges(p, &regions)?;
     let cost = edges.difference(&p.fences).count() as u32;
-    if cost == 0 || !fence_affordable(p, cost) || p.fences.len() + cost as usize > 15 {
+    if cost == 0
+        || (!fence_affordable(p, cost) && cost > p.fence_material_budget())
+        || p.fences.len() + cost as usize > 15
+    {
         return None;
     }
     Some(crate::hints::FenceProposal {
@@ -218,7 +221,8 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         }
         let edges = boundary(&[i]);
         let extra = edges.difference(&p.fences).count();
-        fence_affordable(p, extra as u32) && p.fences.len() + extra <= 15
+        (fence_affordable(p, extra as u32) || extra <= p.fence_material_budget() as usize)
+            && p.fences.len() + extra <= 15
     })
 }
 
@@ -417,12 +421,21 @@ pub(super) fn build_pastures(
         p.perimeter_fence_wood_substitutions += substitutions;
     }
 
-    // Pay the computed wood cost (with free fence wood already factored
-    // into `wood` via `fence_due` inside the helper) through the shared
-    // fence-payment helper so the A016 clay substitution (`clay_segments`)
-    // and the main-branch edge-attribute costs compose: `wood` here is the
-    // segment count the helper expects (due = wood - free_fence_wood).
-    pay_fence_segments(p, wood, clay_segments)?;
+    // Pay the computed wood cost. Holders of the legacy A016 flag (or an
+    // explicit `clay_segments` choice) go through the shared fence-payment
+    // helper, which factors free fence wood in via `fence_due` (`wood` here
+    // is the segment count the helper expects: due = wood - free_fence_wood).
+    // Everyone else pays through the generic FenceBuilding substitution
+    // resolution so edge-attribute costs and SubstituteCost rules compose.
+    if p.fence_material_substitution || clay_segments > 0 {
+        pay_fence_segments(p, wood, clay_segments)?;
+    } else {
+        let effective_wood = wood.saturating_sub(p.free_fence_wood);
+        p.pay_with_substitutions(
+            crate::model::CostSubstitutionScope::FenceBuilding,
+            &BTreeMap::from([(Good::Wood, effective_wood)]),
+        )?;
+    }
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();
@@ -584,7 +597,9 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
                 .union(&boundary(&rest))
                 .filter(|e| !p.fences.contains(e))
                 .count();
-            if fence_affordable(p, cost as u32) && p.fences.len() + cost <= 15 {
+            if (fence_affordable(p, cost as u32) || cost <= p.fence_material_budget() as usize)
+                && p.fences.len() + cost <= 15
+            {
                 return Some(vec![rest, vec![one]]);
             }
         }
@@ -600,12 +615,13 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
 pub fn general_split_candidate(
     player: &Player,
 ) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    // A016 substitution holders can pay a new fence segment in clay, so only a
-    // player with no wood, no clay and no free fence wood is excluded here.
+    // A016 substitution holders can pay a new fence segment in clay (via
+    // either the legacy flag or a generic FenceBuilding substitution, both
+    // reflected in fence_material_budget / the clay check), so only a player
+    // who cannot pay for any segment at all is excluded here.
     if player.fences.len() >= 15
-        || player.supply.wood == 0
-            && player.free_fence_wood == 0
-            && (!player.fence_material_substitution || player.supply.clay == 0)
+        || (player.fence_material_budget() == 0
+            && !(player.fence_material_substitution && player.supply.clay > 0))
     {
         return None;
     }
@@ -633,7 +649,10 @@ pub fn general_split_candidate(
             let mut edges = boundary(&first);
             edges.extend(boundary(&second));
             let added = edges.difference(&player.fences).count();
-            if player.fences.len() + added > 15 || !fence_affordable(player, added as u32) {
+            if player.fences.len() + added > 15
+                || (!fence_affordable(player, added as u32)
+                    && added > player.fence_material_budget() as usize)
+            {
                 continue;
             }
             let first_capacity = player.pasture_capacity(&Pasture {
@@ -690,7 +709,10 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
                 .copied()
                 .collect::<BTreeSet<_>>();
             let additional = new_edges.difference(&p.fences).count();
-            if p.fences.len() + additional > 15 || !fence_affordable(p, additional as u32) {
+            if p.fences.len() + additional > 15
+                || (!fence_affordable(p, additional as u32)
+                    && additional > p.fence_material_budget() as usize)
+            {
                 continue;
             }
             let remaining_area = Pasture {
