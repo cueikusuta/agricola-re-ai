@@ -530,8 +530,16 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnyWorkerOthersGain { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+                crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
+                | crate::cards::CardEffect::AfterOtherPlayerWorkerOptionalExchange { .. } => {
                     EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. } => {
+                    EventKind::ClayConstruction
+                }
+                crate::cards::CardEffect::OnPlayGainIfPlayerCount { .. } => {
+                    EventKind::CardPlayed
                 }
                 // A140 ショベル運搬人: after-worker dynamic-count effect.
                 crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
@@ -834,6 +842,14 @@ impl CardRegistryBuilder {
                             // Each receive resource represents 1 unit; validate count
                             receive.len().max(1) as u32
                         }
+                        crate::cards::CardEffect::AfterOtherPlayerWorkerGain { goods, .. } => {
+                            goods.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::AfterOtherPlayerWorkerOptionalExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
@@ -864,6 +880,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::OnPlayGainIfRound { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount, ..
                         }

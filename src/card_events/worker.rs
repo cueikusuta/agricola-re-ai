@@ -874,7 +874,7 @@ pub fn apply_after_worker_optional_decision(
             }
             Ok(())
         }
-        ("B063", "optional_exchange") => {
+        (_, "optional_exchange") => {
             let receive_good: Good = payload
                 .get("receive_good")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())

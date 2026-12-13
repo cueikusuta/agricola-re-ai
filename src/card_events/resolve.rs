@@ -634,9 +634,23 @@ pub(super) fn resolve_effect(
         // AfterAnyWorkerGain / AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
+        CardEffect::OnPlayGainIfPlayerCount {
+            players,
+            good,
+            amount,
+        } => {
+            if player_count == *players {
+                handle_on_play_gain(ctx, player, good, *amount)?
+            } else {
+                EffectResult::Resolved
+            }
+        }
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
-        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+        | CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterOtherPlayerWorkerOptionalExchange { .. }
+        | CardEffect::AfterOtherPlayerRenovationGain { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
                 effect

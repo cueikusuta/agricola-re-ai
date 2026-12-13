@@ -276,6 +276,43 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Foundation (`predicate: other_player_only` on `after_worker_space`):
+    /// each time ANOTHER player (`card_owner != actor`) uses `space`, the card
+    /// owner gains all `(good, amount)` entries in `goods` in order.
+    /// Used by A160 リュート奏者 (Traveling Players -> +1 food, +1 wood).
+    AfterOtherPlayerWorkerGain {
+        space: Space,
+        goods: Vec<(Good, u32)>,
+    },
+    /// Foundation (`predicate: other_player_only` on `after_worker_space` with
+    /// optional exchange): each time ANOTHER player (`card_owner != actor`) uses
+    /// `space`, the card owner MAY exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive`. When `pause_permitted` is true and the
+    /// owner can afford `give_amount`, pauses with a `PendingDecision` owned by
+    /// `card_owner` (`after_worker_optional` / `optional_exchange`).
+    /// Used by A160 リュート奏者 (Traveling Players -> may buy 1 veg for 2 food).
+    AfterOtherPlayerWorkerOptionalExchange {
+        space: Space,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
+    /// Foundation (`predicate: other_player_only` on `after_renovation`):
+    /// each time ANOTHER player (`card_owner != actor`) completes a renovation
+    /// (`renovation_qualifies`), the card owner immediately gains `amount` of
+    /// `good`. Used by C144 葦屋根の改装業者 (Reed Roof Renovator).
+    AfterOtherPlayerRenovationGain {
+        good: Good,
+        amount: u32,
+    },
+    /// On play, if the current game has exactly `players` players, gain
+    /// `amount` of `good`. Used by C144 葦屋根の改装業者 (3-player game -> +1 reed).
+    OnPlayGainIfPlayerCount {
+        players: usize,
+        good: Good,
+        amount: u32,
+    },
     /// D061 わらのたわら (Bale of Straw): at the start of each harvest, if the
     /// card owner has at least `threshold` fields sown with `crop`, gain
     /// `amount` of `good`. The condition is evaluated in the handler because
@@ -1959,6 +1996,14 @@ impl CardEffect {
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
+            CardEffect::AfterOtherPlayerWorkerGain { .. } => "after_other_player_worker_gain",
+            CardEffect::AfterOtherPlayerWorkerOptionalExchange { .. } => {
+                "after_other_player_worker_optional_exchange"
+            }
+            CardEffect::AfterOtherPlayerRenovationGain { .. } => {
+                "after_other_player_renovation_gain"
+            }
+            CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
             CardEffect::HarvestStartGain { .. } => "harvest_start_gain",
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
@@ -2843,8 +2888,18 @@ impl CardSet {
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
+                        CardEffect::AfterOtherPlayerWorkerGain { goods, .. } => {
+                            goods.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        CardEffect::AfterOtherPlayerWorkerOptionalExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount),
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount,
                             ..

@@ -1105,6 +1105,31 @@ fn card_priority(
                                     // value the base clay gain at per-round expectation.
                                     card_good_value(*base_good) * i64::from(*base_amount) * horizon / 4
                                 }
+                                CardEffect::AfterOtherPlayerWorkerGain { goods, .. } => {
+                                    let bundle: i64 = goods
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum();
+                                    bundle * horizon / 4
+                                }
+                                CardEffect::AfterOtherPlayerWorkerOptionalExchange {
+                                    give,
+                                    give_amount,
+                                    receive,
+                                    receive_amount,
+                                    ..
+                                } => {
+                                    let gain = card_good_value(*receive) * i64::from(*receive_amount);
+                                    let cost = card_good_value(*give) * i64::from(*give_amount);
+                                    (gain - cost).max(0) * horizon / 5
+                                }
+                                CardEffect::AfterOtherPlayerRenovationGain { good, amount } => {
+                                    // Fires when another player renovates (~2-3 times per game).
+                                    card_good_value(*good) * i64::from(*amount) * 2
+                                }
+                                CardEffect::OnPlayGainIfPlayerCount { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) / 2
+                                }
                                 CardEffect::HarvestStartGain { good, amount } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }

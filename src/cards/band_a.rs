@@ -907,6 +907,35 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A160 リュート奏者 (Lutenist): 4-player occupation, no cost, 0 points.
+        // Each time another player uses the Traveling Players action space,
+        // you immediately gain 1 food and 1 wood, and may then buy 1 vegetable
+        // for 2 food. Spec: data/bga-card-specs/A160.json.
+        // Source: https://agricola.cloudfree.jp/?p=3265
+        CardDefinition {
+            use_limit: None,
+            id: "A160".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerWorkerGain {
+                    space: Space::TravelingPlayers,
+                    goods: vec![(Good::Food, 1), (Good::Wood, 1)],
+                },
+                CardEffect::AfterOtherPlayerWorkerOptionalExchange {
+                    space: Space::TravelingPlayers,
+                    give: Good::Food,
+                    give_amount: 2,
+                    receive: Good::Vegetable,
+                    receive_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
