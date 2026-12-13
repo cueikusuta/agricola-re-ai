@@ -129,6 +129,81 @@ A109 の判定は `dispatch_play` の `is_improvement_action` 引数（`src/card
 3. 改築併用で手札の小進歩を出せる詳細形（`Detail::Renovate` の `bonus_improvement` 拡張）を追加し、その経路だけ true にする（`docs/vocab-design/improvement-action-remapping.md` の設計と接続）。
 4. `tests/ch04_after_improvement_played.rs` に、集会所・付与アクションの不発、`PlayMinorChoice` の発火、改築併用の発火を追加する。
 
+## Issue #699: B133 村の農婦 得点集計前の野菜付与設計（2026-12-13 設計確定）
+
+- **状態**: 設計確定・テスト契約同期済み（Rust 実装は未着手・本 PR では `src/` / `tests/` を変更しない。下記「後続の作業」を参照）
+- **対象**: `B133` 村の農婦（Village Peasant、職業、コストなし、前提なし、印刷0点、3〜4人用適格 `2: no, 3: yes, 4: yes`）。
+- **関連 Issue**:
+  - `#698`（仕様注記で「汎用 `end_scoring` トリガーは得点計算のはじめ＝カテゴリ集計・カテゴリ依存ボーナスより前の野菜付与」と記録。なお現行 `main` の `data/bga-card-specs/B133.json` の `review.notes` には既に同趣旨の注記が含まれている）
+  - `#622`（`C035` ランタンの家と採点コンテキスト案）
+- **仕様JSON / テスト契約**: `data/bga-card-specs/B133.json`、`data/bga-card-tests/B133.json`（全10ケースに同期済み）
+
+### 1. 問題と既存 `#622`（C035）との境界
+
+1. **`score_with_cards` での固定点置換が誤りである理由**：
+   - 現行 `score_with_cards(player, cards)`（`src/score.rs:151`）は、基本カテゴリ計算 `score(player)`（同 `36` 行）の後に `end_game_bonus(cards, player)`（`src/cards/mod.rs:3948`）の整数ボーナスを `"card_bonus"` として加算するだけである。
+   - 野菜の得点表は非線形（0→-1点、1→1点、2→2点、3→3点、4以上→4点）であり、野菜1個の増加は 0→1 なら **+2点**、1→2/2→3/3→4 なら **+1点**、4→5 なら **0点** と状態依存で変わる。
+   - さらにカテゴリ依存ボーナスへ波及する：`D100 君主`（`ScoreBonusRule::CategoriesAtMaxFour`、`src/cards/mod.rs:4006-4021`）は `crate::score::score(player).categories` の `"vegetables" >= 4` を読むため野菜 3→4 で基本点+1に加えて D100 が+1（計 **+2点**）、`C059 シュナップス蒸留所`（`ScoreBonusRule::VegetablesFifthSixth`、`src/cards/mod.rs:4217-4220`）は `player.supply.vegetable` の5個目・6個目を数えるため 4→5 で基本点0でも **+1点** 増える（将来の `E132`・`E135` 等も同様。一方 `D135 園芸事務長` は畑上の野菜のみ参照するため B133 のストック付与の影響を受けない）。
+2. **`#622`（C035）の現行実装範囲の維持**：
+   - 現行 `main` では `C035` は既に `Player::hand_size: u32`（`src/model.rs:379`、`PlayerHashMaterialV5` 外、`src/card_zones.rs:203,226` で同期）および `ScoreBonusRule::MinusPerHandCard`（`src/cards/mod.rs:2290, 4106`）として実装済みである。
+   - Issue #699 の指示に従い、**既存の `#622` / `C035` の実装範囲（`Player::hand_size`・`MinusPerHandCard`・`card_zones.rs`）には手を加えない**。`score_with_cards(&Player, &CardSet)` と `standings_with_cards(&[Player], &CardSet)` の読み取り専用署名も維持する。
+
+### 2. 設計決定
+
+#### (A) 終局状態への1回限りの永続化 vs 採点用スナップショット
+
+- **決定**: **Round 14 終了時の終局状態への1回限りの永続化**（単一の共通入口 `resolve_pre_scoring` を `Game::next_worker_or_round` の `round == 14 && !finished` 遷移で1回だけ実行し、その後に `finished = true` とする）を採用する。**`score` / `score_with_cards` / `standings_with_cards` は純粋読み取り専用（`&Player` / `&[Player]`）を維持する**。
+- **採点用スナップショット（`score_with_cards` 内部で `Cow<Player>` 上に解決）を採らない理由**：
+  1. `score(player)` と `score_with_cards(player, cards)` で `"vegetables"` カテゴリ値が食い違い、`tests/m6_endgame_score_replay.rs:67-70` の不変条件 `actual.total - score(player).total == card_bonus` が崩れる。
+  2. `WebSession::state_json`（`src/web.rs:255`）が公開表示する `public.players[i].supply.vegetable` と `standings.scores[i].categories["vegetables"]` が矛盾する（ストック野菜0のまま得点表だけ野菜1＝+1点となる）。
+  3. `WebSession::state_json` は対局中（`!finished`）にも毎手 `standings_with_cards` を呼ぶため、`finished` を持たない `score_with_cards` 内でスナップショット付与するとラウンド14終了前から B133 の野菜が仮想計上されてしまう。
+  4. 将来の対話型 `end_scoring` カード（`C099 ガーデンデザイナー` の空き畑への食料配置等）は `PendingDecision` を伴う状態遷移であり、純粋スナップショットには乗らない。
+- **公開表示の反復呼び出しで二重付与しない保証（べき等性）**：
+  - `WebSession::state_json(&self)`（`src/web.rs:255`）および `Episode::result(&self)`（`src/api.rs:216`）は不変参照 `&self` で `standings_with_cards` を呼ぶだけであり、終局後に何度再取得しても状態を変更しない。
+  - 更新側の `resolve_pre_scoring` は `Game::next_worker_or_round` 内の `self.public.round == 14 && !self.public.finished` 分岐でのみ1回実行され、直後に `self.public.finished = true` を立てる（以降の `apply` / `apply_free` / `next_worker_or_round` はすべて拒否される）。
+  - `effect_only` 等の単体テストで `Game` 14ラウンドを通さずに `score_with_cards` を評価する場合も、`score_with_cards` 自体に資源付与を混ぜず、共通入口 `resolve_pre_scoring`（または同一の単一プレイヤーヘルパー）を明示的に1回呼んでから `score_with_cards` を呼ぶ契約とする。
+
+#### (B) 実行順序（最終収穫と保留効果の完了後）
+
+`Game::next_worker_or_round`（`src/engine.rs:2291-2331`）および `resume_post_work`（`src/model.rs:3153`）における終局遷移の厳密な順序を次のとおり固定する。
+
+1. **最終ワーカー配置と `PostWork` 保留効果の完了**：Round 14 最終ワーカーの `execute_work` → `apply_post_work_card_effects` を実行し、`PendingDecision` が発生した場合は `resolve_pending_and_resume` → `resume_post_work` により `AfterHarvestBake` → `AfterClayConstruction` → `AfterWorker`（および `ChooseTriggerOrder`）の連鎖をすべて完了し、`commit_worker_placement` 後に `next_worker_or_round` へ入る。
+2. **労働フェイズ終了フック**：`dispatch_work_phase_end()`（`src/engine.rs:2307`）。
+3. **最終収穫の完了**：`harvest(feeding, breeding)`（`src/engine.rs:2310`）— 畑フェイズ（C063 取り置き・収穫・D032 記録・A118）→ 給餌フェイズ（変換・給餌）→ 繁殖フェイズ（繁殖・`award_animal_acquisition_bonuses`）。**B133 の野菜は得点計算開始時に得るため、Round 14 最終収穫の給餌・調理には使えない。**
+4. **ラウンド終了フック**：`dispatch_round_end()`（`src/engine.rs:2324`）。
+5. **保留決定不在の確認**：`!self.has_pending()` を確認する（将来 Round 14 末尾または得点開始時に `PendingDecision` を生むカードを導入する場合は、すべての保留決定が解決されるまで次段階へ進まない）。
+6. **採点前資源解決（共通入口 `resolve_pre_scoring`）**：`self.public.round == 14 && !self.public.finished` のときに1回だけ実行し、対象プレイヤーの `supply.vegetable` を加算する。
+7. **終局フラグ確定**：`self.public.finished = true`（`src/engine.rs:2327`）。
+8. **読み取り専用採点**：`score` / `score_with_cards` / `standings_with_cards` が確定後の `players` から基本カテゴリ（`total_crop(Crop::Vegetable)`）・`card_bonus`（`D100` / `C059` 等）・順位を計算する。
+
+#### (C) カードごとの対象枚数・付与順・一般供給
+
+- **対象枚数（`min(major_improvement, minor_improvement, occupation)`）**：
+  - `major_improvement`: `player.improvements.len()`（現在所有し自分の場にある大進歩の枚数。かまど→調理場等の交換で市場へ返却済みは除く）。
+  - `minor_improvement`: `player.played_cards` のうち `CardKind::MinorImprovement` の枚数（`src/cards/mod.rs:3983-3989, 5004-5011` と同一定義。手札の未プレイカードや、`left_neighbor_hand` 等で `src/card_zones.rs:212-235` により自分の `played_cards` から移動済みのカードは含めない）。
+  - `occupation`: `player.played_cards` のうち `CardKind::Occupation` の枚数（`crate::cards::occupation_count`、`src/cards/mod.rs:3224` と同一定義。**`B133` 自身も職業なので 1 枚として数える**）。
+- **付与順**：
+  - プレイヤーは席順 `0..players.len()`、各プレイヤー内では `played_cards` のプレイ順 `0..played_cards.len()` の決定論的順序で解決する。
+  - 一般供給は有限化しない（本ファイル「2026-11-04 公式ルールブックp.12：一般供給の有限性」決定）ためプレイヤー間でのトークン奪い合いは起きず、また B133 の野菜付与は `improvements` / `played_cards` 枚数を変化させない。加算はオーバーフロー検査付きの `supply.gain(Good::Vegetable, amount)`（または `checked_add`）で行う。
+
+#### (D) 全呼び出し経路・保存/ロード/リプレイ・探索一致・`state_hash`
+
+- **全8箇所の呼び出し経路の一致**：`src/api.rs:216`（`Episode::result`）、`src/web.rs:255`（`WebSession::state_json`）、`src/episode_data.rs:151, 270`（`from_game` / `verify`）、`src/mcts.rs:668`、`src/mcts_puct.rs:166`、`src/benchmark.rs:118`、`src/bin/paired_eval.rs:741`、`src/bin/eval_harness.rs:1177` はすべて `standings_with_cards(&game.public.players, &game.card_set)` を使用するため、Round 14 終了時の終局状態永続化により、探索終局（MCTS/PUCT）と API / Web / EpisodeRecord の結果が構造的に一致する。
+- **AI 中間評価 (`src/evaluation.rs`)**：`src/evaluation.rs:691, 721, 1212` は対局中の差分評価として `end_game_bonus_for_definitions` のみを呼び、`score_with_cards` を呼ばないため対局中に誤って野菜を増やすことはない（B133 の対局中ヒューリスティック価値付けは別課題）。
+- **保存/ロード/リプレイと `state_hash`**：`Player.supply` は `PlayerHashMaterialV5`（`src/model.rs:1252`）に含まれるため、B133 が1個以上の野菜を付与した終局のみ `state_hash` が付与後の `supply.vegetable` を反映して変化する。B133 を含まない対局（既存の `m6_verified_pool` / `sample_game_distribution_digest` を含む）のハッシュは一切変わらない。`save_json` / `load_json` / `Game::replay_with_cards` / `EpisodeRecord::verify` では Round 14 最終イベントが `next_worker_or_round` を再実行して同じ `resolve_pre_scoring` を通るため、保存後ロードおよびリプレイ後の `state_hash` と `standings` は完全に一致する。
+
+### 3. 典拠・未確認事項（`AGENTS.md` §2・§3）
+
+- **カード固有情報の参照元**：第三者 BGA wiki（https://agricola.cloudfree.jp/?p=3124 および英語一覧 https://agricola.cloudfree.jp/cardlist_en/）。Lookout 公式印刷カード実物との照合は未完了（`docs/card-catalog-ae-audit.csv` の `unverified` 維持）。カード原文・画像は収録しない（`AGENTS.md` §6）。
+- **基礎得点表**：野菜 0→-1 / 1→1 / 2→2 / 3→3 / 4+→4 は 2016 年改訂版公式付録に準拠。
+
+### 4. 後続の Rust 実装 PR への引き継ぎ（本 PR の範囲外）
+
+1. `src/cards/mod.rs` に採点前資源付与効果（例: `CardEffect::PreScoringGainVegetables { .. }` または `PreScoring` 解決入口 `resolve_pre_scoring(cards: &CardSet, players: &mut [Player])`）を追加し、`major_improvement` / `minor_improvement` / `occupation` カウントの単一ヘルパーから `min` 個を `supply.gain(Good::Vegetable, amount)` で付与する。
+2. `src/engine.rs` の `next_worker_or_round`（`self.public.round == 14` 分岐、`harvest` と `dispatch_round_end` の後、`self.public.finished = true` の直前）で `resolve_pre_scoring` を1回呼び出す。
+3. `src/cards/band_b.rs` に B133 を登録する（3〜4人用適格 `CardRequirement::MinimumPlayers(3)` を付与し、2人用 `verified_basic_card_set` には混ぜない）。
+4. `data/bga-card-tests/B133.json` の全10ケース（`min`/`tie`/`zero`、野菜 `0→1`、`3→4`（D100 同時）、`4→5`、負点合算・順位、終局再取得のべき等性、保存/ロード/リプレイ、探索終局と API の結果一致）を Rust テストとして実装し、`data/bga-card-specs/B133.json` と `data/bga-card-base-ledger.csv` の `implementation_status` を同時に更新して `cargo test --locked` および必須 CI を通す。
+
 ## 2026-12-04 プロジェクト方針（人間の決定）：出典間の食い違いは BGA を優先
 
 - **決定事項**：カード仕様の照合において出典同士が食い違う場合は、**BGA（Board Game Arena / BGA アグリコラカード情報 wiki）のものを優先する**。
