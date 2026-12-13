@@ -1044,5 +1044,33 @@ pub(super) fn resolve_effect(
         CardEffect::FeedingPhaseGainPerCardCounter { from, to } => {
             handle_feeding_phase_gain_per_card_counter(ctx, player, card_id, from, to)?
         }
+        CardEffect::OnPlayFieldPhase => {
+            crate::Game::yield_fields_now(ctx.player)?;
+            crate::cards::harvest_field_rewards(ctx.card_set, ctx.player)?;
+            let _ = crate::cards::harvest_field_stones(ctx.card_set, ctx.player);
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayGrantAction { grant } => {
+            ctx.player.pending_grants.push(crate::model::PendingGrant {
+                card_id: card_id.to_string(),
+                grant: *grant,
+            });
+            EffectResult::Resolved
+        }
+        CardEffect::AfterWorkerGrantAction {
+            spaces,
+            min_round,
+            grant,
+        } => {
+            if ctx.round >= *min_round && trigger_data.space.is_some_and(|s| spaces.contains(&s)) {
+                ctx.player.pending_grants.push(crate::model::PendingGrant {
+                    card_id: card_id.to_string(),
+                    grant: *grant,
+                });
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+        | CardEffect::HarvestStartOnceGrantAction { .. } => EffectResult::Resolved,
     })
 }

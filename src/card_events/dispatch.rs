@@ -784,6 +784,23 @@ fn dispatch_after_worker_any_player(
                 continue;
             };
             for effect in &card.effects {
+                if let CardEffect::AfterOtherPlayerWorkerGrantAction { spaces, grant } = effect {
+                    if card_owner != actor
+                        && trigger.site == EventKind::WorkerPlaced
+                        && spaces.contains(&space)
+                    {
+                        consume_budget(event_budget)?;
+                        let limit = card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX);
+                        check_card_use(card_uses, &card_id, EventKind::WorkerPlaced, limit)?;
+                        players[card_owner]
+                            .pending_grants
+                            .push(crate::model::PendingGrant {
+                                card_id: card_id.clone(),
+                                grant: *grant,
+                            });
+                    }
+                    continue;
+                }
                 let effect_space = match effect {
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,

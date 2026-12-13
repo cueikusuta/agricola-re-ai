@@ -1471,6 +1471,34 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// Unified on-play `grant_action` (C072 / A139 / D002 / D003).
+    OnPlayGrantAction {
+        grant: crate::model::OnPlayGrant,
+    },
+    /// On-play immediate harvest field phase (C072 収穫祭計画): yields crops,
+    /// triggers harvest-field card rewards, and collects C006 field stones.
+    OnPlayFieldPhase,
+    /// After the card owner uses one of `spaces` on round `>= min_round`,
+    /// grant `grant` via the unified `PendingKind::GrantAction` pipeline
+    /// (e.g. B092 靴下編み: round 5+ Sheep Market -> Family Growth with Room).
+    AfterWorkerGrantAction {
+        spaces: Vec<Space>,
+        min_round: u8,
+        grant: crate::model::OnPlayGrant,
+    },
+    /// After ANOTHER player (not the card owner) uses one of `spaces`, grant
+    /// `grant` to the card owner via `PendingKind::GrantAction`
+    /// (e.g. C151 種まきの指導者: another player uses Grain Utilization -> Sow).
+    AfterOtherPlayerWorkerGrantAction {
+        spaces: Vec<Space>,
+        grant: crate::model::OnPlayGrant,
+    },
+    /// Once after playing this card, at the start of the next harvest (before
+    /// the field phase), grant `grant` to the card owner (e.g. C024 小麦畑の
+    /// ベッド: Family Growth with Room at the next harvest).
+    HarvestStartOnceGrantAction {
+        grant: crate::model::OnPlayGrant,
+    },
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1940,6 +1968,13 @@ impl CardEffect {
             CardEffect::ExchangeCardCounterForBoarOnCard { .. } => {
                 "exchange_card_counter_for_boar_on_card"
             }
+            CardEffect::OnPlayGrantAction { .. } => "on_play_grant_action",
+            CardEffect::OnPlayFieldPhase => "on_play_field_phase",
+            CardEffect::AfterWorkerGrantAction { .. } => "after_worker_grant_action",
+            CardEffect::AfterOtherPlayerWorkerGrantAction { .. } => {
+                "after_other_player_worker_grant_action"
+            }
+            CardEffect::HarvestStartOnceGrantAction { .. } => "harvest_start_once_grant_action",
         }
     }
 }
@@ -2748,7 +2783,12 @@ impl CardSet {
                         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
-                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::OnPlayGrantAction { .. }
+                        | CardEffect::OnPlayFieldPhase
+                        | CardEffect::AfterWorkerGrantAction { .. }
+                        | CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+                        | CardEffect::HarvestStartOnceGrantAction { .. } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3877,6 +3917,22 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             // (spec `gain_matching_improvement` pairs). Owned-pair check only,
             // no hand or market dependency, so the projection path resolves
             // the same gains as the play dispatcher.
+            CardEffect::OnPlayFieldPhase => {
+                // C072 収穫祭計画: on play, immediately execute a harvest field
+                // phase for the owner (crop yields + card effects + C006 stones).
+                crate::Game::yield_fields_now(player)?;
+                crate::cards::harvest_field_rewards(set, player)?;
+                let _ = crate::cards::harvest_field_stones(set, player);
+            }
+            CardEffect::OnPlayGrantAction { grant } => {
+                // Unified on-play `grant_action` (C072 / A139 / D002 / D003):
+                // record the granted action for resolution after the play's
+                // effect chain finishes.
+                player.pending_grants.push(crate::model::PendingGrant {
+                    card_id: id.to_string(),
+                    grant: *grant,
+                });
+            }
             CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
                 gain_per_matching_improvement(player, pairs, "card resource overflow")?;
             }
@@ -5545,7 +5601,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 20] = [
+        let count_independent: [Vec<CardDefinition>; 21] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5559,6 +5615,7 @@ mod p1_2_repro_tests {
             verified_band_a_cards(),
             verified_band_b_cards(),
             verified_band_c_cards(),
+            verified_band_c_grant_action_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
@@ -5743,3 +5800,6 @@ mod p1_2_repro_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod grant_action_tests;

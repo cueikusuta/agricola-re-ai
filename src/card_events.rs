@@ -306,6 +306,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::GrowFamilyNoRoom => TriggerPhase::After,
         CardEffect::MoveAllCardCounterToSupply { .. } => TriggerPhase::After,
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
+        CardEffect::OnPlayGrantAction { .. } | CardEffect::OnPlayFieldPhase => TriggerPhase::Before,
+        CardEffect::AfterWorkerGrantAction { .. }
+        | CardEffect::AfterOtherPlayerWorkerGrantAction { .. }
+        | CardEffect::HarvestStartOnceGrantAction { .. } => TriggerPhase::After,
     }
 }
 
