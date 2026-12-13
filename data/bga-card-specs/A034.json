@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -94,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "After building fences: may exchange 1 wood and 1 fence for 2 food and 1 point."
+    "implementation_status": "implemented",
+    "notes": "After building fences: may exchange 1 wood and 1 stock (unbuilt) fence for 2 food and 1 point. The fence payment is booked on the shared fences_paid ledger, so the usable 15-segment budget drops to 14 (human decision 2026-11-30). The printed 職業2 prerequisite is modelled as occupation_count: 2. Implemented as CardEffect::AfterFenceBuildExchange in src/cards/band_a.rs; contract scenarios in tests/card_scenarios/band_a.rs."
   }
 }

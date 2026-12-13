@@ -147,6 +147,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,
         // A068 アスパラガスの贈り物: after-worker conditional gain — After phase.
         CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => TriggerPhase::After,
+        // A034 剪定ばさみ: fence-build exchange — After phase.
+        CardEffect::AfterFenceBuildExchange { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => TriggerPhase::After,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => TriggerPhase::After,
         // Round start — After phase (happens after round begins)

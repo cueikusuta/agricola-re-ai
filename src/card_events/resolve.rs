@@ -399,6 +399,22 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerGainIfFencesAtLeastRound { good, amount, .. } => {
             handle_after_worker_gain_if_fences_at_least_round(ctx, good, *amount, trigger_data)?
         }
+        // A034 剪定ばさみ: offer the optional fence exchange after a
+        // fence-building action (both payments must fit; an unpayable
+        // cost is indistinguishable from a decline).
+        CardEffect::AfterFenceBuildExchange {
+            wood_amount,
+            fence_amount,
+            food_amount,
+            points,
+        } => handle_after_fence_build_exchange(
+            ctx,
+            *wood_amount,
+            *fence_amount,
+            *food_amount,
+            *points,
+            trigger_data,
+        )?,
         // A052 手投げ斧: Forest/Copse/Grove use + pig_market accumulation
         // >= min -> gain.
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {

@@ -398,6 +398,14 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && a068_fence_count_reaches_round(trigger, player, round)
         }
+        // A034 剪定ばさみ: fence-BUILD trigger via the pre-action snapshot, the
+        // same gate as A068 (Fencing / FarmRedevelopment both build fences
+        // through worker actions). Without a snapshot the built count is
+        // unknowable, so the exchange is not offered (fail closed).
+        CardEffect::AfterFenceBuildExchange { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && a034_fences_built_this_action(trigger, player) > 0
+        }
         // A052 手投げ斧: the accumulation threshold needs the animal-market
         // ledger, which this scan does not carry; the handler judges the count
         // (A140/E111 pattern), so the scan only gates the site and space.
