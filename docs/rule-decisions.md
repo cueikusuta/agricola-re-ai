@@ -773,3 +773,46 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 `main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-14 Lane-C Batch C4-3：`E002`・`E021`・`E030`・`E047`・`E054` の出典検証と仕様整理
+
+対象5枚（いずれも未着手の `needs_resolution`、Rust・`docs/card-catalog-ae-audit.csv` は変更なし）について、Agricola: Revised Edition (2016) の一次・準一次資料（Lookout 公式ルール・公式付録、Unofficial Compendium v4.1、BGA wiki、BGA フォーラム／バグ報告）を照合し、仕様JSON（`data/bga-card-specs/{ID}.json`）とテスト契約（`data/bga-card-tests/{ID}.json`）を更新した。`E002`・`E021` はルール意味論・既存語彙ともに欠落なく確定できたため `bga_checked` へ昇格し、`E030`・`E047`・`E054` はコストや基本仕様を確定しつつ語彙／エンジン未整備の論点を分離して `needs_resolution` を維持した（fail-closed）。
+
+### `bga_checked` へ昇格したカード（2枚）
+
+1. **E002 改築資材（Renovation Materials）— `bga_checked` 昇格**
+   - **確定内容**：プレイコストは固定で **レンガ3・葦1**（台帳の `cost=unknown` は wiki 表記 `3 レンガ, 1_葦` の機械抽出失敗によるもので、代替コストではない）。前提は木の家（`house_is: wood`）、印刷得点0。プレイ時に改築用の建築資材を支払わず即座にレンガの家へ改築し、左隣の手札へ渡す（`left_neighbor_hand`）。部屋数にかかわらず改築費は免除され、支払うのは本カードのプレイコスト（レンガ3・葦1）のみ。
+   - **語彙充足**：`play.cost`（固定資源）＋`house_is`＋`on_play`＋`renovate(to: clay, free_building_resources: true)`＋`left_neighbor_hand` のすべてが `docs/bga-card-effect-vocabulary.md` の既存語彙で表現可能。
+   - **出典**：BGA wiki (`https://agricola.cloudfree.jp/?p=2751`)、Unofficial Compendium v4.1 (`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`)。
+
+2. **E021 羊皮の絨毯（Sheep Rug）— `bga_checked` 昇格**
+   - **確定内容**：プレイコストは **羊1** のみ（追加資材コストなし。`D009` と同じく `play.cost: null` + `play.cost_expr(kind: animal, sheep: 1)`、`alternative_cost_notes: null` で表現）。前提は羊4以上（`animal_count_at_least` へ正規化。公式付録 p.3 の前提判定順に従いコスト支払い前に羊4を満たせばよく、支払い後は羊3が残る）、印刷得点1。常時効果として、他プレイヤーの人物が置かれている「子供が欲しい」系アクションスペースを使用できる（自分の人物が置かれている場合は不可。`A026` と同一の `ignore_occupation` 語彙）。
+   - **語彙充足**：V08 `cost_expr(kind: animal)`（`D009` で `bga_checked` 実績あり）・`animal_count_at_least`・`passive`・`ignore_occupation(space: wish_for_children, occupied_by_others: true)`（`A026` と同一）ですべて表現可能。
+   - **出典**：BGA wiki (`https://agricola.cloudfree.jp/?p=2732`)、Unofficial Compendium v4.1、Lookout 公式付録 p.3 (`https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`)、BGA フォーラム `t=38971` (`https://forum.boardgamearena.com/viewtopic.php?t=38971`)・バグ報告 `#140636` (`https://et.boardgamearena.com/bug?id=140636`)。
+
+### `needs_resolution` を維持したカード（3枚）
+
+3. **E030 子供のおもちゃ（Child's Toy）— コスト確定・語彙不足により `needs_resolution` 維持**
+   - **確定したルール意味論**：印刷プレイコストは **木材1 または レンガ1** の選択コスト（`cost_expr: one_of(wood:1, clay:1)`、別の基本コストは存在しないため `alternative_cost_notes: null`）。前提は「ちょうど大人2人」（新生児を除く大人人数が2人であることを要求するため、同ラウンドに増員した直後の大人2＋新生児1でもプレイ可能、大人3人では不可）。印刷得点2。各収穫の給餌フェイズにおいて、自分の新生児1人あたりの必要食料が1ではなく2になる。
+   - **残ブロッカー（語彙・エンジン未登録）**：
+     1. 前提 `family_exactly(count: 2, adults_only: true)`（新生児除外の大人人数判定）が `docs/bga-card-effect-vocabulary.md` 未登録（V02 `family_size_compare` にも `adults_only` なし）。
+     2. `effects[0].trigger: harvest_feeding` が正式表未登録（V01 案では `harvest_feeding_start`）。
+     3. `effects[0].steps[0]` の `newborn_food_requirement`（V11 案 `modify_feeding_requirement` 相当）が未登録。
+   - **出典**：BGA wiki (`https://agricola.cloudfree.jp/?p=2723`)、Unofficial Compendium v4.1。
+
+4. **E047 樹液採取器（Syrup Tap）— コスト確定・語彙／V09基盤不足により `needs_resolution` 維持**
+   - **確定したルール意味論**：印刷プレイコストは固定で **木材1・石材1**（台帳 `cost=unknown` は wiki の `+` 表記によるもので代替コストではない。`play.cost` へ反映し `alternative_cost_notes: null`）。前提なし、印刷得点1。アクションスペースから木材を1個以上得るたびに、次のラウンドのラウンドスペースに食料1を置き、そのラウンド開始時に回収する。同一ラウンドに複数回木材アクションスペースを使った場合は複数個が積まれ、次ラウンド開始時に全量を回収する（`effects[1]` を `take_all_goods_from_round_space` へ修正）。ラウンド14で発動した場合はラウンド15が存在しないため配置しない（V09 `overflow: discard`）。
+   - **残ブロッカー（語彙・エンジン未登録）**：
+     1. `effects[0].trigger: after_wood_gain` が `docs/bga-card-effect-vocabulary.md` 未登録であり、「アクションスペースから木材を1以上得た」ことを表す正式述語もない（既存の `resource_at_least(wood, 1)` はストック残高の近似であり不正確）。
+     2. `on_play` 以外のトリガーからの `place_on_round_spaces`（同ラウンド複数積載・ラウンド14超過破棄を含む V09 基盤）が未整備。
+   - **出典**：BGA wiki (`https://agricola.cloudfree.jp/?p=2706`)、Unofficial Compendium v4.1。
+
+5. **E054 密輸品（Contraband）— 基本意味論整理・語彙不足と1件の細部未確定により `needs_resolution` 維持**
+   - **確定したルール意味論**：コストは食料1、前提なし、印刷得点0。本カードを出した**後**に（自身は対象外）小進歩を出すか大進歩を建設するたび、任意でその進歩の**印刷コスト**に含まれる種類の建築資材（木・レンガ・葦・石のみ。食料・穀物・野菜・家畜は対象外）を1個追加支払いして食料3を得られる。1回の進歩プレイ／建設につき最大1個のみ追加支払い可。印刷コストに建築資材を含まない進歩（無料・食料のみ等）では発動できない。大進歩も対象であるため、旧仕様の誤った `improvement_played_from_hand` 条件を削除し、`frequency: every_use`・`duration: permanent` に整えた。
+   - **残ブロッカー（語彙未登録・細部候補）**：
+     1. **V02 述語不足**：大小進歩の双方（自身を除く）を対象にし、印刷コストに建築資材が含まれるかを判定する `improvement_matches` が未整備。
+     2. **V04 動的選択コスト不足**：対象進歩の印刷コストに含まれる建築資材種別の集合から所有者が1種を選んで追加支払いする表現がなく、現行仕様の `wood: 1` は近似のまま。
+     3. **未確定の細部（かまど返却による調理場建設）**：かまどを返却して調理場を建設した場合に、調理場の印刷コスト（レンガ4または5）を参照してレンガ1の追加支払いが可能かについて、公式FAQ・BGA実機ログの一次裏付けが未取得。
+        - 案A（印刷コスト文言どおり可）：調理場のカード記載コストにレンガが含まれるため、かまど返却経路でもレンガ1追加支払いで食料3を得られる。
+        - 案B（代替支払い時は不可）：返却経路ではレンガコストを支払っていないため対象外。
+   - **出典**：BGA wiki (`https://agricola.cloudfree.jp/?p=2699`)、Unofficial Compendium v4.1、BGA バグ報告 `#168281` (`https://br.boardgamearena.com/bug?id=168281`)、BGA フォーラム `t=39634` (`https://sv.boardgamearena.com/forum/viewtopic.php?t=39634`)。
