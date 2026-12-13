@@ -9,12 +9,11 @@
 //! - §6 P0: F4 (`D158` multi-cycle flush) and F9 (`E056` 3p/4p `LastInTurnOrder`) regressions
 
 use agricola_re_ai::card_events::{
-    dispatch_after_worker_with_accumulations, dispatch_round_start_with_accumulations,
+    dispatch_after_worker_with_accumulations, dispatch_start_round_with_accumulations,
 };
 use agricola_re_ai::card_storage::{CardStorageItem, CardStorageState, CardTokenKind, FlushMode};
-use agricola_re_ai::cards::{CardSet, CardState};
+use agricola_re_ai::cards::{verified_basic_card_set, CardState};
 use agricola_re_ai::model::{Animal, Config, Game, Good, Player, Space};
-use agricola_re_ai::score::score_player;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
@@ -227,8 +226,7 @@ fn v5_state_hash_preserved_and_integrity_hash_detects_card_storage_tampering() {
         players: 2,
         seed: 7,
         additional_action_space_enabled: false,
-    })
-    .unwrap();
+    });
     let hash_before = game.state_hash();
     let integrity_before = game.integrity_hash();
     let saved = game.save_json().unwrap();
@@ -268,20 +266,22 @@ fn v5_state_hash_preserved_and_integrity_hash_detects_card_storage_tampering() {
 
 #[test]
 fn regression_f4_d158_flushes_on_second_and_third_cycles() {
-    let card_set = CardSet {
-        definitions: agricola_re_ai::cards::counter_cards::verified_band_d_counter_cards(),
-    };
-    let mut cards = CardState::new(&card_set, 4, 1);
+    let card_set = verified_basic_card_set(4).unwrap();
+    let mut cards = CardState::deal(&card_set, 1, 4);
     let mut players: Vec<Player> = (0..4).map(|i| Player::new(i, 0)).collect();
     players[0].played_cards.push("D158".into());
     let mut card_accumulations = BTreeMap::new();
     let mut market = Vec::new();
     let mut delayed_well = BTreeMap::new();
     let used = BTreeSet::new();
+    let mut accumulations = BTreeMap::new();
+    let mut animal_accumulations = BTreeMap::new();
     let mut budget = 100;
     let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
+    let mut well_food_schedule = BTreeMap::new();
 
     // 6 worker placements in rounds 1..=6 -> two full cycles of 3 food -> 6 food gained.
     for r in 1..=6u8 {
@@ -289,17 +289,24 @@ fn regression_f4_d158_flushes_on_second_and_third_cycles() {
             &card_set,
             0,
             Space::Forest,
+            None,
             &mut cards,
             &mut players,
             &mut card_accumulations,
             &mut market,
             &mut delayed_well,
             r,
+            0,
             &used,
+            &mut accumulations,
+            &mut animal_accumulations,
             &mut budget,
             &mut card_uses,
+            &mut card_uses_game,
             &limits,
             &mut pending,
+            false,
+            &mut well_food_schedule,
         )
         .unwrap();
     }
@@ -311,10 +318,8 @@ fn regression_f4_d158_flushes_on_second_and_third_cycles() {
 
 #[test]
 fn regression_f9_e056_last_in_turn_order_works_for_four_players() {
-    let card_set = CardSet {
-        definitions: agricola_re_ai::cards::counter_cards::verified_band_e_counter_cards(),
-    };
-    let mut cards = CardState::new(&card_set, 4, 1);
+    let card_set = verified_basic_card_set(4).unwrap();
+    let mut cards = CardState::deal(&card_set, 1, 4);
     let mut players: Vec<Player> = (0..4).map(|i| Player::new(i, 0)).collect();
     // Seat 3 is last in turn order when start_player = 0 in a 4-player game.
     players[3].played_cards.push("E056".into());
@@ -327,24 +332,30 @@ fn regression_f9_e056_last_in_turn_order_works_for_four_players() {
         .insert(Good::Food, 2);
     let mut market = Vec::new();
     let mut delayed_well = BTreeMap::new();
+    let used = BTreeSet::new();
+    let mut accumulations = BTreeMap::new();
     let mut budget = 100;
     let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
     let limits = BTreeMap::new();
     let mut pending = None;
 
-    dispatch_round_start_with_accumulations(
+    dispatch_start_round_with_accumulations(
         &card_set,
-        0, // start_player = 0 -> last in 4p order is seat 3
-        &mut cards,
         &mut players,
         &mut card_accumulations,
+        &mut cards,
         &mut market,
         &mut delayed_well,
         2,
+        &used,
+        &mut accumulations,
         &mut budget,
         &mut card_uses,
+        &mut card_uses_game,
         &limits,
         &mut pending,
+        &[],
     )
     .unwrap();
     assert_eq!(
