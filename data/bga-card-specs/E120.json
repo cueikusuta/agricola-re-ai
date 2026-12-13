@@ -46,17 +46,22 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "place_alternating_on_next_round_spaces",
-            "count": 6,
-            "sequence": [
-              { "good": "wood", "amount": 1 },
-              { "good": "clay", "amount": 1 },
-              { "good": "wood", "amount": 1 },
-              { "good": "clay", "amount": 1 },
-              { "good": "wood", "amount": 1 },
-              { "good": "clay", "amount": 1 }
-            ],
-            "start_round": "next"
+            "kind": "place_on_round_spaces",
+            "schedule": {
+              "mode": "alternating_next_n",
+              "n": 6,
+              "sequence": [
+                {
+                  "good": "wood",
+                  "amount": 1
+                },
+                {
+                  "good": "clay",
+                  "amount": 1
+                }
+              ],
+              "overflow": "discard"
+            }
           }
         }
       ],
@@ -66,7 +71,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, for the next 6 rounds, alternately place 1 wood and 1 clay on each round space, starting with wood on the next round."
+      "notes": "On play, place 1 wood and 1 clay alternately on the next 6 round spaces starting with wood (rounds past 14 discarded)."
     },
     {
       "trigger": "round_start",
@@ -131,19 +136,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].operation: 'other' with 'place_alternating_on_next_round_spaces' is custom; engine must support placing alternating resources on sequential future round spaces",
-      "effects[0].params.sequence: exact sequence of 6 placements (wood/clay/wood/clay/wood/clay) starting from next round",
-      "effects[1-2].trigger: if card played late (round 10+), fewer than 6 round spaces may be available"
+      "effects: V09 alternating schedule (next 6 rounds, sequence of 2 repeating from wood, rounds past 14 discarded) is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
       "E120-alternating-placement",
       "E120-collect-wood-rounds",
       "E120-collect-clay-rounds",
-      "E120-late-play-fewer-rounds"
+      "E120-late-play-fewer-rounds",
+      "E120-overflow"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "On play, place wood and clay alternately on the next 6 round spaces (wood on round N+1, clay on N+2, wood on N+3, clay on N+4, wood on N+5, clay on N+6). At each round start, gain the resource placed there. If played late, only available rounds receive resources. Classified as Stage 4 (P7) in classification doc."
+    "notes": "On play, place 1 wood and 1 clay alternately on the next 6 round spaces starting with wood (round N+1 wood, N+2 clay, ...; rounds past 14 discarded). At each round start, gain the resource placed there. E-deck player-count eligibility remains unknown."
   }
 }

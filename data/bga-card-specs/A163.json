@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3262",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Using Resource Market with 1st/2nd/3rd/4th/5th person grants 1 wood/clay/reed/stone/stone."
   }
 }

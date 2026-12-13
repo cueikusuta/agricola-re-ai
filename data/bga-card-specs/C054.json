@@ -36,7 +36,14 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "あなたのサプライの厩ひとつ"
+    "alternative_cost_notes": "あなたのサプライの厩ひとつ",
+    "cost_expr": {
+      "type": "item",
+      "item": {
+        "kind": "return_stable",
+        "amount": 1
+      }
+    }
   },
   "effects": [
     {

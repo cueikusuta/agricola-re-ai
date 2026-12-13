@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Cost 2 wood. On Lessons use, optional exchange 1 grain for 4 food before paying occupation cost. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

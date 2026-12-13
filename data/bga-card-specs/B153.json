@@ -48,18 +48,8 @@
           "params": {
             "kind": "score_major_improvements",
             "double_lowest": true,
-            "bonus_thresholds": [
-              5,
-              7,
-              9,
-              11
-            ],
-            "bonus_points": [
-              1,
-              2,
-              3,
-              4
-            ]
+            "bonus_thresholds": [5, 7, 9, 11],
+            "bonus_points": [1, 2, 3, 4]
           }
         }
       ],
@@ -78,12 +68,10 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": [
-      "B153-normal"
-    ],
+    "test_case_ids": ["B153-normal"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Final scoring: sum major improvement scores, double lowest. Total >=5/7/9/11 gives bonus 1/2/3/4 points. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

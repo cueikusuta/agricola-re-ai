@@ -97,7 +97,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Each harvest field phase: 2 food per own field emptied of its last grain plus 1 food per field emptied of its last vegetable."
   }
 }

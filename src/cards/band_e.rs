@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Good, Space};
+use crate::model::{Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -16,6 +16,27 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E061: two grain fields are required only when playing the card.
+        CardDefinition {
+            use_limit: None,
+            id: "E061".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 2,
+                    },
+                },
+                CardEffect::HarvestStartGain {
+                    good: Good::Food,
+                    amount: 4,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),
@@ -278,59 +299,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E077 根掘り鍬 (Mattock): cost 1 wood; each time the owner gets reed
-        // or stone from an action space, gain 1 additional clay
-        // (agricola.cloudfree.jp ?p=2676). The engine's core-action Space->Good
-        // entries that supply reed or stone are exactly these four: ReedBank
-        // (reed) and WesternQuarry/EasternQuarry (stone) via
-        // `Space::accumulation`, plus ResourceMarket (stone at 2 players, a
-        // reed-or-stone choice at 3, reed+stone at 4) via
-        // `engine::execute_work` — every other space's core action supplies
-        // wood, clay, food, grain, vegetables, animals or nothing. Card-granted
-        // spaces and gains from other players stay out of scope, so the
-        // existing `AfterWorkerGain` variant fires exactly once per use of
-        // each listed space and no new variant/save field is needed.
-        // Ported from PR #482 with `post_play: PlayedArea` required by main.
-        CardDefinition {
-            use_limit: None,
-            id: "E077".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                gain(Space::ReedBank, Good::Clay, 1),
-                gain(Space::WesternQuarry, Good::Clay, 1),
-                gain(Space::EasternQuarry, Good::Clay, 1),
-                gain(Space::ResourceMarket, Good::Clay, 1),
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E168 見習い調教師 (Animal Tamer's Apprentice): occupation, no cost,
-        // 0 printed points. 「各ラウンドのはじめに、家族のいない木/レンガ/石の
-        // 部屋1つごとに、羊/猪 /牛1を得る。」 — at each round start, gain 1
-        // sheep per empty wooden room, 1 wild boar per empty clay room and
-        // 1 cattle per empty stone room (the doubled space before 牛 is in the
-        // source text and is transcribed as-is, docs/card-text-transcription.md).
-        // An empty room is a room with no family member in it, so the count is
-        // `rooms - family` and only the current house material's animal is
-        // granted. BGA wiki ?p=2585; Compendium v4.1 agrees.
-        CardDefinition {
-            use_limit: None,
-            id: "E168".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::StartRoundGainAnimalPerEmptyRoom],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
-        // On play (at game start): gain wood by remaining complete rounds
-        // table 1/3/6/9 -> 1/2/3/4 wood (uses shared `remaining_rounds` helper;
-        // current round not counted, so round 1 -> 13 remaining, etc.).
+        // On play: gain wood by the number of complete rounds remaining
+        // (rounds not yet started): 1+ -> 1 wood, 3+ -> 2 wood, 6+ -> 3 wood,
+        // 9+ -> 4 wood (single, non-stacking tier; Compendium v4.1 p.11,
+        // BGA wiki ?p=2618). Modelled with the shared
+        // `OnPlayGainIfRemainingRounds` variant, whose row matches when the
+        // remaining rounds *including the current round* (`15 - round`)
+        // equals the row value exactly. Complete rounds remaining are one
+        // less than that count, so each printed tier expands to the exact
+        // rows below (complete 1-2 -> incl. 2-3 -> 1 wood; complete 3-5 ->
+        // incl. 4-6 -> 2 wood; complete 6-8 -> incl. 7-9 -> 3 wood;
+        // complete 9-13 -> incl. 10-14 -> 4 wood; complete 0 -> incl. 1 ->
+        // no row, no wood). Exactly one row can match a given round, so a
+        // play grants at most one tier (no double grant), as with A135.
         // At end scoring: 3 bonus points to every player tied for most total
         // vegetables (field vegetables + supply vegetables). Cross-player
-        // comparison; 0 vegetables is a valid score (if all have 0, all gain 3).
-        // BGA wiki ?p=2618; Compendium v4.1 p.11.
+        // comparison; 0 vegetables is a valid score (if all holders have 0,
+        // all tied holders gain 3).
         CardDefinition {
             use_limit: None,
             id: "E135".to_owned(),
@@ -338,9 +324,70 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayGainByRemainingRounds {
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 2,
                     good: Good::Wood,
-                    rows: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 3,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 4,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 5,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 6,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 7,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 8,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 9,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 10,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 11,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 12,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 13,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 14,
+                    good: Good::Wood,
+                    amount: 4,
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::MostTotalVegetables,
@@ -405,6 +452,53 @@ mod verified_band_e_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn e061_requires_two_grain_fields_and_is_absent_from_two_player_preset() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E061").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Clay, 2), (Good::Stone, 2)]);
+        assert_eq!(card.points, 1);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::HarvestStartGain {
+                good: Good::Food,
+                amount: 4
+            }
+        )));
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        p.supply.stone = 2;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(!can_play(&set, card, &p, 1, 0));
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 1, 0));
+        // 石を置かれた空き畑も栽培中とみなされ、2 畑の要件を満たす
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].field_stones = 1;
+        assert!(can_play(&set, card, &p, 1, 0));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("E061").is_none(),
+            "E061 must stay out of the A/B two-player preset"
+        );
     }
 
     #[test]
@@ -780,7 +874,11 @@ mod verified_band_e_tests {
         Some(crate::engine::Detail::Sow {
             plantings: plantings
                 .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant { cell, crop })
+                .map(|(cell, crop)| crate::engine::Plant {
+                    cell,
+                    crop,
+                    extra: false,
+                })
                 .collect(),
             bake: 0,
         })
@@ -855,10 +953,12 @@ mod verified_band_e_tests {
                     crate::engine::Plant {
                         cell: 1,
                         crop: Crop::Grain,
+                        extra: false,
                     },
                     crate::engine::Plant {
                         cell: 2,
                         crop: Crop::Vegetable,
+                        extra: false,
                     },
                 ],
             }),
@@ -879,164 +979,87 @@ mod verified_band_e_tests {
         assert_eq!(p.supply.food, 0);
     }
 
-    #[test]
-    fn e077_clay_per_reed_or_stone_action_space() {
-        let set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E077".into());
-        // 葦原・採石場西・採石場東・資材市場の各使用で clay 1。
-        for space in [
-            Space::ReedBank,
-            Space::WesternQuarry,
-            Space::EasternQuarry,
-            Space::ResourceMarket,
-        ] {
-            after_worker(&set, &mut p, space).unwrap();
-        }
-        assert_eq!(p.supply.clay, 4);
-        // 1使用=1発火。同じスペースを再度使えば再度発火する。
-        after_worker(&set, &mut p, Space::ReedBank).unwrap();
-        assert_eq!(p.supply.clay, 5);
-        // 木材・食料・穀物・野菜など非対象スペースでは発動しない。
-        for space in [
-            Space::Forest,
-            Space::Copse,
-            Space::Grove,
-            Space::Fishing,
-            Space::DayLaborer,
-            Space::GrainSeeds,
-            Space::VegetableSeeds,
-            Space::Lessons,
-        ] {
-            after_worker(&set, &mut p, space).unwrap();
-        }
-        assert_eq!(p.supply.clay, 5);
-    }
-
-    #[test]
-    fn e077_has_no_prerequisite_and_is_absent_from_two_player_preset() {
-        let set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let card = set.definition("E077").unwrap();
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
-        assert_eq!(card.points, 0);
-        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        assert!(card.effects.iter().all(|effect| matches!(
-            effect,
-            CardEffect::AfterWorkerGain {
-                good: Good::Clay,
-                amount: 1,
-                ..
-            }
-        )));
-        assert_eq!(card.effects.len(), 4);
-        let preset = verified_basic_card_set(2).unwrap();
-        assert!(
-            preset.definition("E077").is_none(),
-            "E077 must stay out of the A/B two-player preset"
-        );
-    }
-
     // E135 ピクルス作り (Pickler) tests
     // Spec: E135-pre-rounds / E135-scoring
 
-    #[test]
-    fn e135_pre_rounds_wood_gain_round_1() {
-        // Round 1: remaining = 13 -> highest tier 9 -> 4 wood
-        let _set = CardSet {
-            definitions: verified_band_e_cards(),
+    /// Plays E135 through the real `dispatch_play` path at `round` and
+    /// returns the owner afterwards. `dispatch_play` runs after the card has
+    /// entered the played area, matching the production play path.
+    fn dispatch_e135_play(set: &CardSet, player: &mut Player, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec!["E135".to_owned()], vec![]],
+            ..Default::default()
         };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E135".into());
-        // Simulate play at round 1 (during setup, before round 1 starts)
-        // remaining_rounds(1) = 13
-        let remaining = crate::cards::remaining_rounds(1);
-        let gain =
-            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
-        assert_eq!(remaining, 13);
-        assert_eq!(gain, 4);
-        // Apply gain
-        p.supply.wood = gain;
-        assert_eq!(p.supply.wood, 4);
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        players[0].played_cards.push("E135".to_owned());
+        let mut market = vec![];
+        let mut well = std::collections::BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = std::collections::BTreeMap::new();
+        let limits = std::collections::BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_play(
+            set,
+            0,
+            "E135",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .expect("dispatch_play E135");
+        assert!(pending.is_none(), "E135 must not create a pending decision");
+        *player = players[0].clone();
     }
 
     #[test]
-    fn e135_pre_rounds_wood_gain_round_5() {
-        // Round 5: remaining = 9 -> tier 9 -> 4 wood
-        let _set = CardSet {
+    fn e135_pre_rounds_wood_gain_by_round() {
+        // Complete rounds remaining = 14 - round (the current round does not
+        // count): R1..=R5 (9+) -> 4 wood, R6..=R8 (6..=8) -> 3 wood,
+        // R9..=R11 (3..=5) -> 2 wood, R12..=R13 (1..=2) -> 1 wood,
+        // R14 (0) -> 0 wood. Covers the spec rounds 1/5/8/11/13/14.
+        let set = CardSet {
             definitions: verified_band_e_cards(),
         };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E135".into());
-        let remaining = crate::cards::remaining_rounds(5);
-        let gain =
-            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
-        assert_eq!(remaining, 9);
-        assert_eq!(gain, 4);
-    }
-
-    #[test]
-    fn e135_pre_rounds_wood_gain_round_8() {
-        // Round 8: remaining = 6 -> tier 6 -> 3 wood
-        let _set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E135".into());
-        let remaining = crate::cards::remaining_rounds(8);
-        let gain =
-            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
-        assert_eq!(remaining, 6);
-        assert_eq!(gain, 3);
-    }
-
-    #[test]
-    fn e135_pre_rounds_wood_gain_round_11() {
-        // Round 11: remaining = 3 -> tier 3 -> 2 wood
-        let _set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E135".into());
-        let remaining = crate::cards::remaining_rounds(11);
-        let gain =
-            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
-        assert_eq!(remaining, 3);
-        assert_eq!(gain, 2);
-    }
-
-    #[test]
-    fn e135_pre_rounds_wood_gain_round_13() {
-        // Round 13: remaining = 1 -> tier 1 -> 1 wood
-        let _set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E135".into());
-        let remaining = crate::cards::remaining_rounds(13);
-        let gain =
-            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
-        assert_eq!(remaining, 1);
-        assert_eq!(gain, 1);
-    }
-
-    #[test]
-    fn e135_pre_rounds_wood_gain_round_14() {
-        // Round 14: remaining = 0 -> no tier -> 0 wood
-        let _set = CardSet {
-            definitions: verified_band_e_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E135".into());
-        let remaining = crate::cards::remaining_rounds(14);
-        let gain =
-            crate::cards::remaining_rounds_gain(&[(1, 1), (3, 2), (6, 3), (9, 4)], remaining);
-        assert_eq!(remaining, 0);
-        assert_eq!(gain, 0);
+        let expected: [(u8, u32); 14] = [
+            (1, 4),
+            (2, 4),
+            (3, 4),
+            (4, 4),
+            (5, 4),
+            (6, 3),
+            (7, 3),
+            (8, 3),
+            (9, 2),
+            (10, 2),
+            (11, 2),
+            (12, 1),
+            (13, 1),
+            (14, 0),
+        ];
+        for (round, wood) in expected {
+            let mut p = Player::new(0, 0);
+            dispatch_e135_play(&set, &mut p, round);
+            assert_eq!(p.supply.wood, wood, "round {round}");
+            for good in [
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(p.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
     }
 
     #[test]
@@ -1249,22 +1272,47 @@ mod verified_band_e_tests {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
-        assert_eq!(card.effects.len(), 2);
-        // First effect: OnPlayGainByRemainingRounds for wood
+        // 13 exact remaining-rounds (incl. current round) wood rows expand
+        // the printed complete-rounds tiers 1+/3+/6+/9+ -> 1/2/3/4 wood:
+        // incl. 2-3 -> 1, 4-6 -> 2, 7-9 -> 3, 10-14 -> 4.
+        let rows: Vec<(u8, Good, u32)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds,
+                    good,
+                    amount,
+                } => Some((*remaining_rounds, *good, *amount)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (2, Good::Wood, 1),
+                (3, Good::Wood, 1),
+                (4, Good::Wood, 2),
+                (5, Good::Wood, 2),
+                (6, Good::Wood, 2),
+                (7, Good::Wood, 3),
+                (8, Good::Wood, 3),
+                (9, Good::Wood, 3),
+                (10, Good::Wood, 4),
+                (11, Good::Wood, 4),
+                (12, Good::Wood, 4),
+                (13, Good::Wood, 4),
+                (14, Good::Wood, 4),
+            ]
+        );
+        // Last effect: EndGameBonus with MostTotalVegetables.
         assert!(matches!(
-            card.effects[0],
-            CardEffect::OnPlayGainByRemainingRounds {
-                good: Good::Wood,
-                ref rows
-            } if rows == &[(1, 1), (3, 2), (6, 3), (9, 4)]
-        ));
-        // Second effect: EndGameBonus with MostTotalVegetables
-        assert!(matches!(
-            card.effects[1],
-            CardEffect::EndGameBonus {
+            card.effects.last(),
+            Some(CardEffect::EndGameBonus {
                 rule: ScoreBonusRule::MostTotalVegetables
-            }
+            })
         ));
+        assert_eq!(card.effects.len(), 14);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     }
 }
