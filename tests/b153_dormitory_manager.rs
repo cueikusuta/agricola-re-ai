@@ -50,7 +50,10 @@ fn bonus_for(improvements: &[Improvement]) -> i32 {
     let mut player = agricola_re_ai::model::Player::new(0, 0);
     player.played_cards.push("B153".into());
     player.improvements.extend_from_slice(improvements);
-    agricola_re_ai::cards::end_game_bonus(&set, &player)
+    agricola_re_ai::cards::end_game_bonus(
+        &set,
+        agricola_re_ai::score::ScoringInput::new(&player, 0),
+    )
 }
 
 /// One-point major improvements (the engine's Fireplace2/3, Hearth4/5): n
@@ -242,7 +245,7 @@ fn b153_bonus_is_separate_from_the_ordinary_improvement_points() {
         Improvement::Well,
     ]);
 
-    let scored = score_with_cards(&player, &set);
+    let scored = score_with_cards(agricola_re_ai::score::ScoringInput::new(&player, 0), &set);
     assert_eq!(
         scored.categories.get("improvements").copied(),
         Some(9),
@@ -258,7 +261,7 @@ fn b153_bonus_is_separate_from_the_ordinary_improvement_points() {
     // Without the card the same improvements score no bonus at all.
     let mut plain = player.clone();
     plain.played_cards.clear();
-    let plain_scored = score_with_cards(&plain, &set);
+    let plain_scored = score_with_cards(agricola_re_ai::score::ScoringInput::new(&plain, 0), &set);
     assert_eq!(plain_scored.categories.get("card_bonus").copied(), Some(0));
     assert_eq!(scored.total, plain_scored.total + 4);
 }
@@ -371,8 +374,14 @@ fn b153_engine_four_player_score_pays_owner_bonus_only() {
     take_improvements(&mut game, 0, &owner_taken);
     take_improvements(&mut game, 1, &other_taken);
 
-    let owner = score_with_cards(&game.public.players[0], &game.card_set);
-    let other = score_with_cards(&game.public.players[1], &game.card_set);
+    let owner = score_with_cards(
+        agricola_re_ai::score::scoring_input_for_game_player(&game, 0).unwrap(),
+        &game.card_set,
+    );
+    let other = score_with_cards(
+        agricola_re_ai::score::scoring_input_for_game_player(&game, 1).unwrap(),
+        &game.card_set,
+    );
     assert_eq!(
         owner.categories.get("improvements").copied(),
         Some(9),

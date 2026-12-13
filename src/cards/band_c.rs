@@ -1611,7 +1611,7 @@ mod verified_band_c_tests {
             let mut p = Player::new(0, 0);
             p.played_cards.push("C059".into());
             p.supply.vegetable = vegetables;
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(score_with_veg(0), 0);
         assert_eq!(score_with_veg(4), 0, "4 vegetables: no bonus");
@@ -1626,6 +1626,9 @@ mod verified_band_c_tests {
         let set = set();
         let mut p = Player::new(0, 0);
         p.supply.vegetable = 6;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 }

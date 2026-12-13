@@ -4052,10 +4052,11 @@ pub fn farmyard_all_used(player: &Player) -> bool {
         .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable)
 }
 
-/// Calculated at read time from public played cards; it is never added to the
-/// immutable printed-points counter and therefore cannot be counted twice.
-pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
-    end_game_bonus_for_definitions(&set.definitions, player)
+/// Calculated at read time from public played cards and the validated read-only
+/// [`crate::score::ScoringInput`]; it is never added to the immutable
+/// printed-points counter and therefore cannot be counted twice.
+pub fn end_game_bonus(set: &CardSet, input: crate::score::ScoringInput<'_>) -> i32 {
+    end_game_bonus_for_definitions(&set.definitions, input)
 }
 
 /// Same computation as [`end_game_bonus`] over a borrowed definition slice.
@@ -4064,7 +4065,11 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 /// rebuilding a `CardSet` there would clone every definition once per candidate
 /// action. This entry point keeps the lookup borrowed so search cost does not
 /// scale with the size of the card pool.
-pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
+pub fn end_game_bonus_for_definitions(
+    definitions: &[CardDefinition],
+    input: crate::score::ScoringInput<'_>,
+) -> i32 {
+    let player = input.player();
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
     player
         .played_cards
@@ -4212,7 +4217,9 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         0
                     }
                 }
-                ScoreBonusRule::MinusPerHandCard => -(player.hand_size as i32),
+                ScoreBonusRule::MinusPerHandCard => {
+                    -i32::try_from(input.hand_len()).expect("hand length fits in i32")
+                }
                 ScoreBonusRule::FieldsGoodsBeforeFinalHarvest(threshold) => {
                     // Snapshot taken at end of final harvest field phase; if missing, treat as 0.
                     let goods = player.field_goods_before_final_harvest.unwrap_or(0);

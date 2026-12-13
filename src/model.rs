@@ -398,10 +398,6 @@ pub struct Player {
     /// empty of animals until game end.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub must_have_empty_pasture: u32,
-    /// C035 ランタンの家 (Lantern House): cards left in hand at scoring
-    /// (-1 point each). Maintained by the card-zone move helpers.
-    #[serde(default, skip_serializing_if = "u32_is_zero")]
-    pub hand_size: u32,
     /// C035 ランタンの家 (Lantern House): active flag — while this card is in play,
     /// the player cannot discard unplayed cards from hand.
     #[serde(default, skip_serializing_if = "bool_is_false")]
@@ -588,7 +584,6 @@ impl Player {
             sheep_converted_to_food: false,
             must_have_empty_stable_pasture: false,
             must_have_empty_pasture: 0,
-            hand_size: 0,
             prohibit_hand_discard: false,
             orthogonal_adjacent_wood: false,
             field_goods_before_final_harvest: None,

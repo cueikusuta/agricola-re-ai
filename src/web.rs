@@ -15,7 +15,7 @@ use crate::mcts::MctsPolicy;
 use crate::model::{Config, Game, Observation, Space};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{CardChoiceDetails, DetailPolicy, SimpleDetails, SpacePolicy};
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
@@ -252,7 +252,10 @@ impl Session {
             "fence_hints": fence_hints,
             "feeding_hints": feeding_hints,
             "breeding_hints": breeding_hints,
-            "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
+            "standings": match standings_for_game(&self.game) {
+                Ok(standings) => json!(standings),
+                Err(error) => json!({ "error": error.to_string() }),
+            },
             "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
                 "player": e.player,
                 "kind": &e.kind,

@@ -6,7 +6,7 @@ use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::evaluation::EvaluationPolicy;
 use agricola_re_ai::model::{Config, Game, Space};
 use agricola_re_ai::policy::{play_to_end, SimpleDetails};
-use agricola_re_ai::score::{score, score_with_cards};
+use agricola_re_ai::score::{score, score_with_cards, scoring_input_for_game_player};
 
 fn test_cards() -> CardSet {
     let mut definitions = Vec::new();
@@ -64,9 +64,10 @@ fn played_conditional_score_matches_full_match_and_replay() {
     game.validate().unwrap();
 
     let player = &game.public.players[first];
-    let actual = score_with_cards(player, &set);
+    let input = scoring_input_for_game_player(&game, first).unwrap();
+    let actual = score_with_cards(input, &set);
     let printed_only = score(player);
-    let bonus = agricola_re_ai::cards::end_game_bonus(&set, player);
+    let bonus = agricola_re_ai::cards::end_game_bonus(&set, input);
     assert_eq!(actual.categories["card_bonus"], bonus);
     assert_eq!(actual.total - printed_only.total, bonus);
 
@@ -75,8 +76,9 @@ fn played_conditional_score_matches_full_match_and_replay() {
     assert_eq!(restored.state_hash(), game.state_hash());
     let replay = Game::replay_with_cards(config, set, &game.log.events).unwrap();
     assert_eq!(replay.state_hash(), game.state_hash());
+    let replay_input = scoring_input_for_game_player(&replay, first).unwrap();
     assert_eq!(
-        score_with_cards(&replay.public.players[first], &replay.card_set).total,
+        score_with_cards(replay_input, &replay.card_set).total,
         actual.total
     );
 }

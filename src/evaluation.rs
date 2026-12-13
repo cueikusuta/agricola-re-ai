@@ -422,27 +422,35 @@ fn fence(
     p.fences = edges;
 }
 
+struct ActionProjection {
+    player: Player,
+    hand_len: usize,
+}
+
 /// Apply a card to the observer's own projected state. The hand and card
 /// definitions are included in Observation; no opponent hand is consulted.
+/// Returns the observer's post-play hand length.
 fn project_play_card(
     obs: &Observation,
     player: &mut Player,
     id: &str,
     kind: crate::cards::CardKind,
     fee: u32,
-) -> Option<()> {
+) -> Option<usize> {
     let set = crate::cards::CardSet {
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
     crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
-    Some(())
+    Some(hand.len())
 }
 
 /// Approximate only the immediate *public* effects of an action.
 /// No hidden deck, RNG, or future round information is sampled.
-fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
-    let mut p = obs.public.players.get(obs.player_id)?.clone();
+fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection> {
+    let input = crate::score::scoring_input_for_observer(obs).ok()?;
+    let mut p = input.player().clone();
+    let mut hand_len = input.hand_len();
     match (&action.space, &action.detail) {
         (
             Space::Forest
@@ -475,7 +483,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             } else {
                 1
             };
-            project_play_card(
+            hand_len = project_play_card(
                 obs,
                 &mut p,
                 card_id,
@@ -487,7 +495,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             Space::MeetingPlace | Space::MajorImprovement,
             Detail::PlayMinor { card_id } | Detail::PlayMinorRoundSpaceOrder { card_id, .. },
         ) => {
-            project_play_card(
+            hand_len = project_play_card(
                 obs,
                 &mut p,
                 card_id,
@@ -528,7 +536,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
         ) => {
             p.family += 1;
             p.newborns += 1;
-            project_play_card(
+            hand_len = project_play_card(
                 obs,
                 &mut p,
                 card_id,
@@ -686,7 +694,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
     // The engine applies conditional worker rewards before occupying this
     // action space, so the trigger sees only *previously* used spaces.
     crate::cards::after_worker_if_used(&set, &mut p, action.space, &obs.public.used).ok()?;
-    Some(p)
+    Some(ActionProjection {
+        player: p,
+        hand_len,
+    })
 }
 
 /// Estimated change in the public-state evaluation after taking a legal space.
@@ -706,12 +717,10 @@ pub fn action_value_with_details_variant(
     details: &dyn DetailPolicy,
     variant: EvaluationVariant,
 ) -> Option<f64> {
-    let current = obs.public.players.get(obs.player_id)?;
-    let before = evaluate_player_with(current, obs.public.round, variant).total();
-    let card_bonus_before = crate::cards::end_game_bonus_for_definitions(
-        &obs.card_definitions,
-        obs.public.players.get(obs.player_id)?,
-    );
+    let input = crate::score::scoring_input_for_observer(obs).ok()?;
+    let before = evaluate_player_with(input.player(), obs.public.round, variant).total();
+    let card_bonus_before =
+        crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, input);
     action_value_with_baseline(obs, space, details, before, card_bonus_before, variant)
 }
 
@@ -731,14 +740,15 @@ fn action_value_with_baseline(
 ) -> Option<f64> {
     let action = details.produce(obs, space)?;
     let after = project_action(obs, &action)?;
-    let mut value = evaluate_player_with(&after, obs.public.round, variant).total() - before;
+    let mut value = evaluate_player_with(&after.player, obs.public.round, variant).total() - before;
     // Card end-game bonuses are intentionally not included in score(Player)
     // because their value depends on the public, externally defined card set.
     // They contribute 3 utility units per point, just like score(Player).
     // The definitions are borrowed from the observation: rebuilding a `CardSet`
     // here would clone every definition once per candidate action.
+    let after_input = crate::score::ScoringInput::new(&after.player, after.hand_len);
     let card_bonus_delta =
-        crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, &after)
+        crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, after_input)
             - card_bonus_before;
     value += f64::from(card_bonus_delta) * 3.0;
     if space == Space::MeetingPlace && obs.public.start_player != obs.player_id {
@@ -938,6 +948,7 @@ mod projection_tests {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         obs.hand.push("sample_occ".into());
+        obs.hand_counts[obs.player_id] = obs.hand.len();
         let original = &obs.public.players[obs.player_id];
         let next = project_action(
             &obs,
@@ -949,9 +960,10 @@ mod projection_tests {
             },
         )
         .unwrap();
-        assert_eq!(next.supply.wood, original.supply.wood + 2);
-        assert_eq!(next.card_points, original.card_points + 1);
-        assert!(next.played_cards.contains(&"sample_occ".to_owned()));
+        assert_eq!(next.hand_len, 0);
+        assert_eq!(next.player.supply.wood, original.supply.wood + 2);
+        assert_eq!(next.player.card_points, original.card_points + 1);
+        assert!(next.player.played_cards.contains(&"sample_occ".to_owned()));
         assert!(project_action(
             &obs,
             &Action {
@@ -972,7 +984,7 @@ mod projection_tests {
             p.wooden_room_cost = Some(2);
         });
         let action = SimpleDetails.produce(&obs, Space::FarmExpansion).unwrap();
-        let after = project_action(&obs, &action).unwrap();
+        let after = project_action(&obs, &action).unwrap().player;
         assert_eq!(after.supply.wood, 8);
         assert_eq!(after.supply.reed, 0);
         assert_eq!(after.rooms(), obs.public.players[obs.player_id].rooms() + 1);
@@ -986,7 +998,7 @@ mod projection_tests {
         });
         let action = SimpleDetails.produce(&obs, Space::Fencing).unwrap();
         let before = obs.public.players[obs.player_id].supply.wood;
-        let after = project_action(&obs, &action).unwrap();
+        let after = project_action(&obs, &action).unwrap().player;
         assert_eq!(before - after.supply.wood, 1);
         assert_eq!(after.pastures.len(), 1);
     }
@@ -1007,6 +1019,7 @@ mod projection_tests {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         });
         obs.hand.push("bonus".into());
+        obs.hand_counts[obs.player_id] = obs.hand.len();
         let value = action_value_with_details(&obs, Space::Lessons, &SimpleDetails).unwrap();
         // A wooden home gives three end-game points; normal card score remains 0.
         assert_eq!(value, 9.0);
@@ -1035,10 +1048,10 @@ mod projection_tests {
             detail: Detail::None,
         };
         let original = obs.public.players[obs.player_id].supply.food;
-        let before = project_action(&obs, &action).unwrap();
+        let before = project_action(&obs, &action).unwrap().player;
         assert_eq!(before.supply.food, original);
         obs.public.used.insert(Space::Farmland);
-        let after = project_action(&obs, &action).unwrap();
+        let after = project_action(&obs, &action).unwrap().player;
         assert_eq!(after.supply.food, original + 2);
     }
 
@@ -1065,7 +1078,7 @@ mod projection_tests {
                     }],
                 },
             };
-            let next = project_action(&obs, &action).unwrap();
+            let next = project_action(&obs, &action).unwrap().player;
             assert_eq!(next.supply.food, initial + expected_food, "{improvement:?}");
             assert_eq!(next.supply.grain, 0);
         }
@@ -1093,7 +1106,7 @@ mod projection_tests {
                 },
                 detail: Detail::Animals(plan),
             };
-            let next = project_action(&obs, &action).unwrap();
+            let next = project_action(&obs, &action).unwrap().player;
             assert_eq!(
                 next.supply.food,
                 initial + 2 * rate,
@@ -1115,7 +1128,7 @@ mod projection_tests {
                 instant_bake: 0,
             },
         };
-        let next = project_action(&obs, &action).unwrap();
+        let next = project_action(&obs, &action).unwrap().player;
         assert_eq!(next.improvements, vec![Improvement::Hearth4]);
         assert_eq!(next.supply.clay, 0);
     }
@@ -1183,7 +1196,7 @@ mod projection_tests {
                 ],
             },
         };
-        let next = project_action(&obs, &action).unwrap();
+        let next = project_action(&obs, &action).unwrap().player;
         assert_eq!(next.pastures.len(), 2);
         assert_eq!(next.fences.len(), initial.fences.len() + 1);
         assert_eq!(next.supply.wood, initial.supply.wood - 1);
@@ -1223,16 +1236,10 @@ impl WeightedEvaluationPolicy {
         let mut candidates = Vec::new();
         // State-only terms do not depend on the candidate action, so they are
         // evaluated once per decision instead of once per legal space.
-        let before = evaluate_player_with(
-            obs.public.players.get(obs.player_id)?,
-            obs.public.round,
-            variant,
-        )
-        .total();
-        let card_bonus_before = crate::cards::end_game_bonus_for_definitions(
-            &obs.card_definitions,
-            obs.public.players.get(obs.player_id)?,
-        );
+        let input = crate::score::scoring_input_for_observer(obs).ok()?;
+        let before = evaluate_player_with(input.player(), obs.public.round, variant).total();
+        let card_bonus_before =
+            crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, input);
         for &space in legal {
             let Some(state_delta) =
                 action_value_with_baseline(obs, space, details, before, card_bonus_before, variant)

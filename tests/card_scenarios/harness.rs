@@ -19,7 +19,7 @@ use agricola_re_ai::model::{
     Improvement, Observation, Pasture, Player, RoundCard, Space, Tile,
 };
 use agricola_re_ai::pending::{PendingResolution, Transition};
-use agricola_re_ai::score::{score_with_cards, Score};
+use agricola_re_ai::score::{score_with_cards, scoring_input_for_game_player, Score};
 
 /// Harvest policy that injects a per-player `FeedingPlan` (defaulting to
 /// `FeedingPlan::default()` for players not explicitly configured).
@@ -487,7 +487,9 @@ impl Scenario {
 
     /// Compute full end-game score including played card bonuses.
     pub fn score(&self, player: usize) -> Score {
-        score_with_cards(&self.game.public.players[player], &self.game.card_set)
+        let input = scoring_input_for_game_player(&self.game, player)
+            .expect("valid scenario scoring input");
+        score_with_cards(input, &self.game.card_set)
     }
 
     pub fn player(&self, idx: usize) -> &Player {
