@@ -39,8 +39,15 @@
   },
   "effects": [
     {
-      "trigger": "after_clay_construction",
-      "conditions": [],
+      "trigger": "after_room_construction",
+      "conditions": [
+        {
+          "predicate": "room_type_is",
+          "params": {
+            "room": "clay"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "gain_resource",
@@ -53,10 +60,39 @@
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Each time you build a clay room (3 food per clay room built)."
+    },
+    {
+      "trigger": "after_renovation",
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "stone"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 3
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_game",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "When you renovate your clay house to a stone house, gain 3 food."
     }
   ],
   "post_play": {
@@ -71,8 +107,8 @@
       "A110-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-04",
     "implementation_status": "implemented",
-    "notes": "BGA wiki content structured; official verification remains separate."
+    "notes": "Whenever you build a clay room or renovate your clay house to a stone house, gain 3 food."
   }
 }

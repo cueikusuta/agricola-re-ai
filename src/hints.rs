@@ -188,6 +188,21 @@ pub fn breeding_hints(p: &Player) -> BreedingHints {
                 free_space: 1,
             });
         }
+        // Card holding spaces that can accept this species.
+        let definitions = crate::cards::card_set_full_catalog().definitions;
+        for holding in &p.card_animal_holdings {
+            if holding.accepts(species, p, &definitions) {
+                let free = holding
+                    .capacity(p, &definitions)
+                    .saturating_sub(holding.animals.len() as u32);
+                if free > 0 {
+                    destinations.push(BirthDestinationHint {
+                        destination: BirthDestination::Card(holding.card_id.clone()),
+                        free_space: free,
+                    });
+                }
+            }
+        }
         destinations.push(BirthDestinationHint {
             destination: BirthDestination::Discard,
             free_space: u32::MAX,

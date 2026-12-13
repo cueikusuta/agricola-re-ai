@@ -85,6 +85,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Raze all fences, add up to 3 fences from supply and rebuild; animals are kept; pass left. [2026-12-05 人間判断A（旧t_0ed2a41c comment #2154）: C008 のみ PR #597 で実装・マージ済み。本カードは必要なエンジン能力が main に無いため後続カード t_aa4168b2 へ分割。]"
+    "notes": "Raze all fences, add up to 3 fences from supply and rebuild; animals are kept; pass left."
   }
 }
