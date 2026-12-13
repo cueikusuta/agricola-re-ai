@@ -37,10 +37,10 @@
       },
       "expected": {
         "round_15_markers": null,
-        "resolution": "clamped_to_14_or_discarded",
-        "notes": "MQ-08: round 14+ handling unresolved; test documents expected behavior once resolved"
+        "resolution": "discard",
+        "notes": "Round 13 + 2 = 15 exceeds round 14, so no round space exists; per the V09 schedule rule and the A089 rule decision (docs/rule-decisions.md 2026-12-04) the placement is discarded rather than clamped onto round 14. The anytime free-action window (V10) of this card is still unresolved."
       },
-      "notes": "Round 13 + 2 = 15 > 14; per MQ-08 resolution pending"
+      "notes": "Round 13 + 2 = 15 > 14: the target round is discarded (not clamped). Overflow rule per V09 and the A089 rule decision; the V10 anytime window remains unresolved."
     }
   ]
 }
