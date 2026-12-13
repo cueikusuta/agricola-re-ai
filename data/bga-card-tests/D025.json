@@ -13,9 +13,104 @@
       "expected": {
         "play_allowed": true,
         "multi_role_card": true,
-        "roles": ["field", "occupation", "oven"]
+        "roles": [
+          "field",
+          "occupation",
+          "oven"
+        ]
       },
-      "notes": "D025 is unimplemented on BGA; a sowable field, an occupation, and a big-improvement oven with no effect; playable only via the minor-improvement action. All data fields unknown (needs_resolution)."
+      "notes": "D025 is unimplemented on BGA; a sowable field, an occupation, and a big-improvement oven with no effect; playable only via the minor-improvement action."
+    },
+    {
+      "id": "D025-multi-role-field",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "via": "minor_improvement_action",
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "min_players": 2
+      },
+      "action": {
+        "sow": "grain"
+      },
+      "expected": {
+        "card_field_sowable": [
+          "grain",
+          "vegetable"
+        ],
+        "initial_stack_by_crop": {
+          "grain": 3,
+          "vegetable": 2
+        },
+        "field_count_bonus": 1,
+        "harvest_yield_per_phase": 1,
+        "harvests_in_field_phase_after_grid": true
+      },
+      "notes": "As a card field (Player.card_fields): grain/veg sowable, stacks 3/2, 1 harvest per field phase, counts exactly +1 field."
+    },
+    {
+      "id": "D025-multi-role-occupation",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "via": "minor_improvement_action",
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "min_players": 2
+      },
+      "action": {},
+      "expected": {
+        "occupation_count_delta": 1
+      },
+      "notes": "Counts as 1 played occupation (e.g. A133/B099 counts). Whether it also satisfies '前提: 職業N' prerequisites is a Phase 3 decision documented in tests/ch07_special_fields_contracts.rs."
+    },
+    {
+      "id": "D025-multi-role-oven",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "via": "minor_improvement_action",
+        "trigger": "on_play",
+        "frequency": "once_per_play",
+        "min_players": 2
+      },
+      "action": {
+        "cook_animal": true,
+        "bake_bread": true
+      },
+      "expected": {
+        "virtual_improvement": "Fireplace2",
+        "has_effect": false,
+        "animal_cooking": true,
+        "vegetable_cooking_value": 2,
+        "bread_baking_cap": true,
+        "is_cooking": true,
+        "a101_bonus_applies": true,
+        "consumes_market_improvement": false,
+        "upgrade_to_better_oven": false,
+        "a133_double_count_guard": true,
+        "housing_granted": false
+      },
+      "notes": "Behaves as a Fireplace2 with no effect: cooking/baking/is_cooking/A101 bonus, no market Improvement entity consumed, no upgrade path, no housing (PassiveRule::HousingSpace(1) placeholder must be removed)."
+    },
+    {
+      "id": "D025-playable-only-via-minor-improvement",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": false,
+        "min_players": 2,
+        "owner_scope": "owner"
+      },
+      "action": {
+        "play": "D025",
+        "via": "minor_improvement_action"
+      },
+      "expected": {
+        "play_allowed": true,
+        "occupation_action_allowed": false
+      },
+      "notes": "kind=minor only: the occupation action must reject D025."
     }
   ]
 }

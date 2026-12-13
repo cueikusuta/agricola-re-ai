@@ -66,7 +66,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B072-sow-on-1-pasture",
-      "B072-sow-on-2-pasture"
+      "B072-sow-on-2-pasture",
+      "B072-sow-on-3-pasture-denied",
+      "B072-animal-capacity-enforced",
+      "B072-harvest-reduces-pasture-crop",
+      "B072-counts-as-field-and-pasture"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

@@ -751,6 +751,10 @@ impl CardRegistryBuilder {
                 },
                 crate::cards::CardEffect::AfterWorkerChoice { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayChoice { .. } => EventKind::CardPlayed,
+                // Card-field effects are dispatched on play / inside the harvest
+                // phase, not through the event index.
+                crate::cards::CardEffect::AddCardField { .. }
+                | crate::cards::CardEffect::SowOnCardField { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -840,10 +844,12 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FreePlayRoundOneLaborStart
                         | crate::cards::CardEffect::OpenAirFarmer
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
-                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        | crate::cards::CardEffect::AddCardField { .. }
+                        | crate::cards::CardEffect::SowOnCardField { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
-                                                | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                                                crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
                                                 | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
                                                 | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
@@ -1729,6 +1735,12 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_c_counter_cards(),
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
+        // Special field cards (D025, D075): card-field platform batch t_85a3bee7.
+        crate::cards::special_field_band_d_cards(),
+        // Special field cards (E068, E069, E070, E072, E080): card-field platform batch t_85a3bee7.
+        crate::cards::special_field_band_e_cards(),
+        // Special field cards (B072, B113, B141): card-field platform batch t_85a3bee7.
+        crate::cards::special_field_band_b_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {

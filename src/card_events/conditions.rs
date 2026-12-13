@@ -765,5 +765,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayChoice { options, .. } => !options.is_empty(),
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
+        // AddCardField is an on-play (Before-phase) effect: it must dispatch
+        // from the play scan like the other OnPlay* effects. SowOnCardField /
+        // PlowField run from their dedicated sites (harvest.rs hooks), never
+        // from the generic event scan.
+        CardEffect::AddCardField { .. } => true,
+        CardEffect::SowOnCardField { .. } => false,
     }
 }

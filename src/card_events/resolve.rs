@@ -865,6 +865,11 @@ pub(super) fn resolve_effect(
             // Scoring is handled separately in evaluation; no runtime effect.
             EffectResult::Resolved
         }
+        CardEffect::AddCardField { .. } => handle_add_card_field(ctx, player, card_id, effect)?,
+        CardEffect::SowOnCardField {
+            card_field_name,
+            good,
+        } => handle_sow_on_card_field(ctx, player, card_field_name, *good)?,
         // Preserve the existing chosen-order executor's no-op cases.
         CardEffect::PlaceClayOnUnusedFarmyard
         | CardEffect::AfterWorkerBonusPoints { .. }
