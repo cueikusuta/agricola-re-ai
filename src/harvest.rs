@@ -420,11 +420,13 @@ impl Game {
             plan.apply(player)?;
         }
         if self.card_set.enabled() {
+            #[allow(clippy::needless_range_loop)]
             for p in 0..self.public.players.len() {
                 let (s0, b0, c0) = animals_before[p];
-                let s1 = self.public.players[p].animal_count(Animal::Sheep);
-                let b1 = self.public.players[p].animal_count(Animal::Boar);
-                let c1 = self.public.players[p].animal_count(Animal::Cattle);
+                let player = &self.public.players[p];
+                let s1 = player.animal_count(Animal::Sheep);
+                let b1 = player.animal_count(Animal::Boar);
+                let c1 = player.animal_count(Animal::Cattle);
                 let ds = s1.saturating_sub(s0);
                 let db = b1.saturating_sub(b0);
                 let dc = c1.saturating_sub(c0);
@@ -448,11 +450,8 @@ impl Game {
         // trigger `after_animal_acquisition` evaluates after every birth
         // route as well as on the market / card-granted routes.
         if self.card_set.enabled() {
-            for p in 0..self.public.players.len() {
-                crate::card_events::award_animal_acquisition_bonuses(
-                    &self.card_set,
-                    &mut self.public.players[p],
-                )?;
+            for player in self.public.players.iter_mut() {
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
             }
         }
         // Field phase -> feeding -> breeding are done: fire the "end of each
@@ -460,6 +459,7 @@ impl Game {
         // by the PR #385 review-fix round (review finding (a)).
         if self.card_set.enabled() {
             self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            #[allow(clippy::needless_range_loop)]
             for p in 0..self.public.players.len() {
                 let take_food_instead = feeding
                     .get(p)
