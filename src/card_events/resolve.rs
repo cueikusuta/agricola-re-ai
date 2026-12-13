@@ -287,7 +287,10 @@ pub(super) fn resolve_effect(
         )?,
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
-            handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+            handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
+        }
+        CardEffect::AfterWorkerMatcherBakeBread { matcher } => {
+            handle_after_worker_matcher_bake_bread(ctx, card_id, *matcher, trigger_data)?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {

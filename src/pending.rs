@@ -282,6 +282,19 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target_house: Option<crate::model::House>,
     },
+    /// Card-triggered additional worker placement (e.g., B094 Stock Protector,
+    /// C042 Ravenous Hunger, D151 Spin Doctor, A094 Sleepy Farmhand).
+    /// `offered_spaces` freezes the legal candidate spaces when the decision
+    /// is created; resolution re-checks availability/occupancy against current
+    /// board state. Appended at the enum tail for save compatibility.
+    PlaceAdditionalWorker {
+        source_card: String,
+        player: usize,
+        offered_spaces: Vec<crate::model::Space>,
+        allow_occupied: bool,
+        execute_space_action: bool,
+        consume_quota: bool,
+    },
 }
 
 /// A single gain option.
@@ -387,6 +400,11 @@ pub enum PendingResolution {
     Renovate {
         confirmed: bool,
     },
+    /// Card-triggered additional worker placement: `Some(action)` places a
+    /// worker on `action.space` with `action.detail`; `None` declines.
+    PlaceAdditionalWorker {
+        action: Option<Action>,
+    },
 }
 
 impl PendingKind {
@@ -443,6 +461,12 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            // Additional worker placement defaults to declining (`None`) so
+            // headless one-shot `apply` never breaks existing games or guesses
+            // a space/detail choice.
+            Self::PlaceAdditionalWorker { .. } => {
+                Some(PendingResolution::PlaceAdditionalWorker { action: None })
+            }
             _ => None,
         }
     }
@@ -617,6 +641,16 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::PlaceAdditionalWorker { offered_spaces, .. },
+                PendingResolution::PlaceAdditionalWorker { action },
+            ) => match action {
+                None => Ok(()),
+                Some(act) if offered_spaces.contains(&act.space) => Ok(()),
+                Some(_) => {
+                    Err("chosen space was not offered by the additional worker decision".into())
+                }
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
