@@ -295,6 +295,7 @@ fn b054_on_play_and_after_sow_per_stable() {
                 plantings: vec![Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             },
@@ -316,6 +317,7 @@ fn b054_on_play_and_after_sow_per_stable() {
                 plantings: vec![Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             },
@@ -937,6 +939,7 @@ fn take_sheep_as_discard(s: &Scenario) -> Detail {
         pet: false,
         cook: 0,
         discard: standing,
+        to_cards: vec![],
     })
 }
 

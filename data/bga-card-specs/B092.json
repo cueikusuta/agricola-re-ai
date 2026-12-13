@@ -43,11 +43,15 @@
       "conditions": [
         {
           "predicate": "is_cumulative_space",
-          "params": { "space_name": "sheep_market" }
+          "params": {
+            "space": "sheep_market"
+          }
         },
         {
           "predicate": "round_at_least",
-          "params": { "round": 5 }
+          "params": {
+            "round": 5
+          }
         }
       ],
       "steps": [

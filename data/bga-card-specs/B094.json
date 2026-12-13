@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "is_action_space",
-          "params": { "space_name": "fencing" }
+          "params": {
+            "space": "fencing"
+          }
         }
       ],
       "steps": [

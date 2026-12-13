@@ -47,8 +47,24 @@
           "target": "owner",
           "params": {
             "options": [
-              { "cost": { "food": 1 }, "gain": { "good": "grain", "amount": 1 } },
-              { "cost": { "food": 3 }, "gain": { "good": "vegetable", "amount": 1 } }
+              {
+                "cost": {
+                  "food": 1
+                },
+                "gain": {
+                  "good": "grain",
+                  "amount": 1
+                }
+              },
+              {
+                "cost": {
+                  "food": 3
+                },
+                "gain": {
+                  "good": "vegetable",
+                  "amount": 1
+                }
+              }
             ],
             "choose": 1,
             "description": "gain_resource_choice"

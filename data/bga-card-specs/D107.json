@@ -68,7 +68,7 @@
         {
           "predicate": "resource_greater_than",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "than": 0
           }
         }
@@ -86,11 +86,11 @@
                     "operation": "spend_resource",
                     "target": "owner",
                     "params": {
-                      "good": "brick",
+                      "good": "clay",
                       "amount": {
                         "op": "resource_count",
                         "args": [
-                          "brick"
+                          "clay"
                         ]
                       }
                     }
@@ -111,11 +111,11 @@
                     "operation": "spend_resource",
                     "target": "owner",
                     "params": {
-                      "good": "brick",
+                      "good": "clay",
                       "amount": {
                         "op": "resource_count",
                         "args": [
-                          "brick"
+                          "clay"
                         ]
                       }
                     }

@@ -38,6 +38,7 @@ fn card_stacks_field_exists_and_serializes() {
         card_uses_game: std::collections::BTreeMap::new(),
         card_accumulations: std::collections::BTreeMap::new(),
         card_stacks: std::collections::BTreeMap::new(),
+        used_by_player: vec![],
     };
 
     // Test serde round-trip

@@ -198,11 +198,12 @@ impl Game {
             // Route the harvest trigger through the dispatcher so the event
             // budget and per-card use limits apply.
             if carded {
-                crate::card_events::dispatch_harvest_field(
+                crate::card_events::dispatch_harvest_field_with_accumulations(
                     &self.card_set,
                     p,
                     &mut self.cards,
                     &mut self.public.players,
+                    &mut self.public.card_accumulations,
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,
@@ -392,11 +393,12 @@ impl Game {
                     .get(p)
                     .map(|plan| plan.c066_take_food_instead)
                     .unwrap_or(false);
-                crate::card_events::dispatch_after_harvest_complete(
+                crate::card_events::dispatch_after_harvest_complete_with_accumulations(
                     &self.card_set,
                     p,
                     &mut self.cards,
                     &mut self.public.players,
+                    &mut self.public.card_accumulations,
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,
@@ -407,6 +409,17 @@ impl Game {
                     &mut self.pending,
                     take_food_instead,
                 )?;
+            }
+        }
+        // After the breeding phase, a shrinking space has already returned its
+        // surplus animals (feed/breeding can spend grain), and B011 畝 pays
+        // one food per unused spot on its card.
+        let definitions = self.card_set.definitions.clone();
+        for player in &mut self.public.players {
+            crate::card_animal_hold::enforce_capacity(player, &definitions);
+            let food = crate::card_animal_hold::post_breeding_food(player, &definitions);
+            if food > 0 {
+                player.supply.gain(Good::Food, food);
             }
         }
         Ok(())
@@ -452,6 +465,21 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
     let mut removable = p
         .animal_count(species)
         .saturating_sub(if preserve_pair { 2 } else { 0 });
+    for holding in &mut p.card_animal_holdings {
+        if *owed == 0 || removable == 0 {
+            break;
+        }
+        while *owed > 0 && removable > 0 {
+            let Some(position) = holding.animals.iter().position(|a| *a == species) else {
+                break;
+            };
+            holding.animals.remove(position);
+            removable -= 1;
+            let spent = (*owed).min(food);
+            *owed -= spent;
+            p.supply.food += food - spent;
+        }
+    }
     for pasture in &mut p.pastures {
         if *owed == 0 || removable == 0 {
             break;
@@ -562,6 +590,9 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     }
     // A workshop may process one resource per harvest whether or not the
     // family still needs feeding. It may not process a second time.
+    // The feeding phase is complete for this player: cards whose capacity
+    // counts completed feeding phases (A148, B086) grow by one.
+    p.feeding_phases_completed += 1;
     for card in &plan.extra_crafting {
         if used_workshops.contains(card) || !p.improvements.contains(card) {
             return Err("craft workshop not owned or already used this harvest".into());
@@ -1235,6 +1266,9 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
+            clay_tokens: 0,
+            wood_on_room: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1262,6 +1296,9 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
+            clay_tokens: 0,
+            wood_on_room: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
@@ -1300,6 +1337,9 @@ mod harvest_feeding_tests {
             stable: false,
             stable_animal: None,
             field_stones: 0,
+            stable_extra: 0,
+            clay_tokens: 0,
+            wood_on_room: 0,
         };
         let c063_field_cell = [Some(0)];
         let plan = FeedingPlan {
