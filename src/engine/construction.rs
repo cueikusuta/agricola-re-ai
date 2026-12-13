@@ -316,33 +316,117 @@ pub(crate) fn free_stable_site_candidates(
         .collect()
 }
 
+/// Total `(material, material_cost, reed_cost)` for building `count` rooms in
+/// one construction action, including any `MultiRoomBuildDiscount` (e.g. A014).
+pub(crate) fn rooms_batch_cost(
+    p: &Player,
+    count: u32,
+    extra_reed_discount_per_room: u32,
+) -> (Good, u32, u32) {
+    let material = room_material(p);
+    let mat_per_room = room_build_cost(p);
+    let reed_per_room = 2u32.saturating_sub(extra_reed_discount_per_room);
+    let mut total_mat = mat_per_room.saturating_mul(count);
+    let mut total_reed = reed_per_room.saturating_mul(count);
+    for d in &p.multi_room_build_discounts {
+        if count >= d.min_rooms {
+            total_reed = total_reed.saturating_sub(d.reed_discount);
+            let mat_disc = match p.house {
+                House::Wood => d.wood_discount,
+                House::Clay => d.clay_discount,
+                House::Stone => d.stone_discount,
+            };
+            total_mat = total_mat.saturating_sub(mat_disc);
+        }
+    }
+    (material, total_mat, total_reed)
+}
+
+fn can_place_n_rooms(p: &Player, target: usize) -> bool {
+    if target == 0 {
+        return true;
+    }
+    let mut room_mask = [false; FARM_CELLS];
+    for (i, c) in p.farm.iter().enumerate() {
+        room_mask[i] = matches!(c.tile, Tile::Room);
+    }
+    let mut placed = 0;
+    while placed < target {
+        let next = (0..FARM_CELLS).find(|&i| {
+            !room_mask[i]
+                && matches!(p.farm[i].tile, Tile::Empty)
+                && !p.farm[i].stable
+                && !crate::cards::future_site_locked(p, i)
+                && neighbors(i).iter().any(|&j| room_mask[j])
+        });
+        let Some(cell) = next else {
+            return false;
+        };
+        room_mask[cell] = true;
+        placed += 1;
+    }
+    true
+}
+
 pub(super) fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
+    let one_room = p.supply.reed >= 2
         && p.supply.get(room_material(p)) >= room_build_cost(p)
-        && available_room(p))
+        && available_room(p);
+    let multi_room = p.multi_room_build_discounts.iter().any(|d| {
+        let count = d.min_rooms.max(2);
+        let (mat, mat_cost, reed_cost) = rooms_batch_cost(p, count, 0);
+        p.supply.get(mat) >= mat_cost
+            && p.supply.reed >= reed_cost
+            && can_place_n_rooms(p, count as usize)
+    });
+    one_room
+        || multi_room
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
 }
 
-pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
-    if i >= FARM_CELLS
-        || !matches!(p.farm[i].tile, Tile::Empty)
-        || p.farm[i].stable
-        || !neighbors(i)
-            .iter()
-            .any(|&j| matches!(p.farm[j].tile, Tile::Room))
-    {
-        return Err("room location illegal".into());
+pub(crate) fn build_rooms_batch(
+    p: &mut Player,
+    rooms: &[usize],
+    extra_reed_discount_per_room: u32,
+) -> Result<()> {
+    if rooms.is_empty() {
+        return Ok(());
     }
-    if crate::cards::future_site_locked(p, i) {
-        return Err("future building site locks this space".into());
+    let mut room_mask = [false; FARM_CELLS];
+    for (idx, cell) in p.farm.iter().enumerate() {
+        room_mask[idx] = matches!(cell.tile, Tile::Room);
     }
-    let material = room_material(p);
-    let room_cost = room_build_cost(p);
-    p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
-    p.farm[i].tile = Tile::Room;
-    take_clay_from_cells(p, &[i]);
+    for &i in rooms {
+        if i >= FARM_CELLS
+            || room_mask[i]
+            || !matches!(p.farm[i].tile, Tile::Empty)
+            || p.farm[i].stable
+            || !neighbors(i).iter().any(|&j| room_mask[j])
+        {
+            return Err("room location illegal".into());
+        }
+        if crate::cards::future_site_locked(p, i) {
+            return Err("future building site locks this space".into());
+        }
+        room_mask[i] = true;
+    }
+    let (material, mat_cost, reed_cost) =
+        rooms_batch_cost(p, rooms.len() as u32, extra_reed_discount_per_room);
+    if p.supply.get(material) < mat_cost || p.supply.reed < reed_cost {
+        return Err("insufficient resources for room construction".into());
+    }
+    p.supply.pay(material, mat_cost)?;
+    p.supply.pay(Good::Reed, reed_cost)?;
+    for &i in rooms {
+        p.farm[i].tile = Tile::Room;
+    }
+    take_clay_from_cells(p, rooms);
     Ok(())
+}
+
+#[allow(dead_code)]
+pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
+    build_rooms_batch(p, &[i], 0)
 }
 
 pub(super) fn build_stable(p: &mut Player, i: usize) -> Result<()> {

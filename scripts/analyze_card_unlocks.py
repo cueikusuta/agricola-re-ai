@@ -67,6 +67,7 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "after_clay_construction",
         "after_bake_bread",
         "after_fence_build",
+        "after_room_construction",
         "harvest_start",
         "when_buying",
         "after_animal_accommodation",
