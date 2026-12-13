@@ -23,10 +23,16 @@ use std::collections::BTreeSet;
 fn make_trigger(site: EventKind, previous: Option<Player>) -> PhaseTriggerData {
     PhaseTriggerData {
         space: Some(Space::Fencing),
-        site,
-        actor: 0,
+        improvement: None,
+        baked: false,
         previous_player: previous,
-        ..PhaseTriggerData::default()
+        used_spaces: BTreeSet::new(),
+        site,
+        event_kind: site,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     }
 }
 
@@ -111,7 +117,7 @@ fn snapshot_helpers_count_rooms_stables_and_fences_built_this_turn() {
     assert_eq!(stables_built_this_turn(&no_prev, &curr), 0);
     assert_eq!(fences_built_this_event(&no_prev, &curr), None);
 
-    let wrong_site = make_trigger(EventKind::HarvestComplete, trigger.previous_player.clone());
+    let wrong_site = make_trigger(EventKind::Harvest, trigger.previous_player.clone());
     assert_eq!(rooms_built_this_turn(&wrong_site, &curr), 0);
     assert_eq!(stables_built_this_turn(&wrong_site, &curr), 0);
     assert_eq!(fences_built_this_event(&wrong_site, &curr), None);
@@ -123,8 +129,7 @@ fn stable_stock_budget_ledger_enforces_four_limit_and_v5_hash_compat() {
         players: 2,
         seed: 42,
         additional_action_space_enabled: false,
-    })
-    .unwrap();
+    });
     let saved = game.save_json().unwrap();
     assert!(
         !saved.contains("stables_removed_from_stock"),
@@ -166,7 +171,7 @@ fn return_stables_to_supply_enforces_capacity_and_pending_protocol() {
     player.farm[3].stable = true;
     player.farm[3].stable_animal = Some(Animal::Sheep);
     // Pasture on cell 4 with a stable (capacity 4) holding 3 sheep.
-    player.farm[4].tile = Tile::Pasture { pasture_id: 0 };
+    player.farm[4].tile = Tile::Pasture { id: 0 };
     player.farm[4].stable = true;
     player.pastures.push(Pasture {
         id: 0,
@@ -249,10 +254,10 @@ fn return_stables_to_supply_enforces_capacity_and_pending_protocol() {
 fn breeding_plan_e090_plows_validates_offspring_food_and_adjacency() {
     let mut player = Player::new(0, 0);
     // Two pastures: 2 sheep + 2 boar -> 2 breeding species.
-    player.farm[2].tile = Tile::Pasture { pasture_id: 0 };
-    player.farm[3].tile = Tile::Pasture { pasture_id: 0 };
-    player.farm[4].tile = Tile::Pasture { pasture_id: 1 };
-    player.farm[9].tile = Tile::Pasture { pasture_id: 1 };
+    player.farm[2].tile = Tile::Pasture { id: 0 };
+    player.farm[3].tile = Tile::Pasture { id: 0 };
+    player.farm[4].tile = Tile::Pasture { id: 1 };
+    player.farm[9].tile = Tile::Pasture { id: 1 };
     player.pastures.push(Pasture {
         id: 0,
         cells: vec![2, 3],
@@ -302,8 +307,8 @@ fn breeding_plan_e090_plows_validates_offspring_food_and_adjacency() {
 
     // With only 1 breeding species, e090_plows >= 1 fails closed.
     let mut one_species = Player::new(0, 0);
-    one_species.farm[2].tile = Tile::Pasture { pasture_id: 0 };
-    one_species.farm[3].tile = Tile::Pasture { pasture_id: 0 };
+    one_species.farm[2].tile = Tile::Pasture { id: 0 };
+    one_species.farm[3].tile = Tile::Pasture { id: 0 };
     one_species.pastures.push(Pasture {
         id: 0,
         cells: vec![2, 3],
