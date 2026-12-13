@@ -195,6 +195,16 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
+        CardEffect::OnPlayStoreItem { .. }
+        | CardEffect::OnPlayRegisterVirtualField { .. }
+        | CardEffect::OnPlayRegisterCardActionSpace { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterWorkerTakeStored { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterRenovationRefillStored { .. } => renovation_qualifies(player, trigger),
+        CardEffect::HarvestStartStoreItem { .. }
+        | CardEffect::HarvestFeedingGainPerStoredItem { .. } => false,
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)
         }

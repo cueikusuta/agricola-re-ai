@@ -556,6 +556,51 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationBuildStable { free_stables } => {
             handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
         }
+        CardEffect::OnPlayStoreItem {
+            item,
+            amount,
+            irretrievable,
+            capacity,
+        } => {
+            ctx.player
+                .add_to_card_storage(card_id, *item, *amount, *irretrievable, *capacity)?;
+            EffectResult::Resolved
+        }
+        CardEffect::AfterWorkerTakeStored {
+            spaces,
+            item,
+            amount,
+        } => {
+            if trigger_data.site == EventKind::WorkerPlaced
+                && trigger_data.space.is_some_and(|s| spaces.contains(&s))
+            {
+                let taken = ctx.player.take_from_card_storage(card_id, *item, *amount)?;
+                if taken > 0 {
+                    if let crate::card_state::StoredItem::Good(good) = *item {
+                        ctx.player.supply.gain(good, taken);
+                    }
+                }
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterRenovationRefillStored { item, refill_to } => {
+            if renovation_qualifies(ctx.player, trigger_data) {
+                let _ = ctx.player.refill_card_storage(card_id, *item, *refill_to)?;
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayRegisterVirtualField {
+            allowed,
+            sow_slots,
+            counts_as_fields,
+        } => {
+            ctx.player
+                .register_virtual_fields(card_id, *allowed, *sow_slots, *counts_as_fields);
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayRegisterCardActionSpace { .. }
+        | CardEffect::HarvestStartStoreItem { .. }
+        | CardEffect::HarvestFeedingGainPerStoredItem { .. } => EffectResult::Resolved,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,
