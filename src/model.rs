@@ -473,6 +473,12 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Stables permanently removed from the player's personal 4-stable stock by
+    /// card effects (e.g., B149 Open-Air Farmer; `docs/vocab-design/fence-stable-livestock-six-cards.md` D-4).
+    /// Counts toward the 4-stable budget (`stables_budget_used() <= 4`) and is
+    /// skipped when zero so `LOG_VERSION=5` `state_hash` stays byte-identical.
+    #[serde(default, skip_serializing_if = "Player::usize_is_zero")]
+    pub stables_removed_from_stock: usize,
 }
 
 /// What a card places on a future round space.
@@ -603,6 +609,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            stables_removed_from_stock: 0,
         }
     }
 
@@ -726,7 +733,7 @@ impl Player {
         ) {
             return;
         }
-        if payload == RoundSpacePayload::Stable && self.stables_committed() >= 4 {
+        if payload == RoundSpacePayload::Stable && self.stables_budget_used() >= 4 {
             return;
         }
         self.round_space_deliveries
@@ -760,7 +767,7 @@ impl Player {
                 }
                 self.supply.pay(good, amount)?;
             }
-            RoundSpacePayload::Stable if self.stables_committed() >= 4 => {
+            RoundSpacePayload::Stable if self.stables_budget_used() >= 4 => {
                 return Err("no stable in supply".into());
             }
             _ => {}
@@ -850,6 +857,80 @@ impl Player {
                 .flatten()
                 .filter(|entry| entry.payload == RoundSpacePayload::Stable)
                 .count()
+    }
+
+    /// Total stables accounted for against the personal 4-stable limit:
+    /// built stables + future-round reserved stables + stables permanently
+    /// removed from stock (`docs/vocab-design/fence-stable-livestock-six-cards.md` D-4).
+    pub fn stables_budget_used(&self) -> usize {
+        self.stables_committed() + self.stables_removed_from_stock
+    }
+
+    /// Personal stock stables still available to build, reserve, or remove.
+    pub fn stables_remaining_in_stock(&self) -> usize {
+        4usize.saturating_sub(self.stables_budget_used())
+    }
+
+    /// Permanently remove `count` stables from the player's personal stock
+    /// (`D-4`). Fails closed without mutating state if fewer than `count`
+    /// stables remain in stock.
+    pub fn remove_stables_from_stock(&mut self, count: usize) -> Result<(), String> {
+        if self.stables_budget_used().saturating_add(count) > 4 {
+            return Err("not enough stables in personal stock".into());
+        }
+        self.stables_removed_from_stock += count;
+        Ok(())
+    }
+
+    /// Return built stables on `cells` from the farmyard back to the player's
+    /// personal supply, optionally granting `gain_per_stable` per returned
+    /// stable (`D-4` / §5.5).
+    ///
+    /// Atomic and fail-closed: rejects invalid/duplicate cells, cells without
+    /// a stable, unenclosed stables currently holding an animal, or any
+    /// removal that would leave a pasture over capacity.
+    pub fn return_stables_to_supply(
+        &mut self,
+        cells: &[usize],
+        gain_per_stable: Option<(Good, u32)>,
+    ) -> Result<usize, String> {
+        if cells.is_empty() {
+            return Ok(0);
+        }
+        let mut candidate = self.clone();
+        let mut seen = BTreeSet::new();
+        for &cell in cells {
+            if cell >= FARM_CELLS {
+                return Err("stable cell index out of range".into());
+            }
+            if !seen.insert(cell) {
+                return Err("duplicate stable cell".into());
+            }
+            if !candidate.farm[cell].stable {
+                return Err("cell has no stable to return".into());
+            }
+            if candidate.farm[cell].stable_animal.is_some() {
+                return Err("cannot return an unenclosed stable holding an animal".into());
+            }
+            candidate.farm[cell].stable = false;
+        }
+        for pasture in &candidate.pastures {
+            if pasture.quantity > candidate.pasture_capacity(pasture) {
+                return Err("returning stable would exceed pasture capacity".into());
+            }
+        }
+        if let Some((good, amount)) = gain_per_stable {
+            let total = amount.saturating_mul(cells.len() as u32);
+            if total > 0 {
+                candidate.supply.gain(good, total);
+            }
+        }
+        *self = candidate;
+        Ok(cells.len())
+    }
+
+    fn usize_is_zero(n: &usize) -> bool {
+        *n == 0
     }
     /// Keep LOG_VERSION=5 `state_hash` stable for games where no card has
     /// granted bonus points yet: `bonus_points` is omitted from
@@ -1400,6 +1481,12 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     begging: &'a u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     field_goods_before_final_harvest: &'a Option<u32>,
+    #[serde(skip_serializing_if = "usize_ref_is_zero")]
+    stables_removed_from_stock: &'a usize,
+}
+
+fn usize_ref_is_zero(n: &&usize) -> bool {
+    **n == 0
 }
 
 /// The exact `PublicState` field set the LOG_VERSION=5 `state_hash` tuple
@@ -1471,6 +1558,7 @@ impl PublicState {
                     extra_housing: &p.extra_housing,
                     begging: &p.begging,
                     field_goods_before_final_harvest: &p.field_goods_before_final_harvest,
+                    stables_removed_from_stock: &p.stables_removed_from_stock,
                 })
                 .collect(),
             improvement_market: &self.improvement_market,
@@ -3958,6 +4046,32 @@ impl Game {
                 }
                 Ok(())
             }
+            (
+                PendingKind::ReturnStables {
+                    valid_sites,
+                    max,
+                    gain_per_stable,
+                    ..
+                },
+                PendingResolution::ReturnStables { site_indices },
+            ) => {
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                if site_indices.len() > *max as usize {
+                    return Err("cannot return more stables than the card limit".into());
+                }
+                let mut cells = Vec::with_capacity(site_indices.len());
+                for &idx in site_indices {
+                    let Some(&cell) = valid_sites.get(idx) else {
+                        return Err("invalid site index for return stables".into());
+                    };
+                    cells.push(cell);
+                }
+                let player = &mut self.public.players[pending.player];
+                player.return_stables_to_supply(&cells, *gain_per_stable)?;
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -4168,7 +4282,7 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.stables_committed() > 4 || player.fences.len() > 15 {
+    if player.stables_budget_used() > 4 || player.fences.len() > 15 {
         return Err("stable/fence limit".into());
     }
     for (round, entries) in &player.round_space_deliveries {
