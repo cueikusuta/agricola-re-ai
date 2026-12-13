@@ -1,9 +1,10 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
+    ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Improvement, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -16,6 +17,61 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A013 改築事業所 (Renovation Company): minor improvement, cost 4 wood,
+        // prerequisites: wooden house + exactly 2 rooms, 0 points. On play,
+        // gain 3 clay; immediately afterward, may renovate without paying any
+        // building resources. Spec: data/bga-card-specs/A013.json,
+        // tests: data/bga-card-tests/A013.json, wiki: agricola.cloudfree.jp/?p=3412.
+        CardDefinition {
+            use_limit: None,
+            id: "A013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 4)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactRoomCount(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 3,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::FreeBuildingResources,
+                    optional: true,
+                    target_house: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A016 踏み粘土 (Rammed Clay): no cost, 0 points; on play gain 1 clay,
+        // and when building fences clay may be paid instead of wood (1-for-1,
+        // mixed wood+clay permitted). Spec: data/bga-card-specs/A016.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SubstituteCost {
+                        scope: CostSubstitutionScope::FenceBuilding,
+                        material_from: Good::Wood,
+                        material_to: Good::Clay,
+                        max_per_action: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -789,6 +845,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A045 防火用貯水池 (Fire Protection Pond): minor improvement costing
+        // 1 food, 0 printed points, no prerequisites. Once the owner lives in
+        // a house that is no longer wooden, place 1 food on each of the next
+        // 6 round spaces and gain it when each of those rounds starts. The
+        // spec records `frequency: once_per_game`, so the shared
+        // AfterRenovationPlaceOnRoundSpaces handler fires at most once per
+        // game (a second renovation does not schedule a new batch).
+        // Source: agricola.cloudfree.jp ?p=3380 (BGA card page referenced by
+        // data/bga-card-specs/A045.json): 「住んでいるのが木の家でなくなり次第、
+        // その先6ラウンドのスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」
+        // The planning card table (`gain_resource(wood, 1)`) disagrees with the
+        // spec JSON; the spec JSON is the source of truth
+        // (recorded human decision, 2026-11-30). Rounds past 14 are dropped by
+        // the schedule helper; the round-start collection is the shared
+        // StartRoundCollectOwnRoundSpace half below.
         CardDefinition {
             use_limit: None,
             id: "A045".to_owned(),
@@ -805,6 +876,17 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A041 キッチンスライサー (Vegetable Slicer): minor improvement costing
+        // 1 wood, 0 printed points, no prerequisites. Each time the owner
+        // upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+        // (Hearth4/Hearth5), immediately gain 2 wood and 1 vegetable. Not
+        // retroactive: a hearth already owned when this card is played does
+        // not pay out. Source: agricola.cloudfree.jp ?p=3384 (BGA card page
+        // referenced by data/bga-card-specs/A041.json): 「かまどを調理場に
+        // 改良するたびに、すぐに木材2と野菜1を得る。（さかのぼって適用しない）」
+        // The gain fires from the clay-construction After scan; the handler
+        // detects the upgrade by diffing the pre-action player snapshot's
+        // improvements against the post-action set.
         CardDefinition {
             use_limit: None,
             id: "A041".to_owned(),
@@ -816,7 +898,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 vegetable: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
-        }, // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
+        },
+        // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place 1 food on each of the next round
         // spaces up to the number of fences the owner has ALREADY built (the
         // count is read at play time) and gain each one when its round
@@ -841,6 +924,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A120 レンガ大工 (Clay Hut Builder): occupation, no cost, no
+        // prerequisites, 0 points. When a renovation leaves the house no
+        // longer wooden, place 2 clay on each of the next 5 round spaces and
+        // collect the clay when each of those rounds starts (once per game).
+        // Spec: data/bga-card-specs/A120.json (after_renovation with the
+        // negated house_is wood condition -> place_on_round_spaces clay 2
+        // rounds 5, frequency once_per_game; round_start -> gain clay 2 when
+        // the round space carries this card's clay). The placement half is
+        // AfterRenovationPlaceOnRoundSpaces; the round-start collection is
+        // the shared StartRoundCollectOwnRoundSpace variant. Rounds past 14
+        // are dropped by the schedule helper, and a second renovation does
+        // not reschedule (once per game). Source page: agricola.cloudfree.jp
+        // ?p=3305 (card cost/prereq/points/effect row).
         CardDefinition {
             use_limit: None,
             id: "A120".to_owned(),
@@ -855,6 +951,24 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A017 開墾鋤 (Reclamation Plow): minor improvement, cost 1 wood, 0 VP, no prerequisite.
+        // After the next time you take animals from an accumulation space and accommodate
+        // all of them on your farm, you can plow 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "A017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated,
+                amount: 1,
+                optional: true,
+                once_per_game: true,
+                cost: None,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -1220,7 +1334,11 @@ mod verified_band_a_tests {
         Some(crate::engine::Detail::Sow {
             plantings: plantings
                 .into_iter()
-                .map(|(cell, crop)| crate::engine::Plant { cell, crop })
+                .map(|(cell, crop)| crate::engine::Plant {
+                    cell,
+                    crop,
+                    extra: false,
+                })
                 .collect(),
             bake: 0,
         })
@@ -1290,6 +1408,7 @@ mod verified_band_a_tests {
                 plantings: vec![crate::engine::Plant {
                     cell: 6,
                     crop: Crop::Vegetable,
+                    extra: false,
                 }],
             }),
         );
@@ -1314,6 +1433,7 @@ mod verified_band_a_tests {
                 plantings: vec![crate::engine::Plant {
                     cell: 1,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 1,
             }),

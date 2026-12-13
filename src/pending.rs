@@ -54,6 +54,7 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    AfterCardPlay,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -128,6 +129,13 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume before-work card triggers from `next_card_index`, then execute
+    /// the paused work action (`completion.action`) and its post-work chain.
+    BeforeWork {
+        player: usize,
+        next_card_index: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -212,10 +220,9 @@ pub enum PendingKind {
         trigger_space: crate::model::Space,
         /// Whether this is the first (and only) use this game.
         once_per_game: bool,
-        /// Optional price charged only when the player accepts the plow
-        /// (empty resolution declines and pays nothing). Absent for A018.
+        /// Optional resource cost charged only when the player accepts and plows.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        cost: Option<(crate::model::Good, u32)>,
+        cost: Option<(Good, u32)>,
     },
     /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
     ImprovementAction {
@@ -265,6 +272,16 @@ pub enum PendingKind {
         default_sites: Vec<usize>,
         reed_discount_per_room: u32,
         trigger_space: crate::model::Space,
+    },
+    /// Card-triggered optional `operation: renovate` (e.g., A013 Renovation
+    /// Company): owner chooses whether to renovate under `cost` (and optional
+    /// `target_house` constraint). Appended at the enum tail for save
+    /// compatibility.
+    Renovate {
+        source_card: String,
+        cost: crate::cards::RenovateCost,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_house: Option<crate::model::House>,
     },
 }
 
@@ -366,6 +383,11 @@ pub enum PendingResolution {
     BuildRooms {
         sites: Vec<usize>,
     },
+    /// Card-triggered optional `operation: renovate`: `true` renovates,
+    /// `false` declines.
+    Renovate {
+        confirmed: bool,
+    },
 }
 
 impl PendingKind {
@@ -419,6 +441,9 @@ impl PendingKind {
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
+            // Optional card renovation (e.g., A013): confirm on the one-shot
+            // headless path so the AI/simulations take the free renovation.
+            Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
             _ => None,
         }
     }
@@ -559,6 +584,7 @@ impl PendingDecision {
                 }
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

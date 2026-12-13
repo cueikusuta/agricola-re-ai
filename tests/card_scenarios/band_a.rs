@@ -681,7 +681,6 @@ fn a088_fence_wood_discount_and_unplayed() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
-                clay_segments: 0,
             },
         );
         assert_eq!(s.good(0, Good::Wood), 3);
@@ -696,7 +695,6 @@ fn a088_fence_wood_discount_and_unplayed() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
-                clay_segments: 0,
             },
         );
         assert_eq!(s.good(0, Good::Wood), 0);
@@ -713,7 +711,6 @@ fn a088_fence_wood_discount_and_unplayed() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2], vec![3]],
-                clay_segments: 0,
             },
         );
         assert_eq!(s.good(0, Good::Wood), 0);
@@ -986,6 +983,7 @@ fn a119_all_four_spaces_and_non_matching() {
                 plantings: vec![Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             },
@@ -1297,7 +1295,6 @@ fn a034_normal_pays_stock_fence_and_lowers_the_cap() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
-                clay_segments: 0,
             },
         )
         .expect("Fencing is legal");
@@ -1357,7 +1354,6 @@ fn a034_declined_pays_nothing() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
-                clay_segments: 0,
             },
         )
         .expect("Fencing is legal");
@@ -1422,7 +1418,6 @@ fn a034_not_offered_when_the_fence_budget_is_exhausted() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
-                clay_segments: 0,
             },
         )
         .expect("Fencing is still legal while the budget covers the build");
@@ -1460,7 +1455,6 @@ fn a034_paid_material_gates_the_next_fence_build() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![2]],
-                clay_segments: 0,
             },
         )
         .expect_err("a four-segment pasture no longer fits the reduced cap");

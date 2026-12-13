@@ -16,6 +16,27 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E061: two grain fields are required only when playing the card.
+        CardDefinition {
+            use_limit: None,
+            id: "E061".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 2,
+                    },
+                },
+                CardEffect::HarvestStartGain {
+                    good: Good::Food,
+                    amount: 4,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),
@@ -100,29 +121,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain(Space::Fishing, Good::Wood, 1),
                 gain(Space::TravelingPlayers, Good::Wood, 1),
                 gain(Space::ResourceMarket, Good::Wood, 1),
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // E061 揚げ床 (Raised Bed): minor improvement, cost 2 clay + 2 stone,
-        // 1 printed point, prerequisite 2 grain fields. At the start of each
-        // harvest, gain 4 food (no condition). BGA wiki E061.
-        CardDefinition {
-            use_limit: None,
-            id: "E061".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 2), (Good::Stone, 2)],
-            points: 1,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumCropFields {
-                        crop: Crop::Grain,
-                        number: 2,
-                    },
-                },
-                CardEffect::HarvestStartGain {
-                    good: Good::Food,
-                    amount: 4,
-                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -355,6 +353,53 @@ mod verified_band_e_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn e061_requires_two_grain_fields_and_is_absent_from_two_player_preset() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E061").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Clay, 2), (Good::Stone, 2)]);
+        assert_eq!(card.points, 1);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::HarvestStartGain {
+                good: Good::Food,
+                amount: 4
+            }
+        )));
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        p.supply.stone = 2;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(!can_play(&set, card, &p, 1, 0));
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(can_play(&set, card, &p, 1, 0));
+        // 石を置かれた空き畑も栽培中とみなされ、2 畑の要件を満たす
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].field_stones = 1;
+        assert!(can_play(&set, card, &p, 1, 0));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("E061").is_none(),
+            "E061 must stay out of the A/B two-player preset"
+        );
     }
 
     #[test]
@@ -680,6 +725,66 @@ mod verified_band_e_tests {
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("E032").is_none());
     }
+    /// Run one completed worker action through the engine's after-worker scan
+    /// (the firing point the sow effects are wired to), with the sow payload
+    /// the engine would extract for sow spaces.
+    fn dispatch_sow_action(
+        set: &CardSet,
+        p: &mut Player,
+        space: Space,
+        sow_detail: Option<crate::engine::Detail>,
+    ) {
+        use crate::pending::PendingDecision;
+        let mut cards = crate::cards::CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0] = std::mem::replace(p, Player::new(0, 0));
+        let mut improvement_market = vec![];
+        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut event_budget = 64u32;
+        let mut card_uses = std::collections::BTreeMap::new();
+        let mut card_uses_game = std::collections::BTreeMap::new();
+        let card_use_limits = std::collections::BTreeMap::new();
+        let mut pending: Option<PendingDecision> = None;
+        crate::card_events::dispatch_after_worker(
+            set,
+            0,
+            space,
+            sow_detail,
+            &mut cards,
+            &mut players,
+            &mut improvement_market,
+            &mut delayed_well,
+            1,
+            0,
+            &std::collections::BTreeSet::new(),
+            &mut std::collections::BTreeMap::new(),
+            &std::collections::BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+            &mut std::collections::BTreeMap::new(),
+        )
+        .unwrap();
+        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
+    }
+
+    #[allow(dead_code)]
+    fn sow(plantings: Vec<(usize, Crop)>) -> Option<crate::engine::Detail> {
+        Some(crate::engine::Detail::Sow {
+            plantings: plantings
+                .into_iter()
+                .map(|(cell, crop)| crate::engine::Plant {
+                    cell,
+                    crop,
+                    extra: false,
+                })
+                .collect(),
+            bake: 0,
+        })
+    }
 
     #[test]
     fn e061_cost_points_prerequisite_and_unconditional_harvest_food() {
@@ -740,5 +845,50 @@ mod verified_band_e_tests {
             .unwrap();
             assert_eq!(players[0].supply.food, expected);
         }
+    }
+
+    /// 境界（複数種）: one cultivation sowing both grain and vegetable yields
+    /// 2 food in a single action.
+    #[test]
+    fn e050_two_distinct_crops_in_one_action_give_two_food() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E050".into());
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::Cultivation,
+            Some(crate::engine::Detail::Cultivate {
+                plow: Some(5),
+                plantings: vec![
+                    crate::engine::Plant {
+                        cell: 1,
+                        crop: Crop::Grain,
+                        extra: false,
+                    },
+                    crate::engine::Plant {
+                        cell: 2,
+                        crop: Crop::Vegetable,
+                        extra: false,
+                    },
+                ],
+            }),
+        );
+        assert_eq!(p.supply.food, 2);
+    }
+
+    /// 不発: non-sow actions never carry a sow payload and never fire E050.
+    #[test]
+    fn e050_not_triggered_by_non_sow_action() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E050".into());
+        dispatch_sow_action(&set, &mut p, Space::Forest, None);
+        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
+        assert_eq!(p.supply.food, 0);
     }
 }

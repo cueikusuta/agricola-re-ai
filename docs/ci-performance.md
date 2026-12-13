@@ -5,6 +5,12 @@
 - 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
 
+## 開発支援スクリプトの検証
+
+リポジトリ直下で `python scripts/run_script_tests.py` を実行する。GitHub Actions の Script test suites と同じ検査で、個別のテスト名は `-v` で表示できる。Python のテストは `tests/test_名前.py` に unittest 形式で置く。scripts 配下の test_*.py、tests のサブディレクトリに置いたテスト、収集件数がゼロのモジュール、全体で40件未満の場合はエラーになる。
+
+性能レポートの統合だけを確認する場合は `python -m unittest discover -s tests -p test_perf_merge.py -v` を使う。旧 scripts/test_perf_merge.py の検証はこのテストに統合した。
+
 ## 変更ファイルごとの判定
 
 | 変更対象（各行のパスのみの場合） | rustfmt | clippy | cargo test | M1/M2/M7ベンチマーク |
@@ -21,11 +27,13 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
+`scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
+
 [Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
 
 ## 実行時間
 - 従来の `cargo test --locked --all-targets` はデバッグビルドで、400試合のテストに約90.6秒、別の再現テストに約39.8秒かかった。
-- Rustテストは nextest の `ci-test` プロファイルで実行する。通常はライブラリ・統合テストと指定バイナリが対象。カード仕様を直接読む統合テストを追加したら、`ci.yml` の `Run data-spec Rust integration tests` の対象も確認する。
+- Rustテストは nextest の `ci-test` プロファイルで実行する。通常はライブラリ・統合テストと指定バイナリが対象。仕様限定時は [run_spec_tests.py](../scripts/run_spec_tests.py) が `tests/**/*.rs` で `bga-card-specs` を含む行（行頭が `//` のものを除く）を探す。直下のファイルは対象名で実行し、サブディレクトリにも該当があれば共有コードを考慮して `--tests` に広げる。0件なら失敗する。パスの分割生成や外部ライブラリ経由の参照は検出できないため、導入時には選定方法も更新する。
 - テストとベンチマークは別のキャッシュを使用する。ベンチマークは `agricola-re-ai` と `card_pool_report` を release でビルドする。
 - 変更されていないソースに対して独立ベンチマークを再実行しない。通常CIでは実行コードの変更時に、M1 OFF/ON各100試合、M2の基準seed 7100（50シード）と未使用seed 26000（20シード）の両設定、M7のカードありseed 901〜910（各10シード・先後交代）を計測する。
 - CI所要時間は並列実行ジョブの最遅時間＋変更判定＋ゲート確認。キャッシュがない初回、キュー待機、GitHub側の負荷で60秒を超える場合がある。**未計測の目標達成は宣言しない。**
