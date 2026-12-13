@@ -485,7 +485,7 @@ pub fn dispatch_play_with_accumulations(
     }
 
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
-    if let Transition::Paused(_) = resolve_phase_for_card(
+    if let Transition::Paused(decision) = resolve_phase_for_card(
         &mut ctx,
         player,
         TriggerPhase::Before,
@@ -493,19 +493,20 @@ pub fn dispatch_play_with_accumulations(
         new_card_id,
         &all_players,
     )? {
-        // A choice in a play's Before phase is a play-time interrupt. The play
-        // transaction (cost payment + hand->played zone move) is already applied
-        // on the caller's working clone and cannot be resumed here, so abort the
-        // play with a precise `Err`. Returning it (instead of an Ok(Paused) the
-        // callers dropped) is what stops the interrupt being silently discarded
-        // (Issue #268 R2-P0-2). The `Err` propagates out of `execute_work`
-        // before the working clone is committed, so the pre-play state stays
-        // intact.
-        return Err(
-            "play-time interrupt during a card's Before phase is not supported by the \
-             work executor"
-                .into(),
-        );
+        if decision.context.get("type").and_then(|v| v.as_str()) == Some("effect_choice") {
+            // Unified `other.kind: choice` (`CardEffect::OnPlayChoice`): park the
+            // decision in `ctx.pending` so `apply_post_work_card_effects` pauses
+            // with `ChainStep::OnPlay` and resumes cleanly after resolution.
+            *ctx.pending = Some(*decision);
+        } else {
+            // Any other choice in a play's Before phase is an unsupported
+            // play-time interrupt (Issue #268 R2-P0-2).
+            return Err(
+                "play-time interrupt during a card's Before phase is not supported by the \
+                 work executor"
+                    .into(),
+            );
+        }
     }
 
     // Phase 3: Core action (card is moved to played zone — handled by caller via move_card)

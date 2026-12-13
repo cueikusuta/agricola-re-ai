@@ -1388,6 +1388,20 @@ fn card_priority(
                                 | CardEffect::GrowFamilyNoRoom
                                 | CardEffect::MoveAllCardCounterToSupply { .. }
                                 | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                                CardEffect::AfterWorkerChoice { options, .. } => {
+                                    let best = options
+                                        .iter()
+                                        .map(eval_worker_choice_option)
+                                        .max()
+                                        .unwrap_or(0);
+                                    best.max(0) * horizon / 2
+                                }
+                                CardEffect::OnPlayChoice { options, .. } => options
+                                    .iter()
+                                    .map(eval_worker_choice_option)
+                                    .max()
+                                    .unwrap_or(0)
+                                    .max(0),
                             };
     }
     Some(value)
@@ -1761,13 +1775,136 @@ pub fn play_to_end_with_budget(
         )?;
         on_decision(outcome);
         let chosen = action.space;
-        game.apply_with_harvest_policy(action, harvest_policy)
+        apply_for_ai(game, action, harvest_policy)
             .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
     }
     if game.public.finished {
         Ok(())
     } else {
         Err("move limit exceeded".into())
+    }
+}
+
+fn eval_worker_choice_option(opt: &crate::cards::WorkerChoiceOption) -> i64 {
+    let reward = match &opt.gain {
+        crate::cards::WorkerChoiceReward::Good { good, amount } => {
+            card_good_value(*good) * i64::from(*amount)
+        }
+        crate::cards::WorkerChoiceReward::Animal { animal, amount, .. } => {
+            card_animal_value(*animal) * i64::from(*amount)
+        }
+        crate::cards::WorkerChoiceReward::Bundle { goods, animals, .. } => {
+            let gv: i64 = goods
+                .iter()
+                .map(|(g, n)| card_good_value(*g) * i64::from(*n))
+                .sum();
+            let av: i64 = animals
+                .iter()
+                .map(|(a, n)| card_animal_value(*a) * i64::from(*n))
+                .sum();
+            gv + av
+        }
+    };
+    let paid: i64 = opt
+        .cost
+        .iter()
+        .map(|(g, n)| card_good_value(*g) * i64::from(*n))
+        .sum();
+    reward.saturating_sub(paid)
+}
+
+/// Automatically choose a pending-decision resolution for AI players from
+/// public information only. Returns `None` for kinds the AI cannot decide.
+pub fn auto_pending_resolution(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+) -> Option<crate::pending::PendingResolution> {
+    match &pending.kind {
+        crate::pending::PendingKind::ChooseAnimalPlacement { animal, amount, .. } => {
+            let p = &game.public.players[pending.player];
+            let plan = crate::card_events::auto_animal_plan(p, *animal, *amount);
+            Some(crate::pending::PendingResolution::ChooseAnimalPlacement { plan })
+        }
+        crate::pending::PendingKind::Custom { .. } => {
+            let ty = pending.context.get("type").and_then(|v| v.as_str())?;
+            if ty != "effect_choice" && ty != "after_worker_choice_exchange" {
+                return None;
+            }
+            let optional = pending
+                .context
+                .get("optional")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let options: Vec<crate::cards::WorkerChoiceOption> =
+                serde_json::from_value(pending.context.get("options")?.clone()).ok()?;
+            let owner = pending
+                .context
+                .get("owner")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(pending.player as u64) as usize;
+            let p = game.public.players.get(owner)?;
+            let best = options
+                .iter()
+                .enumerate()
+                .filter(|(_, opt)| {
+                    crate::card_events::can_execute_choice_option(p, opt, game.public.round)
+                })
+                .max_by_key(|(_, opt)| eval_worker_choice_option(opt));
+            match best {
+                Some((idx, opt)) if !optional || eval_worker_choice_option(opt) > 0 => {
+                    Some(crate::pending::PendingResolution::Custom {
+                        payload: serde_json::json!({ "option": idx }),
+                    })
+                }
+                _ if optional => Some(crate::pending::PendingResolution::Custom {
+                    payload: serde_json::json!({ "decline": true }),
+                }),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Apply one AI action, auto-resolving any pending decisions it pauses on.
+pub fn apply_for_ai(
+    game: &mut Game,
+    action: Action,
+    harvest_policy: &dyn HarvestDetailPolicy,
+) -> Result<(), String> {
+    const PAUSE_ERR: &str = "action paused on a pending decision";
+    match game.apply_with_harvest_policy(action.clone(), harvest_policy) {
+        Ok(()) => Ok(()),
+        Err(e) if e.contains(PAUSE_ERR) => {
+            let snapshot = game.clone();
+            match apply_for_ai_paused(game, action, harvest_policy) {
+                Ok(()) => Ok(()),
+                Err(retry_error) => {
+                    *game = snapshot;
+                    Err(format!("{} (retry: {})", e, retry_error))
+                }
+            }
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn apply_for_ai_paused(
+    game: &mut Game,
+    action: Action,
+    harvest_policy: &dyn HarvestDetailPolicy,
+) -> std::result::Result<(), String> {
+    let mut transition = game.apply_with_plans(action, None, None, harvest_policy)?;
+    loop {
+        match transition {
+            crate::pending::Transition::Completed => return Ok(()),
+            crate::pending::Transition::Paused(pending) => {
+                let resolution = auto_pending_resolution(game, &pending).ok_or_else(|| {
+                    "action paused on a pending decision with no AI resolution".to_string()
+                })?;
+                transition = game.resolve_pending_and_resume(resolution)?;
+            }
+        }
     }
 }
 

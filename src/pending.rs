@@ -54,6 +54,9 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    /// Paused during `dispatch_play` (e.g., `CardEffect::OnPlayChoice`).
+    /// On resume, the full post-work chain runs before completing the action.
+    OnPlay,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase

@@ -635,6 +635,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
+                crate::cards::CardEffect::AfterWorkerChoice { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayChoice { .. } => EventKind::CardPlayed,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1061,6 +1063,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                         | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerChoice { options, .. }
+                        | crate::cards::CardEffect::OnPlayChoice { options, .. } => {
+                            crate::cards::choice_exchange_max_amount(options)
+                        }
                     };
                     amount == 0 || amount > 30
                 })
