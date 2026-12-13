@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2996",
         "language": "ja",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; effect rephrased in own words, no verbatim text kept"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "English list row used to cross-check the card id, name and effect summary"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 (p.33, C093 Inner Districts Director): confirms Forest/Clay Pit pair, 1 stone from general supply on the other space, chained immediate extra person placement, and explicit ruling that the ability may be used twice on the same turn"
       }
     ]
   },
@@ -80,7 +86,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time the owner uses the Forest or Clay Pit accumulation space, they may move 1 stone from the general supply onto the other of the two spaces; only when they do so may they immediately place one more of their unplaced people. The two steps are chained: skipping the stone also skips the extra placement."
+      "notes": "Each time the owner uses the Forest or Clay Pit accumulation space, they may move 1 stone from the general supply onto the other of the two spaces; only when they do so may they immediately place one more of their unplaced people. The two steps are chained: skipping the stone also skips the extra placement. Per Compendium v4.1, this ability may be chained twice on the same turn (e.g., Forest -> stone on Clay Pit -> place person on Clay Pit -> stone on Forest -> place third person)."
     }
   ],
   "post_play": {
@@ -89,18 +95,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params: setting a stone from the general supply onto the other accumulation space has no established encoding (E166 provisional sibling models an inter-space good move with exchange source/move params); 'other_of_used_space_pair' targeting needs a definition",
-      "effects[0].steps[1].params: placing 'another person' immediately depends on the unplaced-person availability and placement-window contract (same gap flagged for C003)"
+      "vocabulary/engine blocker (V03): placing a foreign good (stone) from the general supply onto the paired accumulation space (add_good_to_accumulation + other_of_pair(['forest','clay_pit'])) and mixed-good accumulation storage are not yet registered/implemented in the active engine",
+      "vocabulary/engine blocker (V02/V05): immediate chained placement of another unplaced person (has_unplaced_person + place_unplaced_person window, including twice-per-turn chaining) is not yet implemented in the active engine (same gap as C003/C130)"
     ],
     "test_case_ids": [
       "C093-forest-stone-then-person",
       "C093-clay-pit-stone-then-person",
       "C093-decline-stone-no-person",
-      "C093-no-unplaced-person"
+      "C093-no-unplaced-person",
+      "C093-chain-twice-same-turn"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: after each use of the Forest or Clay Pit accumulation space, the owner may place 1 stone from the general supply onto the other space of that pair; if they do, they may immediately place another person. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 4, P9 two-space linkage plus extra placement (TR-SITE, STACK, DEC). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "notes": "Rule semantics resolved via Compendium v4.1 (p.33) and BGA wiki (?p=2996): after each use of Forest or Clay Pit, the owner may place 1 stone from the general supply onto the other space of that pair; if they do, they may immediately place another unplaced person (and may chain the ability twice in the same turn by taking the other space next). Cost: none. Prereq: none. Printed points: 0. Ban: none. Kept needs_resolution solely due to V03 mixed-good accumulation placement and V02/V05 immediate extra-person placement window blockers."
   }
 }
