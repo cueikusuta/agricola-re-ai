@@ -2322,6 +2322,9 @@ pub fn major_via_minor_allowed(
     major_via_minor_allowed_for_defs(&card_set.definitions, played_cards, improvement)
 }
 
+/// Resolved cost override entry: `(cost_pairs, mode)`.
+pub type ResolvedMajorCostOverride = (Vec<(Good, u32)>, MajorCostOverrideMode);
+
 /// Resolve any cost override granted by played `AllowMajorViaMinorScoped` cards
 /// for `improvement`. Fails closed if two played cards specify conflicting
 /// overrides for the same improvement (`docs/vocab-design/improvement-action-remapping.md` §4.4 #4).
@@ -2329,8 +2332,8 @@ pub fn major_via_minor_cost_override_for_defs(
     defs: &[CardDefinition],
     played_cards: &[String],
     improvement: Improvement,
-) -> Result<Option<(Vec<(Good, u32)>, MajorCostOverrideMode)>, String> {
-    let mut resolved: Option<(Vec<(Good, u32)>, MajorCostOverrideMode)> = None;
+) -> Result<Option<ResolvedMajorCostOverride>, String> {
+    let mut resolved: Option<ResolvedMajorCostOverride> = None;
     for perm in major_via_minor_permissions_for_defs(defs, played_cards) {
         if !perm.scope.matches(improvement) {
             continue;

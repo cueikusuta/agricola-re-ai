@@ -420,7 +420,7 @@ fn policy_discovers_generalized_scoped_and_discounted_meeting_place_buy() {
     game.public.players[0].supply.reed = 1;
     game.public.players[0].supply.stone = 1;
 
-    let obs = game.observation(0);
+    let obs = game.observation(0).expect("observation");
     let action = CardChoiceDetails
         .produce(&obs, Space::MeetingPlace)
         .expect("CardChoiceDetails must produce a MeetingPlace Buy under overridden cost");
