@@ -1075,36 +1075,9 @@ pub(super) fn handle_after_worker_space_plow_fields(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// All farm indices where `player` may legally plow a field (empty, no stable,
-/// and orthogonally adjacent to an existing field if the player already owns one).
+/// All farm indices where `player` may legally plow a field (delegates to `crate::sow_hooks`).
 pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
-    let mut valid_sites = Vec::new();
-    let has_fields = player
-        .farm
-        .iter()
-        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
-            && !player.farm[i].stable
-            && (!has_fields
-                || crate::model::neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
-        {
-            valid_sites.push(i);
-        }
-    }
-    valid_sites
-}
-
-/// True when `action` performs an unconditional Sow action (Grain Utilization
-/// with at least one planting, or Cultivation with at least one planting).
-pub(super) fn is_unconditional_sow_action(action: &crate::engine::Action) -> bool {
-    match (action.space, &action.detail) {
-        (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
-        (Space::Cultivation, Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
-        _ => false,
-    }
+    crate::sow_hooks::valid_plow_sites_for_player(player)
 }
 
 /// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
