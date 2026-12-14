@@ -22,7 +22,9 @@ pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
 pub mod evaluation;
+pub mod exit_student;
 pub mod field_sow_special_ops;
+pub mod game_clock;
 pub mod harvest;
 pub mod harvest_window_and_adjacency;
 pub mod hints;
@@ -32,19 +34,25 @@ pub mod legal_action_api;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
+pub mod non_harvest_round_end;
 pub mod other_player_reactions;
 pub mod pending;
+pub mod player_targeting;
 pub mod policy;
 pub mod post_play_destination;
+pub mod pre_occ_exchange;
 pub mod puct_ablation;
+pub mod puct_teacher_labels;
 pub mod registry;
 pub mod round_boundary;
 pub mod rule_invariants;
 pub mod score;
 pub mod turn_flow_ops;
+pub mod turn_flow_windows;
 pub mod validation;
 pub mod verification;
 pub mod web;
+pub mod worker_placement_ops;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {
@@ -130,5 +138,33 @@ pub mod counting {
 // Declared at the end of the list on purpose: #168 adds `decision_budget` in the
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
+pub mod accumulation_mixed_pile;
+pub mod action_space_condition_triggers;
+pub mod bonus_ledger_replay_ops;
+pub mod bonus_point_decision_ops;
+pub mod bureaucrat_scoring_ops;
+pub mod card_effect_special_ops;
+pub mod card_play_order_ops;
+pub mod construction_cost_pipeline;
+pub mod draft_convention_ops;
+pub mod draft_persistence_ops;
+pub mod exit_teacher_dataset;
 pub mod field_and_unused_space_triggers;
+pub mod future_round_reservation_ops;
+pub mod harvest_breeding_and_extra_actions;
+pub mod harvest_conversion_ops;
+pub mod interrupt_decision_queue;
+pub mod legal_detail_api;
+pub mod mass_eval_harness;
+pub mod move_budget_governor;
+pub mod on_play_conditional_gains;
+pub mod on_play_immediate_ops;
+pub mod other_player_space_reaction_ops;
+pub mod pass_left_farm_ops;
+pub mod puct_eval_scale_ops;
+pub mod repeat_plow_policy_ops;
+pub mod return_home_and_round_end_ops;
+pub mod room_and_renovation_triggers;
+pub mod work_phase_end_triggers;
+pub mod worker_movement_ops;
 pub use model::{Config, Game, Observation};

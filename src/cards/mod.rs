@@ -2323,6 +2323,11 @@ pub enum HarvestFieldRule {
     /// variants so existing variants' serialized representation is
     /// unaffected.
     WoodAccumThreeOrMore,
+    /// D038 搾乳台 (Milking Stool): in each harvest's field phase, gain
+    /// 1/2/3 food when owning at least 1/3/5 cattle (0 cattle -> 0).
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation and saved-game bytes are unchanged.
+    CattleThresholds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2512,6 +2517,11 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     NoNegativePoints,
+    /// D038 搾乳台 (Milking Stool): at end-game scoring, 1 bonus point
+    /// per 2 own cattle (`cattle / 2`). Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    CattlePerTwo,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4465,6 +4475,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // the owner's state; cross-player scoring is pending.
                     0
                 }
+                ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
             },
             _ => 0,
         })
@@ -4967,6 +4978,13 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     // through `dispatch_harvest_field` (production path).
                     HarvestFieldRule::WoodAccumExactlyTwo
                     | HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    HarvestFieldRule::CattleThresholds => match player.animal_count(Animal::Cattle)
+                    {
+                        0 => 0,
+                        1..=2 => 1,
+                        3..=4 => 2,
+                        _ => 3,
+                    },
                 };
                 safe_gain(
                     player,

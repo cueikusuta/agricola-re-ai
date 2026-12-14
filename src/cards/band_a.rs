@@ -1585,8 +1585,8 @@ mod verified_band_a_tests {
         hands[0].push(card_id.to_string());
         let mut m_idx = 0;
         let mut o_idx = 0;
-        for seat in 0..4 {
-            while hands[seat]
+        for hand in &mut hands {
+            while hand
                 .iter()
                 .filter(|id| {
                     set.definition(id)
@@ -1598,10 +1598,10 @@ mod verified_band_a_tests {
                 let id = &minors[m_idx];
                 m_idx += 1;
                 if id != card_id {
-                    hands[seat].push(id.clone());
+                    hand.push(id.clone());
                 }
             }
-            while hands[seat]
+            while hand
                 .iter()
                 .filter(|id| {
                     set.definition(id)
@@ -1613,7 +1613,7 @@ mod verified_band_a_tests {
                 let id = &occs[o_idx];
                 o_idx += 1;
                 if id != card_id {
-                    hands[seat].push(id.clone());
+                    hand.push(id.clone());
                 }
             }
         }
@@ -1664,8 +1664,8 @@ mod verified_band_a_tests {
         game.public.players[0].farm[3].stable = true;
         // Enough food for A166 (2) + feeding (4).
         game.public.players[0].supply.food = 6;
-        for seat in 1..4 {
-            game.public.players[seat].supply.food = 4;
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
         }
 
         let mut feeding = vec![FeedingPlan::default(); 4];
@@ -1720,8 +1720,8 @@ mod verified_band_a_tests {
         }
         game.public.players[0].farm[6].stable = true;
         game.public.players[0].supply.food = 4; // only enough for feeding
-        for seat in 1..4 {
-            game.public.players[seat].supply.food = 4;
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
         }
 
         let mut feeding = vec![FeedingPlan::default(); 4];
@@ -1751,8 +1751,8 @@ mod verified_band_a_tests {
         // Declining purchase (None) buys nothing.
         let mut declined_game = four_player_band_a_game("A166");
         declined_game.public.round = 4;
-        for seat in 0..4 {
-            declined_game.public.players[seat].supply.food = 4;
+        for player in &mut declined_game.public.players {
+            player.supply.food = 4;
         }
         declined_game
             .harvest(
