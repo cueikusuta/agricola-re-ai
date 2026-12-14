@@ -89,6 +89,13 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// B165 獲物調達人 (Game Provider): immediately before each harvest,
+    /// discard 1 grain from each of 1, 3, or 4 **distinct** standing grain
+    /// fields (listed by farm cell index `0..FARM_CELLS`) to gain 1, 2, or 3
+    /// wild boars respectively. Empty declines. Validated: len in {0, 1, 3, 4},
+    /// all indices distinct and `< FARM_CELLS`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub b165_grain_fields: Vec<usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +111,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            b165_grain_fields: vec![],
         }
     }
 }
@@ -139,6 +147,16 @@ impl FeedingPlan {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
             }
+        }
+        if !matches!(self.b165_grain_fields.len(), 0 | 1 | 3 | 4) {
+            return Err("b165 grain fields count must be 0, 1, 3 or 4".into());
+        }
+        let b165_distinct: BTreeSet<usize> = self.b165_grain_fields.iter().copied().collect();
+        if b165_distinct.len() != self.b165_grain_fields.len() {
+            return Err("b165 grain fields must be distinct".into());
+        }
+        if self.b165_grain_fields.iter().any(|&idx| idx >= FARM_CELLS) {
+            return Err("b165 grain field index out of bounds".into());
         }
         Ok(())
     }
@@ -264,6 +282,81 @@ impl Game {
         Ok(())
     }
 
+    /// Execute `before_harvest` plan-driven card effects (B165 獲物調達人 /
+    /// Game Provider) immediately before the harvest field phase.
+    ///
+    /// Runs atomically per player: validates plan shape, B165 ownership, and
+    /// that every listed farm cell holds a standing grain stack (`Crop::Grain`,
+    /// `remaining >= 1`) before mutating any field or placing boars.
+    pub(crate) fn apply_before_harvest_plans(&mut self, feeding: &[FeedingPlan]) -> Result<()> {
+        for (id, plan) in feeding.iter().enumerate() {
+            if plan.b165_grain_fields.is_empty() {
+                continue;
+            }
+            plan.validate()?;
+            let p = &mut self.public.players[id];
+            let owns_b165 = p.played_cards.iter().any(|c| c == "B165");
+            if !owns_b165 {
+                return Err("b165 grain discard requires the printed card B165".into());
+            }
+            for &cell_idx in &plan.b165_grain_fields {
+                let cell = p
+                    .farm
+                    .get(cell_idx)
+                    .ok_or_else(|| "b165 grain field index out of bounds".to_string())?;
+                let has_grain = matches!(
+                    cell.tile,
+                    Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining,
+                    } if remaining >= 1
+                );
+                if !has_grain {
+                    return Err(format!(
+                        "b165 cell {cell_idx} must be a field with at least 1 standing grain"
+                    ));
+                }
+            }
+            let boars_gained = match plan.b165_grain_fields.len() {
+                1 => 1,
+                3 => 2,
+                4 => 3,
+                _ => unreachable!("b165_grain_fields len validated to 0/1/3/4"),
+            };
+            for &cell_idx in &plan.b165_grain_fields {
+                if let Tile::Field {
+                    crop: Some(Crop::Grain),
+                    mut remaining,
+                } = p.farm[cell_idx].tile
+                {
+                    remaining -= 1;
+                    p.farm[cell_idx].tile = if remaining == 0 {
+                        Tile::Field {
+                            crop: None,
+                            remaining: 0,
+                        }
+                    } else {
+                        Tile::Field {
+                            crop: Some(Crop::Grain),
+                            remaining,
+                        }
+                    };
+                }
+            }
+            let animal_plan = crate::card_events::auto_animal_plan(p, Animal::Boar, boars_gained);
+            crate::engine::place_animals(
+                p,
+                &animal_plan,
+                boars_gained,
+                &self.card_set.definitions,
+            )?;
+            if self.card_set.enabled() {
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn harvest(
         &mut self,
         feeding: &[FeedingPlan],
@@ -275,6 +368,10 @@ impl Game {
         if breeding.len() != self.public.players.len() {
             return Err("breeding plan per player required".into());
         }
+        // B165 獲物調達人 (Game Provider): runs immediately before the harvest
+        // field phase so discarded grain does not yield during the field phase
+        // and gained boars are present for feeding and breeding.
+        self.apply_before_harvest_plans(feeding)?;
         // C063 クラフトビール醸造所: the brewery takes 1 grain from a
         // standing grain field at the start of the field phase, before the
         // fields yield. Recorded per player so the feeding step knows the

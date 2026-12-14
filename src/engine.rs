@@ -1611,8 +1611,10 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
+            preview.apply_before_harvest_plans(feeding_ref)?;
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            preview.feed_after_fields(feeding_ref)?;
             let plans = if let Some(value) = forced_breeding {
                 value
             } else {
@@ -1988,8 +1990,10 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
+            let feeding_ref = harvest_plans.as_deref().expect("feeding plans");
+            preview.apply_before_harvest_plans(feeding_ref)?;
             preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            preview.feed_after_fields(feeding_ref)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -2077,6 +2081,9 @@ impl Game {
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
+        if let Some(plans) = feeding {
+            next.apply_before_harvest_plans(plans)?;
+        }
         next.harvest_fields()?;
         if let Some(plans) = feeding {
             next.feed_after_fields(plans)?;

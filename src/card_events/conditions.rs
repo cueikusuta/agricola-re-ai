@@ -590,6 +590,7 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
