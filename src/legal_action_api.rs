@@ -41,9 +41,7 @@ pub fn classify_work_space(space: Space) -> ActionCategory {
         Space::SheepMarket | Space::PigMarket | Space::CattleMarket => {
             ActionCategory::AnimalPlacement
         }
-        Space::FarmExpansion | Space::HouseRedevelopment | Space::HouseRedevelopmentFencing => {
-            ActionCategory::RoomOrRenovation
-        }
+        Space::FarmExpansion | Space::HouseRedevelopment => ActionCategory::RoomOrRenovation,
         _ => ActionCategory::OtherWorkAction,
     }
 }
