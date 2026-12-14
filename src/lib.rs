@@ -3,6 +3,7 @@ pub mod accum_space_ops;
 pub mod action_timing_ops;
 pub mod alt_action_access;
 pub mod api;
+pub mod b137_wholesaler_ops;
 pub mod benchmark;
 pub mod bonus_scoring_ops;
 pub mod breeding;
