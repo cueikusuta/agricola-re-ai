@@ -335,9 +335,18 @@ fn can_sow(p: &Player) -> bool {
         .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
         && (p.supply.grain > 0 || p.supply.vegetable > 0)
 }
+fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
+    i.is_cooking()
+        && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
+        && p.improvements
+            .iter()
+            .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3))
+}
+
 pub(crate) fn can_bake_bread(p: &Player) -> bool {
     can_bake(p)
 }
+
 pub(crate) fn can_buy_major_item(p: &Player, item: Improvement, market: &[Improvement]) -> bool {
     market.contains(&item)
         && (affordable(p, item)
@@ -347,12 +356,24 @@ pub(crate) fn can_buy_major_item(p: &Player, item: Improvement, market: &[Improv
                     .iter()
                     .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3)))
 }
-fn can_buy(p: &Player, market: &[Improvement]) -> bool {
+
+#[allow(dead_code)]
+fn can_buy_simple(p: &Player, market: &[Improvement]) -> bool {
     market.iter().any(|&i| can_buy_major_item(p, i, market))
 }
+
+fn can_buy(defs: &[crate::cards::CardDefinition], p: &Player, market: &[Improvement]) -> bool {
+    market
+        .iter()
+        .any(|&i| affordable_with_cards(defs, p, i, false) || can_exchange_fireplace_for(p, i))
+}
+
 fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
-    i.cost()
-        .into_iter()
+    apply_global_major_discounts(p, i.cost())
+}
+
+fn apply_global_major_discounts(p: &Player, cost: Vec<(Good, u32)>) -> Vec<(Good, u32)> {
+    cost.into_iter()
         .map(|(good, amount)| {
             (
                 good,
@@ -372,14 +393,77 @@ fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
         })
         .collect()
 }
+
+fn major_cost_with_cards(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+) -> Result<Vec<(Good, u32)>> {
+    let base = if via_minor {
+        match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)? {
+            Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
+                return Ok(override_cost);
+            }
+            Some((override_cost, crate::cards::MajorCostOverrideMode::Override)) => override_cost,
+            None => i.cost(),
+        }
+    } else {
+        i.cost()
+    };
+    let scoped_discounts = crate::cards::scoped_major_discounts_for_defs(defs, &p.played_cards, i);
+    let after_scoped = if scoped_discounts.is_empty() {
+        base
+    } else {
+        base.into_iter()
+            .map(|(good, amount)| {
+                let d = scoped_discounts
+                    .iter()
+                    .find_map(|&(g, n)| (g == good).then_some(n))
+                    .unwrap_or(0);
+                (good, amount.saturating_sub(d))
+            })
+            .collect()
+    };
+    Ok(apply_global_major_discounts(p, after_scoped))
+}
+
+fn payable_major_cost_with_cards(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+) -> Result<Option<BTreeMap<Good, u32>>> {
+    let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
+        .into_iter()
+        .collect();
+    Ok(p.resolve_cost_with_substitutions(
+        crate::model::CostSubstitutionScope::ImprovementCost,
+        &base,
+    ))
+}
+
 pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
     let base: BTreeMap<Good, u32> = major_cost(p, i).into_iter().collect();
     p.resolve_cost_with_substitutions(crate::model::CostSubstitutionScope::ImprovementCost, &base)
 }
+
 // Discounted affordability, shared with the detail policies so a space the
 // engine considers legal (can_buy uses the same math) always admits a detail.
+pub(crate) fn affordable_with_cards(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+) -> bool {
+    matches!(
+        payable_major_cost_with_cards(defs, p, i, via_minor),
+        Ok(Some(_))
+    )
+}
+
 pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
-    payable_major_cost(p, i).is_some()
+    affordable_with_cards(&[], p, i, false)
 }
 
 impl Game {
@@ -925,7 +1009,11 @@ impl Game {
                 Space::Fencing => can_fence(me),
                 Space::GrainUtilization => can_sow(me) || can_bake(me),
                 Space::MajorImprovement => {
-                    can_buy(me, &self.public.improvement_market) || can_minor
+                    can_buy(
+                        &self.card_set.definitions,
+                        me,
+                        &self.public.improvement_market,
+                    ) || can_minor
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
@@ -1390,16 +1478,26 @@ impl Game {
                     .iter()
                     .copied()
                     .filter(|&i| {
-                        affordable(me, i)
-                            || i.is_cooking()
-                                && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
-                                && me.improvements.iter().any(|c| {
-                                    matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3)
-                                })
+                        affordable_with_cards(&self.card_set.definitions, me, i, false)
+                            || can_exchange_fireplace_for(me, i)
                     })
                     .collect();
             }
-            Space::MeetingPlace | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
+            Space::MeetingPlace => {
+                hints.minors = playable(CardKind::MinorImprovement, 0);
+                hints.improvements = self
+                    .public
+                    .improvement_market
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        crate::cards::major_via_minor_allowed(&self.card_set, &me.played_cards, i)
+                            && (affordable_with_cards(&self.card_set.definitions, me, i, true)
+                                || can_exchange_fireplace_for(me, i))
+                    })
+                    .collect();
+            }
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
                 hints.minors = playable(CardKind::MinorImprovement, 0);
             }
             _ => {}
@@ -3113,13 +3211,7 @@ impl Game {
                         improvement,
                         instant_bake,
                     } => {
-                        // D026 / E024 passive: a played AllowMajorViaMinor card
-                        // lets the owner build a major improvement with a Minor
-                        // Improvement (MeetingPlace) action. Queried from played
-                        // card definitions — no new Player state, and
-                        // buy_improvement's normal cost/market/exchange rules
-                        // are unchanged.
-                        if !major_improvement_allowed_via_minor(
+                        if !crate::cards::major_via_minor_allowed(
                             &self.card_set,
                             &p.played_cards,
                             *improvement,
@@ -3143,6 +3235,67 @@ impl Game {
                                 instant_bake: *instant_bake,
                                 allocation: None,
                                 mode: PurchaseMode::Auto,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: true,
+                            },
+                        )?;
+                    }
+                    Detail::BuyDetailed {
+                        improvement,
+                        instant_baking,
+                    } => {
+                        if !crate::cards::major_via_minor_allowed(
+                            &self.card_set,
+                            &p.played_cards,
+                            *improvement,
+                        ) {
+                            return Err(format!(
+                                "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
+                            ));
+                        }
+                        buy_improvement(
+                            p,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            self.public.round,
+                            *improvement,
+                            PurchaseArgs {
+                                instant_bake: 0,
+                                allocation: Some(instant_baking),
+                                mode: PurchaseMode::Auto,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: true,
+                            },
+                        )?;
+                    }
+                    Detail::BuyWithMode {
+                        improvement,
+                        instant_baking,
+                        mode,
+                    } => {
+                        if !crate::cards::major_via_minor_allowed(
+                            &self.card_set,
+                            &p.played_cards,
+                            *improvement,
+                        ) {
+                            return Err(format!(
+                                "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
+                            ));
+                        }
+                        buy_improvement(
+                            p,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            self.public.round,
+                            *improvement,
+                            PurchaseArgs {
+                                instant_bake: 0,
+                                allocation: Some(instant_baking),
+                                mode: *mode,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: true,
                             },
                         )?;
                     }
@@ -3587,6 +3740,8 @@ impl Game {
                             instant_bake: *instant_bake,
                             allocation: None,
                             mode: PurchaseMode::Auto,
+                            card_defs: &self.card_set.definitions,
+                            via_minor: false,
                         },
                     )?;
                 }
@@ -3606,6 +3761,8 @@ impl Game {
                             instant_bake: 0,
                             allocation: Some(instant_baking),
                             mode: PurchaseMode::Auto,
+                            card_defs: &self.card_set.definitions,
+                            via_minor: false,
                         },
                     )?;
                 }
@@ -3626,6 +3783,8 @@ impl Game {
                             instant_bake: 0,
                             allocation: Some(instant_baking),
                             mode: *mode,
+                            card_defs: &self.card_set.definitions,
+                            via_minor: false,
                         },
                     )?;
                 }
@@ -3653,6 +3812,8 @@ impl Game {
                                 instant_bake: *instant_bake,
                                 allocation: None,
                                 mode: PurchaseMode::Auto,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: false,
                             },
                         )?;
                     } else if *instant_bake > 0 {
@@ -3682,6 +3843,8 @@ impl Game {
                                 instant_bake: 0,
                                 allocation: Some(instant_baking),
                                 mode: *purchase_mode,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: false,
                             },
                         )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
@@ -4135,38 +4298,8 @@ struct PurchaseArgs<'a> {
     instant_bake: u32,
     allocation: Option<&'a [BakeAllocation]>,
     mode: PurchaseMode,
-}
-/// D026 / E024 passive: may a played card let the owner build `improvement`
-/// with a Minor Improvement (MeetingPlace) action? Queried from played card
-/// definitions only — no persistent Player state.
-/// D026 (`joinery_and_well_only = true`): Joinery and Well only.
-/// E024 (`joinery_and_well_only = false`): any major improvement.
-fn major_improvement_allowed_via_minor(
-    card_set: &crate::cards::CardSet,
-    played_cards: &[String],
-    improvement: Improvement,
-) -> bool {
-    played_cards.iter().any(|card_id| {
-        card_set.definition(card_id).is_some_and(|card| {
-            card.effects.iter().any(|e| {
-                if let crate::cards::CardEffect::Passive {
-                    rule:
-                        crate::cards::PassiveRule::AllowMajorViaMinor {
-                            joinery_and_well_only,
-                        },
-                } = e
-                {
-                    if *joinery_and_well_only {
-                        matches!(improvement, Improvement::Joinery | Improvement::Well)
-                    } else {
-                        true
-                    }
-                } else {
-                    false
-                }
-            })
-        })
-    })
+    card_defs: &'a [crate::cards::CardDefinition],
+    via_minor: bool,
 }
 
 impl Game {
@@ -4187,6 +4320,8 @@ impl Game {
                 instant_bake: 0,
                 allocation: None,
                 mode: PurchaseMode::Pay,
+                card_defs: &self.card_set.definitions,
+                via_minor: false,
             },
         )
     }
@@ -4205,6 +4340,8 @@ fn buy_improvement(
         instant_bake,
         allocation,
         mode,
+        card_defs,
+        via_minor,
     } = options;
     let pos = market
         .iter()
@@ -4238,7 +4375,7 @@ fn buy_improvement(
         p.improvements.remove(index);
         market.push(old);
     } else {
-        let costs = payable_major_cost(p, item)
+        let costs = payable_major_cost_with_cards(card_defs, p, item, via_minor)?
             .ok_or_else(|| "cannot pay major improvement cost".to_string())?;
         for (good, n) in costs {
             p.supply.pay(good, n)?;
