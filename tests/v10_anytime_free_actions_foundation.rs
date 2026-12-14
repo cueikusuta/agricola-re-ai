@@ -344,7 +344,9 @@ fn v10_future_round_space_placement_b069_pattern_and_r13_r14_caps() {
     give_played_card(&mut game, p, "V10_B069");
     game.public.players[p].supply.clay = 4;
     game.public.players[p].supply.food = 4;
-    game.public.round = 13;
+    while game.public.round < 13 {
+        game.start_round().unwrap();
+    }
 
     let action = FreeAction::CardAnytime {
         card_id: "V10_B069".into(),
@@ -363,7 +365,7 @@ fn v10_future_round_space_placement_b069_pattern_and_r13_r14_caps() {
         .contains_key(&15));
 
     // In round 14, no future round spaces remain -> rejected.
-    game.public.round = 14;
+    game.start_round().unwrap();
     assert!(game.apply_free(p, action).is_err());
 }
 
