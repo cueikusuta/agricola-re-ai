@@ -95,6 +95,7 @@ fn b137_fails_closed_without_animal_capacity_preserving_card_stack() {
 #[test]
 fn b137_isolates_players_and_preserves_state_hash() {
     let mut game = new_test_game();
+    game.public.players[0].played_cards.push("B137".to_string());
     let v5_before = game.state_hash();
     let int_before = game.integrity_hash();
 

@@ -12,8 +12,8 @@
 use crate::card_stack::{
     get_or_create_stack, get_stack, get_stack_mut, remove_stack, CardStackMode, CardStackToken,
 };
-use crate::engine::place_animals;
-use crate::model::{Animal, AnimalPlan, Game, Good, Player, Space, Tile};
+use crate::engine::{place_animals, AnimalPlan};
+use crate::model::{Animal, Game, Good, Player, Space, Tile};
 
 /// Card identifier for B137 (Wholesaler / 卸売業者).
 pub const B137_CARD_ID: &str = "B137";
