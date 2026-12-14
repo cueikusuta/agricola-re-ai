@@ -59,7 +59,7 @@
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
