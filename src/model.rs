@@ -474,6 +474,12 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Rich payload captured from this player's most recent resolved Sow action
+    /// (Issue #757 `before_sow` / `after_sow` foundation). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when `None` so `LOG_VERSION=5`
+    /// `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sow_payload: Option<crate::sow_hooks::SowPayload>,
     /// Foundation state for Issue #772 special card mechanisms
     /// (A165/B103/B155/D117/E082). Excluded from `PlayerHashMaterialV5` and
     /// skipped when empty so `LOG_VERSION=5` `state_hash`, saves, and MCTS
@@ -675,6 +681,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            last_sow_payload: None,
             special_ops: crate::card_special_ops::CardSpecialOpsState::default(),
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),

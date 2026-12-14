@@ -1311,14 +1311,21 @@ impl Game {
             )
     }
 
-    /// B054 肥料運搬車 (Tumbrel): dispatch the after-sow trigger for the
-    /// player who just resolved a Sow (`card_events::dispatch_after_sow`).
-    /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
-    /// after `engine::sow` succeeded with at least one planting.
-    fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
-        crate::card_events::dispatch_after_sow_with_accumulations(
+    /// Dispatch the after-sow trigger (`card_events::dispatch_after_sow_with_payload`)
+    /// for the player who just resolved a Sow, recording the rich `SowPayload` on
+    /// `Player::last_sow_payload`. Called by the engine's sow sites
+    /// (GrainUtilization / Cultivation) right after `engine::sow` succeeded with
+    /// at least one planting.
+    fn dispatch_after_sow_with_payload(
+        &mut self,
+        player: usize,
+        payload: crate::sow_hooks::SowPayload,
+    ) -> Result<()> {
+        self.public.players[player].last_sow_payload = Some(payload.clone());
+        crate::card_events::dispatch_after_sow_with_payload(
             &self.card_set,
             player,
+            Some(&payload),
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.card_accumulations,
@@ -3554,12 +3561,20 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_plantings(
+                            p,
+                            Some(Space::GrainUtilization),
+                            true,
+                            plantings,
+                            &[],
+                        )
+                    });
                     bake_bread(p, *bake)?;
-                    // B054 肥料運搬車: the after-sow trigger fires once the
-                    // sow resolved (official timing: after each Sow). An
-                    // action that only baked never sowed and never fires it.
-                    if sowed {
-                        self.dispatch_after_sow(id)?;
+                    // After-sow trigger fires once the sow resolved (official timing:
+                    // after each Sow). An action that only baked never sowed and never fires it.
+                    if let Some(payload) = payload {
+                        self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
                 Detail::SowDetailed { plantings, baking } => {
@@ -3568,9 +3583,18 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_plantings(
+                            p,
+                            Some(Space::GrainUtilization),
+                            true,
+                            plantings,
+                            &[],
+                        )
+                    });
                     bake_allocated(p, baking)?;
-                    if sowed {
-                        self.dispatch_after_sow(id)?;
+                    if let Some(payload) = payload {
+                        self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
                 _ => return Err("sow/bake details required".into()),
@@ -3584,15 +3608,26 @@ impl Game {
                     if cell.is_none() && plantings.is_empty() {
                         return Err("must cultivate".into());
                     }
+                    let mut newly_plowed = Vec::new();
                     if let Some(i) = cell {
-                        plow(p, *i)?
-                    };
+                        plow(p, *i)?;
+                        newly_plowed.push(*i);
+                    }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_plantings(
+                            p,
+                            Some(Space::Cultivation),
+                            true,
+                            plantings,
+                            &newly_plowed,
+                        )
+                    });
                     // Cultivation's plow half is not a sow; the trigger needs
                     // at least one planting.
-                    if sowed {
-                        self.dispatch_after_sow(id)?;
+                    if let Some(payload) = payload {
+                        self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 } else {
                     return Err("cultivation details required".into());

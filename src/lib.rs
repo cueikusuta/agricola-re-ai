@@ -54,6 +54,7 @@ pub mod registry;
 pub mod round_boundary;
 pub mod rule_invariants;
 pub mod score;
+pub mod sow_hooks;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
 pub mod validation;
