@@ -7,7 +7,8 @@
 //!   to gain 1/2/3 wild boars.
 
 use agricola_re_ai::cards::{
-    verified_band_b_cards, verified_basic_card_set, CardEffect, CardKind, CardRequirement, CardSet,
+    card_set_for_game, verified_band_b_cards, verified_basic_card_set, CardEffect, CardKind,
+    CardRequirement, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::{FeedingPlan, HarvestDetailPolicy};
@@ -15,13 +16,12 @@ use agricola_re_ai::model::{Animal, Config, Crop, Game, Observation, Space, Tile
 use std::collections::BTreeSet;
 
 fn b165_card_set() -> CardSet {
-    let b165 = verified_band_b_cards()
-        .into_iter()
-        .find(|c| c.id == "B165")
-        .expect("B165 must be registered in verified_band_b_cards");
-    CardSet {
-        definitions: vec![b165],
-    }
+    let set = card_set_for_game(4, true);
+    assert!(
+        set.definition("B165").is_some(),
+        "B165 must be registered in the 4-player experimental card set"
+    );
+    set
 }
 
 /// 4-player round-4 harvest fixture one worker short of harvest.
@@ -89,8 +89,12 @@ impl HarvestDetailPolicy for B165HarvestPolicy {
 
 #[test]
 fn b165_registered_in_band_b_and_requires_four_players() {
-    let set = b165_card_set();
-    let card = set.definition("B165").expect("B165 definition present");
+    let band_b = CardSet {
+        definitions: verified_band_b_cards(),
+    };
+    let card = band_b
+        .definition("B165")
+        .expect("B165 definition present in verified_band_b_cards");
     assert_eq!(card.kind, CardKind::Occupation);
     assert!(card.cost.is_empty());
     assert_eq!(card.points, 0);
@@ -106,11 +110,11 @@ fn b165_registered_in_band_b_and_requires_four_players() {
     // Absent from the 2-player basic preset and filtered out by 2p/3p projection.
     let preset_2p = verified_basic_card_set(2).expect("2p preset");
     assert!(preset_2p.definition("B165").is_none());
-    let projected_2p = set.projected_for_players(2).expect("2p projection");
+    let projected_2p = band_b.projected_for_players(2).expect("2p projection");
     assert!(projected_2p.definition("B165").is_none());
-    let projected_3p = set.projected_for_players(3).expect("3p projection");
+    let projected_3p = band_b.projected_for_players(3).expect("3p projection");
     assert!(projected_3p.definition("B165").is_none());
-    let projected_4p = set.projected_for_players(4).expect("4p projection");
+    let projected_4p = band_b.projected_for_players(4).expect("4p projection");
     assert!(projected_4p.definition("B165").is_some());
 }
 
