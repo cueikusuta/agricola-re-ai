@@ -65,7 +65,13 @@ pub enum SubActionConstraint {
         free_fences: u32,
     },
     RenovationMaterialDiscount(u32),
-    ImprovementAnyBuildingMaterialDiscount(u32),
+    /// D016 Wooden Whey Bucket: stable built before taking Sheep/Cattle Market;
+    /// wood cost differs per market (sheep 1, cattle 0) and must survive
+    /// resolution so downstream execution can charge each market correctly.
+    /// The exact scope is fixed for D016 (bga_checked), unlike E130's material
+    /// scope which remains unresolved in its spec JSON.
+    BuildStableWoodCost(u32),
+    ImprovementSingleMaterialDiscount(u32),
     ChoiceOfTwoAlternatives {
         option_a: String,
         option_b: String,
@@ -188,18 +194,19 @@ pub fn discounted_room_reed_cost(rooms_built: u32, reed_discount_per_room: u32) 
     rooms_built.saturating_mul(per_room)
 }
 
-/// Applies E130 `-1 any building material` discount to an improvement cost bundle.
-pub fn apply_single_building_material_discount(
+/// Applies E130 `-1 any single material` discount to an improvement cost bundle.
+///
+/// The exact resource scope of E130's discount (building materials only, or any
+/// resource including crops/food) is unresolved in
+/// `data/bga-card-specs/E130.json` (`review.unresolved_fields`), so this helper
+/// deliberately accepts whichever `Good` is chosen instead of hard-coding
+/// building materials as the confirmed scope. The chosen material must be
+/// present in the base cost bundle.
+pub fn apply_single_material_discount(
     base_costs: &[(Good, u32)],
     chosen_material: Good,
     discount: u32,
 ) -> Result<Vec<(Good, u32)>, String> {
-    if !matches!(
-        chosen_material,
-        Good::Wood | Good::Clay | Good::Reed | Good::Stone
-    ) {
-        return Err(format!("{:?} is not a building material", chosen_material));
-    }
     let mut applied = false;
     let mut result = Vec::with_capacity(base_costs.len());
     for &(good, amt) in base_costs {
@@ -243,9 +250,21 @@ mod tests {
                 card_id: "D016".to_string(),
                 owner: 0,
                 timing: SubActionTiming::BeforeCollect,
-                predicate: SpaceUsePredicate::AnyLivestockOf(vec![Animal::Sheep, Animal::Cattle]),
+                predicate: SpaceUsePredicate::MatchesCategory(
+                    SpaceTriggerCategory::LivestockAccumulation(Animal::Sheep),
+                ),
                 sub_action: GrantedSubActionKind::BuildStable,
-                constraint: SubActionConstraint::Unconstrained,
+                constraint: SubActionConstraint::BuildStableWoodCost(1),
+            },
+            SpaceSubActionTriggerSpec {
+                card_id: "D016".to_string(),
+                owner: 0,
+                timing: SubActionTiming::BeforeCollect,
+                predicate: SpaceUsePredicate::MatchesCategory(
+                    SpaceTriggerCategory::LivestockAccumulation(Animal::Cattle),
+                ),
+                sub_action: GrantedSubActionKind::BuildStable,
+                constraint: SubActionConstraint::BuildStableWoodCost(0),
             },
         ];
 
@@ -264,6 +283,19 @@ mod tests {
                 .is_empty()
         );
 
+        let sheep_ctx = SpaceUseTriggerContext {
+            category: SpaceTriggerCategory::LivestockAccumulation(Animal::Sheep),
+            ..boar_ctx
+        };
+        let before_sheep =
+            dispatch_space_subaction_triggers(&sheep_ctx, SubActionTiming::BeforeCollect, &specs);
+        assert_eq!(before_sheep.len(), 1);
+        assert_eq!(before_sheep[0].card_id, "D016");
+        assert_eq!(
+            before_sheep[0].constraint,
+            SubActionConstraint::BuildStableWoodCost(1)
+        );
+
         let cattle_ctx = SpaceUseTriggerContext {
             category: SpaceTriggerCategory::LivestockAccumulation(Animal::Cattle),
             ..boar_ctx
@@ -272,6 +304,10 @@ mod tests {
             dispatch_space_subaction_triggers(&cattle_ctx, SubActionTiming::BeforeCollect, &specs);
         assert_eq!(before_cattle.len(), 1);
         assert_eq!(before_cattle[0].card_id, "D016");
+        assert_eq!(
+            before_cattle[0].constraint,
+            SubActionConstraint::BuildStableWoodCost(0)
+        );
     }
 
     #[test]
@@ -354,15 +390,32 @@ mod tests {
         assert!(validate_b015_gained_wood_pasture(2, 4, 3, 1).is_err());
         assert!(validate_b015_gained_wood_pasture(1, 6, 3, 1).is_err());
 
-        // A149 reed discount & E130 building material discount
+        // A149 reed discount & E130 any-material discount
         assert_eq!(discounted_room_reed_cost(2, 1), 2);
         assert_eq!(
-            apply_single_building_material_discount(
-                &[(Good::Clay, 2), (Good::Stone, 1)],
-                Good::Stone,
-                1
-            ),
+            apply_single_material_discount(&[(Good::Clay, 2), (Good::Stone, 1)], Good::Stone, 1),
             Ok(vec![(Good::Clay, 2)])
         );
+        assert_eq!(
+            apply_single_material_discount(&[(Good::Wood, 3)], Good::Wood, 1),
+            Ok(vec![(Good::Wood, 2)])
+        );
+        assert_eq!(
+            apply_single_material_discount(&[(Good::Reed, 1)], Good::Reed, 1),
+            Ok(vec![])
+        );
+        // E130's exact resource scope is unresolved
+        // (data/bga-card-specs/E130.json review.unresolved_fields), so crops/food
+        // must be accepted as discount targets just like building materials.
+        assert_eq!(
+            apply_single_material_discount(&[(Good::Grain, 1), (Good::Food, 2)], Good::Grain, 1),
+            Ok(vec![(Good::Food, 2)])
+        );
+        assert_eq!(
+            apply_single_material_discount(&[(Good::Vegetable, 2)], Good::Vegetable, 1),
+            Ok(vec![(Good::Vegetable, 1)])
+        );
+        // A material absent from the cost bundle cannot be discounted.
+        assert!(apply_single_material_discount(&[(Good::Wood, 2)], Good::Food, 1).is_err());
     }
 }
