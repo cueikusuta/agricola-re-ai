@@ -222,11 +222,15 @@ fn repeatable_threshold_flush_and_one_shot_empty_trigger() {
 
 #[test]
 fn v5_state_hash_preserved_and_integrity_hash_detects_card_storage_tampering() {
-    let mut game = Game::new(Config {
-        players: 2,
-        seed: 7,
-        additional_action_space_enabled: false,
-    });
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        },
+        card_set_for_game(2, true),
+    )
+    .unwrap();
     let hash_before = game.state_hash();
     let integrity_before = game.integrity_hash();
     let saved = game.save_json().unwrap();
@@ -235,11 +239,13 @@ fn v5_state_hash_preserved_and_integrity_hash_detects_card_storage_tampering() {
         "empty card_storage must be omitted from save JSON"
     );
 
-    // Mutate card_storage on a played card -> v5 state_hash stays identical, integrity_hash changes.
-    game.public.players[0].played_cards.push("D156".into());
+    // Move a real dealt card from seat 0's hand into played_cards so partition validation passes.
+    let card_id = game.cards.hands[0].remove(0);
+    game.public.players[0].hand_size = game.cards.hands[0].len() as u32;
+    game.public.players[0].played_cards.push(card_id.clone());
     let hash_after_play = game.state_hash();
     game.public
-        .card_storage_mut(0, "D156")
+        .card_storage_mut(0, &card_id)
         .add_bag(Good::Grain, 3)
         .unwrap();
     assert_eq!(game.state_hash(), hash_after_play);
