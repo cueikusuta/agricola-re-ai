@@ -115,7 +115,7 @@ impl CardField {
         if have == 0 {
             return Err(format!("insufficient {:?} to sow card field", good));
         }
-        let base_yield = match good {
+        let base_yield: u32 = match good {
             Good::Grain => 3,
             Good::Vegetable => 2,
             _ => return Err(format!("good {:?} is not a sowable crop", good)),
