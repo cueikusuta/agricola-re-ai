@@ -1,10 +1,15 @@
+pub mod accum_space_ops;
 pub mod alt_action_access;
 pub mod api;
 pub mod benchmark;
+pub mod bonus_scoring_ops;
 pub mod breeding;
 pub mod card_animal_hold;
+pub mod card_counter_ops;
 pub mod card_events;
+pub mod card_fields;
 pub mod card_pool;
+pub mod card_stack;
 pub mod card_zones;
 pub mod cards;
 pub mod dataset_split;
@@ -12,23 +17,42 @@ pub mod decision_budget;
 pub mod draft;
 pub mod draft_ai;
 pub mod draft_game;
+pub mod draft_timeout_harness;
 pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
 pub mod evaluation;
+pub mod exit_student;
+pub mod field_sow_special_ops;
+pub mod game_clock;
 pub mod harvest;
+pub mod harvest_window_and_adjacency;
 pub mod hints;
 pub mod interrupt_queue;
+pub mod ismcts;
+pub mod legal_action_api;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
+pub mod non_harvest_round_end;
+pub mod other_player_reactions;
 pub mod pending;
+pub mod player_targeting;
 pub mod policy;
+pub mod post_play_destination;
+pub mod pre_occ_exchange;
+pub mod puct_ablation;
+pub mod puct_teacher_labels;
 pub mod registry;
+pub mod round_boundary;
+pub mod rule_invariants;
 pub mod score;
+pub mod turn_flow_ops;
+pub mod turn_flow_windows;
 pub mod validation;
 pub mod verification;
 pub mod web;
+pub mod worker_placement_ops;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {
@@ -114,4 +138,22 @@ pub mod counting {
 // Declared at the end of the list on purpose: #168 adds `decision_budget` in the
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
+pub mod accumulation_mixed_pile;
+pub mod action_space_condition_triggers;
+pub mod bonus_ledger_replay_ops;
+pub mod bonus_point_decision_ops;
+pub mod bureaucrat_scoring_ops;
+pub mod card_play_order_ops;
+pub mod construction_cost_pipeline;
+pub mod exit_teacher_dataset;
+pub mod field_and_unused_space_triggers;
+pub mod harvest_breeding_and_extra_actions;
+pub mod interrupt_decision_queue;
+pub mod legal_detail_api;
+pub mod mass_eval_harness;
+pub mod on_play_conditional_gains;
+pub mod on_play_immediate_ops;
+pub mod pass_left_farm_ops;
+pub mod puct_eval_scale_ops;
+pub mod return_home_and_round_end_ops;
 pub use model::{Config, Game, Observation};
