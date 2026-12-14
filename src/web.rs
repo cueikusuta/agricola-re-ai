@@ -286,6 +286,7 @@ impl Session {
             Some("deal_7") => DraftMode::Deal7,
             Some("draft_7_7") => DraftMode::Draft77,
             Some("draft_10_7_simultaneous") => DraftMode::Draft10_7Simultaneous,
+            Some("draft_10_7_sequential") => DraftMode::Draft10_7Sequential,
             Some("choose_10_7") => DraftMode::Choose10_7,
             _ => return Err("unknown draft mode".into()),
         };
