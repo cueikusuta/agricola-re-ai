@@ -72,16 +72,18 @@
             "material_from": "any_building_resource",
             "material_to": "grain",
             "amount": 1,
-            "max_substitutions": 2
+            "max_substitutions": 2,
+            "per_build_type": true
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_build",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "When building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each, per building type."
     }
   ],
   "post_play": {
@@ -91,7 +93,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V04 substitution choice: the owner must explicitly choose which and how many building resources to replace with grain, including mixed payments; the selected plan must be carried through the action and validated for legality/payment (tracked in #711)."
+      "V04: substitution choice - the owner must explicitly choose which and how many building resources to replace with grain, including mixed payments; the selected plan must be carried through the action and validated for legality/payment"
     ],
     "test_case_ids": [
       "D088-on-play-gain-grain",
@@ -101,8 +103,8 @@
       "D088-substitute-renovation-2-grain-max"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prerequisite: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each. Stays in play. Player choice and same-plan payment validation remain unresolved; this non-Rust-only change includes no Rust engine or executable card tests."
+    "notes": "Cost: none. Prerequisite: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each per building type. Stays in play. Player choice and same-plan payment validation remain unresolved (V04); this non-Rust-only change includes no Rust engine or executable card tests."
   }
 }
