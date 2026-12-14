@@ -236,7 +236,9 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         let mut seat_cards = Vec::with_capacity(total_unplayed);
         seat_cards.extend(pool_occ.drain(..target_occ));
         seat_cards.extend(pool_minor.drain(..target_minor));
-        seat_cards.shuffle(rng);
+        if total_discard > 0 {
+            seat_cards.shuffle(rng);
+        }
         hands[i].extend(seat_cards.drain(..total_hand));
         if total_discard > 0 {
             discarded.insert(i, seat_cards);
