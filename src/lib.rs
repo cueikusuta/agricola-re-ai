@@ -33,6 +33,7 @@ pub mod other_player_reactions;
 pub mod pending;
 pub mod policy;
 pub mod post_play_destination;
+pub mod puct_ablation;
 pub mod registry;
 pub mod round_boundary;
 pub mod score;
