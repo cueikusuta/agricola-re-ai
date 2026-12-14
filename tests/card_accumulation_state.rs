@@ -43,6 +43,7 @@ fn card_accumulations_field_exists_and_serializes() {
         // New field - will cause compile error until added
         card_accumulations: std::collections::BTreeMap::new(),
         returning_home: Default::default(),
+        card_storage: std::collections::BTreeMap::new(),
         round_placement_history: Default::default(),
         card_stacks: CardStackRegistry::new(),
         space_extra_goods: std::collections::BTreeMap::new(),
