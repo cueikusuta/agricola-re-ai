@@ -20,20 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2608",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E145)"
       }
     ]
   },
@@ -43,21 +43,75 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [
+        {
+          "predicate": "round_number",
+          "params": {
+            "max": 7
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "choice",
+            "options": [
+              {
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "clay",
+                  "amount": {
+                    "op": "resource_count",
+                    "args": [
+                      "clay"
+                    ]
+                  }
+                }
+              },
+              {
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "reed",
+                  "amount": {
+                    "op": "resource_count",
+                    "args": [
+                      "reed"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "notes": "Choose clay or reed and immediately gain an equal amount to what you already have in your personal supply."
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "before_effect",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時（R7以前）にレンガまたは葦を選択し個人ストックの保有数を2倍にする動的獲得操作（double_resource_count）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E145-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: R7以前にプレイしたとき、レンガまたは葦を選び個人ストックの所持数を2倍にする。残課題は動的資源倍増操作の基盤不足のみ。"
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. If played in round 7 or earlier, choose clay or reed and immediately double your current supply of that resource. Stays in played area."
   }
 }
