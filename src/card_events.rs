@@ -1280,6 +1280,7 @@ fn handle_prerequisite(
 fn handle_passive(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
+    card_id: &str,
     rule: &crate::cards::PassiveRule,
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
@@ -1376,6 +1377,8 @@ fn handle_passive(
                 material_to: *material_to,
                 max_per_action: *max_per_action,
             }),
+        crate::cards::PassiveRule::ForbidRenovation => p.renovation_forbidden = true,
+        crate::cards::PassiveRule::CardHousingLatch => p.grant_card_housing(card_id),
     }
     Ok(EffectResult::Resolved)
 }
