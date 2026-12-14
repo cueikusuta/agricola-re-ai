@@ -333,15 +333,20 @@ fn can_sow(p: &Player) -> bool {
         .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
         && (p.supply.grain > 0 || p.supply.vegetable > 0)
 }
-fn can_buy(p: &Player, market: &[Improvement]) -> bool {
-    market.iter().any(|&i| {
-        affordable(p, i)
-            || i.is_cooking()
-                && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
+pub(crate) fn can_bake_bread(p: &Player) -> bool {
+    can_bake(p)
+}
+pub(crate) fn can_buy_major_item(p: &Player, item: Improvement, market: &[Improvement]) -> bool {
+    market.contains(&item)
+        && (affordable(p, item)
+            || item.is_cooking()
+                && matches!(item, Improvement::Hearth4 | Improvement::Hearth5)
                 && p.improvements
                     .iter()
-                    .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3))
-    })
+                    .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3)))
+}
+fn can_buy(p: &Player, market: &[Improvement]) -> bool {
+    market.iter().any(|&i| can_buy_major_item(p, i, market))
 }
 fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
     i.cost()
@@ -376,6 +381,85 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
 }
 
 impl Game {
+    /// List currently executable alternative-action options for `player_id` when
+    /// gaining `trigger` (e.g. C140 Minor Improvement -> Bake Bread).
+    pub fn legal_alternative_actions(
+        &self,
+        player_id: usize,
+        trigger: crate::alt_action_access::ActionSourceKind,
+    ) -> Vec<crate::alt_action_access::AlternativeActionOption> {
+        self.public
+            .players
+            .get(player_id)
+            .map(|p| crate::alt_action_access::legal_alternative_actions(p, trigger))
+            .unwrap_or_default()
+    }
+
+    /// Execute (or decline) an alternative action for `player_id` on `trigger`.
+    pub fn execute_alternative_action(
+        &mut self,
+        player_id: usize,
+        trigger: crate::alt_action_access::ActionSourceKind,
+        chosen_rule_index: Option<usize>,
+    ) -> Result<crate::alt_action_access::AlternativeActionOutcome> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::alt_action_access::execute_alternative_action(player, trigger, chosen_rule_index)
+    }
+
+    /// Check whether `player_id` can build `improvement` via `source` under active
+    /// `MajorAccessRule`s, respecting supply availability and normal cost checks.
+    pub fn can_build_major_with_minor_action(
+        &self,
+        player_id: usize,
+        improvement: Improvement,
+        source: crate::alt_action_access::ActionSourceKind,
+    ) -> bool {
+        self.public.players.get(player_id).is_some_and(|p| {
+            crate::alt_action_access::can_build_major_with_minor_action(
+                p,
+                improvement,
+                &self.public.improvement_market,
+                source,
+            )
+        })
+    }
+
+    /// Enumerate legal occupation cost payment plans (including building-resource
+    /// substitutions such as E060) for `player_id`.
+    pub fn occupation_cost_substitution_plans(
+        &self,
+        player_id: usize,
+        food_cost: u32,
+    ) -> Vec<crate::alt_action_access::BuildingResourceSubstitutionPlan> {
+        self.public
+            .players
+            .get(player_id)
+            .map(|p| {
+                crate::alt_action_access::enumerate_occupation_substitution_plans(p, food_cost)
+            })
+            .unwrap_or_default()
+    }
+
+    /// Validate and apply a [`crate::alt_action_access::BuildingResourceSubstitutionPlan`]
+    /// to `player_id`'s supply.
+    pub fn apply_occupation_cost_substitution(
+        &mut self,
+        player_id: usize,
+        food_cost: u32,
+        plan: &crate::alt_action_access::BuildingResourceSubstitutionPlan,
+    ) -> Result<()> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::alt_action_access::apply_occupation_substitution_plan(player, food_cost, plan)
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -2920,6 +3004,10 @@ impl Game {
                             &self.card_set,
                             &p.played_cards,
                             *improvement,
+                        ) && !crate::alt_action_access::major_access_rule_allows(
+                            p,
+                            *improvement,
+                            crate::alt_action_access::ActionSourceKind::MinorImprovement,
                         ) {
                             return Err(format!(
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
@@ -3825,6 +3913,47 @@ pub fn auto_plow_fields(
     Ok(placed)
 }
 
+/// Up-to variant of [`auto_plow_fields`] for 「畑2つまで耕せる」-style
+/// effects (A020) and the action-less round-start field deliveries
+/// (A019/B020, `RoundSpacePayload::FieldTile`): places fields in farm
+/// order while legal cells remain and stops early instead of failing
+/// when the farm cannot take all `fields`. The printed cards are
+/// permissive (置ける / 耕せる), so a full farm simply places fewer
+/// fields. Planning runs on a copy first: a candidate cell that
+/// [`plow_at`] rejects (e.g. a future building site lock) is skipped
+/// rather than aborting the placement, and the planned cells are then
+/// applied to the real player in the same deterministic farm order.
+/// Never marks vegetable-only fields (A020 has no such printed
+/// restriction). Returns the number of fields actually placed.
+pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<u32> {
+    let mut preview = p.clone();
+    let mut planned_cells = Vec::new();
+    let mut excluded = [false; FARM_CELLS];
+    while (planned_cells.len() as u32) < fields {
+        let Some(cell) = (0..FARM_CELLS).find(|&i| {
+            !excluded[i]
+                && matches!(preview.farm[i].tile, Tile::Empty)
+                && !preview.farm[i].stable
+                && (!adjacent
+                    || preview.fields() == 0
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(preview.farm[j].tile, Tile::Field { .. })))
+        }) else {
+            break;
+        };
+        if plow_at(&mut preview, cell, adjacent).is_ok() {
+            planned_cells.push(cell);
+        } else {
+            excluded[cell] = true;
+        }
+    }
+    for cell in &planned_cells {
+        plow_at(p, *cell, adjacent)?;
+    }
+    Ok(planned_cells.len() as u32)
+}
+
 fn grow(p: &mut Player, room_only: bool) -> Result<()> {
     if p.family >= 5
         || room_only
@@ -4021,6 +4150,9 @@ mod m6_bake_detection_tests;
 
 #[cfg(test)]
 mod audit_p2_1_exhaustive_tests;
+
+#[cfg(test)]
+mod plow_up_to_tests;
 
 #[cfg(test)]
 mod p1_tests {

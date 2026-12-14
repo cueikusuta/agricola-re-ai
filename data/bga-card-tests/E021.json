@@ -27,6 +27,47 @@
       "expected": {
         "action_allowed": false
       }
+    },
+    {
+      "id": "E021-prereq-and-cost-ok",
+      "scope": "legal_play",
+      "setup": {
+        "sheep": 4
+      },
+      "action": {
+        "play": "E021"
+      },
+      "expected": {
+        "play_allowed": true,
+        "sheep_after": 3,
+        "printed_points": 1
+      }
+    },
+    {
+      "id": "E021-prereq-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "sheep": 3
+      },
+      "action": {
+        "play": "E021"
+      },
+      "expected": {
+        "play_rejected": true
+      }
+    },
+    {
+      "id": "E021-own-person-rejected",
+      "scope": "effect_only",
+      "setup": {
+        "space_occupied_by_owner": true
+      },
+      "action": {
+        "use_space": "wish_for_children"
+      },
+      "expected": {
+        "action_allowed": false
+      }
     }
   ]
 }

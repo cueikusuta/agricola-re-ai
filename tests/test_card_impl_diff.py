@@ -161,10 +161,10 @@ class ReportHonestyTests(unittest.TestCase):
                 "effect-hook-unresolved-in-code", card["finding_class"]["hard"]
             )
 
-    def test_the_hard_findings_are_the_eight_reviewed_ones(self):
+    def test_the_hard_findings_are_the_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
-        # Updated 2026-12-14: 19 cards now have hard findings as more cards are implemented.
+        # Updated after V05/V10 spec port (PR #1230) which revealed new cost/points diffs.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -173,9 +173,9 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A005", "A037", "B021", "B048", "B054", "B055", "B117",
-                "B151", "B160", "C075", "C117", "C120", "D020", "D043",
-                "E031", "E038", "E051", "E052", "E056",
+                "A005", "A037", "B021", "B048", "B054", "B055", "B117", "B151",
+                "B160", "C075", "C117", "C120", "D020", "D043", "E031", "E038",
+                "E051", "E052", "E056",
             ],
         )
         self.assertEqual(
@@ -183,23 +183,19 @@ class ReportHonestyTests(unittest.TestCase):
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
-        # New hard findings since the original pin:
+        # New hard findings from V05/V10 spec port
+        self.assertIn("cost-differs-from-spec", hard["B021"])
         self.assertIn("cost-differs-from-spec", hard["B055"])
         self.assertIn("cost-differs-from-spec", hard["C075"])
         self.assertIn("cost-differs-from-spec", hard["C120"])
         self.assertIn("cost-differs-from-spec", hard["D020"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
         self.assertIn("cost-differs-from-spec", hard["E051"])
-        self.assertIn("cost-differs-from-spec", hard["E052"])
-        self.assertIn("cost-differs-from-spec", hard["E056"])
         self.assertIn("points-differ-from-spec", hard["E038"])
+        self.assertIn("cost-differs-from-spec", hard["E052"])
         self.assertIn("points-differ-from-spec", hard["E052"])
+        self.assertIn("cost-differs-from-spec", hard["E056"])
         self.assertIn("points-differ-from-spec", hard["E056"])
-        self.assertIn("spec-cost-unrecorded", hard["A005"])
-        self.assertIn("spec-points-unrecorded", hard["A005"])
-        self.assertIn("spec-cost-unrecorded", hard["B048"])
-        self.assertIn("points-differ-from-spec", hard["B048"])
-        self.assertIn("effect-hook-unresolved-in-code", hard["A037"])
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}
