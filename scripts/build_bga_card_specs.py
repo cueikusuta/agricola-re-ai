@@ -3481,6 +3481,7 @@ CARDS = {
         ],
     },
     "A031": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("end_scoring",
