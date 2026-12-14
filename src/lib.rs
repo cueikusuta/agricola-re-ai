@@ -124,4 +124,5 @@ pub mod counting {
 // Declared at the end of the list on purpose: #168 adds `decision_budget` in the
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
+pub mod gumbel_sequential_halving;
 pub use model::{Config, Game, Observation};
