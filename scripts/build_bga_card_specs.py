@@ -229,6 +229,7 @@ PREREQ = {
     "C001": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
+    "C020": [cond("round_in", values=[9, 10, 11, 12, 13, 14])],
     "C072": [cond("occupation_count", n=2)],
     "C074": [cond("occupation_count", n=1)],
     "C076": [cond("occupation_count", n=3)],
@@ -343,6 +344,7 @@ CARDS = {
         ],
     },
     "A021": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -360,6 +362,7 @@ CARDS = {
         ],
     },
     "A024": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("bake_bread")],
@@ -1819,6 +1822,7 @@ CARDS = {
         ],
     },
     "D004": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("wood", per(count("stone_in_supply"), 1))])],
         "notes": "Gain 1 wood per stone in supply; pass left.",
@@ -1856,6 +1860,7 @@ CARDS = {
         ],
     },
     "D007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play",
@@ -2252,6 +2257,7 @@ CARDS = {
         ],
     },
     "E007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("food", 4)])],
         "notes": "Gain 4 food; pass left.",
@@ -2260,6 +2266,7 @@ CARDS = {
         ],
     },
     "E008": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("vegetable", 1)])],
         "notes": "Gain 1 vegetable; pass left.",
@@ -2461,6 +2468,7 @@ CARDS = {
         ],
     },
     "E031": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_improvement", [special("place_reed_for_point", max="room_count")],
@@ -2591,6 +2599,7 @@ CARDS = {
         ],
     },
     "E038": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -3137,7 +3146,7 @@ CARDS = {
                            optional=True, freq="every_use", dur="permanent", snap="after_event",
                            notes="Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field.")
                 ],
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。",
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (round_in [9..14]). Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3069).",
                 "tests": [
                     case("C020-normal", {"empty_spaces": 3}, {"use_space": "farmland", "plow_extra": 1},
                          {"fields_delta": 1}),
@@ -3146,10 +3155,8 @@ CARDS = {
                     case("C020-not-triggered", {"empty_spaces": 3}, {"use_space": "forest"},
                          {"fields_delta": 0}),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "play.prerequisites: round gate (round 9 or later) not expressible in current vocabulary; not enforced in prerequisites array"
-                ],
+                "status": "bga_checked",
+                "unresolved": [],
             },
             "C054": {
                 "post": "played_area",
@@ -3347,6 +3354,7 @@ CARDS = {
         ],
     },
     "A015": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [stable(1, wood_cost=1)],
@@ -3363,6 +3371,7 @@ CARDS = {
         ],
     },
     "A018": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [plow(2)],
@@ -3435,6 +3444,7 @@ CARDS = {
         ],
     },
     "A023": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("improvement", must_spend_stone=True)],
@@ -4850,6 +4860,7 @@ CARDS = {
         ],
     },
     "B019": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [special("place_field_tiles_on_card", amount=2)]),
@@ -4892,6 +4903,7 @@ CARDS = {
         ],
     },
     "B021": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("on_play", [special("place_food_on_card", amount=4)]),

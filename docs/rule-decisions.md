@@ -1926,3 +1926,80 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
      - (A) `V03` 累積スペース間移動（`move_good_between_accumulations` / `other_of_pair`）および使用前累積数判定（`before_event` の `accumulation_at_least: 1` と `N -> N-1` 獲得差し引き）が提案段階・未実装。
      - (B) `G-06` 4人戦スペースID（`small_theater` vs `traveling_players`）の `src/model.rs` 登録統一が未完（仕様JSON側は `docs/bga-card-effect-vocabulary.md` 方針どおり `small_theater` を保持）。
    - **契約更新**: `E166.json` の `effects[0].snapshot` を `after_event` → `before_event` に修正し、`data/bga-card-tests/E166.json` に `N -> N-1` 差分と `E166-declined` を追加。
+## 2026-12-14 Lane-C Batch C0：高リスクブロッカー6枚（A005・D159・A060・D025・D059・D060）および未解決ルール論点3件の一次出典調査
+
+`docs/card-verification-blockers.json` に登録された高リスク6枚および関連する未解決ルール論点3件について、2016年改訂版 Lookout 公式PDF（Appendix EN / Farmers of the Moor RE Rules EN）、Unofficial Compendium v4.1、PlayAgricola カードDB、Lookout 開発者 BGG 裁定、BGA フォーラム／バグ報告、および BGA wiki を照合した。**本記録は仕様JSON・テスト契約の確定と残課題の分離を目的とし、`docs/card-catalog-ae-audit.csv`（公式印刷カード実物照合台帳）・`docs/card-verification-blockers.json`（fail-closed 不変条件）・Rust ソース（`*.rs`）は変更しない。**
+
+### 1. カード別の調査結果（6枚）
+
+1. **A005 粘土積み場（Clay Embankment、小進歩・2016基本セット）**
+   - **確定した仕様**：コストは **食料1（`food: 1`）**、前提条件なし、印刷得点 **0**、2/3/4人戦適格（`001–084`）。プレイ時に即座に手元ストックのレンガ2個につきレンガ1個（切り捨て、効果適用前の個数で算出）を得る。
+   - **移動系カード（Traveling card）規則**：Lookout 公式付録 EN p.3（"traveling card"）により、イラスト横に矢印のある移動系小進歩はプレイ後に自分の場へ置かず**左隣のプレイヤーの手札へ移す**（同一労働フェイズ内に別プレイヤーが再度プレイ可能）。Compendium v4.1 でも全デッキの `001–009` が移動系小進歩であることが確認できる。
+   - **仕様JSON反映**：`data/bga-card-specs/A005.json` を `partial` → `bga_checked`（`unresolved_fields: []`）へ更新し、`data/bga-card-tests/A005.json` を3ケースへ拡充した。
+   - **検出した Rust 実装との不一致（本PR対象外・後続修正が必要）**：現行 `src/cards/presets.rs:705` は `post_play: PostPlayDestination::PlayedArea` となっており、移動系カードの仕様（`LeftNeighborHand`）と食い違っている。
+   - **残る公式照合ギャップ**：2016改訂版基本セットの実物印刷カード（A005）の目視照合が未完のため、`docs/card-catalog-ae-audit.csv` の `unverified` および `docs/card-verification-blockers.json` の登録は維持する。
+   - **出典**：
+     - Lookout Appendix EN (p.3, traveling card): `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+     - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+     - PlayAgricola (`id=7383`): `http://playagricola.com/Agricola/Cards/index.php?id=7383`
+     - BGA wiki (`?p=3420`): `https://agricola.cloudfree.jp/?p=3420`
+
+2. **D159 葦売り（公式英名：Reed Seller、台帳英名：Reed Gourd Merchant、職業・Dulcinaria デッキ 4人用）**
+   - **確定した仕様**：Dulcinaria デッキ（2020年拡張、2016基本セット外）の4人用職業（`148–168`、`eligible_2: no, eligible_3: no, eligible_4: yes`）、コストなし、前提なし、印刷得点0。BGA では実装枠に存在しつつ**永久無効化（playable=no）**されている（BGA フォーラム `t=43330`）。
+   - **効果の意味論**：いつでも自分の葦1を食料3に変換できる。ただし他のプレイヤーは所有者へ食料2を支払ってその葦1を買い取ることで変換を阻止できる（複数人が希望した場合は所有者が買い手を1人選ぶ）。
+   - **残課題**：(a) `anytime` フリーアクション受付窓＋他プレイヤーの同期割り込み購入プロトコル（V10+V12）の語彙・エンジン未定義（`review.status: "needs_resolution"`・`effects: null` を維持）、(b) 実物印刷カード（D159）の目視照合未完（`docs/card-catalog-ae-audit.csv` は `unverified` 維持）。
+   - **出典**：
+     - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+     - BGA Forum (`t=43330`, permanently disabled list): `https://lv.boardgamearena.com/forum/viewtopic.php?t=43330`
+     - BGA wiki (`/unimplemented/`): `https://agricola.cloudfree.jp/unimplemented/`
+
+3. **A060 東洋かまど（Oriental Fireplace、複合カード：小進歩＋大進歩・Artifex デッキ）**
+   - **確定した仕様**：Lookout 公式『泥沼からの出発』改訂版ルール PDF が Artifex デッキの `Oriental Fireplace, A060` を名指しし、「**小進歩かつ大進歩（both minor and major improvements）**であり、小進歩アクションまたは大進歩アクションのいずれでもプレイでき、指定の大進歩を供給ボードの定位置へ返却してアップグレードする」と明記している。コストはかまどまたは調理場1枚の返却（追加資源なし、`play.cost_expr` に V08 `return_improvement` で構造化）、前提なし、印刷得点1。いつでも野菜1→食料4・羊1→食料3・牛1→食料5（猪は変換不可）、パンを焼くアクションで小麦1→食料2。場では小進歩1枚または大進歩1枚の有利な方として数えるが、同時に2枚の進歩としては数えない（Compendium v4.1 / Lookout ルール責任者 Grzegorz Kobiela 裁定 BGG `#1993849`）。
+   - **残課題**：`multi_type` のエンジン表現、V08 `return_improvement` の実行処理、V04/V10 変換施設フックの基盤不足（`needs_resolution` 維持）、および実物印刷カード照合未完。
+   - **出典**：
+     - Lookout Farmers of the Moor RE Rules EN: `https://www.lookout-spiele.de/upload/en_agricolare_farmers_re.html_Rules_Agricola-RE-Farmers_EN.pdf`
+     - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+     - PlayAgricola (`id=8237`, citing BGG `#1993849`): `http://playagricola.com/Agricola/Cards/index.php?id=8237`
+     - BGA wiki (`?p=3365`): `https://agricola.cloudfree.jp/?p=3365`
+
+4. **D025 魔女の踊り場（公式英名：Witches' Dance Floor、台帳英名：Witch's Dance Floor、複合カード：畑＋職業＋効果なし大進歩かまど・Dulcinaria デッキ）**
+   - **存在確認**：欠番ではなく Dulcinaria デッキ（2020年拡張）に実在するカードである。BGA 未実装のため BGA wiki の通常一覧から外れ `/unimplemented/` にのみ掲載されており、Compendium v4.1 では「Banned Card Considerations」にも挙げられている。
+   - **確定した仕様と公式エラッタ**：コストなし、印刷得点0、**「小さい進歩」アクションでのみプレイ可能**（職業アクションではプレイ不可）。場では「種をまける畑（畑タイルではない）」「職業」「大進歩の『かまど』」の3役を持つ。英語版初版には「かまどの全効果を持つ」旨の誤植があったが、Lookout 開発チームが BGG（`#2592254`）で「**誤植であり、かまどの変換・パン焼き効果は持たない（ただし調理場等への交換返却は可能）**」と公式訂正している（日本語版は訂正済み）。また、単一の条件判定で同時に複数役を兼ねることはできない（例：畑2＋職業1の前提を、別の畑1枚＋D025 だけで満たすことは不可。BGG `#2555413`）。
+   - **残課題**：3役複合ロール・仮想畑・条件判定時の単一役制約の語彙・エンジン基盤不足（`needs_resolution` 維持）、および実物印刷カード照合未完。
+   - **出典**：
+     - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+     - BGG Lookout 開発者エラッタ (`#2592254`): `https://boardgamegeek.com/thread/2592254/article/37202260#37202260`
+     - BGG Dデッキ裁定 (`#2555413`): `https://boardgamegeek.com/thread/2555413/many-cards-questions-about-d-deck`
+     - BGA wiki (`/unimplemented/`): `https://agricola.cloudfree.jp/unimplemented/`
+
+5. **D059 掘り土窯（Earth Oven、複合カード：小進歩＋大進歩・Dulcinaria デッキ）**
+   - **確定した仕様**：A060 と同じく小進歩＋大進歩の複合アップグレードカード。コストは**かまど（Fireplace）1枚の返却のみ**（追加資源なし、調理場の返却は不可；`play.cost_expr` に `return_improvement: ["fireplace_2", "fireplace_3"]` を構造化）、前提なし、印刷得点 **3**。いつでも野菜1→食料3・羊1→食料2・猪1→食料3・牛1→食料3、パンを焼くアクションで小麦1→食料2。場では小進歩1枚または大進歩1枚の有利な方として数え、同時に2枚には数えない（Compendium v4.1）。
+   - **残課題**：`multi_type`・V08 返却・V04/V10 変換施設のエンジン基盤不足（`needs_resolution` 維持）、および実物印刷カード照合未完。
+   - **出典**：
+     - Lookout Farmers of the Moor RE Rules EN: `https://www.lookout-spiele.de/upload/en_agricolare_farmers_re.html_Rules_Agricola-RE-Farmers_EN.pdf`
+     - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+     - BGA wiki (`?p=2862`): `https://agricola.cloudfree.jp/?p=2862`
+
+6. **D060 大製陶所（Large Pottery、複合カード：小進歩＋大進歩・Dulcinaria デッキ）**
+   - **確定した仕様**：小進歩＋大進歩の複合アップグレードカード。コストは**製陶所（Pottery）1枚の返却＋レンガ1・石材1**（`play.cost_expr` に `all_of` で構造化）、前提なし、印刷得点 **3**。いつでも回数制限なくレンガ1→食料2に変換できる。最終得点計算時にストックからレンガ3/5/6/7個を**支払う**ことで1/2/3/4ボーナス点を得る（BGA Bug `#126647` の開発者回答および Compendium v4.1 より、支払ったレンガは消費されるため通常製陶所のボーナスやタイブレーカーには重複使用できない）。
+   - **残課題**：`multi_type`・V08 返却・V10 無制限変換・採点時資源支払いボーナスのエンジン基盤不足（`needs_resolution` 維持）、および実物印刷カード照合未完。
+   - **出典**：
+     - Lookout Farmers of the Moor RE Rules EN: `https://www.lookout-spiele.de/upload/en_agricolare_farmers_re.html_Rules_Agricola-RE-Farmers_EN.pdf`
+     - Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+     - BGA Bug `#126647`: `https://br.boardgamearena.com/bug?id=126647`
+     - BGA wiki (`?p=2861`): `https://agricola.cloudfree.jp/?p=2861`
+
+### 2. 未解決ルール論点3件（`related_open_rule_questions`）の整理
+
+1. **Issue #91：A055 物置（Junk Room）の支払い資源と効果適用範囲**
+   - **文献上の結論**：支払い資源は **木材1かつレンガ1（`1W 1C`、選択ではなく両方支払い）**、前提なし、印刷得点0。効果は「**（大進歩・小進歩を問わず）進歩を建てるたびに食料1を得る（A055 自身のプレイ時も含む）**」。Compendium v4.1（`Junk Room (Cost 1W 1C.) A055` / `Each time after you build an improvement, including this one, you get 1 food.`）と BGA wiki（`?p=3370`）で完全に一致する。
+   - **残る公式照合ギャップ**：2016基本セット実物印刷カード（A055）の目視照合が未完のため、`docs/card-catalog-ae-audit.csv` は `unverified` のまま維持する。
+
+2. **`multi_type_counting`：複合カード（A060・D059・D060 等）の配布枚数カウント規則**
+   - **文献上の結論（配布枠 vs プレイ後カウントの分離）**：
+     - **配布・ドラフト時のデッキ枠**：Artifex / Dulcinaria 等の120枚拡張は小進歩60枚＋職業60枚で構成され、A060・D059・D060（および D025）はいずれも `001–084` 帯の**小進歩カード裏面**を持つため、初期配布・10-7ドラフトでは**小進歩1枚**として配布・カウントする（職業枠には数えず、大進歩供給ボードにも置かない。PlayAgricola `id=8237`・拡張デッキ構成仕様）。
+     - **プレイ経路と場でのカウント**：Lookout 公式『泥沼からの出発』改訂版ルール PDF および Compendium v4.1 により、A060・D059・D060 は小進歩アクション・大進歩アクションのいずれでもプレイ可能であり、場に出た後は他カードの効果判定において**小進歩1枚または大進歩1枚の有利な方1つ**として数える（同時に2枚の進歩としては数えない）。
+     - **40+40 公式検証ゲートとの整合**：`scripts/card_verification_blockers.py` の `summary()` は `multi_type` を40+40ゲートに加算しない fail-closed 設計を維持しており、公式実物照合および `multi_type` エンジン対応が完了するまでこの保守的扱いを継続する。
+
+3. **`D025_existence`：D025 の存在確認（BGA Wiki で欠番）**
+   - **文献上の結論**：**実在確定**。D025 は Dulcinaria デッキの `Witches' Dance Floor`（魔女の踊り場）であり欠番ではない。BGA 未実装のため BGA wiki の通常一覧（D001–D084）から欠落しているだけで、`/unimplemented/`・Compendium v4.1・BGG 公式開発者エラッタ（`#2592254`）で確認済み。公式印刷カードの実物目視確認のみが `docs/card-catalog-ae-audit.csv` 昇格の残条件となる。
