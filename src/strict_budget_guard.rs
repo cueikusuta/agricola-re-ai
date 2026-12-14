@@ -284,7 +284,8 @@ mod tests {
             used_fallback: false,
             phase_elapsed_us: BTreeMap::new(),
         };
-        let ok = evaluate_budget_acceptance(&[compliant.clone()], 50_000, 2_000).expect("eval");
+        let ok = evaluate_budget_acceptance(std::slice::from_ref(&compliant), 50_000, 2_000)
+            .expect("eval");
         assert!(ok.passed);
 
         let regressed = TurnBudgetRecord {
