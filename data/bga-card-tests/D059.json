@@ -5,14 +5,66 @@
     {
       "id": "D059-cost-prereq",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "owner_major_improvements": [
+          "fireplace_2"
+        ]
+      },
       "action": {
-        "play": "D059"
+        "play": "D059",
+        "via": "minor_or_major_improvement_action",
+        "return_improvement": "fireplace_2"
       },
       "expected": {
-        "can_play": true
+        "can_play": true,
+        "hearth_return_allowed": false,
+        "returned_to_supply_board": "fireplace_2",
+        "printed_points": 3,
+        "counts_as_either_minor_or_major_not_both": true
       },
-      "notes": "Verify cost and prerequisite for D059"
+      "notes": "D059 (Earth Oven) requires returning a Fireplace (not Cooking Hearth), has no resource cost, grants 3 VP, and counts as either 1 minor or 1 major improvement (Compendium v4.1)."
+    },
+    {
+      "id": "D059-conversion-rates",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "trigger": "anytime",
+        "convert_rates_check": {
+          "vegetable": 3,
+          "sheep": 2,
+          "boar": 3,
+          "cattle": 3
+        }
+      },
+      "expected": {
+        "rates_match": true
+      },
+      "notes": "Anytime conversion rates: vegetable->3F, sheep->2F, boar->3F, cattle->3F."
+    },
+    {
+      "id": "D059-bake-bread",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_supply": {
+          "grain": 1,
+          "food": 0
+        }
+      },
+      "action": {
+        "bake_bread": true,
+        "spend": {
+          "good": "grain",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "food_gained": 2
+      },
+      "notes": "During a Bake Bread action, converts grain to 2 food each."
     }
   ]
 }
