@@ -1072,9 +1072,11 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
 /// applies the trade and completes the action.
 ///
 /// The bake action deliberately uses StoneOven (1 grain -> 5 food, the highest
-/// engine rate, so a second grain survives the bake) in an ordinary round
-/// (round 2 is not the round after a harvest round) — A030 prints "each Bake
-/// Bread action", so A063's `round_after_harvest` gate must not leak onto it.
+/// engine rate, so a second grain survives the bake) in round 4: GrainUtilization
+/// is only revealed in stage 1 and round 4 is itself a harvest round, so the
+/// round after it (round 5) is the one A063's `round_after_harvest` window
+/// opens. Round 4 proves A030 prints "each Bake Bread action" without borrowing
+/// that window.
 #[test]
 fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
     let mut definitions = crate::cards::verified_band_a_cards();
@@ -1104,11 +1106,13 @@ fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
     }
     let set = crate::cards::CardSet { definitions };
 
+    // `CardState::from_hands` requires exactly seven occupations and seven
+    // minor improvements per seat, so the two seats split the fillers evenly.
     let mut hand0 = vec!["A030".to_string()];
-    hand0.extend((1..=6).map(|i| format!("A030_FILLER_OCC_{i}")));
     hand0.extend((1..=7).map(|i| format!("A030_FILLER_MINOR_{i}")));
-    let mut hand1: Vec<String> = (7..=14).map(|i| format!("A030_FILLER_OCC_{i}")).collect();
-    hand1.extend((8..=14).map(|i| format!("A030_FILLER_MINOR_{i}")));
+    hand0.extend((1..=7).map(|i| format!("A030_FILLER_OCC_{i}")));
+    let mut hand1: Vec<String> = (8..=14).map(|i| format!("A030_FILLER_MINOR_{i}")).collect();
+    hand1.extend((8..=14).map(|i| format!("A030_FILLER_OCC_{i}")));
     let mut game = Game::with_cards_and_hands(
         Config {
             players: 2,
@@ -1128,14 +1132,14 @@ fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
         .collect();
 
     // Put A030 in the played area (its play gate is exercised separately) and
-    // give the owner grain and a working fireplace so the bake action pays out.
+    // give the owner grain and an oven so the bake action pays out.
     game.public.players[0].played_cards.push("A030".into());
     // Two grain: the oven bakes one, so one is still in stock for A030's
     // printed exchange (an owner with only the baked grain could not pay and
     // would get no decision at all).
     game.public.players[0].supply.grain = 2;
     game.public.players[0].improvements = vec![crate::model::Improvement::StoneOven];
-    game.public.round = 2;
+    game.public.round = 4;
 
     // GrainUtilization is the bake/sow space: an empty `plantings` list with
     // `bake: 1` is a pure Bake Bread action (no sow, so no after-sow trigger).
@@ -1183,7 +1187,7 @@ fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
         "the resumed bake action must complete"
     );
     assert!(!game.has_pending(), "no decision may survive the resume");
-    // StoneOven bakes 1 grain into 5 food, then A030 pays the remaining grain
+    // StoneOven bakes 1 grain into 4 food, then A030 pays the remaining grain
     // for 2 food + 1 bonus point: the printed exchange lands on top of the bake
     // itself, which is the whole point of the card.
     assert_eq!(
