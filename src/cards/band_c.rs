@@ -1840,7 +1840,7 @@ mod verified_band_c_tests {
         )
         .expect("C020 game setup");
 
-        while g.public.round < 9 {
+        while g.public.round < 12 {
             g.start_round().expect("advance round");
         }
         g.public.players[0].supply.wood = 3;

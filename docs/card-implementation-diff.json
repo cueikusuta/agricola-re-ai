@@ -13379,10 +13379,10 @@
         "MinimumPlayers"
       ],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_d_three_plus_player_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "verified_band_d_three_plus_player_cards"
       ],
       "implemented": true,
       "files": [
@@ -15621,6 +15621,7 @@
       "verified_band_c_counter_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
+      "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
       "verified_build_stable_cards",
@@ -15654,6 +15655,7 @@
       "verified_band_c_counter_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
+      "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
       "verified_basic_card_set",

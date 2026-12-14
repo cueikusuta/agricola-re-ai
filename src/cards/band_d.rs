@@ -504,26 +504,45 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
-        // On play, gain 1 grain. Each time you use the Grain Seeds action space
-        // (not Sow / Grain Utilization), gain 1 additional grain. Spec:
-        // data/bga-card-specs/D141.json; BGA wiki ?p=2780.
-        card(
-            "D141",
-            CardKind::Occupation,
-            vec![],
-            vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                gain(Space::GrainSeeds, Good::Grain, 1),
-            ],
-        ),
     ]
+}
+
+/// D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
+/// On play, gain 1 grain. Each time you use the Grain Seeds action space
+/// (not Sow / Grain Utilization), gain 1 additional grain. Spec:
+/// data/bga-card-specs/D141.json; BGA wiki ?p=2780.
+///
+/// Kept out of [`verified_band_d_cards`] on purpose: that pool is
+/// projected as a whole at two players by existing consumers
+/// (`tests/d035_fodder_chamber.rs`, the band-D card scenarios), and
+/// D141's leading `MinimumPlayers(3)` run makes a raw two-player
+/// projection lose every effect, which `CardSet::projected_for_players`
+/// rejects by design (PR #368). The registry collects this pool
+/// separately, so D141 still enters the 3- and 4-player pools through
+/// the player-count eligibility derived from its guard.
+pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
+    vec![CardDefinition {
+        use_limit: None,
+        id: "D141".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Grain,
+                amount: 1,
+            },
+            CardEffect::AfterWorkerGain {
+                space: Space::GrainSeeds,
+                good: Good::Grain,
+                amount: 1,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }]
 }
 
 #[cfg(test)]
@@ -1680,7 +1699,9 @@ mod verified_band_d_tests {
 
     #[test]
     fn d141_definition_has_three_player_guard_and_grain_seeds_trigger() {
-        let set = set();
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
         let card = set.definition("D141").expect("D141 missing from band_d");
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
@@ -1711,7 +1732,9 @@ mod verified_band_d_tests {
 
     #[test]
     fn d141_grants_grain_on_play_and_only_on_grain_seeds_space() {
-        let set = set();
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
         let mut hand = vec!["D141".to_string()];
         let mut p = Player::new(0, 0);
         play(&set, &mut hand, &mut p, "D141", CardKind::Occupation, 1, 0)
