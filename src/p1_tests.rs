@@ -1196,7 +1196,10 @@ fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
         Some("after_bake_optional_exchange")
     );
 
-    let grain_before = game.public.players[0].supply.grain;
+    // The bake already spent its grain by the time the exchange is offered, so
+    // the pre-action stock is one grain above the paused state (the action
+    // bakes exactly one).
+    let grain_before = game.public.players[0].supply.grain + 1;
     let food_before = game.public.players[0].supply.food;
     let points_before = game.public.players[0].bonus_points;
     let resumed = game
