@@ -546,6 +546,45 @@ impl Game {
         crate::alt_action_access::apply_occupation_substitution_plan(player, food_cost, plan)
     }
 
+    /// Effective housing capacity for `player_id` in the current round, including
+    /// conditional (e.g. C010) and active temporary (e.g. A127) housing modifiers.
+    pub fn effective_housing_capacity(&self, player_id: usize) -> usize {
+        self.public
+            .players
+            .get(player_id)
+            .map(|p| crate::persistent_effects::effective_housing_capacity(p, self.public.round))
+            .unwrap_or(0)
+    }
+
+    /// Returns `true` if `player_id` is persistently prohibited from renovating
+    /// (e.g. A010 Wooden Shed).
+    pub fn is_renovation_forbidden(&self, player_id: usize) -> bool {
+        self.public
+            .players
+            .get(player_id)
+            .is_some_and(crate::persistent_effects::is_renovation_forbidden)
+    }
+
+    /// Resolve expiring temporary housing rules across all players for `ending_round`,
+    /// returning `(player_id, outcome)` for players that had at least one rule expire.
+    pub fn resolve_temporary_housing_expiries(
+        &mut self,
+        ending_round: u8,
+    ) -> Vec<(
+        usize,
+        crate::persistent_effects::TemporaryHousingExpiryOutcome,
+    )> {
+        let mut outcomes = Vec::new();
+        for player in &mut self.public.players {
+            let outcome =
+                crate::persistent_effects::resolve_temporary_housing_expiry(player, ending_round);
+            if !outcome.expired_card_ids.is_empty() {
+                outcomes.push((player.id, outcome));
+            }
+        }
+        outcomes
+    }
+
     /// Plow up to `max_fields` legal farmyard tiles for `player_id` and dispatch
     /// `after_field_gained` rewards (Issue #1015: A020/A105).
     pub fn plow_up_to_fields_with_rewards(
@@ -1037,20 +1076,21 @@ impl Game {
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
-                    me.family < 5
-                        && me.rooms()
-                            + usize::from(me.extra_housing)
-                            + usize::from(me.homekeeper_extra_capacity())
-                            > me.family as usize
+                    crate::persistent_effects::can_grow_family_with_room(me, self.public.round)
                 }
-                Space::FamilyGrowthNoRoom => me.family < 5,
+                Space::FamilyGrowthNoRoom => {
+                    me.family < 5
+                        && !crate::persistent_effects::is_action_prohibited(
+                            me,
+                            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+                        )
+                }
                 Space::ModestFamilyGrowth => {
                     self.public.round >= 5
-                        && me.family < 5
-                        && me.rooms()
-                            + usize::from(me.extra_housing)
-                            + usize::from(me.homekeeper_extra_capacity())
-                            > me.family as usize
+                        && crate::persistent_effects::can_grow_family_with_room(
+                            me,
+                            self.public.round,
+                        )
                 }
                 Space::Cultivation => available_field(me) || can_sow(me),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => can_renovate(me),
@@ -3429,11 +3469,12 @@ impl Game {
                     return Err("modest family growth is only available from round 5".into());
                 }
                 // Get player reference first for grow check
+                let round = self.public.round;
                 let p = &mut self.public.players[id];
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
-                grow(p, true)?;
+                grow(p, true, round)?;
                 // Now handle card play if GrowWithMinor
                 if let Detail::GrowWithMinor { card_id } = detail {
                     if !self.card_set.enabled() {
@@ -3501,9 +3542,10 @@ impl Game {
                 }
             }
             Space::FamilyGrowthNoRoom => {
+                let round = self.public.round;
                 let p = &mut self.public.players[id];
                 require_none(detail)?;
-                grow(p, false)?;
+                grow(p, false, round)?;
             }
             Space::GrainUtilization => match detail {
                 Detail::Sow { plantings, bake } => {
@@ -4240,11 +4282,14 @@ pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Re
     Ok(planned_cells.len() as u32)
 }
 
-fn grow(p: &mut Player, room_only: bool) -> Result<()> {
+fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
     if p.family >= 5
-        || room_only
-            && p.rooms() + usize::from(p.extra_housing) + usize::from(p.homekeeper_extra_capacity())
-                <= p.family as usize
+        || crate::persistent_effects::is_action_prohibited(
+            p,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        )
+        || (room_only
+            && crate::persistent_effects::effective_housing_capacity(p, round) <= p.family as usize)
     {
         return Err("family growth not permitted".into());
     }
