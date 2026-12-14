@@ -3301,17 +3301,27 @@ pub(crate) fn card_costs(
         .collect()
 }
 
+pub(crate) fn payable_costs_with_plan(
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<std::collections::BTreeMap<Good, u32>, String> {
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+    };
+    let costs =
+        card_costs(card, player, extra_food).ok_or_else(|| "cannot pay card costs".to_string())?;
+    player.resolve_cost_with_substitution_plan(scope, &costs, plan)
+}
+
 pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    let scope = match card.kind {
-        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
-        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
-    };
-    card_costs(card, player, extra_food)
-        .and_then(|costs| player.resolve_cost_with_substitutions(scope, &costs))
+    payable_costs_with_plan(card, player, extra_food, None).ok()
 }
 
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
@@ -3608,13 +3618,27 @@ pub(crate) fn play_validate_pay(
     round: u8,
     extra_food: u32,
 ) -> Result<(), String> {
+    play_validate_pay_with_plan(set, hand, player, id, kind, round, extra_food, None)
+}
+
+pub(crate) fn play_validate_pay_with_plan(
+    set: &CardSet,
+    hand: &mut [String],
+    player: &mut Player,
+    id: &str,
+    kind: CardKind,
+    round: u8,
+    extra_food: u32,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    let costs = payable_costs(card, player, extra_food)
-        .filter(|_| prerequisites_met(set, card, player, round))
-        .ok_or("cannot pay card costs or prerequisites are unmet")?;
+    if !prerequisites_met(set, card, player, round) {
+        return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    let costs = payable_costs_with_plan(card, player, extra_food, plan)?;
     for (good, amount) in costs {
         player.supply.pay(good, amount)?;
     }
