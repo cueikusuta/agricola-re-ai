@@ -465,6 +465,47 @@ pub fn dispatch_play_with_accumulations(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
 ) -> Result<(), String> {
+    dispatch_play_with_accumulations_and_space(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_play_with_accumulations_and_space(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+    played_on_space: Option<Space>,
+) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
@@ -499,7 +540,7 @@ pub fn dispatch_play_with_accumulations(
     };
 
     let trigger = PhaseTriggerData {
-        space: None,
+        space: played_on_space,
         improvement: None,
         baked: false,
         previous_player: None,

@@ -9,7 +9,7 @@
         "wood": 4
       },
       "action": {
-        "trigger": "end_of_turn",
+        "trigger": "on_turn_end",
         "action_taken": "farm_expansion",
         "wood_paid": 4
       },
@@ -17,7 +17,7 @@
         "wood_refunded": 2,
         "wood_final": 2
       },
-      "notes": "Farm expansion paid 4 wood -> refund 2 wood (1 per 2 paid)"
+      "notes": "Farm expansion paid 4 wood (e.g. 2 stables) -> at end of turn refund 2 wood (floor(4/2))."
     },
     {
       "id": "D074-improvement-build-refund",
@@ -26,7 +26,7 @@
         "wood": 3
       },
       "action": {
-        "trigger": "end_of_turn",
+        "trigger": "on_turn_end",
         "action_taken": "build_improvement",
         "wood_paid": 3
       },
@@ -34,7 +34,7 @@
         "wood_refunded": 1,
         "wood_final": 1
       },
-      "notes": "Improvement paid 3 wood -> refund 1 wood (floor(3/2))"
+      "notes": "Improvement paid 3 wood -> at end of turn refund 1 wood (floor(3/2))."
     },
     {
       "id": "D074-odd-wood-no-refund",
@@ -43,15 +43,32 @@
         "wood": 1
       },
       "action": {
-        "trigger": "end_of_turn",
-        "action_taken": "farm_expansion",
+        "trigger": "on_turn_end",
+        "action_taken": "build_improvement",
         "wood_paid": 1
       },
       "expected": {
         "wood_refunded": 0,
         "wood_final": 0
       },
-      "notes": "Paid 1 wood -> no refund (floor(1/2) = 0)"
+      "notes": "Paid 1 wood -> no refund (floor(1/2) = 0)."
+    },
+    {
+      "id": "D074-no-upfront-discount",
+      "scope": "legal_play",
+      "setup": {
+        "wood": 4,
+        "reed": 2,
+        "house": "wood"
+      },
+      "action": {
+        "space": "farm_expansion",
+        "build_room": 1
+      },
+      "expected": {
+        "action_allowed": false
+      },
+      "notes": "D074 is an end-of-turn refund, not an upfront cost discount; 4 wood is insufficient to build a 5-wood wooden room."
     }
   ]
 }
