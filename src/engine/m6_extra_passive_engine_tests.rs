@@ -10,7 +10,7 @@ fn b010_enables_family_growth_without_physical_room() {
     let mut p = Player::new(0, 0);
     p.supply.wood = 3;
     p.supply.food = 3;
-    assert!(grow(&mut p.clone(), true).is_err());
+    assert!(grow(&mut p.clone(), true, 1).is_err());
     play(
         &set,
         &mut vec!["B010".into()],
@@ -21,7 +21,7 @@ fn b010_enables_family_growth_without_physical_room() {
         0,
     )
     .unwrap();
-    grow(&mut p, true).unwrap();
+    grow(&mut p, true, 1).unwrap();
     assert_eq!(p.family, 3);
     assert_eq!(p.rooms(), 2);
 }
