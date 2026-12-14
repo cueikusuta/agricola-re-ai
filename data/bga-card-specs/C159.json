@@ -106,7 +106,7 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "V02 / expression: accumulation food count reference (custom food_on(space), or the 2026-12-04追補 proposal accumulation_space_count_compare / diff_accumulation) is unregistered vocabulary — 保留 until adopted",
-      "Needed: human adoption of the 2026-12-04追補 accumulation vocabulary (or an equivalent), then this amount can be re-encoded with registered ops"
+      "BGA台帳の小劇場と漁の食料差を計算する式が未登録。2026-12-04追補の food_on は未採用で、獲得量を評価できない。"
     ],
     "test_case_ids": [
       "C159-normal"

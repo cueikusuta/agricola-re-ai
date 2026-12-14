@@ -81,7 +81,7 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "V02: cross-player stock comparison predicate (「他の全てのプレイヤーより多ければ」x building-material kinds >= 2) is unregistered vocabulary — the condition is carried as raw_text until the 2026-12-04追補 proposals are adopted",
-      "Needed: human confirmation of the AI-observation treatment (the engine may judge from hidden stocks; the observable is only the food gain — same as the physical card)"
+      "BGA台帳の全員との資材比較を実行する述語と、比較元の非公開情報を漏らさず食料獲得を観測する契約が未整備。"
     ],
     "test_case_ids": [
       "C157-normal"
