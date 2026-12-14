@@ -21,14 +21,55 @@ fn make_card(id: &str, effects: Vec<CardEffect>) -> CardDefinition {
     }
 }
 
-fn game_with_cards(seed: u64, players: usize, defs: Vec<CardDefinition>) -> Game {
+fn game_with_cards(seed: u64, players: usize, mut defs: Vec<CardDefinition>) -> Game {
+    let mut hands: Vec<Vec<String>> = vec![Vec::new(); players];
+    let mut pad_idx = 0usize;
+    for hand in &mut hands {
+        for _ in 0..7 {
+            let id = format!("PAD_OCC_{pad_idx}");
+            pad_idx += 1;
+            defs.push(CardDefinition {
+                id: id.clone(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+                use_limit: None,
+            });
+            hand.push(id);
+        }
+        for _ in 0..7 {
+            let id = format!("PAD_MIN_{pad_idx}");
+            pad_idx += 1;
+            defs.push(make_card(&id, vec![]));
+            hand.push(id);
+        }
+    }
     let card_set = CardSet { definitions: defs };
     let config = Config {
         players,
         seed,
         additional_action_space_enabled: false,
     };
-    Game::with_cards(config, card_set).expect("create game with custom card set")
+    Game::with_cards_and_hands_with_start_player(config, card_set, hands, 0)
+        .expect("create game with custom card set")
+}
+
+fn give_played_card(game: &mut Game, player: usize, card_id: &str) {
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != card_id);
+    }
+    game.cards.undealt.retain(|id| id != card_id);
+    if !game.public.players[player]
+        .played_cards
+        .iter()
+        .any(|id| id == card_id)
+    {
+        game.public.players[player]
+            .played_cards
+            .push(card_id.to_owned());
+    }
 }
 
 fn c139_style_card() -> CardDefinition {
@@ -162,9 +203,7 @@ fn v10_action_window_rejects_non_active_player() {
     let mut game = game_with_cards(1, 2, vec![c139_style_card()]);
     let active = game.public.active_player;
     let other = 1 - active;
-    game.public.players[other]
-        .played_cards
-        .push("V10_C139".into());
+    give_played_card(&mut game, other, "V10_C139");
     game.public.players[other].supply.reed = 3;
 
     assert_eq!(
@@ -193,7 +232,7 @@ fn v10_action_window_rejects_non_active_player() {
 fn v10_single_and_batch_exchange_c139_pattern() {
     let mut game = game_with_cards(2, 2, vec![c139_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_C139".into());
+    give_played_card(&mut game, p, "V10_C139");
     game.public.players[p].supply.reed = 3;
     let start_food = game.public.players[p].supply.food;
 
@@ -240,7 +279,7 @@ fn v10_single_and_batch_exchange_c139_pattern() {
 fn v10_once_per_round_frequency_d122_pattern() {
     let mut game = game_with_cards(3, 2, vec![d122_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_D122".into());
+    give_played_card(&mut game, p, "V10_D122");
     game.public.players[p].supply.food = 5;
 
     let action = FreeAction::CardAnytime {
@@ -269,7 +308,7 @@ fn v10_once_per_round_frequency_d122_pattern() {
 fn v10_multi_rate_mix_d162_pattern() {
     let mut game = game_with_cards(4, 2, vec![d162_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_D162".into());
+    give_played_card(&mut game, p, "V10_D162");
     game.public.players[p].supply.clay = 5;
 
     // Duplicate rate index rejected.
@@ -302,7 +341,7 @@ fn v10_multi_rate_mix_d162_pattern() {
 fn v10_future_round_space_placement_b069_pattern_and_r13_r14_caps() {
     let mut game = game_with_cards(5, 2, vec![b069_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_B069".into());
+    give_played_card(&mut game, p, "V10_B069");
     game.public.players[p].supply.clay = 4;
     game.public.players[p].supply.food = 4;
     game.public.round = 13;
@@ -332,7 +371,7 @@ fn v10_future_round_space_placement_b069_pattern_and_r13_r14_caps() {
 fn v10_deposit_and_free_major_improvement_e027_pattern() {
     let mut game = game_with_cards(6, 2, vec![e027_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_E027".into());
+    give_played_card(&mut game, p, "V10_E027");
     game.public.players[p].supply.food = 8;
 
     let deposit = FreeAction::CardAnytime {
@@ -376,7 +415,7 @@ fn v10_deposit_and_free_major_improvement_e027_pattern() {
 fn v10_anytime_renovate_to_stone_d013_pattern() {
     let mut game = game_with_cards(7, 2, vec![d013_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_D013".into());
+    give_played_card(&mut game, p, "V10_D013");
     game.public.players[p].supply.reed = 1;
     game.public.players[p].supply.stone = 1; // needs 2 for 2 rooms
 
@@ -402,7 +441,7 @@ fn v10_anytime_renovate_to_stone_d013_pattern() {
 fn v10_per_turn_cap_enforced_and_resets_on_new_round() {
     let mut game = game_with_cards(8, 2, vec![c139_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_C139".into());
+    give_played_card(&mut game, p, "V10_C139");
     game.public.players[p].supply.reed = u32::from(MAX_FREE_ACTIONS_PER_TURN) + 5;
 
     let action = FreeAction::CardAnytime {
@@ -427,8 +466,8 @@ fn v10_legal_anytime_actions_is_observation_independent() {
     let mut game = game_with_cards(9, 2, vec![c139_style_card(), d162_style_card()]);
     let p = game.public.active_player;
     let other = 1 - p;
-    game.public.players[p].played_cards.push("V10_C139".into());
-    game.public.players[p].played_cards.push("V10_D162".into());
+    give_played_card(&mut game, p, "V10_C139");
+    give_played_card(&mut game, p, "V10_D162");
     game.public.players[p].supply.reed = 2;
     game.public.players[p].supply.clay = 3;
 
@@ -446,8 +485,8 @@ fn v10_legal_anytime_actions_is_observation_independent() {
 fn v10_save_load_preserves_state_hash_and_integrity_hash() {
     let mut game = game_with_cards(10, 2, vec![c139_style_card(), e027_style_card()]);
     let p = game.public.active_player;
-    game.public.players[p].played_cards.push("V10_C139".into());
-    game.public.players[p].played_cards.push("V10_E027".into());
+    give_played_card(&mut game, p, "V10_C139");
+    give_played_card(&mut game, p, "V10_E027");
     game.public.players[p].supply.reed = 2;
     game.public.players[p].supply.food = 6;
 
