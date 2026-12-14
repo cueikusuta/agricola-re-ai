@@ -2230,6 +2230,7 @@ CARDS = {
                                        threshold=4, amount=1)]),
         ],
         "notes": "Gain 1 of each building resource already held 4 or more of; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("E006-normal", {"wood": 4, "clay": 3, "reed": 5, "stone": 0},
                  {"play": "E006"}, {"wood_delta": 1, "clay_delta": 0,
@@ -2369,6 +2370,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "When a Minor Improvement action is granted, may build a major improvement instead.",
+        "implementation_status": "implemented",
         "tests": [
             case("E024-normal", {"hand": ["clay_oven"]}, {"use_space": "minor_improvement"},
                  {"can_build_any_major": True}),
@@ -2454,6 +2456,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 1 point for each of the 5 farmyard columns that contains at least one room.",
+        "implementation_status": "implemented",
         "tests": [
             case("E032-normal", {"columns_with_room": 3}, {"end_scoring": True},
                  {"points_delta": 3}),
@@ -2497,6 +2500,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2 bonus points if every farmyard space is used.",
+        "implementation_status": "implemented",
         "tests": [
             case("E034-normal", {"unused_farmyard_spaces": 0}, {"end_scoring": True},
                  {"points_delta": 2}),
@@ -2512,6 +2516,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2/3/5 bonus points for exactly 4/3/2 family members.",
+        "implementation_status": "implemented",
         "tests": [
             case("E035-four", {"family": 4}, {"end_scoring": True}, {"points_delta": 2}),
             case("E035-two", {"family": 2}, {"end_scoring": True}, {"points_delta": 5}),
@@ -3068,26 +3073,31 @@ CARDS = {
             "C018": {
                 "post": "played_area",
                 "effects": [
-                    effect("passive",
-                           [special("discard_field_goods_plow_one", requires_cultivated_fields=3, fields_to_clear=1, plow_amount=1)],
+                    effect("anytime",
+                           [special("discard_field_goods_plow_one", requires_cultivated_fields=3, fields_to_clear=1, plow_amount=1,
+                                    window="anytime", frequency="unlimited", source_is_cultivated_field=True,
+                                    plowed_field_any_empty_farmyard_space=True)],
                            cond=[cond("cultivated_fields_at_least", n=3)],
-                           optional=True, freq="every_use", dur="permanent", snap="live_state",
-                           notes="At any time (wiki: いつでも) with at least 3 cultivated fields: discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition.")
+                           optional=True, freq="every_use", dur="permanent", snap="live_state", decision="owner",
+                           notes="At any time while no PendingDecision is open (V10 anytime free action): with at least 3 cultivated fields, discard every good on one of those cultivated fields and plow 1 field.")
                 ],
-                "notes": "Cost: 2 wood. Passive effect (wiki: いつでも - any time): with 3+ cultivated fields, discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition. Verified via BGA Wiki (wiki_literature - complex card with anytime trigger). Source: https://agricola.cloudfree.jp/?p=3071 (ja, 2026-11-16). 条件なし。コスト：2木。効果：いつでも、栽培中の畑が3つ以上あれば、そのうちの1つの畑の品物を全て捨てて、畑1を耕せる。プレイエリアに残る。",
+                "notes": "Cost: 2 wood. Printed points: 0. Any-time free action: with 3+ cultivated fields, discard all goods on one field and plow 1 field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3, Issue #714).",
                 "tests": [
-                    case("C018-normal", {"cultivated_fields": 3, "field_goods": [{"field": 0, "good": "grain", "amount": 2}], "empty_spaces": 1}, {"discard_field": 0, "plow": 1},
-                         {"fields_plowed": 1, "grain_removed": 2}),
-                    case("C018-boundary", {"cultivated_fields": 2}, {"discard_field": 0, "plow": 1},
+                    case("C018-normal", {"card_played": True, "cultivated_fields": 3, "field_goods": [{"field": 0, "good": "grain", "amount": 2}], "empty_spaces": 1},
+                         {"free_action": "card_effect", "card_id": "C018", "discard_field": 0, "plow": 1},
+                         {"fields_plowed": 1, "grain_removed": 2},
+                         notes="With 3 cultivated fields, discard all goods on field 0 and plow 1 field."),
+                    case("C018-boundary", {"card_played": True, "cultivated_fields": 2},
+                         {"free_action": "card_effect", "card_id": "C018", "discard_field": 0, "plow": 1},
                          {"effect_allowed": False},
-                         notes="With fewer than 3 cultivated fields the effect may not be used."),
-                    case("C018-timing-pending", {"window": "between_worker_placements"}, {"use_anytime_effect": True},
-                         {"review_status": "needs_resolution", "automatic_effect_execution_allowed": False},
-                         notes="Block execution until the anytime free-action API is specified."),
+                         notes="With fewer than 3 cultivated fields the effect is rejected."),
                 ],
                 "status": "needs_resolution",
+                "implementation_status": "not_started",
                 "unresolved": [
-                    "effects[0].trigger: 'anytime' (いつでも) trigger not in vocabulary; free-action API for hand-boundary, consecutive execution, cancellation, replay hash undefined"
+                    "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714)",
+                    "engine: execute_card_free_action is not atomic when the effect is called directly (PR #681 review P2-6)",
+                    "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)",
                 ],
             },
             "C020": {
@@ -3139,34 +3149,56 @@ CARDS = {
                 ],
             },
             "C056": {
+                "checked_on": "2026-12-14",
+                "extra_references": [
+                    {
+                        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                        "language": "en",
+                        "checked_on": "2026-12-14",
+                        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms 1 food per new stable (3 food instead for last stable) and 1 clay instead of 2 wood for 1 stable per build",
+                    },
+                    {
+                        "url": "https://ms.boardgamearena.com/forum/viewtopic.php?t=27818",
+                        "language": "en",
+                        "checked_on": "2026-12-14",
+                        "note": "BGA forum corroborating card text ('1 clay instead of 2 wood') and interaction with Groom (B089)",
+                    },
+                    {
+                        "url": "https://forum.boardgamearena.com/viewtopic.php?t=50603",
+                        "language": "en",
+                        "checked_on": "2026-12-14",
+                        "note": "BGA forum user report (unconfirmed by developer) noting BGA triggers 3 food only on the 4th stable even if 1 stable was returned via C054 Market Stall",
+                    },
+                ],
                 "post": "played_area",
                 "effects": [
                     effect("after_stable_built",
                            [gain("food", 1)],
                            optional=False, freq="every_use", dur="permanent", snap="after_event",
-                           notes="For each newly built stable gain 1 food; for the last one gain 3 food instead (provisional: encoded as +1 per build with the final-build bonus left to the predicate flagged in unresolved)."),
+                           notes="For each newly built stable gain 1 food; for your last one gain 3 food instead (provisional: encoded as +1 per build with the final-build 3-food replacement left to the V02 predicate flagged in unresolved)."),
                     effect("passive",
                            [special("build_stable_alternate_cost", pay_good="clay", pay_amount=1, once_per_build=True)],
                            optional=False, freq="always", dur="permanent", snap="live_state", order=1,
-                           notes="Each time you build stables you may build exactly 1 of them for 1 clay instead of 1 wood.")
+                           notes="Each time you build stables you may build exactly 1 of them for 1 clay instead of 2 wood.")
                 ],
-                "notes": "Cost: 1 wood. Printed points: 0. Effect 1: each time you build a stable, gain 1 food; if it's the last stable (no farmyard space remains for another / last in game), gain 3 food instead. 'Last stable' predicate not in vocabulary; threshold table on stable count used as provisional encoding. Effect 2: each time you build stables, you may build exactly 1 stable for 1 clay instead of wood. Per-build alternative payment not in established discount vocabulary; modeled as build_stable_alternate_cost. Verified via BGA Wiki (wiki_literature - complex card with last-stable detection and per-build alternate cost). Source: https://agricola.cloudfree.jp/?p=3033 (ja, 2026-11-16). 条件なし。コスト：1木。勝利点：0。効果：新たに厩1を建設するたび、食料1を得る。それが最後の厩なら代わりに食料3を得る。厩を建設するたび、ちょうど厩1を木材の代わりに粘土1で建設できる。プレイエリアに残る。",
+                "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=3033 / BGA Forum t=27818）: コスト木1・印刷点0・前提なし。厩を新規建設するたび食料1（最後の厩なら代わりに食料3）、また厩建設アクションごとにちょうど1棟まで木材2の代わりにレンガ1で建設できる（旧spec/testの木材1誤記を修正）。残課題は V02（stable_ordinal_built / is_last_stable 述語および C054 露店併用時の「最後の厩」判定：4棟目固定か残サプライ0か、BGAフォーラム t=50603 は開発者未確認）と V04（build_stable_alternate_cost のエンジン支払選択配線）。",
                 "tests": [
                     case("C056-normal", {"food": 0, "stables": 1}, {"build_stables": 1},
                          {"food_delta": 1, "stables_delta": 1}),
-                    case("C056-clay-build", {"clay": 1, "wood": 0, "stables": 0}, {"build_stables": 1, "pay": "clay"},
-                         {"stables_delta": 1, "clay_delta": -1}),
-                    case("C056-clay-limited", {"clay": 3, "wood": 3, "stables": 0}, {"build_stables": 2, "pay": "clay"},
-                         {"stables_delta": 2, "clay_delta": -1, "wood_delta": -1},
-                         notes="Exactly 1 stable per build action may use the clay alternative."),
-                    case("C056-timing-pending", {"stables": 4, "farmyard_space_left": 0}, {"build_stables": 1},
+                    case("C056-clay-build", {"clay": 1, "wood": 0, "stables": 0, "food": 0}, {"build_stables": 1, "pay": "clay"},
+                         {"stables_delta": 1, "clay_delta": -1, "food_delta": 1},
+                         notes="Building 1 stable using 1 clay instead of 2 wood also grants 1 food."),
+                    case("C056-clay-limited", {"clay": 3, "wood": 3, "stables": 0, "food": 0}, {"build_stables": 2, "pay": "clay"},
+                         {"stables_delta": 2, "clay_delta": -1, "wood_delta": -2, "food_delta": 2},
+                         notes="Exactly 1 stable per build action may use 1 clay instead of 2 wood; the second stable still costs 2 wood."),
+                    case("C056-timing-pending", {"stables": 3, "stables_in_supply": 1}, {"build_stables": 1},
                          {"review_status": "needs_resolution"},
-                         notes="Fail-closed: 'last stable' cannot be detected with the established predicates."),
+                         notes="Fail-closed: building the 4th/last stable should grant 3 food instead of 1, but stable_ordinal_built/is_last_stable predicate and C054 supply-return edge case remain unresolved."),
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "effects[0].params: 'last stable' detection (no farmyard space remains / last in game) not in vocabulary",
-                    "effects[1].params.kind: 'build_stable_alternate_cost' per-build alternative payment not in established vocabulary"
+                    "effects[0] (V02 remaining): stable_ordinal_built / is_last_stable predicate is not yet in active vocabulary/engine, and C054 Market Stall edge case (4th stable on farmyard vs 0 left in supply; BGA forum t=50603 unconfirmed by dev) remains open",
+                    "effects[1] (V04 remaining): build_stable_alternate_cost (1 clay instead of 2 wood, once per build) engine payment-choice wiring is pending"
                 ],
             },
             "C057": {
@@ -3175,30 +3207,34 @@ CARDS = {
                     effect("on_play",
                            [exchange(give=[{"good": "food", "amount": 3}],
                                      receive=[{"good": "vegetable", "amount": 1}])],
-                           optional=True, freq="once_per_play", dur="instant",
-                           notes="When you play this card you may immediately buy exactly 1 vegetable for 3 food."),
-                    effect("passive",
+                           optional=True, freq="once_per_play", dur="instant", decision="owner",
+                           notes="On play: may immediately buy 1 vegetable for 3 food."),
+                    effect("anytime",
                            [exchange(give=[{"good": "vegetable", "amount": 1}],
-                                     receive=[{"good": "food", "amount": 4}])],
+                                     receive=[{"good": "food", "amount": 4}],
+                                     take_top_of_stack=True, window="anytime",
+                                     frequency="unlimited")],
                            cond=[cond("field_vegetable_stacked", min_stack=2)],
-                           optional=True, freq="every_use", dur="permanent", snap="after_event", order=1,
-                           notes="At any time (wiki: いつでも), discard the top vegetable of a stack of 2+ vegetables in a field to gain 4 food. Trigger 'anytime' not in vocabulary; modeled as passive with field_vegetable_stacked condition.")
+                           optional=True, freq="every_use", dur="permanent", snap="live_state", order=1,
+                           decision="owner",
+                           notes="At any time while no PendingDecision is open (V10 anytime free action): discard the top vegetable of a field stack of 2+ vegetables to gain 4 food.")
                 ],
-                "notes": "Cost: free. Printed points: 0. Effect 1 (on play): immediately buy exactly 1 vegetable for 3 food. Effect 2 (passive, wiki: いつでも): discard top vegetable of a field stack of 2+ vegetables for 4 food. Trigger 'anytime' not in vocabulary; modeled as passive with field_vegetable_stacked condition. Verified via BGA Wiki (wiki_literature - complex card with anytime trigger). Source: https://agricola.cloudfree.jp/?p=3032 (ja, 2026-11-16). 条件なし。コスト：なし。勝利点：0。効果：このカードを出したとき、すぐにちょうど野菜1を食料3で購入できる。いつでも畑にある2つ以上重なっている野菜の一番上の野菜を捨てて食料4を得る。プレイエリアに残る。",
+                "notes": "Cost: free. Printed points: 0. Effect 1 (on play): optionally buy 1 vegetable for 3 food. Effect 2 (any-time free action): discard the top vegetable of a field stack of 2+ vegetables for 4 food. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3032). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-2, Issue #714).",
                 "tests": [
                     case("C057-buy", {"food": 3, "vegetable": 0}, {"play": "C057", "buy": True},
                          {"food_delta": -3, "vegetable_delta": 1}),
                     case("C057-decline-buy", {"food": 3, "vegetable": 0}, {"play": "C057", "buy": False},
                          {"food_delta": 0, "vegetable_delta": 0}),
-                    case("C057-cook", {"stacked_vegetables": 2, "food": 0}, {"use_card": True},
-                         {"food_delta": 4, "stacked_vegetables": 1}),
-                    case("C057-timing-pending", {"stacked_vegetables": 2}, {"use_card": True},
-                         {"review_status": "needs_resolution"},
-                         notes="Fail-closed: いつでも cannot run under the established trigger vocabulary."),
+                    case("C057-cook", {"stacked_vegetables": 2, "food": 0},
+                         {"free_action": "card_effect", "card_id": "C057", "op": "convert_top_vegetable"},
+                         {"food_delta": 4, "stacked_vegetables": 1},
+                         notes="Any-time free action: discard the top vegetable of a stack of 2+ for 4 food."),
                 ],
                 "status": "needs_resolution",
+                "implementation_status": "not_started",
                 "unresolved": [
-                    "effects[1].trigger: 'anytime' (いつでも) trigger not in vocabulary; free-action API for hand-boundary, consecutive execution, cancellation, replay hash undefined"
+                    "timing: the on-play vegetable purchase and the any-time food conversion cannot be chained inside one play resolution (the free action is closed while a PendingDecision is open) and the any-time action during the harvest is not expressible (PR #681 review P1-3, Issue #714)",
+                    "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)",
                 ],
             },
             "A004": {
@@ -5158,12 +5194,8 @@ update_cost_spec(
 )
 
 
-# C056's committed spec was re-reviewed on main after the V04 analysis; keep that
-# review block (richer effect gaps) instead of reverting it to the older text.
-CARDS["C056"]["unresolved"] = ["effects (V02 remaining)"]
-CARDS["C056"]["notes"] = (
-    "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02."
-)
+# C056's committed spec was re-reviewed in Batch C3-1 (2026-12-14); its review
+# block is authored directly in CARDS["C056"] above.
 
 
 def build_spec(row: dict) -> dict:
