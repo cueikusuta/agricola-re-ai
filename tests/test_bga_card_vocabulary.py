@@ -84,6 +84,7 @@ GOOD_POSITIONS = GOODS | ANIMALS | {
     "points",
     "same_animal_as_space",
     "same_resource_taken",
+    "same_good_as_taken",
 }
 ANIMAL_POSITIONS = ANIMALS | {"any_one_type"}
 # E130 「子供がほしい」 still has no agreed engine space id (F-17/G-06).
