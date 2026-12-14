@@ -700,6 +700,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B165 獲物調達人 (Game Provider): occupation, no cost, 0 printed
+        // points, 4 players only (148-168 rule -> MinimumPlayers(4)).
+        // Immediately before each harvest: discard 1/3/4 grain from separate
+        // standing grain fields (1 grain per field) to gain 1/2/3 wild boars.
+        // Executed plan-driven via `FeedingPlan::b165_grain_fields`.
+        CardDefinition {
+            use_limit: None,
+            id: "B165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeHarvestDiscardFieldGrainForBoars {
+                    tiers: vec![(1, 1), (3, 2), (4, 3)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -889,27 +910,6 @@ pub fn verified_b_onplay_simple_cards_extended() -> Vec<CardDefinition> {
             ],
             // post_play is left at PlayedArea: this card prints no pass-left
             // effect yet (implementation_status = in_progress).
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B165 獲物調達人 (Game Provider): occupation, no cost, 0 printed
-        // points, 4 players only (148-168 rule -> MinimumPlayers(4)).
-        // Immediately before each harvest: discard 1/3/4 grain from separate
-        // standing grain fields (1 grain per field) to gain 1/2/3 wild boars.
-        // Executed plan-driven via `FeedingPlan::b165_grain_fields`.
-        CardDefinition {
-            use_limit: None,
-            id: "B165".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::BeforeHarvestDiscardFieldGrainForBoars {
-                    tiers: vec![(1, 1), (3, 2), (4, 3)],
-                },
-            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]);
