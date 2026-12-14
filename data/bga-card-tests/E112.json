@@ -13,39 +13,44 @@
       },
       "action": {
         "trigger": "harvest_field_phase",
-        "field_index": 0
+        "selected_field_indices": [0]
       },
       "expected": {
         "gains": {
           "grain": 1
         },
-        "field_grain_unchanged": true
+        "grain_fields_after": [
+          { "grain": 2 }
+        ]
       },
-      "notes": "Harvest grain field -> take 1 grain from supply, field keeps its grain."
+      "notes": "Selecting a grain field leaves all grain on the field and takes 1 grain from the general supply instead."
     },
     {
-      "id": "E112-field-retains-grain",
+      "id": "E112-multi-field-partial-choice",
       "scope": "effect_only",
       "setup": {
         "this_card": "in_play",
         "grain_fields": [
-          { "grain": 3 }
+          { "grain": 3 },
+          { "grain": 1 },
+          { "grain": 2 }
         ]
       },
       "action": {
         "trigger": "harvest_field_phase",
-        "field_index": 0,
-        "use_ability": true
+        "selected_field_indices": [0, 2]
       },
       "expected": {
         "gains": {
-          "grain": 1
-        },
-        "field_after": {
           "grain": 3
-        }
+        },
+        "grain_fields_after": [
+          { "grain": 3 },
+          { "grain": 0 },
+          { "grain": 2 }
+        ]
       },
-      "notes": "Field retains all grain when ability is used; only 1 grain taken from supply."
+      "notes": "Per-field choice: fields 0 and 2 retain their grain (2 grain from supply), while field 1 harvests normally (1 grain removed, becoming empty)."
     },
     {
       "id": "E112-not-triggered-on-vegetable-field",
@@ -58,15 +63,18 @@
       },
       "action": {
         "trigger": "harvest_field_phase",
-        "field_index": 0
+        "selected_field_indices": []
       },
       "expected": {
         "gains": {
-          "vegetable": 2
+          "vegetable": 1
         },
+        "vegetable_fields_after": [
+          { "vegetable": 1 }
+        ],
         "ability_not_triggered": true
       },
-      "notes": "Ability only triggers on grain fields, not vegetable fields."
+      "notes": "Ability only applies to grain fields; vegetable fields harvest 1 vegetable normally, leaving 1 on the field."
     }
   ]
 }
