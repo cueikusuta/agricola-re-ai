@@ -3668,7 +3668,7 @@ pub fn play(
     play_validate_pay(set, hand, player, id, kind, round, extra_food)?;
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
-    apply_on_play_effects(set, player, id)?;
+    apply_on_play_effects_with_round(set, player, id, round)?;
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
     update_card_points_on_play(player, card.points)
@@ -3700,10 +3700,77 @@ pub(crate) fn play_validate_pay(
 
 /// Apply on-play (Before phase) effects for a card that has been moved to played.
 /// Called by the event dispatcher after the card is in the played zone.
+/// This version assumes round 1 for backward compatibility with tests.
+/// Prefer `apply_on_play_effects_with_round` when the round is known.
 pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Result<(), String> {
+    apply_on_play_effects_inner(set, player, id, 1)
+}
+
+/// Apply on-play (Before phase) effects with an explicit round number.
+/// This is the preferred API for production code and new tests.
+pub fn apply_on_play_effects_with_round(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    round: u8,
+) -> Result<(), String> {
+    apply_on_play_effects_inner(set, player, id, round)
+}
+
+fn apply_on_play_effects_inner(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    round: u8,
+) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     for effect in &card.effects {
         match effect {
+            CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets,
+                payloads,
+                action,
+                from_supply,
+            } => {
+                // Handle round-space placement (A019/B020/C074/C077/C078/C079/C118 etc.)
+                if payloads.is_empty() {
+                    continue;
+                }
+                if action.is_none() && *from_supply {
+                    return Err("stock-funded round-space placement requires an action".into());
+                }
+                if matches!(
+                    targets,
+                    RoundSpaceTargets::ChooseOffsets { .. }
+                        | RoundSpaceTargets::ChooseConsecutive { .. }
+                        | RoundSpaceTargets::ChooseFutureOdd { .. }
+                ) {
+                    return Err(
+                        "round-space placement requires an explicit play-time selection".into(),
+                    );
+                }
+                let rounds = targets.resolve(round, player);
+                for (index, target_round) in rounds.into_iter().enumerate() {
+                    let Some(target_round) = target_round else {
+                        continue;
+                    };
+                    let payload = if payloads.len() == 1 {
+                        payloads[0]
+                    } else {
+                        match payloads.get(index) {
+                            Some(payload) => *payload,
+                            None => continue,
+                        }
+                    };
+                    if action.is_some() {
+                        // Action-bearing placements are not supported in this projection path.
+                        // They are handled by the dispatcher. Skip silently.
+                        continue;
+                    } else {
+                        player.schedule_round_space_delivery(target_round, id, payload);
+                    }
+                }
+            }
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
             }

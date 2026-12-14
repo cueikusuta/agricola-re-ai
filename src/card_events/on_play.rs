@@ -551,7 +551,12 @@ pub fn handle_moonshine(
         // card's own Before-phase effects and points.
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
             .map_err(|e| e.to_string())?;
-        crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+        crate::cards::apply_on_play_effects_with_round(
+            ctx.card_set,
+            ctx.player,
+            &chosen,
+            ctx.round,
+        )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
         }
