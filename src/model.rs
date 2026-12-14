@@ -509,6 +509,15 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active multi-room / house-material room-construction cost rules (Issue #834).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_construction_cost_rules: Vec<crate::room_renovation_events::RoomConstructionCostRule>,
+    /// Active post-room-construction and post-renovation trigger rules supporting actor and
+    /// cross-player dispatch (Issue #834). Excluded from `PlayerHashMaterialV5` and skipped
+    /// when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_renovation_triggers: Vec<crate::room_renovation_events::RoomRenovationTriggerRule>,
     /// Active `before_pay_occupation_cost` food-gain rules (e.g. D049 Bookshelf, D152 Patron).
     /// Skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -713,6 +722,8 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            room_construction_cost_rules: Vec::new(),
+            room_renovation_triggers: Vec::new(),
             before_pay_occupation_rules: Vec::new(),
             board_space_occ_payment_rules: Vec::new(),
             space_scoped_discounts: Vec::new(),

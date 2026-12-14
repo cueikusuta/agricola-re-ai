@@ -3111,6 +3111,9 @@ impl Game {
                                             | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                                 ..
                                             }
+                                            | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                                ..
+                                            }
                                     )
                                 })
                                 .count();
@@ -3184,21 +3187,38 @@ impl Game {
                         // OnPlayChoiceGain option list), applied after the
                         // dispatcher's Before scan.
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                        let choice_options: Vec<crate::cards::ChoiceGainOption> = card
-                            .effects
-                            .iter()
-                            .find_map(|e| match e {
+                        let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                            card.effects.iter().find_map(|e| match e {
                                 crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                                     Some(options.clone())
                                 }
                                 _ => None,
-                            })
-                            .unwrap_or_default();
-                        if choice_options.is_empty() {
+                            });
+                        let return_stables_spec: Option<(u32, Good, u32)> =
+                            card.effects.iter().find_map(|e| match e {
+                                crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                    max_stables,
+                                    good,
+                                    amount_per_stable,
+                                } => Some((*max_stables, *good, *amount_per_stable)),
+                                _ => None,
+                            });
+                        if let Some(ref options) = choice_options {
+                            if options.is_empty() {
+                                return Err("card does not offer an on-play choice".into());
+                            }
+                            if *option >= options.len() {
+                                return Err("on-play choice index out of range".into());
+                            }
+                        } else if let Some((max_stables, _, _)) = return_stables_spec {
+                            if *option > max_stables as usize {
+                                return Err("on-play choice index out of range".into());
+                            }
+                            if *option > self.public.players[id].occupied_stables() {
+                                return Err("not enough stables on farm to return".into());
+                            }
+                        } else {
                             return Err("card does not offer an on-play choice".into());
-                        }
-                        if *option >= choice_options.len() {
-                            return Err("on-play choice index out of range".into());
                         }
                         crate::cards::play_validate_pay(
                             &self.card_set,
@@ -3252,11 +3272,23 @@ impl Game {
                             )
                             .map_err(|e| e.to_string())?;
                         }
-                        crate::cards::apply_choice_gain(
-                            &mut self.public.players[id],
-                            &choice_options,
-                            *option,
-                        )?;
+                        if let Some(ref options) = choice_options {
+                            crate::cards::apply_choice_gain(
+                                &mut self.public.players[id],
+                                options,
+                                *option,
+                            )?;
+                        } else if let Some((max_stables, good, amount_per_stable)) =
+                            return_stables_spec
+                        {
+                            crate::cards::apply_return_stables_for_good(
+                                &mut self.public.players[id],
+                                max_stables,
+                                good,
+                                amount_per_stable,
+                                *option,
+                            )?;
+                        }
                     }
                     Detail::Buy {
                         improvement,
@@ -3665,19 +3697,22 @@ impl Game {
                     // (C007 刈り鋏) must be played through PlayMinorChoice so
                     // the chosen option is action data, never auto-resolved.
                     if let Some(card) = self.card_set.definition(card_id) {
-                        let choice_effects = card
-                            .effects
-                            .iter()
-                            .filter(|e| {
-                                matches!(
+                        let choice_effects =
+                            card.effects
+                                .iter()
+                                .filter(|e| {
+                                    matches!(
                                     e,
                                     crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                         | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                             ..
                                         }
+                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                            ..
+                                        }
                                 )
-                            })
-                            .count();
+                                })
+                                .count();
                         if choice_effects > 0 {
                             return Err(
                                 "card requires a choice: use PlayMinorChoice with the chosen option"
@@ -3749,21 +3784,38 @@ impl Game {
                     // applied after the dispatcher's Before scan (which is a
                     // no-op for OnPlayChoiceGain).
                     let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                    let choice_options: Vec<crate::cards::ChoiceGainOption> = card
-                        .effects
-                        .iter()
-                        .find_map(|e| match e {
+                    let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                        card.effects.iter().find_map(|e| match e {
                             crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                                 Some(options.clone())
                             }
                             _ => None,
-                        })
-                        .unwrap_or_default();
-                    if choice_options.is_empty() {
+                        });
+                    let return_stables_spec: Option<(u32, Good, u32)> =
+                        card.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                max_stables,
+                                good,
+                                amount_per_stable,
+                            } => Some((*max_stables, *good, *amount_per_stable)),
+                            _ => None,
+                        });
+                    if let Some(ref options) = choice_options {
+                        if options.is_empty() {
+                            return Err("card does not offer an on-play choice".into());
+                        }
+                        if *option >= options.len() {
+                            return Err("on-play choice index out of range".into());
+                        }
+                    } else if let Some((max_stables, _, _)) = return_stables_spec {
+                        if *option > max_stables as usize {
+                            return Err("on-play choice index out of range".into());
+                        }
+                        if *option > self.public.players[id].occupied_stables() {
+                            return Err("not enough stables on farm to return".into());
+                        }
+                    } else {
                         return Err("card does not offer an on-play choice".into());
-                    }
-                    if *option >= choice_options.len() {
-                        return Err("on-play choice index out of range".into());
                     }
                     // Validate and pay costs
                     crate::cards::play_validate_pay(
@@ -3802,12 +3854,23 @@ impl Game {
                         false,
                         Some(space),
                     )?;
-                    // Apply the chosen on-play gain option (C007).
-                    crate::cards::apply_choice_gain(
-                        &mut self.public.players[id],
-                        &choice_options,
-                        *option,
-                    )?;
+                    // Apply the chosen on-play gain or stable-return option (C007/E076).
+                    if let Some(ref options) = choice_options {
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[id],
+                            options,
+                            *option,
+                        )?;
+                    } else if let Some((max_stables, good, amount_per_stable)) = return_stables_spec
+                    {
+                        crate::cards::apply_return_stables_for_good(
+                            &mut self.public.players[id],
+                            max_stables,
+                            good,
+                            amount_per_stable,
+                            *option,
+                        )?;
+                    }
                     // Post-play pass (C006/C007 `PostPlayPassLeft`).
                     {
                         let num_players = self.public.players.len();
