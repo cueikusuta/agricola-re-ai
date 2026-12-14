@@ -89,6 +89,12 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
+    /// the owner may buy 1 cattle for `max(0, 4 - pastures.len())` food.
+    /// `None` declines; `Some(plan)` buys 1 cattle and places/processes it
+    /// using `plan`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a166_cattle_buy: Option<crate::engine::AnimalPlan>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +110,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            a166_cattle_buy: None,
         }
     }
 }
@@ -138,6 +145,20 @@ impl FeedingPlan {
         if let Some(good) = self.c055_convert {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
+            }
+        }
+        if let Some(ref cattle_plan) = self.a166_cattle_buy {
+            if cattle_plan.animal != Animal::Cattle {
+                return Err("a166 cattle buy must place cattle".into());
+            }
+            let assigned: u32 = cattle_plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
+                + cattle_plan.to_stables.len() as u32
+                + u32::from(cattle_plan.pet)
+                + cattle_plan.cook
+                + cattle_plan.discard
+                + cattle_plan.to_cards.iter().map(|x| x.quantity).sum::<u32>();
+            if assigned != 1 {
+                return Err("a166 cattle buy must place exactly 1 cattle".into());
             }
         }
         Ok(())
@@ -274,6 +295,50 @@ impl Game {
         }
         if breeding.len() != self.public.players.len() {
             return Err("breeding plan per player required".into());
+        }
+        // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
+        // the owner may buy 1 cattle for `max(0, 4 - pastures.len())` food.
+        if self.card_set.enabled() {
+            for (id, plan) in feeding.iter().enumerate() {
+                if let Some(ref cattle_plan) = plan.a166_cattle_buy {
+                    plan.validate()?;
+                    let Some(player) = self.public.players.get_mut(id) else {
+                        return Err("a166 cattle buy player index out of bounds".into());
+                    };
+                    let buy_spec = player.played_cards.iter().find_map(|card_id| {
+                        self.card_set.definition(card_id).and_then(|def| {
+                            def.effects.iter().find_map(|eff| match eff {
+                                CardEffect::HarvestStartBuyAnimalPerPasture {
+                                    animal,
+                                    base_food,
+                                    discount_per_pasture,
+                                } => Some((*animal, *base_food, *discount_per_pasture)),
+                                _ => None,
+                            })
+                        })
+                    });
+                    let Some((expected_animal, base_food, discount_per_pasture)) = buy_spec else {
+                        return Err("a166 cattle buy requires the printed card".into());
+                    };
+                    if cattle_plan.animal != expected_animal {
+                        return Err("a166 cattle buy must place cattle".into());
+                    }
+                    let discount =
+                        discount_per_pasture.saturating_mul(player.pastures.len() as u32);
+                    let cost = base_food.saturating_sub(discount);
+                    if player.supply.food < cost {
+                        return Err("a166 cattle buy exceeds available food".into());
+                    }
+                    crate::engine::place_animals(
+                        player,
+                        cattle_plan,
+                        1,
+                        &self.card_set.definitions,
+                    )?;
+                    player.supply.food -= cost;
+                    crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                }
+            }
         }
         // C063 クラフトビール醸造所: the brewery takes 1 grain from a
         // standing grain field at the start of the field phase, before the

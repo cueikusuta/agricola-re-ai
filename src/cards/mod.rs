@@ -1500,6 +1500,27 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
+    /// the owner may buy 1 `animal` (Cattle) for `base_food` minus
+    /// `discount_per_pasture` per owned pasture (min 0). Executed plan-driven
+    /// via `FeedingPlan::a166_cattle_buy` in `harvest.rs`; the dispatcher scan
+    /// stays dormant. Appended at the enum tail.
+    HarvestStartBuyAnimalPerPasture {
+        animal: Animal,
+        base_food: u32,
+        discount_per_pasture: u32,
+    },
+    /// A167 種畜買い付け人 (Breeder Buyer): after a worker action where the
+    /// owner built at least `min_rooms` rooms and at least `min_stables`
+    /// stables on the same turn (measured from
+    /// `PhaseTriggerData::previous_player`), gain 1 animal determined by the
+    /// owner's current house material (Wood -> Sheep, Clay -> Boar,
+    /// Stone -> Cattle), pausing for `PendingKind::ChooseAnimalPlacement`.
+    /// Appended at the enum tail.
+    AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+        min_rooms: usize,
+        min_stables: usize,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2009,12 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
+                "harvest_start_buy_animal_per_pasture"
+            }
+            CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
+                "after_worker_build_room_and_stable_gain_animal_by_house"
+            }
         }
     }
 }
@@ -2583,7 +2610,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
-                        | CardEffect::AnimalHolding { .. } => 1,
+                        | CardEffect::AnimalHolding { .. }
+                        | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
                         // t_128d1f02 action-space trigger chapter: every row of
                         // every tier grants a single unit of a good (or one
                         // animal), so the per-effect ceiling is 1.

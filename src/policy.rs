@@ -1396,6 +1396,10 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                                | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                                    ..
+                                } => card_good_value(Good::Food) * horizon / 2,
                             };
     }
     Some(value)

@@ -590,6 +590,27 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        // A166 草干し is executed plan-driven in harvest.rs; dispatcher stays dormant.
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        // A167 種畜買い付け人: D-3 snapshot diff on the same turn's worker action.
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+            min_rooms,
+            min_stables,
+        } => {
+            if trigger.site != EventKind::WorkerPlaced {
+                return false;
+            }
+            match trigger.previous_player.as_ref() {
+                Some(previous) => {
+                    let rooms_built = player.rooms().saturating_sub(previous.rooms());
+                    let stables_built = player
+                        .occupied_stables()
+                        .saturating_sub(previous.occupied_stables());
+                    rooms_built >= *min_rooms && stables_built >= *min_stables
+                }
+                None => false,
+            }
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
