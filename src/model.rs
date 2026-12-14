@@ -4150,11 +4150,7 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::HarvestDecisionWindow {
-                    offer,
-                    follow_up_choices,
-                    ..
-                },
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
@@ -4166,8 +4162,8 @@ impl Game {
                 let player = &mut self.public.players[pending.player];
                 crate::harvest_window_and_adjacency::apply_harvest_window_resolution(
                     player,
-                    offer,
-                    follow_up_choices,
+                    &payload.offer,
+                    &payload.follow_up_choices,
                     *choice,
                     chosen_follow_up.as_ref(),
                     sites,

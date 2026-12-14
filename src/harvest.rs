@@ -521,17 +521,16 @@ impl Game {
             }
         }
 
-        if start_stage <= HarvestSubStage::EndOfHarvest {
-            if !(skip_window_at_start && start_stage == HarvestSubStage::EndOfHarvest)
-                && self.maybe_pause_harvest_window(
-                    HarvestSubStage::EndOfHarvest,
-                    feeding,
-                    breeding,
-                    &c063_field_cell,
-                )?
-            {
-                return Ok(());
-            }
+        if start_stage <= HarvestSubStage::EndOfHarvest
+            && !(skip_window_at_start && start_stage == HarvestSubStage::EndOfHarvest)
+            && self.maybe_pause_harvest_window(
+                HarvestSubStage::EndOfHarvest,
+                feeding,
+                breeding,
+                &c063_field_cell,
+            )?
+        {
+            return Ok(());
         }
         Ok(())
     }

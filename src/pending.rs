@@ -290,15 +290,7 @@ pub enum PendingKind {
     /// Harvest-phase optional decision window (Issue #871, e.g. D129 Lumber
     /// Virtuoso): optionally discard resources down to `keep_max` and/or take
     /// an exclusive follow-up action at normal cost.
-    HarvestDecisionWindow {
-        offer: crate::harvest_window_and_adjacency::HarvestDecisionOffer,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        follow_up_choices: Vec<crate::harvest_window_and_adjacency::HarvestFollowUpAction>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        valid_room_sites: Vec<usize>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        valid_stable_sites: Vec<usize>,
-    },
+    HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
 }
 
 /// A single gain option.
@@ -468,7 +460,7 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
-            Self::HarvestDecisionWindow { offer, .. } if offer.optional => {
+            Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
                     chosen_follow_up: None,
@@ -650,18 +642,17 @@ impl PendingDecision {
                 Ok(())
             }
             (
-                PendingKind::HarvestDecisionWindow {
-                    offer,
-                    follow_up_choices,
-                    valid_room_sites,
-                    valid_stable_sites,
-                },
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
                     sites,
                 },
             ) => {
+                let offer = &payload.offer;
+                let follow_up_choices = &payload.follow_up_choices;
+                let valid_room_sites = &payload.valid_room_sites;
+                let valid_stable_sites = &payload.valid_stable_sites;
                 use crate::harvest_window_and_adjacency::{
                     HarvestDecisionChoice, HarvestFollowUpAction,
                 };

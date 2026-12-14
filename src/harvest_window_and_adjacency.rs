@@ -218,6 +218,19 @@ pub struct QueuedHarvestOffer {
     pub follow_up_choices: Vec<HarvestFollowUpAction>,
 }
 
+/// Boxed payload for `PendingKind::HarvestDecisionWindow` to keep `PendingKind`
+/// and `card_events::EffectResult` compact.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarvestDecisionWindowPayload {
+    pub offer: HarvestDecisionOffer,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub follow_up_choices: Vec<HarvestFollowUpAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub valid_room_sites: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub valid_stable_sites: Vec<usize>,
+}
+
 /// Resumable continuation stored inside `Continuation::HarvestWindow(Box<...>)`
 /// when a harvest decision window pauses `Game` mid-harvest (Issue #871).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,12 +297,12 @@ pub fn build_harvest_window_pending_decision(
     PendingDecision {
         id: decision_id,
         player: queued.offer.player,
-        kind: PendingKind::HarvestDecisionWindow {
+        kind: PendingKind::HarvestDecisionWindow(Box::new(HarvestDecisionWindowPayload {
             offer: queued.offer.clone(),
             follow_up_choices: queued.follow_up_choices.clone(),
             valid_room_sites,
             valid_stable_sites,
-        },
+        })),
         state_hash_before: game.state_hash(),
         context: serde_json::json!({
             "type": "harvest_decision_window",
@@ -947,15 +960,10 @@ mod tests {
         assert_eq!(restored.state_hash(), paused_hash);
 
         let stable_site = match &restored.pending().expect("pending").kind {
-            PendingKind::HarvestDecisionWindow {
-                offer,
-                follow_up_choices,
-                valid_stable_sites,
-                ..
-            } => {
-                assert_eq!(offer.card_id, "D129");
-                assert_eq!(follow_up_choices.len(), 2);
-                valid_stable_sites[0]
+            PendingKind::HarvestDecisionWindow(payload) => {
+                assert_eq!(payload.offer.card_id, "D129");
+                assert_eq!(payload.follow_up_choices.len(), 2);
+                payload.valid_stable_sites[0]
             }
             other => panic!("expected HarvestDecisionWindow, got {other:?}"),
         };
@@ -997,9 +1005,7 @@ mod tests {
         assert!(matches!(transition, Transition::Paused(_)));
 
         let room_site = match &game.pending().expect("pending").kind {
-            PendingKind::HarvestDecisionWindow {
-                valid_room_sites, ..
-            } => valid_room_sites[0],
+            PendingKind::HarvestDecisionWindow(payload) => payload.valid_room_sites[0],
             other => panic!("expected HarvestDecisionWindow, got {other:?}"),
         };
 
@@ -1039,9 +1045,7 @@ mod tests {
         assert!(matches!(transition, Transition::Paused(_)));
 
         let room_site = match &game.pending().expect("pending").kind {
-            PendingKind::HarvestDecisionWindow {
-                valid_room_sites, ..
-            } => valid_room_sites[0],
+            PendingKind::HarvestDecisionWindow(payload) => payload.valid_room_sites[0],
             other => panic!("expected HarvestDecisionWindow, got {other:?}"),
         };
 
