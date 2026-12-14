@@ -882,6 +882,7 @@ pub fn pay_flexible_cost(
 /// - `extra_from_player`: `0` or `1` from `B115` (`extra_sow_crop_per_field`).
 /// - `yield_delta`: signed per-field modifier (e.g. `-1` for `E017` Skimmer Plow
 ///   so Grain places 2 and Vegetable places 1).
+///
 /// Clamped to a minimum of `1` token.
 pub fn sow_yield_per_field(crop: Crop, extra_from_player: u32, yield_delta: i32) -> u8 {
     let base: i32 = match crop {
