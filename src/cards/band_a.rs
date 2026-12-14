@@ -1591,12 +1591,12 @@ mod verified_band_a_tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let setup_game = || {
-            let set = CardSet {
-                definitions: verified_band_a_cards()
-                    .into_iter()
-                    .filter(|c| c.id == "A030")
-                    .collect(),
-            };
+            let mut set = verified_basic_card_set(2).expect("basic set");
+            if set.definition("A030").is_none() {
+                if let Some(a030) = verified_band_a_cards().into_iter().find(|c| c.id == "A030") {
+                    set.definitions.push(a030);
+                }
+            }
             let mut game = Game::with_cards_and_hands_with_start_player(
                 Config {
                     players: 2,
@@ -1682,12 +1682,12 @@ mod verified_band_a_tests {
         use crate::model::{Config, Game};
         use crate::pending::Transition;
 
-        let set = CardSet {
-            definitions: verified_band_a_cards()
-                .into_iter()
-                .filter(|c| c.id == "A030")
-                .collect(),
-        };
+        let mut set = verified_basic_card_set(2).expect("basic set");
+        if set.definition("A030").is_none() {
+            if let Some(a030) = verified_band_a_cards().into_iter().find(|c| c.id == "A030") {
+                set.definitions.push(a030);
+            }
+        }
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
