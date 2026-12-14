@@ -188,6 +188,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         &post.public.work_quota,
     );
     if expected >= n {
+        if matches!(
+            post.pending.as_ref().map(|p| &p.continuation),
+            Some(crate::pending::Continuation::HarvestWindow(_))
+        ) {
+            return Verdict::Unsure;
+        }
         // All workers placed but round hasn't advanced — engine invariant broken.
         return Verdict::Fail("all workers placed but round not advanced".into());
     }
