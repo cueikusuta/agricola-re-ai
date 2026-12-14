@@ -11,7 +11,6 @@ fn new_test_game() -> Game {
         seed: 42,
         ..Config::default()
     })
-    .expect("new game")
 }
 
 #[test]
@@ -81,14 +80,11 @@ fn e040_isolates_players_and_validates_bounds() {
 #[test]
 fn e040_preserves_state_hash_and_updates_integrity_hash() {
     let mut game = new_test_game();
-    let v5_before = game.state_hash().expect("state_hash before");
-    let int_before = game.integrity_hash().expect("integrity_hash before");
+    let v5_before = game.state_hash();
+    let int_before = game.integrity_hash();
 
     on_play_e040(&mut game, 0).expect("on_play_e040");
-    assert_eq!(game.state_hash().expect("state_hash after"), v5_before);
-    assert_ne!(
-        game.integrity_hash().expect("integrity_hash after"),
-        int_before
-    );
+    assert_eq!(game.state_hash(), v5_before);
+    assert_ne!(game.integrity_hash(), int_before);
     game.validate().expect("game validate");
 }
