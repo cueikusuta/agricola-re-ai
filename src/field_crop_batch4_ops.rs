@@ -101,6 +101,9 @@ pub fn apply_e058_harvest_choice(choice: E058HarvestChoice, supply: &mut Supply)
 
 /// E073: Deterministically harvests all remaining crop tokens from exactly one
 /// chosen planted field `cell_index` into `supply`.
+///
+/// カードプレイ時の木1コスト（play.cost）はカード定義・プレイ経路
+///（`band_*.rs` / エンジン、後続PR）で処理し、本関数は収穫効果の操作のみを担う。
 pub fn apply_e073_full_single_field_harvest(
     farm: &mut [Cell],
     supply: &mut Supply,
@@ -138,26 +141,40 @@ pub fn apply_e073_full_single_field_harvest(
 
 /// E112: When harvesting from a grain field, the grain token stays on the field
 /// and +1 grain is gained from the general supply instead. Does not trigger on
-/// vegetable fields (returns `Ok(false)` for non-grain planted fields).
+/// vegetable fields.
+///
+/// Applies only to the fields listed in `selected_field_indices`; every other
+/// field (including unselected grain fields and vegetable fields) is left
+/// untouched. This matches the BGA per-grain-field granularity, where the owner
+/// independently chooses any subset of their grain fields during the field
+/// phase. The card-play cost/prerequisite is handled by the card-definition /
+/// play path, not by this effect operation.
+///
+/// Returns the number of selected grain fields that were granted supply grain.
 pub fn apply_e112_grain_retain_harvest(
     farm: &[Cell],
     supply: &mut Supply,
-    cell_index: usize,
-) -> Result<bool, String> {
-    let cell = farm
-        .get(cell_index)
-        .ok_or_else(|| format!("cell_index {cell_index} out of bounds"))?;
-    match cell.tile {
-        Tile::Field {
+    selected_field_indices: &[usize],
+) -> Result<u32, String> {
+    // 境界チェックを先行し、部分適用を避ける。
+    for &cell_index in selected_field_indices {
+        farm.get(cell_index)
+            .ok_or_else(|| format!("cell_index {cell_index} out of bounds"))?;
+    }
+    let mut granted = 0u32;
+    for &cell_index in selected_field_indices {
+        if let Tile::Field {
             crop: Some(Crop::Grain),
             remaining,
-        } if remaining >= 1 => {
-            supply.grain += 1;
-            Ok(true)
+        } = farm[cell_index].tile
+        {
+            if remaining >= 1 {
+                supply.grain += 1;
+                granted += 1;
+            }
         }
-        Tile::Field { .. } => Ok(false),
-        _ => Err(format!("cell {cell_index} is not a field")),
     }
+    Ok(granted)
 }
 
 #[cfg(test)]
@@ -247,14 +264,18 @@ mod tests {
     }
 
     #[test]
-    fn e112_triggers_only_on_grain_and_retains_field_stack() {
+    fn e112_grants_supply_grain_per_selected_grain_field_keeping_stack() {
         let mut farm = empty_farm();
         set_field(&mut farm, 1, Some(Crop::Grain), 2);
-        set_field(&mut farm, 2, Some(Crop::Vegetable), 2);
+        set_field(&mut farm, 2, Some(Crop::Grain), 3);
+        set_field(&mut farm, 3, Some(Crop::Vegetable), 2);
         let mut supply = Supply::default();
 
-        assert!(apply_e112_grain_retain_harvest(&farm, &mut supply, 1).unwrap());
-        assert_eq!(supply.grain, 1);
+        // 2つの小麦畑を選択：それぞれ供給から1獲得、畑のスタックは維持
+        let granted = apply_e112_grain_retain_harvest(&farm, &mut supply, &[1, 2]).unwrap();
+        assert_eq!(granted, 2);
+        assert_eq!(supply.grain, 2);
+        assert_eq!(supply.vegetable, 0);
         assert_eq!(
             farm[1].tile,
             Tile::Field {
@@ -262,8 +283,71 @@ mod tests {
                 remaining: 2
             }
         );
+        assert_eq!(
+            farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+    }
 
-        assert!(!apply_e112_grain_retain_harvest(&farm, &mut supply, 2).unwrap());
+    #[test]
+    fn e112_applies_only_to_selected_fields_not_all_grain_fields() {
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, Some(Crop::Grain), 1);
+        set_field(&mut farm, 2, Some(Crop::Grain), 1);
+        set_field(&mut farm, 3, Some(Crop::Grain), 1);
+        let mut supply = Supply::default();
+
+        // 3畑中1畑だけ選択 → 獲得は1件のみ、未選択の2畑は変更なし
+        let granted = apply_e112_grain_retain_harvest(&farm, &mut supply, &[1]).unwrap();
+        assert_eq!(granted, 1);
+        assert_eq!(supply.grain, 1);
+        assert_eq!(
+            farm[1].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+        assert_eq!(
+            farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+        assert_eq!(
+            farm[3].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+    }
+
+    #[test]
+    fn e112_not_triggered_on_vegetable_or_empty_field() {
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, Some(Crop::Vegetable), 2);
+        set_field(&mut farm, 2, None, 0);
+        let mut supply = Supply::default();
+
+        let granted = apply_e112_grain_retain_harvest(&farm, &mut supply, &[1, 2]).unwrap();
+        assert_eq!(granted, 0);
+        assert_eq!(supply.grain, 0);
         assert_eq!(supply.vegetable, 0);
+    }
+
+    #[test]
+    fn e112_out_of_bounds_field_errors_without_partial_application() {
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, Some(Crop::Grain), 1);
+        let mut supply = Supply::default();
+
+        assert!(apply_e112_grain_retain_harvest(&farm, &mut supply, &[1, 99]).is_err());
+        // 境界外のため何も適用されない
+        assert_eq!(supply.grain, 0);
     }
 }
