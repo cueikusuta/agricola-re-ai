@@ -57,15 +57,17 @@ fn d156_grants_grain_and_food_three_times_on_resource_market_then_depletes() {
 #[test]
 fn d156_isolates_players_validates_bounds_and_preserves_state_hash() {
     let mut game = new_4p_game();
-    game.card_set.definitions.push(CardDefinition {
-        id: "D156".to_string(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![],
-        post_play: PostPlayDestination::PlayedArea,
-        use_limit: None,
-    });
+    std::sync::Arc::make_mut(&mut game.card_set)
+        .definitions
+        .push(CardDefinition {
+            id: "D156".to_string(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        });
     game.public.players[0].played_cards.push("D156".to_string());
     let v5_before = game.state_hash();
     let int_before = game.integrity_hash();
