@@ -315,6 +315,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1260,6 +1261,10 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::FarmyardAllUsed => p
+            .farm
+            .iter()
+            .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
     };
 
     if !ok {

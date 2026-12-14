@@ -1065,5 +1065,10 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::OnPlayGainPerRemainingRound {
+            good,
+            amount,
+            bonus_points,
+        } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
     })
 }
