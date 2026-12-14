@@ -41,6 +41,7 @@ pub mod policy;
 pub mod post_play_destination;
 pub mod pre_occ_exchange;
 pub mod puct_ablation;
+pub mod puct_teacher_labels;
 pub mod registry;
 pub mod round_boundary;
 pub mod rule_invariants;
