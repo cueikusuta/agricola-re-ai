@@ -98,8 +98,10 @@ pub fn verified_play_constraint_cards() -> Vec<CardDefinition> {
         // cost. 「このカードは、家族1人につき［レンガ1＋食料1］を支払うことで
         // 出せる。」 The cost scales with the owner's family size at play
         // time, so `cost` stays empty and `card_costs` adds clay 1 + food 1
-        // per family member. The card is passed to the left neighbour after
-        // play (spec `post_play.destination = left_neighbor_hand`).
+        // per family member. Main's spec correction (Issue #715, official
+        // appendix: pass-left belongs only to per-deck cards 001-009) keeps
+        // this card in the owner's played area (`post_play.destination =
+        // played_area`), superseding the stacked branch's pass-left reading.
         // agricola.cloudfree.jp ?p=3221.
         CardDefinition {
             use_limit: None,
@@ -108,7 +110,7 @@ pub fn verified_play_constraint_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 4,
             effects: vec![],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C032 張出便所 (Abort Oriel): minor improvement, 2 clay, 3 points,
         // no effects. 「いずれかのプレイヤー（あなたを含む）が自分の前に出して

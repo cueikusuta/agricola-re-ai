@@ -141,7 +141,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2598 / BGA #168788 開発者修正済み）: ラウンド1〜4にプレイすると石1・野菜1・猪2を得る（ラウンド5以降は即時資源なし）。プレイ後はラウンド11開始まで家族を増やせない（R10まで制限、R11から解禁。ただし他の全プレイヤーが家族を増やしていれば解除）。残課題は V05 forbid_action および V02 他プレイヤー比較述語の基盤不足のみ。"
   }
 }

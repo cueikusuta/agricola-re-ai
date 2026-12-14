@@ -28,12 +28,6 @@
         "language": "en",
         "checked_on": "2026-11-13",
         "note": "English list page row used to cross-check the card id and name"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 C016 entry: You can immediately take a Build Fences action (optional)."
       }
     ]
   },
@@ -84,7 +78,7 @@
       "C016-cost"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-11-13",
     "implementation_status": "implemented",
     "notes": "Immediate Build Fences action; fences adjacent to a field tile are free."
   }

@@ -43,9 +43,7 @@
       "conditions": [
         {
           "predicate": "is_cumulative_space",
-          "params": {
-            "resource": "wood"
-          }
+          "params": { "resource": "wood" }
         }
       ],
       "steps": [

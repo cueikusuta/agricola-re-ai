@@ -48,11 +48,7 @@
           "params": {
             "resource": "food",
             "amount": 1,
-            "rounds_ahead": [
-              2,
-              3,
-              4
-            ],
+            "rounds_ahead": [2, 3, 4],
             "description": "place_resource_on_future_spaces"
           }
         }

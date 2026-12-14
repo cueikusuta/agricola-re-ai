@@ -364,7 +364,7 @@ fn b036_cost_is_clay_and_food_per_family_member() {
 }
 
 #[test]
-fn b036_pays_the_scaled_cost_and_passes_left() {
+fn b036_pays_the_scaled_cost_and_stays_in_played_area() {
     let mut game = game_with_in_hand("B036");
     advance_to(&mut game, 1);
     game.public.players[0].supply.clay = 2;
@@ -373,13 +373,15 @@ fn b036_pays_the_scaled_cost_and_passes_left() {
     let p0 = &game.public.players[0];
     assert_eq!(p0.supply.clay, 0, "family 2 pays 2 clay");
     assert_eq!(p0.supply.food, 0, "family 2 pays 2 food");
+    // Main spec (Issue #715): B036 is not a traveling card; it stays in the
+    // owner's played area and is not passed to the left neighbour.
     assert!(
-        !p0.played_cards.iter().any(|id| id == "B036"),
-        "the card does not stay in front"
+        p0.played_cards.iter().any(|id| id == "B036"),
+        "the card stays in front of its owner"
     );
     assert!(
-        game.cards.hands[1].iter().any(|id| id == "B036"),
-        "the card passes to the left neighbour's hand"
+        !game.cards.hands[1].iter().any(|id| id == "B036"),
+        "the card is not passed to the left neighbour's hand"
     );
 }
 
