@@ -398,8 +398,9 @@ pub fn start_round_boundary_channel(
         next_decision_id: 2,
     };
     let hash_before = game.state_hash();
-    game.pending = Some(build_pending_decision(1, &first, cont, hash_before));
-    Ok(Transition::Paused)
+    let decision = build_pending_decision(1, &first, cont, hash_before);
+    game.pending = Some(decision.clone());
+    Ok(Transition::Paused(Box::new(decision)))
 }
 
 /// Applies `resolution` to `player` for `offer`.
@@ -507,13 +508,9 @@ pub fn resume_round_boundary(
     cont.current_stage = next_offer.stage;
     cont.next_decision_id = decision_id.saturating_add(1);
     let hash_before = game.state_hash();
-    game.pending = Some(build_pending_decision(
-        decision_id,
-        &next_offer,
-        cont,
-        hash_before,
-    ));
-    Ok(Transition::Paused)
+    let decision = build_pending_decision(decision_id, &next_offer, cont, hash_before);
+    game.pending = Some(decision.clone());
+    Ok(Transition::Paused(Box::new(decision)))
 }
 
 #[cfg(test)]
@@ -679,7 +676,7 @@ mod tests {
         });
 
         let t1 = start_round_boundary_channel(&mut game, q).expect("channel starts");
-        assert_eq!(t1, Transition::Paused);
+        assert!(matches!(t1, Transition::Paused(_)));
         let pending_1 = game.pending().expect("first offer pending");
         assert_eq!(pending_1.player, 2);
 
@@ -696,7 +693,7 @@ mod tests {
         let t2 = restored
             .resolve_pending_and_resume(res_accept)
             .expect("first offer resolves");
-        assert_eq!(t2, Transition::Paused);
+        assert!(matches!(t2, Transition::Paused(_)));
         assert_eq!(restored.public.players[2].supply.grain, 0);
         assert_eq!(restored.public.players[2].supply.food, 3);
 
