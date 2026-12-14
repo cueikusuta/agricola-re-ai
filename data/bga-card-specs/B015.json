@@ -56,11 +56,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": [
-              "forest",
-              "copse",
-              "grove"
-            ]
+            "space": "wood_accumulation"
           }
         }
       ],
