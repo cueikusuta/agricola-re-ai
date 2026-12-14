@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms on-play condition (first occupation) and 1 food per other occupation in play by any player, max 7"
       }
     ]
   },
@@ -61,7 +67,7 @@
                   "op": "custom",
                   "args": [
                     "count",
-                    "occupations_in_play_excluding_this"
+                    "all_occupations_in_play_excluding_this"
                   ]
                 },
                 7
@@ -73,10 +79,10 @@
       "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "If this card is the owner's first occupation: gain 1 food per other occupation already in play (by any player), maximum 7 (occupation_count n:0 precedent in prereqs B049/C023/E065)."
+      "notes": "Evaluated before this card enters play (snapshot=before_event): if the owner has 0 occupations in play, gain 1 food per other occupation already in play by any player, up to a maximum of 7."
     }
   ],
   "post_play": {
@@ -85,17 +91,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.amount: the count source for 'all occupations in play by any player, excluding this card' is not established (nearest: own-only 'occupation' count; B099 uses 'own_occupations_after_this_card')",
-      "effects.0.conditions: 'first occupation' expressed as occupation_count n=0 evaluated before this card enters play; the predicate has precedent in prerequisites but its use as an effect condition with timing 'before this card' is not established"
+      "effects.0.amount: V02 count source 'all_occupations_in_play_excluding_this' (counting occupations in play across all players excluding this card) is proposed in docs/bga-card-effect-vocabulary.md but not yet registered/implemented in the core engine",
+      "effects.0.conditions: using occupation_count(n=0) with snapshot=before_event as an on_play effect condition (playable even when not first occupation, yielding 0 food) requires engine support for pre-entry occupation count evaluation"
     ],
     "test_case_ids": [
       "E157-first",
       "E157-cap",
-      "E157-not-first"
+      "E157-not-first",
+      "E157-zero-others"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "If played as the first occupation: 1 food per other occupation in play by any player, maximum 7. Status: needs_resolution due to the all-players occupation count source and the effect-condition timing of the n=0 check. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Semantics resolved (Compendium v4.1 + BGA wiki): no play prerequisite; when played as the owner's first occupation (0 own occupations before play), immediately gain 1 food per other occupation already in play by any player, capped at 7 food. If the owner already has >=1 occupation in play, the card can still be played for 0 food. Remains needs_resolution solely due to V02 count source and before_event condition timing in the engine."
   }
 }
