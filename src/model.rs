@@ -447,6 +447,11 @@ pub struct Player {
     /// without such cards and for saves written before the feature existed.
     #[serde(default)]
     pub card_animal_holdings: Vec<crate::card_animal_hold::CardAnimalHolding>,
+    /// Virtual field slots provided by played cards (V14_CARD_AS_FIELD,
+    /// see [`crate::card_field`]). Skipped when empty so LOG_VERSION=5
+    /// `state_hash()` and existing save JSON remain byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_fields: Vec<crate::card_field::CardField>,
     /// Number of feeding phases the player has completed (A148/B086 capacity).
     #[serde(default)]
     pub feeding_phases_completed: u32,
@@ -474,6 +479,12 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Rich payload captured from this player's most recent resolved Sow action
+    /// (Issue #757 `before_sow` / `after_sow` foundation). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when `None` so `LOG_VERSION=5`
+    /// `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sow_payload: Option<crate::sow_hooks::SowPayload>,
     /// Foundation state for Issue #772 special card mechanisms
     /// (A165/B103/B155/D117/E082). Excluded from `PlayerHashMaterialV5` and
     /// skipped when empty so `LOG_VERSION=5` `state_hash`, saves, and MCTS
@@ -498,6 +509,44 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active `before_pay_occupation_cost` food-gain rules (e.g. D049 Bookshelf, D152 Patron).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before_pay_occupation_rules: Vec<crate::field_sow_occ_ops::BeforePayOccupationCostRule>,
+    /// Active board-space occupation food payment rules (e.g. B155 Art Teacher).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub board_space_occ_payment_rules:
+        Vec<crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule>,
+    /// Active action-space-scoped cost discount rules (e.g. D082 Hunting Trophy).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub space_scoped_discounts: Vec<crate::field_sow_occ_ops::SpaceScopedDiscountRule>,
+    /// Active flexible ratio/multi-good cost substitution rules (e.g. B145, D088, D095, D117).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flexible_cost_substitutions: Vec<crate::field_sow_occ_ops::FlexibleCostSubstitutionRule>,
+    /// Signed per-field sow yield modifier (e.g. `-1` for E017 Skimmer Plow).
+    /// Skipped when zero for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
+    pub sow_yield_delta: i32,
+    /// Persistent action prohibitions (e.g. A010 Wooden Shed: forbid renovation). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_prohibitions: Vec<crate::persistent_effects::ActionProhibition>,
+    /// Conditional housing capacity modifiers (e.g. C010 Bunk Beds: +1 capacity at 4 rooms).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditional_housing_rules: Vec<crate::persistent_effects::ConditionalHousingRule>,
+    /// Temporary housing capacity rules with round-end expiry (e.g. A127 Lodger through round 9).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub temporary_housing_rules: Vec<crate::persistent_effects::TemporaryHousingRule>,
+    /// Persistent cost waivers by construction scope (e.g. C014 Straw-Thatched Roof: waive reed
+    /// for room building and renovation). Excluded from `PlayerHashMaterialV5` and skipped when
+    /// empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost_waivers: Vec<crate::persistent_effects::CostWaiverRule>,
     /// Per-card, per-round usage ledger for optional-payment future-round
     /// delivery windows (Issue #806, e.g. C064 once-per-round payment).
     /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
@@ -530,7 +579,6 @@ pub struct Player {
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
 }
-
 /// What a card places on a future round space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -651,6 +699,7 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             card_animal_holdings: Vec::new(),
+            card_fields: Vec::new(),
             feeding_phases_completed: 0,
             pasture_without_stable_bonus: 0,
             lawn_fertilizer_size_one: false,
@@ -659,10 +708,20 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            last_sow_payload: None,
             special_ops: crate::card_special_ops::CardSpecialOpsState::default(),
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            before_pay_occupation_rules: Vec::new(),
+            board_space_occ_payment_rules: Vec::new(),
+            space_scoped_discounts: Vec::new(),
+            flexible_cost_substitutions: Vec::new(),
+            sow_yield_delta: 0,
+            action_prohibitions: Vec::new(),
+            conditional_housing_rules: Vec::new(),
+            temporary_housing_rules: Vec::new(),
+            cost_waivers: Vec::new(),
             future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
             ),
             action_timing_rules: Vec::new(),
@@ -930,17 +989,32 @@ impl Player {
             .filter(|c| matches!(c.tile, Tile::Room))
             .count()
     }
-    pub fn fields(&self) -> usize {
+    /// Count physical field tiles placed on the 15-cell farmyard (excludes virtual card fields).
+    pub fn farm_fields(&self) -> usize {
         self.farm
             .iter()
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
             .count()
     }
+    /// Sum `counts_as_fields` across all virtual card fields (`V14_CARD_AS_FIELD`).
+    pub fn card_field_count(&self) -> usize {
+        self.card_fields
+            .iter()
+            .map(|cf| cf.counts_as_fields())
+            .sum()
+    }
+    /// Total goods currently sitting on virtual card fields.
+    pub fn total_card_field_goods(&self) -> u32 {
+        self.card_fields.iter().map(|cf| cf.total_goods()).sum()
+    }
+    pub fn fields(&self) -> usize {
+        self.farm_fields() + self.card_field_count()
+    }
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
     pub fn plow_field(&mut self) -> Result<(), String> {
-        // Find first empty tile that can be a field (adjacent to existing field or any if no fields)
-        let has_fields = self.fields() > 0;
+        // Find first empty tile that can be a field (adjacent to existing farm field or any if no farm fields)
+        let has_fields = self.farm_fields() > 0;
         for i in 0..FARM_CELLS {
             if matches!(self.farm[i].tile, Tile::Empty)
                 && !self.farm[i].stable
@@ -1056,6 +1130,17 @@ impl Player {
                         remaining,
                     } if x == kind => remaining as u32,
                     _ => 0,
+                })
+                .sum::<u32>()
+            + self
+                .card_fields
+                .iter()
+                .map(|cf| {
+                    let target = match kind {
+                        Crop::Grain => crate::card_field::CardFieldCrop::Grain,
+                        Crop::Vegetable => crate::card_field::CardFieldCrop::Vegetable,
+                    };
+                    cf.crop_total(target)
                 })
                 .sum::<u32>()
     }
@@ -1442,6 +1527,16 @@ pub struct PublicState {
     /// JSON so pre-card_stacks saves stay byte-identical.
     #[serde(default, skip_serializing_if = "CardStackRegistry::is_empty")]
     pub card_stacks: CardStackRegistry,
+    /// Extra (heterogeneous or bonus) goods placed on any action space
+    /// (accumulating or non-accumulating) by card effects (Issue #794:
+    /// e.g. C093, C114, C130, D101, E015). Collected alongside the space's
+    /// native goods when the next worker uses that space.
+    /// Excluded from `PublicStateHashMaterialV5` with `serde(default)` and
+    /// `skip_serializing_if = "BTreeMap::is_empty"` so `LOG_VERSION=5`
+    /// `state_hash`, legacy saves, and MCTS digests remain byte-identical
+    /// when empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1849,6 +1944,7 @@ impl Game {
             card_accumulations: BTreeMap::new(),
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
+            space_extra_goods: BTreeMap::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1964,13 +2060,15 @@ impl Game {
         // from before any delivery scheduling keeps its exact hash.
         // card_stacks follows the same non-empty-tuple pattern as
         // card_accumulations and round-space deliveries.
+        // space_extra_goods follows the same non-empty-tuple pattern.
         let data = match (
             self.public.card_accumulations.is_empty(),
             self.any_deliveries_scheduled(),
             self.public.card_stacks.is_empty(),
+            self.public.space_extra_goods.is_empty(),
         ) {
             // Nothing scheduled anywhere: the historical 8-element tuple.
-            (true, false, true) => serde_json::to_vec(&(
+            (true, false, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1982,7 +2080,7 @@ impl Game {
             )),
             // Round-space deliveries only: the ledger gains the per-seat
             // schedule material.
-            (true, true, true) => serde_json::to_vec(&(
+            (true, true, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -1994,7 +2092,7 @@ impl Game {
                 self.next_decision_id,
             )),
             // card_accumulations only: the PR #371 tuple, unchanged.
-            (false, false, true) => serde_json::to_vec(&(
+            (false, false, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2006,7 +2104,7 @@ impl Game {
                 self.next_decision_id,
             )),
             // card_stacks only: new tuple with card_stacks.
-            (true, false, false) => serde_json::to_vec(&(
+            (true, false, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2017,8 +2115,20 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Both accumulations and stacks (no deliveries): both ledgers.
-            (false, false, false) => serde_json::to_vec(&(
+            // space_extra_goods only: new tuple with space_extra_goods.
+            (true, false, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Both accumulations and stacks (no deliveries, no space_extra_goods): both ledgers.
+            (false, false, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2030,8 +2140,34 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Deliveries and stacks (no accumulations).
-            (true, true, false) => serde_json::to_vec(&(
+            // Accumulations and space_extra_goods (no deliveries, no stacks).
+            (false, false, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Stacks and space_extra_goods (no accumulations, no deliveries).
+            (true, false, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Deliveries and stacks (no accumulations, no space_extra_goods).
+            (true, true, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2043,8 +2179,8 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Accumulations and deliveries (no stacks).
-            (false, true, true) => serde_json::to_vec(&(
+            // Accumulations and deliveries (no stacks, no space_extra_goods).
+            (false, true, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2056,8 +2192,21 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // All three ledgers in use: accumulations, deliveries, stacks.
-            (false, true, false) => serde_json::to_vec(&(
+            // Deliveries and space_extra_goods (no accumulations, no stacks).
+            (true, true, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // All three ledgers (accumulations, deliveries, stacks) but no space_extra_goods.
+            (false, true, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2067,6 +2216,63 @@ impl Game {
                 &self.public.card_accumulations,
                 &self.round_space_delivery_material(),
                 &self.public.card_stacks,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Accumulations, deliveries, space_extra_goods (no stacks).
+            (false, true, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Accumulations, stacks, space_extra_goods (no deliveries).
+            (false, false, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Deliveries, stacks, space_extra_goods (no accumulations).
+            (true, true, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // All four ledgers in use: accumulations, deliveries, stacks, space_extra_goods.
+            (false, true, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
@@ -4463,6 +4669,7 @@ pub fn validate_player_state(
     {
         return Err("vegetable-only marker outside a field".into());
     }
+    crate::card_field::validate_card_fields(player)?;
     if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {
         return Err("invalid worker count".into());
     }
