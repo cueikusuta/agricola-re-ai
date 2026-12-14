@@ -482,6 +482,25 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
+        // On play, gain 1 grain. Each time you use the Grain Seeds action space
+        // (not Sow / Grain Utilization), gain 1 additional grain. Spec:
+        // data/bga-card-specs/D141.json; BGA wiki ?p=2780.
+        card(
+            "D141",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                gain(Space::GrainSeeds, Good::Grain, 1),
+            ],
+        ),
     ]
 }
 
@@ -1635,5 +1654,60 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    #[test]
+    fn d141_definition_has_three_player_guard_and_grain_seeds_trigger() {
+        let set = set();
+        let card = set.definition("D141").expect("D141 missing from band_d");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayGain {
+                good: Good::Grain,
+                amount: 1
+            }
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerGain {
+                space: Space::GrainSeeds,
+                good: Good::Grain,
+                amount: 1
+            }
+        )));
+    }
+
+    #[test]
+    fn d141_grants_grain_on_play_and_only_on_grain_seeds_space() {
+        let set = set();
+        let mut hand = vec!["D141".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "D141", CardKind::Occupation, 1, 0)
+            .expect("D141 should be playable");
+        assert_eq!(p.supply.grain, 1, "D141 grants 1 grain on play");
+
+        for space in [
+            Space::GrainSeeds,
+            Space::GrainUtilization,
+            Space::Cultivation,
+            Space::VegetableSeeds,
+            Space::DayLaborer,
+        ] {
+            after_worker(&set, &mut p, space).unwrap();
+        }
+        assert_eq!(
+            p.supply.grain, 2,
+            "D141 grants +1 grain only on GrainSeeds (not Sow/Cultivation)"
+        );
     }
 }
