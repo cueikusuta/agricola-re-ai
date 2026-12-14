@@ -2,7 +2,7 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::{
-    verified_band_d_cards, verified_basic_card_set, verified_exchange_cards,
+    verified_band_d_cards, verified_basic_card_set, verified_exchange_cards, CardKind,
 };
 use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::harvest::{FeedingPlan, SimpleHarvestDetails};
@@ -374,7 +374,31 @@ fn d070_verified_basic_card_set_and_replay_hash() {
         seed: 7070,
         additional_action_space_enabled: false,
     };
-    let hands = vec![vec!["D070".to_string()], vec![]];
+    let occs: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::Occupation)
+        .map(|c| c.id.clone())
+        .collect();
+    let minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "D070")
+        .map(|c| c.id.clone())
+        .collect();
+    assert!(occs.len() >= 14, "need at least 14 occupations");
+    assert!(minors.len() >= 13, "need at least 13 other minors");
+
+    let mut hand0 = Vec::with_capacity(14);
+    hand0.push("D070".to_string());
+    hand0.extend(minors[..6].iter().cloned());
+    hand0.extend(occs[..7].iter().cloned());
+
+    let mut hand1 = Vec::with_capacity(14);
+    hand1.extend(minors[6..13].iter().cloned());
+    hand1.extend(occs[7..14].iter().cloned());
+
+    let hands = vec![hand0, hand1];
     let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
         .expect("game setup with D070 in seat 0 hand");
     let baseline_hash = game.state_hash();
