@@ -133,11 +133,11 @@ pub mod counting {
 // Declared at the end of the list on purpose: #168 adds `decision_budget` in the
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
-pub mod pass_left_farm_ops;
 pub mod bonus_ledger_replay_ops;
 pub mod bonus_point_decision_ops;
 pub mod card_play_order_ops;
 pub mod field_and_unused_space_triggers;
 pub mod mass_eval_harness;
+pub mod pass_left_farm_ops;
 pub mod puct_eval_scale_ops;
 pub use model::{Config, Game, Observation};
