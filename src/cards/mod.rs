@@ -561,6 +561,17 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C161 芋掘り (Potato Digger): on play, count the owner's empty
+    /// (unplanted, stone-free) field tiles and grant the single highest
+    /// matching `(min_empty_fields, amount)` tier of `good` (non-cumulative).
+    /// A dedicated variant keeps the serialized shape of existing variants
+    /// byte-identical for saves and content hashes.
+    OnPlayGainByEmptyFields {
+        good: Good,
+        /// `(min_empty_fields, amount)` threshold rows; only the highest
+        /// satisfied threshold's `amount` is granted.
+        tiers: Vec<(u8, u32)>,
+    },
     /// A140 ショベル運搬人 (Shovel Bearer): after the owner uses `space`
     /// (ClayPit or Hollow), gain `good` (food) equal to the clay standing on
     /// the OTHER clay accumulation space (ClayPit use reads Hollow, Hollow
@@ -1500,6 +1511,19 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// B059 食料箱 (Food Chest): on play, gain `on_space_amount` of `good` when
+    /// played via `space` (e.g., `Space::MajorImprovement` -> 4 food), or
+    /// `other_amount` of `good` when played via any other route (e.g., Meeting
+    /// Place or Family Growth with Minor Improvement -> 2 food).
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` stay byte-identical.
+    OnPlayGainBySpace {
+        space: Space,
+        good: Good,
+        on_space_amount: u32,
+        other_amount: u32,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1524,6 +1548,29 @@ pub enum PlowFieldTrigger {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoundFilter {
     pub rounds: Vec<u8>,
+}
+
+/// Count the owner's empty (unplanted, stone-free) field tiles.
+/// Fields carrying C006 stones (`field_stones > 0`) count as cultivated, not empty.
+pub fn empty_field_count(player: &Player) -> usize {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(cell.tile, Tile::Field { crop: None, .. }) && cell.field_stones == 0
+        })
+        .count()
+}
+
+/// Resolve a non-cumulative `(min_threshold, amount)` table, returning the
+/// `amount` of the highest threshold satisfied by `count` (or 0 if none).
+pub fn resolve_threshold_tier(count: usize, tiers: &[(u8, u32)]) -> u32 {
+    tiers
+        .iter()
+        .filter(|(min, _)| count >= usize::from(*min))
+        .max_by_key(|(min, _)| *min)
+        .map(|(_, amount)| *amount)
+        .unwrap_or(0)
 }
 
 impl RoundFilter {
@@ -1853,6 +1900,7 @@ impl CardEffect {
                 "start_round_gain_if_no_harvest_and_animals"
             }
             CardEffect::OnPlayGainIfRoomCount { .. } => "on_play_gain_if_room_count",
+            CardEffect::OnPlayGainByEmptyFields { .. } => "on_play_gain_by_empty_fields",
             CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
                 "after_worker_gain_other_accumulation_food"
             }
@@ -1988,6 +2036,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::OnPlayGainBySpace { .. } => "on_play_gain_by_space",
         }
     }
 }
@@ -2252,6 +2301,11 @@ pub enum HarvestFieldRule {
     /// variants so existing variants' serialized representation is
     /// unaffected.
     WoodAccumThreeOrMore,
+    /// D038 搾乳台 (Milking Stool): in each harvest's field phase, gain
+    /// 1/2/3 food when owning at least 1/3/5 cattle (0 cattle -> 0).
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation and saved-game bytes are unchanged.
+    CattleThresholds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2441,6 +2495,11 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     NoNegativePoints,
+    /// D038 搾乳台 (Milking Stool): at end-game scoring, 1 bonus point
+    /// per 2 own cattle (`cattle / 2`). Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    CattlePerTwo,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2634,6 +2693,13 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
+                        CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+                            if tiers.is_empty() || tiers.iter().any(|(_, a)| *a == 0) {
+                                0
+                            } else {
+                                tiers.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                            }
+                        }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
@@ -2836,6 +2902,11 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. } => *amount,
+                        CardEffect::OnPlayGainBySpace {
+                            on_space_amount,
+                            other_amount,
+                            ..
+                        } => (*on_space_amount).max(*other_amount),
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
@@ -3668,6 +3739,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             } if player.rooms() == usize::from(*rooms) => {
                 safe_gain(player, *good, *amount)?;
             }
+            CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+                let amount = resolve_threshold_tier(empty_field_count(player), tiers);
+                if amount > 0 {
+                    safe_gain(player, *good, amount)?;
+                }
+            }
             // A001/C002/E001: free (or card-priced) stable builds; sites are
             // picked deterministically from the legal candidates (A001: the
             // cell of a fenced one-cell pasture only).
@@ -4374,6 +4451,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // the owner's state; cross-player scoring is pending.
                     0
                 }
+                ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
             },
             _ => 0,
         })
@@ -4876,6 +4954,13 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
                     // through `dispatch_harvest_field` (production path).
                     HarvestFieldRule::WoodAccumExactlyTwo
                     | HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    HarvestFieldRule::CattleThresholds => match player.animal_count(Animal::Cattle)
+                    {
+                        0 => 0,
+                        1..=2 => 1,
+                        3..=4 => 2,
+                        _ => 3,
+                    },
                 };
                 safe_gain(
                     player,
@@ -5760,7 +5845,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 20] = [
+        let count_independent: [Vec<CardDefinition>; 21] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5775,6 +5860,7 @@ mod p1_2_repro_tests {
             verified_band_b_cards(),
             verified_band_c_cards(),
             verified_band_d_cards(),
+            verified_band_d_three_plus_player_cards(),
             verified_band_e_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
             // (B017/B047/B051/B060/B063) — mirrors build_default_registry's
