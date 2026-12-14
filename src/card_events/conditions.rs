@@ -301,6 +301,11 @@ pub(super) fn effect_condition_holds(
         // room count exactly resolves; rows for other room counts grant
         // nothing (no double grant, no rounding).
         CardEffect::OnPlayGainIfRoomCount { rooms, .. } => player.rooms() == usize::from(*rooms),
+        // C161 芋掘り: fires when the owner's empty (unplanted, stone-free) field
+        // tile count meets at least one threshold tier.
+        CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+            crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(player), tiers) > 0
+        }
         // A135 家畜官: only the table row matching the owner's current
         // remaining rounds (including current round) exactly resolves.
         CardEffect::OnPlayGainIfRemainingRounds {
@@ -314,6 +319,7 @@ pub(super) fn effect_condition_holds(
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
+        CardEffect::OnPlayReturnStablesForGood { .. } => true,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
@@ -591,6 +597,21 @@ pub(super) fn effect_condition_holds(
             }
         }
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+            min_rooms,
+            min_stables,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    player.rooms().saturating_sub(prev.rooms()) >= *min_rooms
+                        && player
+                            .occupied_stables()
+                            .saturating_sub(prev.occupied_stables())
+                            >= *min_stables
+                })
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
