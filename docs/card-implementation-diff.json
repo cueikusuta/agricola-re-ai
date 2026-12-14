@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 263,
-    "code_definitions": 269,
+    "code_cards": 264,
+    "code_definitions": 270,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
     "cards_with_findings": 237,
-    "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 217,
+    "cards_with_hard_findings": 18,
+    "cards_with_informational_findings_only": 218,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 66,
+      "effect-hook-differs-from-spec": 67,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -24,9 +24,8 @@
       "not-in-default-registry": 2,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 229,
-      "spec-cost-unrecorded": 2,
-      "spec-points-unrecorded": 1
+      "preliminary-says-unimplemented": 230,
+      "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 9,
@@ -36,8 +35,7 @@
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "points-differ-from-spec": 5,
-      "spec-cost-unrecorded": 2,
-      "spec-points-unrecorded": 1
+      "spec-cost-unrecorded": 1
     }
   },
   "consistency": {
@@ -175,6 +173,7 @@
       "C016",
       "C017",
       "C019",
+      "C020",
       "C035",
       "C055",
       "C058",
@@ -219,7 +218,6 @@
       "D038",
       "D043",
       "D054",
-      "D055",
       "D061",
       "D062",
       "D063",
@@ -232,6 +230,7 @@
       "D117",
       "D118",
       "D140",
+      "D141",
       "D143",
       "D146",
       "D158",
@@ -288,8 +287,8 @@
     "size": 16,
     "rule": "deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids",
     "cards": [
-      "A012",
       "A005",
+      "A037",
       "A011",
       "A001",
       "B010",
@@ -307,8 +306,8 @@
     ],
     "with_findings": [
       "A001",
-      "A005",
       "A011",
+      "A037",
       "B002",
       "B011",
       "B021",
@@ -322,7 +321,7 @@
       "E031"
     ],
     "without_findings": [
-      "A012",
+      "A005",
       "B010"
     ]
   },
@@ -454,10 +453,15 @@
           "amount": 1
         }
       ],
-      "cost_spec": null,
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
       "cost_spec_comparable": true,
       "points_code": 0,
-      "points_spec": null,
+      "points_spec": 0,
       "hooks_code": [
         "on_play"
       ],
@@ -487,15 +491,9 @@
       "definitions": 1,
       "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
-      "findings": [
-        "spec-cost-unrecorded",
-        "spec-points-unrecorded"
-      ],
+      "findings": [],
       "finding_class": {
-        "hard": [
-          "spec-cost-unrecorded",
-          "spec-points-unrecorded"
-        ],
+        "hard": [],
         "informational": [],
         "parser_gap": []
       }
@@ -9920,6 +9918,81 @@
       }
     },
     {
+      "card_id": "C020",
+      "name_ja": "もぐら鋤",
+      "name_en": "Mole Plow",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumRound"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C035",
       "name_ja": "ランタンの家",
       "name_en": "Lantern House",
@@ -12602,76 +12675,6 @@
       }
     },
     {
-      "card_id": "D055",
-      "name_ja": "新しい市場",
-      "name_en": "New Market",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "clay",
-          "amount": 1
-        },
-        {
-          "good": "wood",
-          "amount": 1
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "clay",
-          "amount": 1
-        },
-        {
-          "good": "wood",
-          "amount": 1
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 1,
-      "points_spec": 1,
-      "hooks_code": [
-        "after_worker_space"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "after_worker_space"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "D061",
       "name_ja": "わらのたわら",
       "name_en": "Bale of Straw",
@@ -13321,6 +13324,65 @@
       ],
       "enclosing_functions": [
         "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D141",
+      "name_ja": "種屋",
+      "name_en": "Seed Seller",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_three_plus_player_cards"
       ],
       "implemented": true,
       "files": [
@@ -15559,6 +15621,7 @@
       "verified_band_c_counter_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
+      "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
       "verified_build_stable_cards",
@@ -15592,6 +15655,7 @@
       "verified_band_c_counter_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
+      "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
       "verified_basic_card_set",
