@@ -488,6 +488,7 @@ impl DeterminizationSampler {
                 CardState {
                     hands: vec![Vec::new(); players],
                     undealt: Vec::new(),
+                    discarded: Default::default(),
                 },
             ));
         }
@@ -556,7 +557,11 @@ impl DeterminizationSampler {
             }
         }
 
-        let cards = CardState { hands, undealt };
+        let cards = CardState {
+            hands,
+            undealt,
+            discarded: Default::default(),
+        };
         cards.validate_in_game(&set, &obs.public.players)?;
         Ok((set, cards))
     }

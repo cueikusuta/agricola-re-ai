@@ -571,7 +571,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["B001".to_owned()], vec![], vec![], vec![]],
             undealt: vec![],
-            discarded: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![
             Player::new(0, 2),
@@ -633,7 +633,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["P1".to_owned(), "N1".to_owned()], vec![]],
             undealt: vec![],
-            discarded: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 2), Player::new(1, 3)];
         let mut market = vec![];
@@ -665,7 +665,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["B001".to_owned()]],
             undealt: vec![],
-            discarded: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 0)];
         let mut market = vec![];
@@ -703,7 +703,7 @@ mod tests {
                 vec![],
             ],
             undealt: vec![],
-            discarded: vec![],
+            discarded: Default::default(),
         };
         let mut players = vec![Player::new(0, 2), Player::new(1, 3), Player::new(2, 3)];
         let mut market = vec![];
