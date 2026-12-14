@@ -44,14 +44,44 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "raw_text",
+          "params": {
+            "text": "建築資材（木材・レンガ・葦・石材）のうち、あなたの保有数が他の全てのプレイヤーの保有数を上回る種類が2種類以上ある（原文: 「建築資材2種類以上が他の全てのプレイヤーより多ければ」）"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "per_round",
+      "duration": "persistent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "「毎ラウンドの開始前に」— judged at the round-start dispatch (the B070 timing reading; ledger card_text is the norm). The condition predicate itself stays raw_text: V02 has no cross-player stock comparison (docs/bga-card-effect-vocabulary.md 2026-12-04追補, 保留)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: trigger 'before_round_start' and cross-player comparison predicate 'strictly more of at least 2 building resource types than every other player' are not in docs/bga-card-effect-vocabulary.md"
+      "V02: cross-player stock comparison predicate (「他の全てのプレイヤーより多ければ」x building-material kinds >= 2) is unregistered vocabulary — the condition is carried as raw_text until the 2026-12-04追補 proposals are adopted",
+      "Needed: human confirmation of the AI-observation treatment (the engine may judge from hidden stocks; the observable is only the food gain — same as the physical card)"
     ],
     "test_case_ids": [
       "C157-normal"
@@ -59,6 +89,6 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. Kept needs_resolution due to missing trigger/predicate."
+    "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. Kept needs_resolution due to missing trigger/predicate. [2026-12-06 verify] Collated against ledger card_text (text is the norm): the 「strictly more than ALL other players」 reading is settled by the printed wording itself; trigger reads 「開始前に」 and is judged at the round-start dispatch (B070-parallel). Condition encoded with the registered raw_text escape (C117 precedent); status stays needs_resolution per the 2026-11-16 rule (no engine implementation yet). Not implemented per instruction."
   }
 }

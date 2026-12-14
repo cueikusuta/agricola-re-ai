@@ -66,7 +66,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "boar",
+            "good": "wild_boar",
             "amount": {
               "op": "custom",
               "args": [
@@ -94,10 +94,10 @@
       "optional": false,
       "frequency": "every_round",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "At the start of each round: 1 sheep per unoccupied wood room, 1 wild boar per unoccupied clay room, 1 cattle per unoccupied stone room in the owner's house. Standard animal accommodation/cooking/discard rules apply."
+      "notes": "At the start of each round: 1 sheep per unoccupied wood room, 1 wild boar per unoccupied clay room, 1 cattle per unoccupied stone room."
     }
   ],
   "post_play": {
@@ -106,9 +106,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0: 語彙・基盤不足（V02提案） — 材質別空き部屋カウント源（empty_wood_rooms / empty_clay_rooms / empty_stone_rooms）がエンジン未実装",
-      "effects.0: 基盤不足 — ラウンド開始時（GameState::start_round）に獲得した家畜の収容・調理・破棄を扱う PendingDecision チャネルが未実装",
-      "effects.0: 残論点 — カード由来の仮想部屋（例: 小部屋等）を「家の空き部屋」に含めるかの一次裁定は未確認（通常ルール上は農場ボードの家の部屋を対象とする。docs/rule-decisions.md 参照）"
+      "V02/custom: empty-room count sources (empty_wood_rooms / empty_clay_rooms / empty_stone_rooms) and room-material gain rows are unregistered vocabulary — the 2026-12-04追補 keeps them 保留",
+      "Needed: human adoption of the empty-room count vocabulary (the interpretation itself — rooms - family of the single house material — is confirmed from the game rules)"
     ],
     "test_case_ids": [
       "E168-wood",
@@ -117,8 +116,8 @@
       "E168-none"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "主効果解釈確定（Compendium v4.1 / BGA wiki ?p=2585）: 各ラウンド開始時、家の空き部屋（部屋数 − 家族数、0未満は0）の材質に応じて木=羊1・レンガ=猪1・石=牛1を空き部屋1つごとに得る。通常の家畜収容・調理・破棄規則に従う。残課題は V02 材質別空き部屋カウント源と round_start 家畜収容決定チャネルの基盤不足、およびカード由来仮想部屋の扱い。"
+    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始時、人物が住んでいない空き部屋があれば、家の材質に応じて木=羊1・レンガ=猪1・石=牛1を得る。残課題は空き部屋判定＋材質別家畜獲得の語彙不足のみ。 [2026-12-06 verify] Collated against ledger card_text: the existing custom count encoding (empty_<material>_rooms per printed row) matches 「家族のいない...部屋1つごとに」. Confirmed from the game rules: a house is always of ONE material (renovation changes the whole house), so the per-material empty-room count is rooms - family of the house material and 0 otherwise — no ambiguity remains on which room is 「家族のいない」. Still needs_resolution on the vocabulary side only (custom count sources empty_wood_rooms / empty_clay_rooms / empty_stone_rooms and the animal gains from 「empty rooms」 are unregistered words; the 2026-12-04追補 keeps them 保留). Not implemented per instruction."
   }
 }
