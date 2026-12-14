@@ -33,6 +33,7 @@ pub mod legal_action_api;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
+pub mod non_harvest_round_end;
 pub mod other_player_reactions;
 pub mod pending;
 pub mod player_targeting;
@@ -134,6 +135,7 @@ pub mod counting {
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
 pub mod accumulation_mixed_pile;
+pub mod action_space_condition_triggers;
 pub mod bonus_ledger_replay_ops;
 pub mod bonus_point_decision_ops;
 pub mod card_play_order_ops;
