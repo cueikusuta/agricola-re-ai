@@ -586,7 +586,7 @@ mod tests {
         let (mut set, cards, players) = test_setup();
         set.definitions.push(CardDefinition {
             use_limit: None,
-            id: "A003".into(),
+            id: "A999".into(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
