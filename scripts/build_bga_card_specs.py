@@ -484,12 +484,12 @@ CARDS = {
                        notes="includes playing this card"),
             ],
             "status": "partial",
+            "implementation_status": "tested",
             "unresolved": [
                 "bga.eligibility",
                 "play.cost",
                 "play.prerequisites",
                 "play.printed_points",
-                "effects.0.engine_mapping",
             ],
             "notes": "Cost and effect from secondary sources (BGA Wiki, ReedStoneFood Compendium) only. Official printed card confirmation needed for cost '1W 1C' (both required vs. choice), effect scope, and printed points. Issue #91 discusses payment resources and improved effect scope; not officially resolved. Cannot enter distribution pool until player eligibility confirmed (fail-closed).",
             "extra_references": [

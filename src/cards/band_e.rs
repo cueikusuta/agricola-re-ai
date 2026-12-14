@@ -1331,7 +1331,7 @@ mod verified_band_e_tests {
     }
 
     fn e122_test_game() -> crate::engine::Game {
-        use crate::engine::{Config, Game};
+        use crate::model::{Config, Game};
         let mut definitions = verified_band_e_cards();
         let mut seat0_hand = vec!["E122".to_owned()];
         let mut seat1_hand = Vec::new();
@@ -1474,9 +1474,9 @@ mod verified_band_e_tests {
 
     #[test]
     fn e122_major_improvement_pauses_after_cost_and_survives_save_load() {
-        use crate::engine::{Action, Detail, Game};
+        use crate::engine::{Action, Detail};
         use crate::harvest::SimpleHarvestDetails;
-        use crate::model::Improvement;
+        use crate::model::{Game, Improvement};
         use crate::pending::{GainOption, PendingKind, PendingResolution, Transition};
 
         let mut game = e122_test_game();
@@ -1513,7 +1513,7 @@ mod verified_band_e_tests {
                     space: Space::MajorImprovement,
                     detail: Detail::Buy {
                         improvement: Improvement::Fireplace2,
-                        instant_bake: false,
+                        instant_bake: 0,
                     },
                 },
                 &SimpleHarvestDetails,

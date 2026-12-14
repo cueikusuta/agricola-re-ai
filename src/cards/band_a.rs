@@ -1530,7 +1530,7 @@ mod verified_band_a_tests {
     }
 
     fn a055_test_game() -> crate::engine::Game {
-        use crate::engine::{Config, Game};
+        use crate::model::{Config, Game};
         let mut definitions = verified_band_a_cards();
         let mut seat0_hand = vec!["A055".to_owned(), "A016".to_owned()];
         let mut seat1_hand = Vec::new();
@@ -1632,7 +1632,7 @@ mod verified_band_a_tests {
             space: Space::MajorImprovement,
             detail: Detail::Buy {
                 improvement: Improvement::Fireplace2,
-                instant_bake: false,
+                instant_bake: 0,
             },
         })
         .unwrap();
@@ -1642,7 +1642,8 @@ mod verified_band_a_tests {
 
     #[test]
     fn a055_ignores_occupations_and_opponent_improvements_and_survives_save_load() {
-        use crate::engine::{Action, Detail, Game};
+        use crate::engine::{Action, Detail};
+        use crate::model::Game;
         let mut game = a055_test_game();
         game.public.players[0].supply.wood = 1;
         game.public.players[0].supply.clay = 3;
@@ -1664,7 +1665,7 @@ mod verified_band_a_tests {
             space: Space::MajorImprovement,
             detail: Detail::Buy {
                 improvement: Improvement::Fireplace2,
-                instant_bake: false,
+                instant_bake: 0,
             },
         })
         .unwrap();
@@ -1698,7 +1699,7 @@ mod verified_band_a_tests {
                 space: Space::MajorImprovement,
                 detail: Detail::Buy {
                     improvement: Improvement::Fireplace3,
-                    instant_bake: false,
+                    instant_bake: 0,
                 },
             })
             .unwrap();
