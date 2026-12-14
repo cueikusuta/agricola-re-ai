@@ -1681,7 +1681,7 @@ mod verified_band_c_tests {
         ];
         for (empty_count, expected_veg) in cases {
             let mut p = Player::new(0, 0);
-            p.hand.push("C161".into());
+            let mut hand = vec!["C161".to_string()];
             // Cells 0 and 5 are starting wood rooms; place fields on empty cells.
             let mut placed = 0usize;
             for cell in &mut p.farm {
@@ -1694,7 +1694,8 @@ mod verified_band_c_tests {
                 }
             }
             assert_eq!(placed, empty_count);
-            play(&set, &mut p, "C161", 0).expect("C161 should be playable");
+            play(&set, &mut hand, &mut p, "C161", CardKind::Occupation, 1, 0)
+                .expect("C161 should be playable");
             assert_eq!(
                 p.supply.vegetable, expected_veg,
                 "C161 with {empty_count} empty fields should grant {expected_veg} vegetable(s)"
@@ -1706,7 +1707,7 @@ mod verified_band_c_tests {
     fn c161_sown_and_stone_fields_do_not_count_as_empty() {
         let set = set();
         let mut p = Player::new(0, 0);
-        p.hand.push("C161".into());
+        let mut hand = vec!["C161".to_string()];
         // 2 empty fields + 1 grain field + 1 vegetable field + 1 C006 stone field
         // = 5 total fields, but only 2 truly empty fields -> tier 1 (1 vegetable).
         p.farm[1].tile = field(None, 0);
@@ -1716,7 +1717,8 @@ mod verified_band_c_tests {
         p.farm[6].tile = field(None, 0);
         p.farm[6].field_stones = 1;
 
-        play(&set, &mut p, "C161", 0).expect("C161 should be playable");
+        play(&set, &mut hand, &mut p, "C161", CardKind::Occupation, 1, 0)
+            .expect("C161 should be playable");
         assert_eq!(
             p.supply.vegetable, 1,
             "sown and stone-occupied fields must not count toward C161 empty-field tiers"
