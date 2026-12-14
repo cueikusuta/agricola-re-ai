@@ -70,6 +70,9 @@ pub(super) fn resolve_effect(
             good,
             amount,
         } => handle_on_play_gain_if_room_count(ctx, player, *rooms, good, *amount)?,
+        CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+            handle_on_play_gain_by_empty_fields(ctx, player, good, tiers)?
+        }
         CardEffect::OnPlayExchange {
             give,
             receive,
@@ -1065,14 +1068,27 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::OnPlayGainBySpace {
+            space,
+            good,
+            on_space_amount,
+            other_amount,
+        } => {
+            let amount = if trigger_data.space == Some(*space) {
+                *on_space_amount
+            } else {
+                *other_amount
+            };
+            handle_on_play_gain(ctx, player, good, amount)?
+        }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {
-                crate::model::House::Wood => crate::model::Animal::Sheep,
-                crate::model::House::Clay => crate::model::Animal::Boar,
-                crate::model::House::Stone => crate::model::Animal::Cattle,
+                House::Wood => Animal::Sheep,
+                House::Clay => Animal::Boar,
+                House::Stone => Animal::Cattle,
             };
-            let plan = super::auto_animal_plan(ctx.player, animal, 1);
+            let plan = auto_animal_plan(ctx.player, animal, 1);
             let kind = crate::pending::PendingKind::ChooseAnimalPlacement {
                 source_card: card_id.to_string(),
                 animal,
@@ -1083,13 +1099,9 @@ pub(super) fn resolve_effect(
                 ctx.card_owner,
                 kind,
                 String::new(),
-                serde_json::json!({
-                    "card": card_id,
-                    "space": trigger_data.space,
-                    "auto_plan": plan,
-                }),
+                serde_json::json!({ "card": card_id, "auto_plan": plan }),
             );
-            EffectResult::Pending(decision)
+            return Ok(EffectResult::Pending(decision));
         }
     })
 }
