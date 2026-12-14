@@ -447,6 +447,11 @@ pub struct Player {
     /// without such cards and for saves written before the feature existed.
     #[serde(default)]
     pub card_animal_holdings: Vec<crate::card_animal_hold::CardAnimalHolding>,
+    /// Virtual field slots provided by played cards (V14_CARD_AS_FIELD,
+    /// see [`crate::card_field`]). Skipped when empty so LOG_VERSION=5
+    /// `state_hash()` and existing save JSON remain byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_fields: Vec<crate::card_field::CardField>,
     /// Number of feeding phases the player has completed (A148/B086 capacity).
     #[serde(default)]
     pub feeding_phases_completed: u32,
@@ -504,6 +509,27 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active `before_pay_occupation_cost` food-gain rules (e.g. D049 Bookshelf, D152 Patron).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before_pay_occupation_rules: Vec<crate::field_sow_occ_ops::BeforePayOccupationCostRule>,
+    /// Active board-space occupation food payment rules (e.g. B155 Art Teacher).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub board_space_occ_payment_rules:
+        Vec<crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule>,
+    /// Active action-space-scoped cost discount rules (e.g. D082 Hunting Trophy).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub space_scoped_discounts: Vec<crate::field_sow_occ_ops::SpaceScopedDiscountRule>,
+    /// Active flexible ratio/multi-good cost substitution rules (e.g. B145, D088, D095, D117).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flexible_cost_substitutions: Vec<crate::field_sow_occ_ops::FlexibleCostSubstitutionRule>,
+    /// Signed per-field sow yield modifier (e.g. `-1` for E017 Skimmer Plow).
+    /// Skipped when zero for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
+    pub sow_yield_delta: i32,
     /// Persistent action prohibitions (e.g. A010 Wooden Shed: forbid renovation). Excluded
     /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -673,6 +699,7 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             card_animal_holdings: Vec::new(),
+            card_fields: Vec::new(),
             feeding_phases_completed: 0,
             pasture_without_stable_bonus: 0,
             lawn_fertilizer_size_one: false,
@@ -686,6 +713,11 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            before_pay_occupation_rules: Vec::new(),
+            board_space_occ_payment_rules: Vec::new(),
+            space_scoped_discounts: Vec::new(),
+            flexible_cost_substitutions: Vec::new(),
+            sow_yield_delta: 0,
             action_prohibitions: Vec::new(),
             conditional_housing_rules: Vec::new(),
             temporary_housing_rules: Vec::new(),
@@ -957,17 +989,32 @@ impl Player {
             .filter(|c| matches!(c.tile, Tile::Room))
             .count()
     }
-    pub fn fields(&self) -> usize {
+    /// Count physical field tiles placed on the 15-cell farmyard (excludes virtual card fields).
+    pub fn farm_fields(&self) -> usize {
         self.farm
             .iter()
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
             .count()
     }
+    /// Sum `counts_as_fields` across all virtual card fields (`V14_CARD_AS_FIELD`).
+    pub fn card_field_count(&self) -> usize {
+        self.card_fields
+            .iter()
+            .map(|cf| cf.counts_as_fields())
+            .sum()
+    }
+    /// Total goods currently sitting on virtual card fields.
+    pub fn total_card_field_goods(&self) -> u32 {
+        self.card_fields.iter().map(|cf| cf.total_goods()).sum()
+    }
+    pub fn fields(&self) -> usize {
+        self.farm_fields() + self.card_field_count()
+    }
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
     pub fn plow_field(&mut self) -> Result<(), String> {
-        // Find first empty tile that can be a field (adjacent to existing field or any if no fields)
-        let has_fields = self.fields() > 0;
+        // Find first empty tile that can be a field (adjacent to existing farm field or any if no farm fields)
+        let has_fields = self.farm_fields() > 0;
         for i in 0..FARM_CELLS {
             if matches!(self.farm[i].tile, Tile::Empty)
                 && !self.farm[i].stable
@@ -1083,6 +1130,17 @@ impl Player {
                         remaining,
                     } if x == kind => remaining as u32,
                     _ => 0,
+                })
+                .sum::<u32>()
+            + self
+                .card_fields
+                .iter()
+                .map(|cf| {
+                    let target = match kind {
+                        Crop::Grain => crate::card_field::CardFieldCrop::Grain,
+                        Crop::Vegetable => crate::card_field::CardFieldCrop::Vegetable,
+                    };
+                    cf.crop_total(target)
                 })
                 .sum::<u32>()
     }
@@ -1449,6 +1507,14 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// V07 typed card-local storage (unordered bag, irretrievable bank, ordered
+    /// LIFO stack, unique set, heterogeneous pairs, non-resource tokens, and
+    /// one-shot empty-trigger latch; `docs/vocab-design/card-storage-and-stacks.md`
+    /// §4.2 Option B). Omitted when empty and excluded from `PublicStateHashMaterialV5`
+    /// so v5 `state_hash` and pre-V07 saves stay byte-identical; covered by
+    /// `integrity_hash` when non-empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_storage: BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
     /// Per-round chronological worker placement history, blocked-after-retrieval
     /// spaces, and card-hosted workers (Issue #593 foundation). Cleared at each
     /// round boundary; excluded from `PublicStateHashMaterialV5` so
@@ -1597,6 +1663,66 @@ impl PublicState {
             additional_action_space_enabled: &self.additional_action_space_enabled,
             finished: &self.finished,
         }
+    }
+
+    /// Read-only lookup for a player's V07 `CardStorageState`.
+    pub fn card_storage(
+        &self,
+        player: usize,
+        card_id: &str,
+    ) -> Option<&crate::card_storage::CardStorageState> {
+        self.card_storage
+            .get(&player)
+            .and_then(|cards| cards.get(card_id))
+    }
+
+    /// Mutable lookup for a player's V07 `CardStorageState`, inserting a default
+    /// entry if absent. Call [`Self::prune_empty_card_storage`] after mutations
+    /// that may empty the state.
+    pub fn card_storage_mut(
+        &mut self,
+        player: usize,
+        card_id: &str,
+    ) -> &mut crate::card_storage::CardStorageState {
+        self.card_storage
+            .entry(player)
+            .or_default()
+            .entry(card_id.to_owned())
+            .or_default()
+    }
+
+    /// Remove an empty `CardStorageState` entry (only when `is_empty_for_pruning`
+    /// is true, preserving latched `empty_trigger_fired` flags; §4.2).
+    pub fn prune_empty_card_storage(&mut self, player: usize, card_id: &str) {
+        if let Some(cards) = self.card_storage.get_mut(&player) {
+            if cards
+                .get(card_id)
+                .is_some_and(crate::card_storage::CardStorageState::is_empty_for_pruning)
+            {
+                cards.remove(card_id);
+            }
+            if cards.is_empty() {
+                self.card_storage.remove(&player);
+            }
+        }
+    }
+
+    /// Sum of non-resource tokens of `kind` currently stored across all cards
+    /// owned by `player` (e.g., total `CardTokenKind::Fence` held on cards).
+    pub fn total_card_tokens(
+        &self,
+        player: usize,
+        kind: crate::card_storage::CardTokenKind,
+    ) -> usize {
+        self.card_storage
+            .get(&player)
+            .map(|cards| {
+                cards
+                    .values()
+                    .map(|state| state.token_count(kind) as usize)
+                    .sum()
+            })
+            .unwrap_or(0)
     }
 }
 
@@ -1879,6 +2005,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            card_storage: BTreeMap::new(),
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
@@ -2215,7 +2342,14 @@ impl Game {
             )),
         }
         .expect("integrity serialization");
-        format!("{:x}", Sha256::digest(&data))
+        if self.public.card_storage.is_empty() {
+            return format!("{:x}", Sha256::digest(&data));
+        }
+        let mut combined = data;
+        let storage_bytes =
+            serde_json::to_vec(&self.public.card_storage).expect("card_storage serialization");
+        combined.extend_from_slice(&storage_bytes);
+        format!("{:x}", Sha256::digest(&combined))
     }
 
     /// Whether any seat has a non-empty `round_space_deliveries` schedule
@@ -2764,16 +2898,38 @@ impl Game {
             for (card_id, resource_map) in card_map {
                 if !player.played_cards.contains(card_id) {
                     return Err(format!(
-                                "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
-                            ));
+                        "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
+                    ));
                 }
                 // Resource amounts are u32 (non-negative by type), but check for zero entries that shouldn't exist.
                 for &amount in resource_map.values() {
                     if amount == 0 {
                         return Err(format!(
-                                            "card_accumulations: player {player_idx} card {card_id} has zero amount"
-                                        ));
+                            "card_accumulations: player {player_idx} card {card_id} has zero amount"
+                        ));
                     }
+                }
+            }
+        }
+        // Validate V07 card_storage: valid player index, played card, no zero counts.
+        for (player_idx, card_map) in &p.card_storage {
+            if *player_idx >= p.players.len() {
+                return Err(format!("card_storage: invalid player index {player_idx}"));
+            }
+            let player = &p.players[*player_idx];
+            for (card_id, storage) in card_map {
+                if !player.played_cards.contains(card_id) {
+                    return Err(format!(
+                        "card_storage: player {player_idx} has storage on unplayed card {card_id}"
+                    ));
+                }
+                if storage.bag.values().any(|&amt| amt == 0)
+                    || storage.irretrievable_bank.values().any(|&amt| amt == 0)
+                    || storage.tokens.values().any(|&amt| amt == 0)
+                {
+                    return Err(format!(
+                        "card_storage: player {player_idx} card {card_id} has zero entry"
+                    ));
                 }
             }
         }
@@ -4600,6 +4756,7 @@ pub fn validate_player_state(
     {
         return Err("vegetable-only marker outside a field".into());
     }
+    crate::card_field::validate_card_fields(player)?;
     if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {
         return Err("invalid worker count".into());
     }

@@ -3674,6 +3674,11 @@ pub(crate) fn sown_field_count(player: &Player) -> usize {
             matches!(cell.tile, Tile::Field { crop: Some(_), .. }) || cell.field_stones > 0
         })
         .count()
+        + player
+            .card_fields
+            .iter()
+            .map(|cf| cf.sown_slots())
+            .sum::<usize>()
 }
 
 /// B038 建設予定地 (Future Building Site): while the card is in play, an unused
