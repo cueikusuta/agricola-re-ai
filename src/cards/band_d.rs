@@ -1310,9 +1310,31 @@ mod verified_band_d_tests {
             definitions.extend(verified_passive_cards());
             definitions.extend(verified_simple_occupations(players));
             definitions.extend(verified_extra_simple_cards());
-            definitions.extend(verified_band_c_cards());
+            // Band C/E cards carry player-count prerequisites (e.g. C142 at 3+,
+            // C166 at 4+). Filter them for the current player count so that
+            // `projected_for_players` doesn't reject cards that would lose all
+            // effects.
+            definitions.extend(verified_band_c_cards().into_iter().filter(|c| {
+                !c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if u32::from(*min) > players as u32
+                    )
+                })
+            }));
             definitions.extend(verified_band_d_cards());
-            definitions.extend(verified_band_e_cards());
+            definitions.extend(verified_band_e_cards().into_iter().filter(|c| {
+                !c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if u32::from(*min) > players as u32
+                    )
+                })
+            }));
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);

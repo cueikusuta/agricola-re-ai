@@ -1179,8 +1179,8 @@ mod verified_band_c_tests {
             .map(|c| c.id.clone())
             .collect();
 
-        // Deal the real band-C cards across the seats first (each exactly
-        // once), then top every seat up to seven of each kind from the
+        // Deal the real band-C cards across the two seats evenly (up to 7
+        // each), then top every seat up to seven of each kind from the
         // generated dummy pool. Dummy ids are taken from the pool instead of
         // being hard-coded: main keeps adding band-C cards (C083/C147), which
         // shrinks the pool the top-up in `production_definitions` generates.
@@ -1188,19 +1188,28 @@ mod verified_band_c_tests {
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
+
+        // Distribute minor improvements: seat 0 gets focus + up to 6 more (7 total),
+        // seat 1 gets the rest (up to 7).
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(5));
-        minors1.extend(minors);
+        minors0.extend(minors.by_ref().take(6));
+        minors1.extend(minors.by_ref().take(7));
         assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
+            minors0.len() <= 7 && minors1.len() <= 7,
+            "band-C minor pool exceeds the two-seat deal (seat 0: {}, seat 1: {})",
+            minors0.len(),
+            minors1.len()
         );
+
+        // Distribute occupations: up to 7 per seat.
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.by_ref().take(7));
         assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
+            occs0.len() <= 7 && occs1.len() <= 7,
+            "band-C occupation pool exceeds the two-seat deal (seat 0: {}, seat 1: {})",
+            occs0.len(),
+            occs1.len()
         );
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
