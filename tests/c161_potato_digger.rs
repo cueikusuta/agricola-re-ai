@@ -108,7 +108,10 @@ fn c161_definition_and_player_count_eligibility() {
     )));
 
     // 4-player only: absent from 2/3-player pools and verified_basic_card_set.
-    assert!(verified_basic_card_set().definition("C161").is_none());
+    assert!(verified_basic_card_set(2)
+        .expect("verified_basic_card_set(2) must build")
+        .definition("C161")
+        .is_none());
     assert!(card_set_for_game(2, true).definition("C161").is_none());
     assert!(card_set_for_game(3, true).definition("C161").is_none());
     assert!(card_set_for_game(4, true).definition("C161").is_some());
