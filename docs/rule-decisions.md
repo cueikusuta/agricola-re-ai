@@ -1862,6 +1862,49 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
   - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
   - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
 
+## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）一次出典照合と語彙・基盤ブロッカー整理
+
+E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。**4枚とも語彙・エンジン基盤が未実装のため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 0 枚）**。
+
+### 確定済み出典
+- Agricola (Revised Edition) Unofficial Compendium v4.1（p.44 ほか）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+- BGA 向け日本語 Wiki（台帳 URL）:
+  - `E152` バーゲンハンター: `https://agricola.cloudfree.jp/?p=2601`
+  - `E162` 起業家: `https://agricola.cloudfree.jp/?p=2591`
+  - `E164` 山の耕作者: `https://agricola.cloudfree.jp/?p=2589`
+  - `E166` 肉焼き名人: `https://agricola.cloudfree.jp/?p=2587`
+- BGA バグ報告（`E152` 傍証）: `https://et.boardgamearena.com/bug?id=177741`（2025-07-27）
+
+### カード別整理
+
+1. **E152 バーゲンハンター（Bargain Hunter）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、所有者の個人ストックから食料1を4人戦累積スペース「小劇場（Traveling Players）」上へ置くことで、手札の小進歩1枚を通常コスト（および前提条件）を支払ってプレイできる。BGA バグ報告 `#177741` により、本効果は文字通りの `"Minor Improvement"` アクション付与ではなく直接プレイであり、小進歩アクション置換系カード（例：`C140` Packaging Artist）とは連動しない。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V03 add_good_to_accumulation`（`source: "owner"` で累積スペースへ食料1を移す操作）と `G-06`（`small_theater` / `traveling_players` の `src/model.rs` 登録統一）が未実装。
+     - (B) 文字通りの小進歩アクション（`grant_action: minor_improvement`）と直接プレイ（`play_minor_improvement_direct`）を区別する語彙が未定義。
+     - (C) `round_start` で任意支払いと手札選択を受ける `PendingDecision` チャネルが未実装。
+   - **契約更新**: `E152.json` は `effects: null` を維持しつつ `bga.references` に BGA `#177741` を追加、`data/bga-card-tests/E152.json` に使用・食料不足・非アクション置換の3ケースを追加。
+
+2. **E162 起業家（Entrepreneur）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V07` カード付属保管（`add_to_card_storage` / `take_from_card_storage`）が提案段階・未実装。
+     - (B) `V02` 未所持建築資材フィルタ（`resource_at_most: 0`）が提案段階・未実装。
+     - (C) `round_start` 決定チャネル（`PendingDecision`）が未実装。
+   - **契約更新**: `E162.json` の `unresolved_fields` を V07/V02/round_start に整理し、`data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
+
+3. **E164 山の耕作者（Mountain Plowman）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤系カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）では発動しない。
+   - **残存ブロッカーと選択肢**:
+     - `V01` 提案トリガー `after_field_plowed`（非耕作の畑獲得を除外）が語彙提案段階・エンジン未実装。既存の `after_field_gained` で昇格すると非耕作の畑獲得を誤って拾う近似となるため `needs_resolution` を維持。
+   - **契約更新**: `E164.json` の `unresolved_fields` を V01 `after_field_plowed` に統一し、`data/bga-card-tests/E164.json` に `E164-non-plow-field-excluded` を追加。
+
+4. **E166 肉焼き名人（Roastmaster）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 対象は4人戦累積スペース「小劇場（Traveling Players）」と「漁（Fishing）」。`E152`・`E166` の日英本文対照および BGA `#177741` により、日本語 BGA wiki の「小劇場」が英語 `"Traveling Players"` と同一スペースであることを確認した。使用前の当該スペース上に食料が1以上あるとき、任意でちょうど1食料をもう一方のスペースへ移し（所有者が受け取る通常食料は `N` から `N-1` へ減少）、牛1を得る（使用前0個では不可）。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V03` 累積スペース間移動（`move_good_between_accumulations` / `other_of_pair`）および使用前累積数判定（`before_event` の `accumulation_at_least: 1` と `N -> N-1` 獲得差し引き）が提案段階・未実装。
+     - (B) `G-06` 4人戦スペースID（`small_theater` vs `traveling_players`）の `src/model.rs` 登録統一が未完（仕様JSON側は `docs/bga-card-effect-vocabulary.md` 方針どおり `small_theater` を保持）。
+   - **契約更新**: `E166.json` の `effects[0].snapshot` を `after_event` → `before_event` に修正し、`data/bga-card-tests/E166.json` に `N -> N-1` 差分と `E166-declined` を追加。
 
 ## Lane-C Batch C2-4（D110 / D114 / D115 / D121 / D124）仕様調査・裁定記録（2026-12-14）
 
@@ -1919,6 +1962,50 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
   - `#51354`（D121 + C122 併用・Fixed・Tisaac/vincentt）：`https://fr.boardgamearena.com/bug?id=51354`
   - `#53451`（D121 + B145 併用・Fixed・Tisaac）：`https://en.boardgamearena.com/bug?id=53451`
   - `#165015`（D124 重複品物禁止・Fixed・alexwjb）：`https://zh.boardgamearena.com/bug?id=165015`
+
+## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）一次出典照合と語彙・基盤ブロッカー整理
+
+E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。**4枚とも語彙・エンジン基盤が未実装のため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 0 枚）**。
+
+### 確定済み出典
+- Agricola (Revised Edition) Unofficial Compendium v4.1（p.44 ほか）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+- BGA 向け日本語 Wiki（台帳 URL）:
+  - `E152` バーゲンハンター: `https://agricola.cloudfree.jp/?p=2601`
+  - `E162` 起業家: `https://agricola.cloudfree.jp/?p=2591`
+  - `E164` 山の耕作者: `https://agricola.cloudfree.jp/?p=2589`
+  - `E166` 肉焼き名人: `https://agricola.cloudfree.jp/?p=2587`
+- BGA バグ報告（`E152` 傍証）: `https://et.boardgamearena.com/bug?id=177741`（2025-07-27）
+
+### カード別整理
+
+1. **E152 バーゲンハンター（Bargain Hunter）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、所有者の個人ストックから食料1を4人戦累積スペース「小劇場（Traveling Players）」上へ置くことで、手札の小進歩1枚を通常コスト（および前提条件）を支払ってプレイできる。BGA バグ報告 `#177741` により、本効果は文字通りの `"Minor Improvement"` アクション付与ではなく直接プレイであり、小進歩アクション置換系カード（例：`C140` Packaging Artist）とは連動しない。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V03 add_good_to_accumulation`（`source: "owner"` で累積スペースへ食料1を移す操作）と `G-06`（`small_theater` / `traveling_players` の `src/model.rs` 登録統一）が未実装。
+     - (B) 文字通りの小進歩アクション（`grant_action: minor_improvement`）と直接プレイ（`play_minor_improvement_direct`）を区別する語彙が未定義。
+     - (C) `round_start` で任意支払いと手札選択を受ける `PendingDecision` チャネルが未実装。
+   - **契約更新**: `E152.json` は `effects: null` を維持しつつ `bga.references` に BGA `#177741` を追加、`data/bga-card-tests/E152.json` に使用・食料不足・非アクション置換の3ケースを追加。
+
+2. **E162 起業家（Entrepreneur）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V07` カード付属保管（`add_to_card_storage` / `take_from_card_storage`）が提案段階・未実装。
+     - (B) `V02` 未所持建築資材フィルタ（`resource_at_most: 0`）が提案段階・未実装。
+     - (C) `round_start` 決定チャネル（`PendingDecision`）が未実装。
+   - **契約更新**: `E162.json` の `unresolved_fields` を V07/V02/round_start に整理し、`data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
+
+3. **E164 山の耕作者（Mountain Plowman）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤系カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）では発動しない。
+   - **残存ブロッカーと選択肢**:
+     - `V01` 提案トリガー `after_field_plowed`（非耕作の畑獲得を除外）が語彙提案段階・エンジン未実装。既存の `after_field_gained` で昇格すると非耕作の畑獲得を誤って拾う近似となるため `needs_resolution` を維持。
+   - **契約更新**: `E164.json` の `unresolved_fields` を V01 `after_field_plowed` に統一し、`data/bga-card-tests/E164.json` に `E164-non-plow-field-excluded` を追加。
+
+4. **E166 肉焼き名人（Roastmaster）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 対象は4人戦累積スペース「小劇場（Traveling Players）」と「漁（Fishing）」。`E152`・`E166` の日英本文対照および BGA `#177741` により、日本語 BGA wiki の「小劇場」が英語 `"Traveling Players"` と同一スペースであることを確認した。使用前の当該スペース上に食料が1以上あるとき、任意でちょうど1食料をもう一方のスペースへ移し（所有者が受け取る通常食料は `N` から `N-1` へ減少）、牛1を得る（使用前0個では不可）。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V03` 累積スペース間移動（`move_good_between_accumulations` / `other_of_pair`）および使用前累積数判定（`before_event` の `accumulation_at_least: 1` と `N -> N-1` 獲得差し引き）が提案段階・未実装。
+     - (B) `G-06` 4人戦スペースID（`small_theater` vs `traveling_players`）の `src/model.rs` 登録統一が未完（仕様JSON側は `docs/bga-card-effect-vocabulary.md` 方針どおり `small_theater` を保持）。
+   - **契約更新**: `E166.json` の `effects[0].snapshot` を `after_event` → `before_event` に修正し、`data/bga-card-tests/E166.json` に `N -> N-1` 差分と `E166-declined` を追加。
 
 ## Issue #715: 番号 010 以降の小進歩の `post_play: left_neighbor_hand` 一掃（2026-12-13）
 
@@ -2046,4 +2133,3 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
 
 3. **`D025_existence`：D025 の存在確認（BGA Wiki で欠番）**
    - **文献上の結論**：**実在確定**。D025 は Dulcinaria デッキの `Witches' Dance Floor`（魔女の踊り場）であり欠番ではない。BGA 未実装のため BGA wiki の通常一覧（D001–D084）から欠落しているだけで、`/unimplemented/`・Compendium v4.1・BGG 公式開発者エラッタ（`#2592254`）で確認済み。公式印刷カードの実物目視確認のみが `docs/card-catalog-ae-audit.csv` 昇格の残条件となる。
->>>>>>> theirs
