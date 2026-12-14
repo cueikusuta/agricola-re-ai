@@ -16,6 +16,7 @@ pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
 pub mod evaluation;
+pub mod field_sow_occ_ops;
 pub mod harvest;
 pub mod hints;
 pub mod interrupt_queue;

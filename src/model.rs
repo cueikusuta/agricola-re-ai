@@ -488,6 +488,27 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active `before_pay_occupation_cost` food-gain rules (e.g. D049 Bookshelf, D152 Patron).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before_pay_occupation_rules: Vec<crate::field_sow_occ_ops::BeforePayOccupationCostRule>,
+    /// Active board-space occupation food payment rules (e.g. B155 Art Teacher).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub board_space_occ_payment_rules:
+        Vec<crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule>,
+    /// Active action-space-scoped cost discount rules (e.g. D082 Hunting Trophy).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub space_scoped_discounts: Vec<crate::field_sow_occ_ops::SpaceScopedDiscountRule>,
+    /// Active flexible ratio/multi-good cost substitution rules (e.g. B145, D088, D095, D117).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flexible_cost_substitutions: Vec<crate::field_sow_occ_ops::FlexibleCostSubstitutionRule>,
+    /// Signed per-field sow yield modifier (e.g. `-1` for E017 Skimmer Plow).
+    /// Skipped when zero for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
+    pub sow_yield_delta: i32,
 }
 
 /// What a card places on a future round space.
@@ -621,6 +642,11 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            before_pay_occupation_rules: Vec::new(),
+            board_space_occ_payment_rules: Vec::new(),
+            space_scoped_discounts: Vec::new(),
+            flexible_cost_substitutions: Vec::new(),
+            sow_yield_delta: 0,
         }
     }
 
