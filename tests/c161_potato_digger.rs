@@ -72,7 +72,7 @@ fn four_player_game_with_c161() -> Game {
         hand.extend(occ_ids[seat * 7..(seat + 1) * 7].iter().cloned());
         hand.extend(minor_ids[seat * 7..(seat + 1) * 7].iter().cloned());
     }
-    let mut game = Game::with_cards_and_hands(
+    let mut game = Game::with_cards_and_hands_with_start_player(
         Config {
             players: 4,
             seed: 1,
@@ -80,6 +80,7 @@ fn four_player_game_with_c161() -> Game {
         },
         CardSet { definitions },
         hands,
+        0,
     )
     .expect("4-player game with C161 must initialize");
     game.public.players[0].supply.food = 4;
