@@ -311,17 +311,27 @@ fn privacy_check(game: &Game) -> Result<(), String> {
     let observations = (0..game.public.players.len())
         .map(|viewer| game.observation(viewer))
         .collect::<Result<Vec<_>, _>>()?;
-    check_observations(&game.cards.hands, &observations)
+    check_observations(&game.cards, &observations)
 }
 
 /// Structural privacy check, factored out so a card-mode fixture can exercise it
-/// with non-empty hands. Cardless runs have empty hands, so this function alone
-/// would not detect a non-empty leak; the fixture test supplies private data.
-fn check_observations(hands: &[Vec<String>], observations: &[Observation]) -> Result<(), String> {
+/// with non-empty hands and discarded piles. Cardless runs have empty hands, so
+/// this function alone would not detect a non-empty leak; the fixture test
+/// supplies private data.
+fn check_observations(
+    cards: &crate::cards::CardState,
+    observations: &[Observation],
+) -> Result<(), String> {
+    let hands = &cards.hands;
     if observations.len() != hands.len() {
         return Err("observation count differs from the number of hands".into());
     }
     let counts: Vec<usize> = hands.iter().map(Vec::len).collect();
+    let expected_discard_counts = if cards.has_any_discarded() {
+        cards.discard_counts(hands.len())
+    } else {
+        Vec::new()
+    };
     for (viewer, observation) in observations.iter().enumerate() {
         if observation.player_id != viewer {
             return Err(format!("observation {viewer} reports another viewer id"));
@@ -332,24 +342,42 @@ fn check_observations(hands: &[Vec<String>], observations: &[Observation]) -> Re
         if observation.hand_counts != counts {
             return Err(format!("viewer {viewer} sees wrong hand counts"));
         }
+        if observation.own_discarded != cards.discarded_for(viewer) {
+            return Err(format!(
+                "viewer {viewer} sees discarded cards that are not their own"
+            ));
+        }
+        if observation.discard_counts != expected_discard_counts {
+            return Err(format!("viewer {viewer} sees wrong discard counts"));
+        }
         let encoded =
             serde_json::to_string(observation).map_err(|error| format!("encode: {error}"))?;
         // Structural leak guard: hidden state must not be part of the JSON that
         // is handed to a policy.
-        for forbidden in ["hidden_round_deck", "undealt", "\"rng\"", "\"hands\""] {
+        for forbidden in [
+            "hidden_round_deck",
+            "undealt",
+            "\"rng\"",
+            "\"hands\"",
+            "\"discarded\"",
+        ] {
             if encoded.contains(forbidden) {
                 return Err(format!(
                     "viewer {viewer} observation exposes hidden key {forbidden}"
                 ));
             }
         }
-        let own: std::collections::BTreeSet<&String> = observation.hand.iter().collect();
+        let own_visible: std::collections::BTreeSet<&String> = observation
+            .hand
+            .iter()
+            .chain(observation.own_discarded.iter())
+            .collect();
         for (other, hand) in hands.iter().enumerate() {
             if other == viewer {
                 continue;
             }
-            for card in hand {
-                if own.contains(card) {
+            for card in hand.iter().chain(cards.discarded_for(other).iter()) {
+                if own_visible.contains(card) {
                     return Err(format!("viewer {viewer} sees another player's card {card}"));
                 }
             }
@@ -424,17 +452,54 @@ mod tests {
         let observations = (0..2)
             .map(|viewer| game.observation(viewer).unwrap())
             .collect::<Vec<_>>();
-        check_observations(&hands, &observations).unwrap();
+        check_observations(&game.cards, &observations).unwrap();
         // A viewer that sees an opponent's card must be rejected.
         let mut leaked = observations.clone();
         leaked[0].hand.push(hands[1][0].clone());
-        let error = check_observations(&hands, &leaked).unwrap_err();
+        let error = check_observations(&game.cards, &leaked).unwrap_err();
         assert!(error.contains("not their own") || error.contains("another player"));
         // Hand counts must describe every seat, not only the viewer. Both seats
         // hold the same number of cards here, so a wrong count is what is tested.
         let mut counts_leaked = observations.clone();
         counts_leaked[0].hand_counts = vec![hands[0].len() + 1, hands[1].len()];
-        assert!(check_observations(&hands, &counts_leaked).is_err());
+        assert!(check_observations(&game.cards, &counts_leaked).is_err());
+    }
+
+    #[test]
+    fn privacy_check_hides_opponent_discarded_ids_while_exposing_counts() {
+        use crate::card_zones::{discard_from_hand, CardMoveCtx};
+
+        let config = Config {
+            seed: 42,
+            players: 2,
+            additional_action_space_enabled: false,
+        };
+        let card_set = crate::cards::verified_basic_card_set(2).unwrap();
+        let mut game = Game::with_cards(config, card_set).unwrap();
+        let discarded_card = game.cards.hands[1][0].clone();
+        {
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut game.public.improvement_market,
+            };
+            discard_from_hand(&mut ctx, 1, &discarded_card).unwrap();
+        }
+        privacy_check(&game).unwrap();
+
+        let obs0 = game.observation(0).unwrap();
+        let obs1 = game.observation(1).unwrap();
+        assert_eq!(obs0.discard_counts, vec![0, 1]);
+        assert_eq!(obs1.discard_counts, vec![0, 1]);
+        assert!(obs0.own_discarded.is_empty());
+        assert_eq!(obs1.own_discarded, vec![discarded_card.clone()]);
+        assert!(!obs0.hand.contains(&discarded_card));
+        assert!(!obs0.own_discarded.contains(&discarded_card));
+
+        // Leaking opponent's discarded card ID into viewer 0's observation must fail.
+        let mut leaked = vec![obs0, obs1];
+        leaked[0].own_discarded.push(discarded_card);
+        assert!(check_observations(&game.cards, &leaked).is_err());
     }
 
     /// P2 review item: an overflowing seed range must be refused, not wrapped.

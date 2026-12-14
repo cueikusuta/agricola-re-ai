@@ -3097,9 +3097,37 @@ pub(crate) fn project_effects_for_players(
 pub struct CardState {
     pub hands: Vec<Vec<String>>,
     pub undealt: Vec<String>,
+    /// Cards discarded from each player's hand (private contents; never
+    /// exposed to opponents). Omitted from JSON when empty so legacy v5
+    /// saves and empty-discard states serialize byte-identically.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub discarded: BTreeMap<usize, Vec<String>>,
 }
 
 impl CardState {
+    /// Returns the cards discarded by `player`, or an empty slice if none.
+    pub fn discarded_for(&self, player: usize) -> &[String] {
+        self.discarded
+            .get(&player)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Returns the number of cards discarded by `player`.
+    pub fn discard_count(&self, player: usize) -> usize {
+        self.discarded_for(player).len()
+    }
+
+    /// Returns per-player discarded hand card counts for `0..players`.
+    pub fn discard_counts(&self, players: usize) -> Vec<usize> {
+        (0..players).map(|p| self.discard_count(p)).collect()
+    }
+
+    /// Returns `true` if any player has at least one discarded card.
+    pub fn has_any_discarded(&self) -> bool {
+        self.discarded.values().any(|pile| !pile.is_empty())
+    }
+
     pub fn deal(set: &CardSet, seed: u64, players: usize) -> Self {
         let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xA5E1_9C32_76D4_50BF);
         let mut hands = vec![Vec::new(); players];
@@ -3119,7 +3147,11 @@ impl CardState {
             }
             undealt.extend(pool);
         }
-        Self { hands, undealt }
+        Self {
+            hands,
+            undealt,
+            discarded: BTreeMap::new(),
+        }
     }
 
     /// Build a card state from explicit, fully specified starting hands.
@@ -3173,14 +3205,16 @@ impl CardState {
         Ok(Self {
             hands: hands.to_vec(),
             undealt,
+            discarded: BTreeMap::new(),
         })
     }
 
     /// In-game location validation: every implemented card ID occupies exactly
-    /// one zone (undealt, a hand, or a played area), with no duplicates and no
-    /// orphans. This is the invariant every card move must preserve, so it
-    /// holds for the whole game — including positions where cards changed hands
-    /// or were acquired after the initial deal.
+    /// one zone (undealt, a hand, a played area, or a discard pile), with no
+    /// duplicates and no orphans. This is the invariant every card move must
+    /// preserve, so it holds for the whole game — including positions where
+    /// cards changed hands, were acquired after the initial deal, or were
+    /// discarded from hand.
     pub fn validate_location_invariant(
         &self,
         set: &CardSet,
@@ -3189,11 +3223,15 @@ impl CardState {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
         }
+        if self.discarded.keys().any(|&player| player >= players.len()) {
+            return Err("discarded player index out of bounds".into());
+        }
         let mut all = BTreeSet::new();
         for id in self
             .undealt
             .iter()
             .chain(self.hands.iter().flat_map(|hand| hand.iter()))
+            .chain(self.discarded.values().flat_map(|pile| pile.iter()))
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
         {
             if set.definition(id).is_none() || !all.insert(id.as_str()) {
@@ -3219,6 +3257,9 @@ impl CardState {
     ) -> Result<(), String> {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
+        }
+        if self.has_any_discarded() {
+            return Err("initial distribution cannot contain discarded cards".into());
         }
         for (hand, player) in self.hands.iter().zip(players) {
             let own = hand.iter().chain(player.played_cards.iter());

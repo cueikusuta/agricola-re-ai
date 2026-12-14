@@ -1628,6 +1628,13 @@ pub struct Observation {
     /// Only this viewer's own cards. Neither opponent hands nor undealt IDs appear.
     pub hand: Vec<String>,
     pub hand_counts: Vec<usize>,
+    /// Only this viewer's own discarded hand cards. Never contains opponent discards.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_discarded: Vec<String>,
+    /// Public per-player discarded hand card counts. Omitted when all zero so
+    /// existing empty-discard observations serialize byte-identically.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discard_counts: Vec<usize>,
     /// The implemented card vocabulary is public; its randomized locations are not.
     pub card_definitions: Vec<CardDefinition>,
 }
@@ -1805,11 +1812,18 @@ impl Game {
         if player_id >= self.public.players.len() {
             return Err("invalid player".into());
         }
+        let discard_counts = if self.cards.has_any_discarded() {
+            self.cards.discard_counts(self.public.players.len())
+        } else {
+            Vec::new()
+        };
         Ok(Observation {
             player_id,
             public: self.public.clone(),
             hand: self.cards.hands[player_id].clone(),
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
+            own_discarded: self.cards.discarded_for(player_id).to_vec(),
+            discard_counts,
             card_definitions: self.card_set.definitions.clone(),
         })
     }
