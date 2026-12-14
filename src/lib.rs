@@ -36,6 +36,7 @@ pub mod post_play_destination;
 pub mod puct_ablation;
 pub mod registry;
 pub mod round_boundary;
+pub mod rule_invariants;
 pub mod score;
 pub mod turn_flow_ops;
 pub mod validation;
