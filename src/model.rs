@@ -474,6 +474,15 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Foundation state for Issue #772 special card mechanisms
+    /// (A165/B103/B155/D117/E082). Excluded from `PlayerHashMaterialV5` and
+    /// skipped when empty so `LOG_VERSION=5` `state_hash`, saves, and MCTS
+    /// digests stay byte-identical when no special mechanism is active.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::card_special_ops::CardSpecialOpsState::is_empty"
+    )]
+    pub special_ops: crate::card_special_ops::CardSpecialOpsState,
     /// Active alternative-action substitution rules (e.g. C140 Packaging Artist:
     /// Minor Improvement action -> Bake Bread). Excluded from `PlayerHashMaterialV5`
     /// and skipped when empty for `LOG_VERSION=5` compatibility.
@@ -506,6 +515,16 @@ pub struct Player {
     /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accumulation_threshold_rules: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
+    /// Per-card, per-round usage ledger for optional-payment future-round
+    /// delivery windows (Issue #806, e.g. C064 once-per-round payment).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
+    /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay
+    /// byte-identical when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::future_delivery_ops::FutureDeliveryWindowState::is_empty"
+    )]
+    pub future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState,
     /// Active action-timing rules granted by played cards (Issue #833:
     /// before-worker-space, on-action-space-use, and positional triggers).
     /// Excluded from `PlayerHashMaterialV5` and skipped when empty for
@@ -657,6 +676,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            special_ops: crate::card_special_ops::CardSpecialOpsState::default(),
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
@@ -664,6 +684,7 @@ impl Player {
             same_good_accumulation_rules: Vec::new(),
             per_animal_gained_rules: Vec::new(),
             accumulation_threshold_rules: Vec::new(),
+            future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(),
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
@@ -1421,6 +1442,15 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Per-round chronological worker placement history, blocked-after-retrieval
+    /// spaces, and card-hosted workers (Issue #593 foundation). Cleared at each
+    /// round boundary; excluded from `PublicStateHashMaterialV5` so
+    /// `LOG_VERSION=5` `state_hash` values remain invariant.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::worker_relocation::RoundPlacementHistory::is_empty"
+    )]
+    pub round_placement_history: crate::worker_relocation::RoundPlacementHistory,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
     /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
@@ -1832,6 +1862,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
         };
         let log = GameLog {
@@ -2321,6 +2352,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.round_placement_history.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
