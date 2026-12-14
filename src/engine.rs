@@ -201,6 +201,12 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// Play a minor improvement selecting a specific alternative play-cost
+    /// option index (0-based in `raw_card_cost_options` order for `V08_PLAY_COST`).
+    PlayMinorCostOption {
+        card_id: String,
+        cost_option: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -2482,7 +2488,8 @@ impl Game {
                     }
                     Detail::PlayMinor { .. }
                     | Detail::PlayMinorChoice { .. }
-                    | Detail::PlayMinorWithRoundSpaces { .. } => (
+                    | Detail::PlayMinorWithRoundSpaces { .. }
+                    | Detail::PlayMinorCostOption { .. } => (
                         RoundSpaceGrantedAction::MinorImprovement,
                         Space::MajorImprovement,
                     ),
@@ -2748,7 +2755,13 @@ impl Game {
                 // cards::play to reject plays when no set exists.
                 match detail {
                     Detail::None => {}
-                    Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                    Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
+                        if self.card_set.enabled() =>
+                    {
+                        let cost_option = match detail {
+                            Detail::PlayMinorCostOption { cost_option, .. } => Some(*cost_option),
+                            _ => None,
+                        };
                         // Fail closed (same rule as the MajorImprovement arm).
                         if let Some(card) = self.card_set.definition(card_id) {
                             let choice_effects = card
@@ -2772,7 +2785,7 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        crate::cards::play_validate_pay(
+                        crate::cards::play_validate_pay_with_option(
                             &self.card_set,
                             &mut self.cards.hands[id],
                             &mut self.public.players[id],
@@ -2780,6 +2793,7 @@ impl Game {
                             crate::cards::CardKind::MinorImprovement,
                             self.public.round,
                             0,
+                            cost_option,
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -3196,7 +3210,13 @@ impl Game {
             }
             Space::MajorImprovement => match detail {
                 // Handle card play first (before borrowing p for the rest)
-                Detail::PlayMinor { card_id } if self.card_set.enabled() => {
+                Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
+                    if self.card_set.enabled() =>
+                {
+                    let cost_option = match detail {
+                        Detail::PlayMinorCostOption { cost_option, .. } => Some(*cost_option),
+                        _ => None,
+                    };
                     // Fail closed: choice-requiring OnPlayChoiceGain cards
                     // (C007 刈り鋏) must be played through PlayMinorChoice so
                     // the chosen option is action data, never auto-resolved.
@@ -3222,7 +3242,7 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    crate::cards::play_validate_pay(
+                    crate::cards::play_validate_pay_with_option(
                         &self.card_set,
                         &mut self.cards.hands[id],
                         &mut self.public.players[id],
@@ -3230,6 +3250,7 @@ impl Game {
                         crate::cards::CardKind::MinorImprovement,
                         self.public.round,
                         0,
+                        cost_option,
                     )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {

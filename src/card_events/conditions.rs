@@ -412,7 +412,7 @@ pub(super) fn effect_condition_holds(
         // `award_animal_acquisition_bonuses` directly). `false` keeps the
         // once-per-game guard from ever letting them wait for trigger order.
         CardEffect::Passive { .. } => true,
-        CardEffect::Prerequisite { .. } => true,
+        CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => true,
         CardEffect::OpenAirFarmer => true,
         CardEffect::PlaceClayOnUnusedFarmyard => true,
         CardEffect::FreePlayRoundOneLaborStart => true,
