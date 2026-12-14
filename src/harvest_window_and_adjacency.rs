@@ -542,6 +542,9 @@ mod tests {
         });
         game.public.used.insert(Space::Forest);
         game.public.space_occupant_owner.insert(Space::Forest, 0);
+        if game.public.used_by_player.len() < 2 {
+            game.public.used_by_player.resize_with(2, Default::default);
+        }
         game.public.used_by_player[0].insert(Space::Forest);
 
         assert!(layout.d165_pig_stalker_triggers(
