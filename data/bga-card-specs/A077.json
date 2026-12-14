@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Gain 1 clay on play; each Pig Market use by any player gives 2 clay."
   }
 }

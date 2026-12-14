@@ -6,7 +6,8 @@
       "id": "D101-after-grain-util-buy-point",
       "scope": "effect_only",
       "setup": {
-        "food": 2
+        "food": 2,
+        "D101_in_play": true
       },
       "action": {
         "trigger": "after_worker_space",
@@ -18,13 +19,14 @@
         "food_spent": 1,
         "food_on_grain_util_space": 1
       },
-      "notes": "After using Grain Utilization, pay 1 food -> gain 1 point, food placed on the space."
+      "notes": "After using Grain Utilization while D101 is in play, owner may pay 1 food to gain 1 bonus point and place that 1 food on Grain Utilization"
     },
     {
       "id": "D101-after-other-space-no-effect",
       "scope": "effect_only",
       "setup": {
-        "food": 2
+        "food": 2,
+        "D101_in_play": true
       },
       "action": {
         "trigger": "after_worker_space",
@@ -33,33 +35,43 @@
       },
       "expected": {
         "point_gained": 0,
+        "food_on_grain_util_space": 0,
         "reason": "not grain utilization space"
       },
-      "notes": "Using Fishing space does not trigger the effect."
+      "notes": "Using spaces other than Grain Utilization (including Cultivation or Fishing) does not trigger D101"
     },
     {
-      "id": "D101-multiple-uses-accumulate-food-on-space",
+      "id": "D101-next-visitor-takes-food",
       "scope": "effect_only",
       "setup": {
-        "food": 3
+        "food_on_grain_util_space": 1
       },
       "action": {
-        "trigger": "after_worker_space",
-        "first_use": {
-          "space_used": "grain_utilization",
-          "buy_point_with_food": 1
-        },
-        "second_use": {
-          "space_used": "grain_utilization",
-          "buy_point_with_food": 1
-        }
+        "visitor": "next_player",
+        "use_space": "grain_utilization"
       },
       "expected": {
-        "total_points": 2,
-        "food_on_grain_util_space": 2,
-        "notes": "Food accumulates on the Grain Utilization space across multiple uses"
+        "visitor_food_gained": 1,
+        "food_on_grain_util_space_after_visit": 0
       },
-      "notes": "Multiple uses of Grain Utilization -> food accumulates on the space."
+      "notes": "Food placed on Grain Utilization by D101 is taken by the next player who uses Grain Utilization"
+    },
+    {
+      "id": "D101-played-during-grain-util-no-self-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "D101_in_play_before_space": false
+      },
+      "action": {
+        "space_used": "grain_utilization",
+        "play_D101_during_action": true
+      },
+      "expected": {
+        "d101_triggered": false,
+        "point_gained": 0
+      },
+      "notes": "Per Compendium v4.1, if D101 itself is played via Grain Utilization (e.g. with A097 Freshman), it does not trigger on that same visit"
     }
   ]
 }
