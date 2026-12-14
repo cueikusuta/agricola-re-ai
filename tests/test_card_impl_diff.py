@@ -313,6 +313,16 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(variant_family("EndGameBonus"), "end_scoring")
         self.assertEqual(variant_family("SomeFutureVariant"), "other")
 
+    def test_variant_families_map_the_bake_exchange_hook(self):
+        """A030's typed bake exchange is named after its trigger (Issue #1274).
+
+        Without this entry the card's code hook fell back to `other` and the
+        report flagged `effect-hook-differs-from-spec` against the spec's
+        `after_bake_bread`, hiding whether the hook was actually wired.
+        """
+        self.assertEqual(variant_family("AfterBakeOptionalExchange"), "after_bake_bread")
+        self.assertEqual(variant_family("AfterBakeBreadGain"), "after_bake_bread")
+
     def test_stratified_ids_round_robin_per_deck(self):
         ids = [f"{deck}{number:03d}" for deck in "ABC" for number in (1, 2, 3)]
         self.assertEqual(stratified_ids(ids, 4), ["A001", "B001", "C001", "A002"])

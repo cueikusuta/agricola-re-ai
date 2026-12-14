@@ -1947,3 +1947,38 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
   - `#51354`（D121 + C122 併用・Fixed・Tisaac/vincentt）：`https://fr.boardgamearena.com/bug?id=51354`
   - `#53451`（D121 + B145 併用・Fixed・Tisaac）：`https://en.boardgamearena.com/bug?id=53451`
   - `#165015`（D124 重複品物禁止・Fixed・alexwjb）：`https://zh.boardgamearena.com/bug?id=165015`
+
+
+## 2026-12-14 Lane-C A030 パン焼き天板（Baking Sheet）の実装確定と A063 ラウンド境界の切り分け
+
+対象：`A030` パン焼き天板（小進歩）。`src/cards/band_a.rs` へ `verified_band_a_cards()` 経由で実装し、`data/bga-card-specs/A030.json` と `data/bga-card-base-ledger.csv` の `implementation_status` を `tested` へ更新した。`docs/card-catalog-ae-audit.csv` の台帳行（`inventory_only` / `not_started`）は本 PR の編集対象外。
+
+### 判定サマリー
+
+| カード | 判定 | 確定した意味論 |
+|---|---|---|
+| `A030` パン焼き天板 | **`tested`**（BGA 仕様照合済み・実装＋回帰テスト） | コストなし・印刷0点・前提「小麦畑がない」（`grain_field_count` n=0）。各「パンを焼く」アクションの**後**に最大1回、任意で小麦1を支払い食料2＋ボーナス1点を得る（`optional: true`、`frequency: every_use`、`duration: permanent`、`decision_owner: owner`）。 |
+
+### A030 実装上の確定事項
+
+1. **前提の表現（`MaximumCropFields` の新設）**
+   - 印刷文「小麦畑がない」は `grain_field_count` n=0 の**上限**条件である。既存の `CardRequirement::MinimumCropFields` は下限専用で、かつ C006 石畑マーカー（`field_stones > 0`）を畑として数えるため、`number: 0` ではどの農場も通ってしまう。
+   - そこで `CardRequirement::MaximumCropFields { crop, max }` を**列挙型末尾**に追加し、`prerequisites_met`（プレイ時）と `handle_prerequisite`（`Prerequisite` 効果）の両方が同一の `crop_field_count` を使う。数え方は `Tile::Field { crop: Some(crop), .. }`（`remaining` は問わない＝収穫済みの小麦畑も「小麦畑」）＋ `field_stones > 0`（石畑は耕作済みで空ではない）で、既存 `MinimumCropFields` のプレイ時判定と完全に一致する。
+2. **効果の語彙（`AfterBakeOptionalExchange` の新設）**
+   - 印刷効果は `after_bake_bread` + `exchange`（小麦1 → 食料2＋ボーナス1点）であり、`AfterWorkerOptionalExchange`（支払った財から派生する利得）とも `AfterHarvestBakeGain`（固定食料）とも異なる形状のため、データで完全に記述できる `CardEffect::AfterBakeOptionalExchange { give, give_amount, receive, receive_amount, points }` を**列挙型末尾**に追加した（`points` は `#[serde(default)]`、既存 serde 表現・保存データ・`content_hash` は不変）。C061 保存食が spec 上で持つ交換形状と同じ語彙で、A030 はその最初の実装例である。
+3. **A063 のラウンドゲートの切り分け（bug 修正を兼ねる）**
+   - 従来、`dispatch_after_harvest_bake_with_accumulations` の冒頭に「収穫ラウンドの翌ラウンドのみ」という**全カード共通**ゲートが置かれていた。これは A063 オランダ式風車の印刷条件 `round_after_harvest` を実装していたものだが、A030 の印刷条件は `conditions: []`（毎回）であり、共通ゲートのままでは印刷「パンを焼くたび」が到達不能になる。
+   - ゲートを A063 自身の条件評価（`conditions.rs` の `AfterHarvestBakeGain` アーム）へ移設し、dispatch 冒頭からは撤去した。A030 は `site == Bake && baked` のみで発火し、支払能力の判定はハンドラが行う（0 小麦なら決定を出さず盤面不変＝`A030-not-triggered`）。
+4. **任意効果の発火経路（pause 可 / 不可）**
+   - **pause 可**（対話・`apply_with_plans` の通常系）：`PendingKind::Custom { type: "after_bake_optional_exchange" }` を起こし、解決ペイロードは `{"confirmed": bool}` のみ。印刷パラメータ（財・数量・点数）は kind 側 payload に置く（phase scan が `context` を resume 用に上書きするため）。
+   - **pause 不可**（1回の bake にトリガーが2件以上ある choose-trigger-order フォールバック、および既存解決の内側で走る chosen-order executor）：この交換は支払能力があるときだけ提示され利得は印刷データで確定しているため、ネスト決定を返さず**インラインで実行**する。ここで辞退すると AI／headless 経路で印刷利得が黙って落ちる。
+   - `PendingKind::default_resolution` は `confirmed: true` を返す（headless の既定解）。決定・解決は通常イベントとして記録されるので replay と再実行ハッシュは厳密に一致する。
+5. **テスト位置（`tested` の証拠）**
+   - `src/card_events/a030_baking_sheet_tests.rs`（9件、`#[test] fn a030_*`）: spec 一致、前提の畑カウント境界、normal（小麦-1／食料+2／点+1）、0 小麦で不発、辞退で不変、worker 行動では不発、pause 不可のインライン実行、pending payload と default_resolution、全14ラウンドで A030 が発火し A063 は `round_after_harvest` を維持すること。
+   - `src/p1_tests.rs` に engine 経由の end-to-end（Bake アクション → pause → `resolve_pending_and_resume` → 完了・利得）を追加。
+
+### 典拠・関連
+- 仕様：`data/bga-card-specs/A030.json`、契約：`data/bga-card-tests/A030.json`（`A030-normal` / `A030-not-triggered`）。
+- BGA バグ報告 `#76854`（開発者裁定）：`after_bake_bread` は「少なくとも1粒の小麦をパンに焼く」ときのみ発火し、0粒はパン焼きアクションではない。A030 の発火判定は既存の `site == Bake && baked` に従う。
+- 関連する既存裁定：A063 オランダ式風車の `round_after_harvest` は印刷条件であり、他カードへ波及させない（本節 3）。
+- 台帳：`data/bga-card-base-ledger.csv` A030 行を `tested` に更新。

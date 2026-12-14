@@ -1500,6 +1500,29 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// A030 パン焼き天板 (Baking Sheet): after each Bake Bread action, the
+    /// owner MAY spend `give_amount` of `give` to gain `receive_amount` of
+    /// `receive` and `points` bonus points (`optional: true`,
+    /// `frequency: every_use`, `duration: permanent`, `decision_owner: owner`
+    /// in `data/bga-card-specs/A030.json`).
+    ///
+    /// Unlike [`CardEffect::AfterWorkerOptionalExchange`] this is a pure
+    /// supply→supply exchange with no positive-good payout derived from the
+    /// payment, so it is fully described by data and is not tied to one card
+    /// id. It is the `operation: exchange` shape C061 保存食 already uses in
+    /// its spec (1 grain → 2 food + 1 point); A030 is the first implemented
+    /// card of that shape.
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    AfterBakeOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        #[serde(default)]
+        points: u32,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2011,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterBakeOptionalExchange { .. } => "after_bake_optional_exchange",
         }
     }
 }
@@ -2312,6 +2336,22 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// A030 パン焼き天板 (Baking Sheet): prerequisite `grain_field_count` with
+    /// `n: 0` — the printed text is "小麦畑がない" (no grain fields), i.e. at
+    /// most `max` fields growing `crop` on the farm.
+    /// [`CardRequirement::MinimumCropFields`] cannot express this: it is a
+    /// lower bound and its count includes the C006 stone markers, so
+    /// `MinimumCropFields { number: 0 }` would accept any farm.
+    ///
+    /// The count is [`crop_field_count`]: fields planted with `crop` (any
+    /// `remaining`, so a field whose crop was already harvested still counts)
+    /// plus fields carrying the C006 stone marker, the same rule the
+    /// `MinimumCropFields` play gate uses. Appended at the enum tail so
+    /// existing variants' serialized representation is unaffected.
+    MaximumCropFields {
+        crop: Crop,
+        max: u8,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -2835,6 +2875,15 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. } => *amount,
+                        // A030 パン焼き天板: the printed exchange moves 1
+                        // grain for 2 food; the largest printed amount bounds
+                        // the sanity check (0 is a valid printed amount for
+                        // the points half, so it is deliberately not used).
+                        CardEffect::AfterBakeOptionalExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount).max(1),
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
@@ -3496,15 +3545,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                 player.animal_count(*animal) >= *number
             }
             CardRequirement::MinimumCropFields { crop, number } => {
-                player
-                    .farm
-                    .iter()
-                    .filter(|cell| {
-                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
-                            || cell.field_stones > 0
-                    })
-                    .count()
-                    >= usize::from(*number)
+                crop_field_count(player, *crop) >= usize::from(*number)
             }
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
@@ -3521,6 +3562,11 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
+            // A030 パン焼き天板: "小麦畑がない" is an upper bound of 0 fields
+            // growing the named crop (see [`CardRequirement::MaximumCropFields`]).
+            CardRequirement::MaximumCropFields { crop, max } => {
+                crop_field_count(player, *crop) <= usize::from(*max)
+            }
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no
             // crop and no C006 stone (a stone field counts as sown).
@@ -4732,6 +4778,22 @@ fn grain_fields_growing(player: &Player) -> u32 {
             )
         })
         .count() as u32
+}
+
+/// Fields growing `crop` on the farm, plus fields carrying the C006 stone
+/// marker (a stone field is cultivated, not empty — the same rule
+/// [`CardRequirement::MinimumCropFields`] applies at the play gate). Shared by
+/// the play-time prerequisite check and the `Prerequisite` effect handler so
+/// the two cannot disagree about what "a grain field" means.
+pub(crate) fn crop_field_count(player: &Player, crop: Crop) -> usize {
+    player
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == crop)
+                || cell.field_stones > 0
+        })
+        .count()
 }
 
 /// A104 木材収穫者 (Wood Harvester): counts over the PUBLIC accumulation

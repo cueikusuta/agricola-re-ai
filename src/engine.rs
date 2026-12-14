@@ -545,8 +545,9 @@ impl Game {
                 }
             }
         }
-        // Bake trigger: only when this action actually baked bread, matching
-        // cards::after_harvest_baking's own gate (round >= 2, harvest round).
+        // Bake trigger: only when this action actually baked bread. Each
+        // card's own printed window (A063's `round_after_harvest`) is applied
+        // by the condition scan, not by the dispatcher.
         if is_bake_bread_detail(&action.detail) {
             let result = crate::card_events::dispatch_after_harvest_bake_with_accumulations(
                 &self.card_set,

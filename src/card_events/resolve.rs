@@ -572,6 +572,22 @@ pub(super) fn resolve_effect(
         CardEffect::AfterHarvestBakeGain { amount } => {
             handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
         }
+        CardEffect::AfterBakeOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            points,
+        } => handle_after_bake_optional_exchange(
+            ctx,
+            card_id,
+            give,
+            *give_amount,
+            receive,
+            *receive_amount,
+            *points,
+            trigger_data,
+        )?,
         CardEffect::HarvestFieldGain { rule, good, amount } => {
             handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
         }

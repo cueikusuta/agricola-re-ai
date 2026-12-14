@@ -4,7 +4,7 @@ use super::{
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
     ScoreBonusRule,
 };
-use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
+use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -437,6 +437,39 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     min: 1,
                     good: Good::Food,
                     amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A030 パン焼き天板 (Baking Sheet): no cost, 0 printed points.
+        // Play precondition: "小麦畑がない" — no grain fields at play time
+        // (`grain_field_count` n=0, expressed as `MaximumCropFields`).
+        // Effect: after each Bake Bread action the owner MAY spend exactly
+        // 1 grain to gain 2 food and 1 bonus point (`optional: true`,
+        // `frequency: every_use`, `duration: permanent`,
+        // `decision_owner: owner`). Source:
+        // data/bga-card-specs/A030.json (also C006/C014/C024/C066 share the
+        // `grain_field_count` vocabulary); contract cases:
+        // data/bga-card-tests/A030.json (A030-normal, A030-not-triggered).
+        CardDefinition {
+            use_limit: None,
+            id: "A030".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumCropFields {
+                        crop: Crop::Grain,
+                        max: 0,
+                    },
+                },
+                CardEffect::AfterBakeOptionalExchange {
+                    give: Good::Grain,
+                    give_amount: 1,
+                    receive: Good::Food,
+                    receive_amount: 2,
+                    points: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

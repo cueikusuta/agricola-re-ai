@@ -214,7 +214,18 @@ pub(super) fn effect_condition_holds(
                 && rounds.matches(round)
                 && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
         }
-        CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
+        // A063 オランダ式風車: spec `after_bake_bread` with the printed
+        // `round_after_harvest` condition (3 food only in the round directly
+        // after a harvest). This gate used to be applied by the bake
+        // dispatcher for every card; it is A063's printed restriction, so it
+        // lives here now and A030's unconditional `after_bake_bread`
+        // exchange is not capped by it.
+        CardEffect::AfterHarvestBakeGain { .. } => {
+            trigger.site == EventKind::Bake
+                && trigger.baked
+                && round >= 2
+                && crate::model::HARVEST_ROUNDS.contains(&(round - 1))
+        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
         // live in the handler (the scan cannot see the ordinal), so the
@@ -589,6 +600,15 @@ pub(super) fn effect_condition_holds(
                 }
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
+        }
+        // A030 パン焼き天板: trigger `after_bake_bread` — the same bake site
+        // A063's AfterHarvestBakeGain uses. The affordability of the printed
+        // cost (1 grain for A030) is judged in the handler, which declines
+        // silently when the owner cannot pay (data/bga-card-tests
+        // A030-not-triggered: grain 0 -> no change), and the trade itself is
+        // the owner's optional decision, so this gate only fixes the event.
+        CardEffect::AfterBakeOptionalExchange { .. } => {
+            trigger.site == EventKind::Bake && trigger.baked
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,

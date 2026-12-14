@@ -1396,6 +1396,23 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                // A030 パン焼き天板: the optional bake exchange
+                                // pays 1 grain for 2 food + 1 point. Net printed
+                                // value per use, discounted like the sibling
+                                // optional triggers (it needs a Bake Bread action
+                                // and grain in stock each time).
+                                CardEffect::AfterBakeOptionalExchange {
+                                    give,
+                                    give_amount,
+                                    receive,
+                                    receive_amount,
+                                    points,
+                                } => {
+                                    let gain = card_good_value(*receive) * i64::from(*receive_amount)
+                                        + i64::from(*points) * 6;
+                                    let cost = card_good_value(*give) * i64::from(*give_amount);
+                                    (gain - cost).max(0) * horizon / 6
+                                }
                             };
     }
     Some(value)

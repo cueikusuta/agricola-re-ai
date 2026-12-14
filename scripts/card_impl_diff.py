@@ -79,6 +79,9 @@ VARIANT_FAMILIES = (
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
     ("AfterOccupation", "after_occupation"),
+    # A030 パン焼き天板: the typed bake exchange is named after its trigger
+    # (`after_bake_bread`) rather than the `AfterBakeBread` prefix family.
+    ("AfterBakeOptionalExchange", "after_bake_bread"),
     ("AfterBakeBread", "after_bake_bread"),
     ("AfterHarvest", "after_harvest"),
     ("AfterSow", "after_sow"),

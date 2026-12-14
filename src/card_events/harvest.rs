@@ -110,6 +110,124 @@ pub(super) fn handle_after_harvest_bake_gain(
     Ok(EffectResult::Resolved)
 }
 
+/// A030 パン焼き天板 (Baking Sheet): after each Bake Bread action the owner MAY
+/// spend `give_amount` of `give` to gain `receive_amount` of `receive` and
+/// `points` bonus points (spec `optional: true`, `decision_owner: owner`,
+/// `frequency: every_use`).
+///
+/// Two paths:
+/// 1. `ctx.pause_permitted` — the owner chooses. The handler returns a
+///    `PendingKind::Custom { type: "after_bake_optional_exchange" }` decision
+///    carrying the printed parameters; the engine commits the paused state and
+///    the resolution ([`apply_after_bake_optional_exchange_decision`]) applies
+///    or declines the trade. `PendingKind::default_resolution` records
+///    `confirmed: true` as the headless default, so a caller that cannot
+///    propagate the pause still has a legal answer.
+/// 2. `!ctx.pause_permitted` — the dispatch cannot carry a pause
+///    (the >=2-trigger fallback and the chosen-order executor that runs inside
+///    an existing resolution). The printed trade is only offered when the
+///    owner can pay and its value is printed data, so the deterministic
+///    branch takes it inline. Declining here would silently drop a printed
+///    benefit on the AI / headless path, and returning `Pending` would break
+///    the chosen-order resolution (that executor rejects a nested decision).
+///
+/// An owner who cannot pay (0 grain for A030) never trades and never raises a
+/// decision: the trade would be illegal and the board change must stay empty
+/// (data/bga-card-tests A030-not-triggered).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_bake_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    give: &Good,
+    give_amount: u32,
+    receive: &Good,
+    receive_amount: u32,
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !trigger.baked || trigger.site != crate::registry::EventKind::Bake {
+        return Ok(EffectResult::Resolved);
+    }
+    // The printed exchange is optional and needs the cost in stock; with
+    // nothing to pay there is nothing to decide and nothing to change.
+    if ctx.player.supply.get(*give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    // The parameters ride in the kind payload (the phase scan overwrites
+    // `context` with its resume bookkeeping, the same reason B063 keeps its
+    // parameters there).
+    let payload = serde_json::json!({
+        "type": "after_bake_optional_exchange",
+        "card": card_id,
+        "give_good": give,
+        "give_amount": give_amount,
+        "receive_good": receive,
+        "receive_amount": receive_amount,
+        "points": points,
+    });
+    if !ctx.pause_permitted {
+        apply_after_bake_optional_exchange_decision(&payload, ctx.player, true)?;
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload,
+        },
+        String::new(), // stamped by the engine
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// Apply (or decline) the optional bake exchange of
+/// [`handle_after_bake_optional_exchange`]. Shared by the engine's resolution
+/// arm (`Game::apply_pending_resolution`) and the synthetic dispatch harnesses,
+/// so both paths apply identical behavior. The parameters are read from the
+/// engine-written `Custom` payload; a missing or unknown field is a hard error
+/// rather than a silent drop.
+pub fn apply_after_bake_optional_exchange_decision(
+    payload: &serde_json::Value,
+    player: &mut Player,
+    confirmed: bool,
+) -> Result<(), String> {
+    if !confirmed {
+        return Ok(());
+    }
+    let give_good: Good = payload
+        .get("give_good")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .ok_or("after-bake optional decision missing give_good")?;
+    let give_amount = payload
+        .get("give_amount")
+        .and_then(|v| v.as_u64())
+        .ok_or("after-bake optional decision missing give_amount")? as u32;
+    let receive_good: Good = payload
+        .get("receive_good")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .ok_or("after-bake optional decision missing receive_good")?;
+    let receive_amount = payload
+        .get("receive_amount")
+        .and_then(|v| v.as_u64())
+        .ok_or("after-bake optional decision missing receive_amount")? as u32;
+    let points = payload.get("points").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+    player.supply.pay(give_good, give_amount)?;
+    let next = player
+        .supply
+        .get(receive_good)
+        .checked_add(receive_amount)
+        .ok_or("resource overflow")?;
+    player.supply.set(receive_good, next);
+    let next_points = player
+        .bonus_points
+        .checked_add(i32::try_from(points).map_err(|_| "bonus points overflow")?)
+        .ok_or("bonus points overflow")?;
+    player.bonus_points = next_points;
+    Ok(())
+}
+
 pub(super) fn handle_harvest_field_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,

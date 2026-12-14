@@ -1873,13 +1873,14 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
-    // Same gate as the legacy cards::after_harvest_baking: a bake bonus only
-    // exists in the round immediately after a harvest round. Without this the
-    // dispatcher would award bake bonuses in rounds where the legacy path (and
-    // every existing test) awards nothing.
-    if round < 2 || !crate::model::HARVEST_ROUNDS.contains(&(round - 1)) {
-        return Ok(Transition::Completed);
-    }
+    // The per-card round gate that used to sit here (A063's printed
+    // `round_after_harvest` condition) now lives in the card's own condition
+    // arm (`conditions.rs::effect_condition_holds` -> `AfterHarvestBakeGain`),
+    // so a card without that printed condition — A030 パン焼き天板, spec
+    // `after_bake_bread` with `conditions: []` — fires after every Bake Bread
+    // action. Keeping the gate on the dispatcher would make A030's printed
+    // "every Bake Bread action" unreachable outside the rounds after a
+    // harvest, which the card does not say.
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace

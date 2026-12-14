@@ -495,6 +495,8 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                // A030 パン焼き天板: trigger `after_bake_bread`.
+                crate::cards::CardEffect::AfterBakeOptionalExchange { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                     EventKind::WorkerPlaced
@@ -1065,6 +1067,14 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        // A030 パン焼き天板: the largest printed side of the
+                        // optional bake exchange bounds the sanity check
+                        // (mirrors `CardSet::validate`).
+                        crate::cards::CardEffect::AfterBakeOptionalExchange {
+                            give_amount,
+                            receive_amount,
+                            ..
+                        } => (*give_amount).max(*receive_amount).max(1),
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }

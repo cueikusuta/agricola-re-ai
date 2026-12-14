@@ -443,6 +443,22 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            // A030 パン焼き天板: the optional `after_bake_bread` exchange is
+            // only offered when the owner can actually pay, and the payout is
+            // printed data (+2 food, +1 bonus point per grain), so taking it
+            // is the deterministic legal default on the one-shot headless
+            // path (AI, headless runners, batch simulations). The decision and
+            // the confirmation are both recorded as real events, so replay and
+            // the re-run hash stay exact. Interactive callers that can carry a
+            // pause still choose, including declining.
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(|v| v.as_str())
+                    == Some("after_bake_optional_exchange") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
             _ => None,
         }
     }

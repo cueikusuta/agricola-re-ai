@@ -415,6 +415,7 @@ CARDS = {
     },
     "A030": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_bake_bread", [spend("grain", 1), gain("food", 2), points(1)],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),

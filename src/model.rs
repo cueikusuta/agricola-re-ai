@@ -3798,6 +3798,41 @@ impl Game {
                         self.public.round,
                         confirmed,
                     )
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload, .. }
+                        if payload.get("type").and_then(|v| v.as_str())
+                            == Some("after_bake_optional_exchange")
+                ) {
+                    // A030 パン焼き天板: after a Bake Bread action the owner
+                    // may trade 1 grain for 2 food + 1 bonus point. The printed
+                    // parameters ride in the `Custom` KIND payload (the phase
+                    // scan overwrites `context` with its resume bookkeeping);
+                    // only the owner's yes/no rides in the resolution payload.
+                    // A decline changes nothing.
+                    // Clone the parameters out: `self.public.players` is
+                    // borrowed mutably below while `pending` borrows `self`.
+                    let crate::pending::PendingKind::Custom {
+                        payload: kind_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!("matched Custom above");
+                    };
+                    let kind_payload = kind_payload.clone();
+                    // The owner's yes/no is the resolution payload (the
+                    // confirmation is the only field this effect reads; the
+                    // printed amounts above are engine-written).
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    let owner = pending.player;
+                    crate::card_events::apply_after_bake_optional_exchange_decision(
+                        &kind_payload,
+                        &mut self.public.players[owner],
+                        confirmed,
+                    )
                 } else {
                     // Extensible: other custom effects handle their own payload
                     Ok(())

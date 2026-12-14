@@ -21,6 +21,7 @@ mod worker;
 pub use worker::apply_after_worker_optional_decision;
 use worker::*;
 mod harvest;
+pub use harvest::apply_after_bake_optional_exchange_decision;
 use harvest::*;
 mod round;
 use round::*;
@@ -315,6 +316,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        // A030 パン焼き天板: trigger `after_bake_bread` — After phase of the
+        // bake chain (same slot as A063's AfterHarvestBakeGain).
+        CardEffect::AfterBakeOptionalExchange { .. } => TriggerPhase::After,
     }
 }
 
@@ -1222,19 +1226,7 @@ fn handle_prerequisite(
             p.animal_count(*animal) < *number
         }
         crate::cards::CardRequirement::MinimumCropFields { crop, number } => {
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            ..
-                        } if found == *crop
-                    )
-                })
-                .count()
-                >= usize::from(*number)
+            crate::cards::crop_field_count(p, *crop) >= usize::from(*number)
         }
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
@@ -1260,6 +1252,11 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        // A030 パン焼き天板: "小麦畑がない" is an upper bound of 0 fields
+        // growing the named crop; the same count as the play gate.
+        crate::cards::CardRequirement::MaximumCropFields { crop, max } => {
+            crate::cards::crop_field_count(p, *crop) <= usize::from(*max)
+        }
     };
 
     if !ok {
@@ -2059,6 +2056,9 @@ mod tests;
 
 #[cfg(test)]
 mod a052_throwing_axe_tests;
+
+#[cfg(test)]
+mod a030_baking_sheet_tests;
 
 // 2026-11-20 static review boundary tests (#386/#387 triage, implementation
 // card 3/4): B062 (Pitchfork) and B121 (Geologist) driven through the real
