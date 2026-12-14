@@ -178,6 +178,7 @@ pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
 pub mod room_and_renovation_triggers;
 pub mod round_boundary_action_channel;
+pub mod seat_rotation_eval;
 pub mod sow_lifecycle_hooks;
 pub mod space_resource_transfer_ops;
 pub mod space_subaction_triggers;
