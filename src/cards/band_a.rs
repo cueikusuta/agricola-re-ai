@@ -1679,7 +1679,13 @@ mod verified_band_a_tests {
             discard: 0,
             to_cards: vec![],
         });
-        let breeding = vec![BreedingPlan::default(); 4];
+        let breeding = vec![
+            BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+            };
+            4
+        ];
         game.harvest(&feeding, &breeding).expect("a166 harvest");
 
         assert_eq!(game.public.players[0].supply.food, 0);
@@ -1728,7 +1734,13 @@ mod verified_band_a_tests {
             discard: 0,
             to_cards: vec![],
         });
-        let breeding = vec![BreedingPlan::default(); 4];
+        let breeding = vec![
+            BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+            };
+            4
+        ];
         game.harvest(&feeding, &breeding).expect("free cattle buy");
         assert_eq!(game.public.players[0].supply.food, 0);
         assert_eq!(
@@ -1745,7 +1757,13 @@ mod verified_band_a_tests {
         declined_game
             .harvest(
                 &vec![FeedingPlan::default(); 4],
-                &vec![BreedingPlan::default(); 4],
+                &vec![
+                    BreedingPlan {
+                        births: Vec::new(),
+                        before_birth: None,
+                    };
+                    4
+                ],
             )
             .expect("declined purchase");
         assert_eq!(
@@ -1769,7 +1787,16 @@ mod verified_band_a_tests {
             to_cards: vec![],
         });
         assert!(poor_game
-            .harvest(&poor_feeding, &vec![BreedingPlan::default(); 4])
+            .harvest(
+                &poor_feeding,
+                &vec![
+                    BreedingPlan {
+                        births: Vec::new(),
+                        before_birth: None,
+                    };
+                    4
+                ]
+            )
             .is_err());
     }
 
@@ -1797,7 +1824,8 @@ mod verified_band_a_tests {
                     stables: vec![2],
                 },
             };
-            game.apply(0, &action).expect("build room and stable");
+            game.apply_with_decisions(action)
+                .expect("build room and stable");
             let pending = game
                 .pending
                 .as_ref()
@@ -1811,7 +1839,7 @@ mod verified_band_a_tests {
                 } if source_card == "A167" && *animal == expected_animal
             ));
 
-            game.resolve_pending(PendingResolution::ChooseAnimalPlacement {
+            game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
                 plan: AnimalPlan {
                     animal: expected_animal,
                     to_pastures: vec![],
@@ -1845,16 +1873,13 @@ mod verified_band_a_tests {
         room_only.public.players[0].supply.wood = 10;
         room_only.public.players[0].supply.reed = 5;
         room_only
-            .apply(
-                0,
-                &Action {
-                    space: Space::FarmExpansion,
-                    detail: Detail::Build {
-                        rooms: vec![1],
-                        stables: vec![],
-                    },
+            .apply(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![],
                 },
-            )
+            })
             .expect("room only");
         assert!(room_only.pending.is_none());
         assert_eq!(room_only.public.players[0].animal_count(Animal::Sheep), 0);
@@ -1863,16 +1888,13 @@ mod verified_band_a_tests {
         let mut stable_only = four_player_band_a_game("A167");
         stable_only.public.players[0].supply.wood = 10;
         stable_only
-            .apply(
-                0,
-                &Action {
-                    space: Space::FarmExpansion,
-                    detail: Detail::Build {
-                        rooms: vec![],
-                        stables: vec![2],
-                    },
+            .apply(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![],
+                    stables: vec![2],
                 },
-            )
+            })
             .expect("stable only");
         assert!(stable_only.pending.is_none());
         assert_eq!(stable_only.public.players[0].animal_count(Animal::Sheep), 0);
