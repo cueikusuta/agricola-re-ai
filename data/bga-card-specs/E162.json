@@ -121,7 +121,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1）: カード上に移す食料は所有者の個人ストックから移動する。残課題はカード上食料保管基盤不足のみ。"
   }
 }
