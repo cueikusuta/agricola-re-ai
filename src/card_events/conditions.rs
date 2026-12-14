@@ -179,7 +179,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
-        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
+        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         CardEffect::OnPlayGainChoice { .. } => false,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
@@ -306,11 +308,11 @@ pub(super) fn effect_condition_holds(
         // resolution window (start_round rejects a carried pending), which
         // bricked every A118-holder harvest — review finding (c) of PR #385.
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
-        CardEffect::OnPlayGain { .. } => true,
+        CardEffect::OnPlayGain { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AnimalHolding { .. } => true,
-        CardEffect::OnPlayGainPerStored { .. } => true,
-        CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
-        CardEffect::OnPlayGainPerCount { .. } => true,
+        CardEffect::OnPlayGainPerStored { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainPerImprovementPlayed { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainPerCount { .. } => trigger.site == EventKind::CardPlayed,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,
         // so exactly one table entry (the current round's) is ever triggerable
         // and the other three rounds grant nothing. The round is public engine
@@ -320,24 +322,28 @@ pub(super) fn effect_condition_holds(
             ..
         } => trigger.site == EventKind::CardPlayed && *effect_round == round,
         CardEffect::OnPlayGainIfHouse { house, rooms, .. } => {
-            player.house == *house && player.rooms() == usize::from(*rooms)
+            trigger.site == EventKind::CardPlayed
+                && player.house == *house
+                && player.rooms() == usize::from(*rooms)
         }
         // B073 贈り物かご: only the table row matching the owner's current
         // room count exactly resolves; rows for other room counts grant
         // nothing (no double grant, no rounding).
-        CardEffect::OnPlayGainIfRoomCount { rooms, .. } => player.rooms() == usize::from(*rooms),
+        CardEffect::OnPlayGainIfRoomCount { rooms, .. } => {
+            trigger.site == EventKind::CardPlayed && player.rooms() == usize::from(*rooms)
+        }
         // A135 家畜官: only the table row matching the owner's current
         // remaining rounds (including current round) exactly resolves.
         CardEffect::OnPlayGainIfRemainingRounds {
             remaining_rounds, ..
         } => {
             let remaining = 15u8.saturating_sub(round);
-            remaining == *remaining_rounds
+            trigger.site == EventKind::CardPlayed && remaining == *remaining_rounds
         }
         // Restored stacked-branch on-play variants (PR #812 merge):
         CardEffect::OnPlayGainByRemainingRounds { .. } => trigger.site == EventKind::CardPlayed,
-        CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => true,
-        CardEffect::OnPlayPlowUpToFields { .. } => true,
+        CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayPlowUpToFields { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
             trigger.site == EventKind::CardPlayed
         }
@@ -351,12 +357,12 @@ pub(super) fn effect_condition_holds(
         // scope (A001: one-cell pasture only) and the handler simply finds no
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
-        CardEffect::OnPlayBuildStable { .. } => true,
-        CardEffect::OnPlayRenovate { .. } => true,
+        CardEffect::OnPlayBuildStable { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayRenovate { .. } => trigger.site == EventKind::CardPlayed,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
-        CardEffect::OnPlayGainAnimal { .. } => true,
-        CardEffect::OnPlayPlowField { .. } => true,
+        CardEffect::OnPlayGainAnimal { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayPlowField { .. } => trigger.site == EventKind::CardPlayed,
         // A019/A044/A047/B020/D043: the placement writes the owner's
         // round-space schedule, which is always possible (target rounds past
         // 14 are dropped by the schedule helper), so the scan reports it
@@ -368,11 +374,11 @@ pub(super) fn effect_condition_holds(
         // B-deck on-play chapter 1: unconditional on CardPlayed; hand presence
         // and resource conditions are checked inside the handlers so the scan
         // always reports them triggerable.
-        CardEffect::OnPlayBuildPasture { .. } => true,
-        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
-        CardEffect::OnPlayGainByHandOccupationCount { .. } => true,
-        CardEffect::OnPlayExchangeGain { .. } => true,
-        CardEffect::OnPlayGainOrExchangeAnimal { .. } => true,
+        CardEffect::OnPlayBuildPasture { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainByHandOccupationCount { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayExchangeGain { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainOrExchangeAnimal { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterWorkerGainAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -493,13 +499,15 @@ pub(super) fn effect_condition_holds(
                 && space.is_none_or(|s| trigger.space == Some(s))
         }
         // On-play effects always trigger when played — condition holds immediately.
-        CardEffect::OnPlayChoiceGain { .. } => true,
-        CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
-        CardEffect::OnPlayGainEachWithAtLeast { .. } => true,
+        CardEffect::OnPlayChoiceGain { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayAddStoneToEmptyFields { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainEachWithAtLeast { .. } => trigger.site == EventKind::CardPlayed,
         // A006 納屋: whether any pair matches needs the owner's built majors,
         // which this scan does not carry; the handler performs the owned-pair
         // check (E111/A140 pattern), so the scan holds trivially.
-        CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064).
@@ -579,7 +587,7 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkPhaseStart
         }
         // Card counter effects — conditions
-        CardEffect::OnPlayPlaceOnCard { .. } => true,
+        CardEffect::OnPlayPlaceOnCard { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterWorkerPlaceOnCard { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -602,11 +610,11 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::FeedingPhaseGainFromCard { .. } => trigger.site == EventKind::Harvest,
         CardEffect::AfterHarvestPlaceOnCard { .. } => trigger.site == EventKind::Harvest,
-        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => true,
+        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterWorkerPlowExtraFromCard { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
-        CardEffect::OnPlayPlaceFencesOnCard { .. } => true,
+        CardEffect::OnPlayPlaceFencesOnCard { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::BuildFenceFreeFromCard { .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(Space::Fencing)
         }

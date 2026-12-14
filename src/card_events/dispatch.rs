@@ -748,13 +748,19 @@ pub fn dispatch_play_with_accumulations(
     // Post-play destination (2016 Lookout: printed "pass left" cards move to
     // the left neighbour's hand after play). Runs after every phase so the
     // card leaves the played area only once its own on-play effects resolved.
+    // Left neighbour is the canonical `(seat + n - 1) % n` (the seat playing
+    // immediately before the owner), matching `handle_post_play_destination`;
+    // the stacked branch's direction regression test
+    // (`pass_left_engine_direction_matches_draft_in_four_players`) pins this
+    // for both encodings. (Main's inline block used `(player + 1) % n`,
+    // indistinguishable in 2-player games.)
     if let Some(card) = card_set.definition(new_card_id) {
         if matches!(
             card.post_play,
             crate::cards::PostPlayDestination::LeftNeighborHand
         ) && players.len() >= 2
         {
-            let left = (player + 1) % players.len();
+            let left = (player + players.len() - 1) % players.len();
             // Use canonical move_card API for zone transition (Issue #266).
             let mut move_ctx = CardMoveCtx {
                 cards,
