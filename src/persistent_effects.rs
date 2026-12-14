@@ -164,7 +164,7 @@ fn house_tier(house: House) -> u8 {
 }
 
 /// Live-state condition gating a [`ConditionalHousingRule`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HousingCondition {
     /// Always active once registered.
