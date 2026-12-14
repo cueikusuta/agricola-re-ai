@@ -318,7 +318,8 @@ fn d070_invalid_targets_and_insufficient_grain_rejected() {
             .set_good(0, Good::Grain, 0)
             .set_field(0, 2, Some((Crop::Vegetable, 1)))
             .set_field(0, 3, None);
-        s.game.public.workers_placed = s.game.public.work_quota - 1;
+        s.game.public.workers_placed = s.game.public.work_quota.clone();
+        s.game.public.workers_placed[0] -= 1;
         let err = s.apply_with_feeding(
             Space::DayLaborer,
             Detail::None,
@@ -342,7 +343,8 @@ fn d070_invalid_targets_and_insufficient_grain_rejected() {
             .set_good(0, Good::Grain, 1)
             .set_field(0, 2, Some((Crop::Grain, 2)))
             .set_field(0, 3, None);
-        s.game.public.workers_placed = s.game.public.work_quota - 1;
+        s.game.public.workers_placed = s.game.public.work_quota.clone();
+        s.game.public.workers_placed[0] -= 1;
         let err = s.apply_with_feeding(
             Space::DayLaborer,
             Detail::None,
@@ -402,10 +404,8 @@ fn d070_verified_basic_card_set_and_replay_hash() {
     game.apply_with_harvest_policy(
         Action {
             space: Space::MeetingPlace,
-            detail: Detail::PlayCard {
-                card: "D070".to_string(),
-                pay_with: None,
-                choice: None,
+            detail: Detail::PlayMinor {
+                card_id: "D070".to_string(),
             },
         },
         &SimpleHarvestDetails,
