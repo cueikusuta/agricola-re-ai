@@ -1,7 +1,7 @@
 //! E-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 

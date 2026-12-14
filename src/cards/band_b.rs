@@ -239,6 +239,24 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B059 食料箱 (Food Chest): cost 1 wood, 0 VP, no prerequisite; on play
+        // gain 4 food if played via the Major Improvement action space, otherwise
+        // gain 2 food (BGA Agricola card wiki; agricola.cloudfree.jp ?p=3198,
+        // spec data/bga-card-specs/B059.json). Eligible at all player counts.
+        CardDefinition {
+            use_limit: None,
+            id: "B059".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainBySpace {
+                space: Space::MajorImprovement,
+                good: Good::Food,
+                on_space_amount: 4,
+                other_amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B073 贈り物かご (Gift Basket): cost 1 reed, 1 VP; prerequisite: at
         // least 3 occupations played. On play, if the owner has exactly
         // 2/3/4/5 rooms, gain 1 vegetable/food/grain/vegetable. Each table
@@ -1616,6 +1634,118 @@ mod verified_band_b_tests {
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
         assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
+    }
+
+    #[test]
+    fn b059_metadata_and_effect_shape() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B059").expect("B059 must be defined");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(
+            !card
+                .effects
+                .iter()
+                .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+            "B059 has no prerequisites (spec: prerequisites [])"
+        );
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::OnPlayGainBySpace {
+                space: Space::MajorImprovement,
+                good: Good::Food,
+                on_space_amount: 4,
+                other_amount: 2,
+            }]
+        );
+        assert_eq!(card.effects[0].public_tag(), "on_play_gain_by_space");
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+
+        for players in [2, 3, 4] {
+            let mut p = Player::new(0, 0);
+            p.supply.wood = 1;
+            assert!(
+                can_play(&set, card, &p, 1, 0),
+                "B059 must be playable with 1 wood at {players} players"
+            );
+            p.supply.wood = 0;
+            assert!(
+                !can_play(&set, card, &p, 1, 0),
+                "B059 must not be playable with 0 wood at {players} players"
+            );
+        }
+
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("B059").is_none(),
+            "B059 must stay out of verified_basic_card_set"
+        );
+    }
+
+    #[test]
+    fn b059_dispatch_by_space_grants_expected_food() {
+        use crate::card_events::dispatch_play_with_accumulations_and_space;
+        use crate::model::{Config, Game};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let b059 = verified_band_b_cards()
+            .into_iter()
+            .find(|c| c.id == "B059")
+            .unwrap();
+        set.definitions.push(b059);
+
+        let cases: [(Option<Space>, u32); 5] = [
+            (Some(Space::MajorImprovement), 4),
+            (Some(Space::MeetingPlace), 2),
+            (Some(Space::FamilyGrowthWithRoom), 2),
+            (Some(Space::ModestFamilyGrowth), 2),
+            (None, 2),
+        ];
+
+        for (played_on_space, expected_food) in cases {
+            let mut game = Game::with_cards(Config::default(), set.clone()).unwrap();
+            game.public.players[0].supply.food = 0;
+            game.public.players[0].played_cards.push("B059".to_owned());
+            let mut acc = BTreeMap::new();
+            let mut delayed_well = BTreeMap::new();
+            let used = BTreeSet::new();
+            let mut budget = 100;
+            let mut uses = BTreeMap::new();
+            let limits = BTreeMap::new();
+            let mut pending = None;
+
+            dispatch_play_with_accumulations_and_space(
+                &set,
+                0,
+                "B059",
+                0,
+                &mut game.cards,
+                &mut game.public.players,
+                &mut acc,
+                &mut game.public.improvement_market,
+                &mut delayed_well,
+                1,
+                &used,
+                &mut budget,
+                &mut uses,
+                &limits,
+                &mut pending,
+                played_on_space == Some(Space::MajorImprovement)
+                    || played_on_space == Some(Space::MeetingPlace),
+                played_on_space,
+            )
+            .expect("B059 dispatch must succeed");
+
+            assert_eq!(
+                game.public.players[0].supply.food, expected_food,
+                "played_on_space={played_on_space:?} must grant {expected_food} food"
+            );
+            assert!(pending.is_none());
+        }
     }
 }
 
