@@ -1531,7 +1531,10 @@ mod verified_band_a_tests {
 
     fn a055_test_game() -> crate::model::Game {
         use crate::model::{Config, Game};
-        let mut definitions = verified_band_a_cards();
+        let mut definitions: Vec<_> = verified_band_a_cards()
+            .into_iter()
+            .filter(|c| c.id == "A055" || c.id == "A016")
+            .collect();
         let mut seat0_hand = vec!["A055".to_owned(), "A016".to_owned()];
         let mut seat1_hand = Vec::new();
         for i in 0..14 {
