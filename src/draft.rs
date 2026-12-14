@@ -1582,8 +1582,8 @@ mod tests {
             complete_with_cpu(&mut state);
             let obs0_end = state.observe(0, state.current_token()).unwrap();
             let own_set: BTreeSet<&String> = obs0_end.own_picked.iter().collect();
-            for other_seat in 1..4 {
-                for card in &state.picked[other_seat] {
+            for other_hand in state.picked.iter().skip(1) {
+                for card in other_hand {
                     assert!(!own_set.contains(card));
                 }
             }
