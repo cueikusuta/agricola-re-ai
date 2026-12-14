@@ -550,6 +550,71 @@ mod verified_band_c_tests {
         Tile::Field { crop, remaining }
     }
 
+    /// Play `id` through the production dispatch path
+    /// (`play_validate_pay` + zone move + `dispatch_play`) at `round`.
+    ///
+    /// The legacy `play()` helper routes through
+    /// `cards::apply_on_play_effects`, whose catch-all no-ops
+    /// `OnPlayPlaceOnRoundSpaces` (it has no current round), so the
+    /// future-round scheduling of C074/C077/C078/C079/C118 is only
+    /// observable through the dispatcher — mirroring E135's helper in
+    /// `band_e.rs` and Path 2 in `card_events::tests`.
+    fn play_via_dispatch(set: &CardSet, player: &mut Player, id: &str, kind: CardKind, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec![id.to_owned()], vec![]],
+            undealt: vec![],
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        let mut market = vec![];
+        let mut well = std::collections::BTreeMap::new();
+        let mut uses = std::collections::BTreeMap::new();
+        let limits = std::collections::BTreeMap::new();
+        let mut budget = 64u32;
+        let mut pending = None;
+        {
+            let mut ctx = crate::card_zones::CardMoveCtx {
+                cards: &mut cards,
+                players: &mut players,
+                improvement_market: &mut market,
+            };
+            crate::cards::play_validate_pay(
+                set,
+                &mut ctx.cards.hands[0],
+                &mut ctx.players[0],
+                id,
+                kind,
+                round,
+                0,
+            )
+            .expect("play_validate_pay future-round card");
+            crate::card_zones::play_from_hand(&mut ctx, 0, id)
+                .expect("play_from_hand future-round card");
+            crate::card_events::dispatch_play(
+                set,
+                0,
+                id,
+                0,
+                ctx.cards,
+                ctx.players,
+                ctx.improvement_market,
+                &mut well,
+                round,
+                &std::collections::BTreeSet::new(),
+                &mut budget,
+                &mut uses,
+                &limits,
+                &mut pending,
+                kind == CardKind::MinorImprovement,
+            )
+            .expect("dispatch_play future-round card");
+        }
+        assert!(
+            pending.is_none(),
+            "{id} must not create a pending decision at play time"
+        );
+        *player = players[0].clone();
+    }
+
     #[test]
     fn c076_requires_three_occupations_and_costs_three_wood() {
         let mut set = set();
@@ -1849,17 +1914,7 @@ mod verified_band_c_tests {
 
         p.played_cards.push("occ1".into());
         assert!(can_play(&set, card, &p, 3, 0));
-        let mut hand = vec!["C074".to_string()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "C074",
-            CardKind::MinorImprovement,
-            3,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p, "C074", CardKind::MinorImprovement, 3);
         assert_eq!(p.supply.food, 0);
         let scheduled_rounds: Vec<u8> = p.round_space_deliveries.keys().copied().collect();
         assert_eq!(scheduled_rounds, vec![4, 6, 8, 10, 12, 14]);
@@ -1879,17 +1934,7 @@ mod verified_band_c_tests {
         let mut p_round2 = Player::new(0, 0);
         p_round2.supply.food = 2;
         p_round2.played_cards.push("occ1".into());
-        let mut hand2 = vec!["C074".to_string()];
-        play(
-            &set,
-            &mut hand2,
-            &mut p_round2,
-            "C074",
-            CardKind::MinorImprovement,
-            2,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p_round2, "C074", CardKind::MinorImprovement, 2);
         assert_eq!(
             p_round2
                 .round_space_deliveries
@@ -1902,17 +1947,7 @@ mod verified_band_c_tests {
         let mut p_round14 = Player::new(0, 0);
         p_round14.supply.food = 2;
         p_round14.played_cards.push("occ1".into());
-        let mut hand14 = vec!["C074".to_string()];
-        play(
-            &set,
-            &mut hand14,
-            &mut p_round14,
-            "C074",
-            CardKind::MinorImprovement,
-            14,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p_round14, "C074", CardKind::MinorImprovement, 14);
         assert!(p_round14.round_space_deliveries.is_empty());
     }
 
@@ -1926,17 +1961,7 @@ mod verified_band_c_tests {
 
         let mut p = Player::new(0, 0);
         p.supply.food = 1;
-        let mut hand = vec!["C077".to_string()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "C077",
-            CardKind::MinorImprovement,
-            5,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p, "C077", CardKind::MinorImprovement, 5);
         assert_eq!(p.supply.food, 0);
         assert_eq!(
             p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
@@ -1954,17 +1979,7 @@ mod verified_band_c_tests {
 
         let mut p_late = Player::new(0, 0);
         p_late.supply.food = 1;
-        let mut hand_late = vec!["C077".to_string()];
-        play(
-            &set,
-            &mut hand_late,
-            &mut p_late,
-            "C077",
-            CardKind::MinorImprovement,
-            13,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p_late, "C077", CardKind::MinorImprovement, 13);
         assert_eq!(
             p_late
                 .round_space_deliveries
@@ -1985,17 +2000,7 @@ mod verified_band_c_tests {
 
         let mut p = Player::new(0, 0);
         p.supply.food = 1;
-        let mut hand = vec!["C078".to_string()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "C078",
-            CardKind::MinorImprovement,
-            1,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p, "C078", CardKind::MinorImprovement, 1);
         assert_eq!(p.supply.food, 0);
         assert_eq!(
             p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
@@ -2013,17 +2018,7 @@ mod verified_band_c_tests {
 
         let mut p_overflow = Player::new(0, 0);
         p_overflow.supply.food = 1;
-        let mut hand_overflow = vec!["C078".to_string()];
-        play(
-            &set,
-            &mut hand_overflow,
-            &mut p_overflow,
-            "C078",
-            CardKind::MinorImprovement,
-            6,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p_overflow, "C078", CardKind::MinorImprovement, 6);
         assert_eq!(
             p_overflow
                 .round_space_deliveries
@@ -2060,17 +2055,7 @@ mod verified_band_c_tests {
 
         p.played_cards.push("occ2".into());
         assert!(can_play(&set, card, &p, 3, 0));
-        let mut hand = vec!["C079".to_string()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "C079",
-            CardKind::MinorImprovement,
-            3,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p, "C079", CardKind::MinorImprovement, 3);
         assert_eq!(p.supply.wood, 0);
         assert_eq!(
             p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
@@ -2096,8 +2081,7 @@ mod verified_band_c_tests {
         assert_eq!(card.points, 0);
 
         let mut p = Player::new(0, 0);
-        let mut hand = vec!["C118".to_string()];
-        play(&set, &mut hand, &mut p, "C118", CardKind::Occupation, 1, 0).unwrap();
+        play_via_dispatch(&set, &mut p, "C118", CardKind::Occupation, 1);
         assert_eq!(
             p.round_space_deliveries.keys().copied().collect::<Vec<_>>(),
             vec![2, 3, 4, 5, 6]
@@ -2113,17 +2097,7 @@ mod verified_band_c_tests {
         }
 
         let mut p_overflow = Player::new(0, 0);
-        let mut hand_overflow = vec!["C118".to_string()];
-        play(
-            &set,
-            &mut hand_overflow,
-            &mut p_overflow,
-            "C118",
-            CardKind::Occupation,
-            12,
-            0,
-        )
-        .unwrap();
+        play_via_dispatch(&set, &mut p_overflow, "C118", CardKind::Occupation, 12);
         assert_eq!(
             p_overflow
                 .round_space_deliveries
@@ -2301,7 +2275,8 @@ mod verified_band_c_tests {
             vec![4, 6, 8, 10, 12, 14]
         );
 
-        // Round 2: seat 0 takes DayLaborer (+2 food) and plays C118 (1 food, 2nd occ).
+        // Round 2: seat 0 takes DayLaborer (+2 food) and plays C118 (1 food, 2nd occ;
+        // C116 grants +1 wood for the food paid as that occupation's cost).
         game.apply(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
@@ -2325,9 +2300,11 @@ mod verified_band_c_tests {
         })
         .unwrap();
 
-        // Round 3 start: odd round, so C118 delivers 1 wood (total 3) while C074 waits.
+        // Round 3 start: odd round, so C118 delivers 1 wood while C074 waits.
+        // Wood is 4: C116 on-play 1 + C074 at round 2 + C116's bonus for the
+        // food paid to play C118 (2nd occupation) in round 2 + C118 at round 3.
         assert_eq!(game.public.round, 3);
-        assert_eq!(game.public.players[0].supply.wood, 3);
+        assert_eq!(game.public.players[0].supply.wood, 4);
 
         // Round 3: seat 0 plays C079 (2 wood, 2 occupations satisfied -> stone on 4,6,8,10,12,14).
         game.apply(Action {
@@ -2338,7 +2315,7 @@ mod verified_band_c_tests {
         })
         .unwrap();
         assert_eq!(game.public.workers_placed[0], 1);
-        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.wood, 2);
         game.apply(Action {
             space: Space::ReedBank,
             detail: Detail::None,
@@ -2355,9 +2332,10 @@ mod verified_band_c_tests {
         })
         .unwrap();
 
-        // Round 4 start: even round 4 delivers 1 stone (C079) and 2 wood (C074 + C118).
+        // Round 4 start: even round 4 delivers 1 stone (C079) and 2 wood
+        // (C074 + C118), taking wood from 2 (after C079's cost) to 4.
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
-        assert_eq!(game.public.players[0].supply.wood, 3);
+        assert_eq!(game.public.players[0].supply.wood, 4);
     }
 }
