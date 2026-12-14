@@ -301,6 +301,11 @@ pub(super) fn effect_condition_holds(
         // room count exactly resolves; rows for other room counts grant
         // nothing (no double grant, no rounding).
         CardEffect::OnPlayGainIfRoomCount { rooms, .. } => player.rooms() == usize::from(*rooms),
+        // C161 芋掘り: fires when the owner's empty (unplanted, stone-free) field
+        // tile count meets at least one threshold tier.
+        CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+            crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(player), tiers) > 0
+        }
         // A135 家畜官: only the table row matching the owner's current
         // remaining rounds (including current round) exactly resolves.
         CardEffect::OnPlayGainIfRemainingRounds {

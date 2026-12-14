@@ -70,6 +70,9 @@ pub(super) fn resolve_effect(
             good,
             amount,
         } => handle_on_play_gain_if_room_count(ctx, player, *rooms, good, *amount)?,
+        CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+            handle_on_play_gain_by_empty_fields(ctx, player, good, tiers)?
+        }
         CardEffect::OnPlayExchange {
             give,
             receive,
