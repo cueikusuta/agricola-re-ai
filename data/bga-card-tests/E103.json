@@ -34,7 +34,8 @@
       },
       "action": {
         "trigger": "after_good_gain",
-        "good": "grain"
+        "good": "grain",
+        "accept": true
       },
       "expected": {
         "card_top_moved_to_supply": "grain",
@@ -46,7 +47,7 @@
           "wood"
         ]
       },
-      "notes": "Gaining grain (the top item) moves that grain to the supply and grants 1 wild boar."
+      "notes": "Gaining grain (the top item) moves that grain to the supply and grants 1 wild boar without recursively re-triggering."
     },
     {
       "id": "E103-gain-non-matching-top",
@@ -87,7 +88,8 @@
       },
       "action": {
         "trigger": "after_good_gain",
-        "good": "wood"
+        "good": "wood",
+        "accept": true
       },
       "expected": {
         "card_top_moved_to_supply": "wood",
@@ -99,6 +101,51 @@
         ]
       },
       "notes": "After the grain is taken, wood becomes the top item and matches a wood gain."
+    },
+    {
+      "id": "E103-optional-decline",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood",
+          "grain"
+        ],
+        "gained_good": "grain"
+      },
+      "action": {
+        "trigger": "after_good_gain",
+        "good": "grain",
+        "accept": false
+      },
+      "expected": {
+        "gains": {},
+        "card_goods_bottom_to_top": [
+          "clay",
+          "wood",
+          "grain"
+        ]
+      },
+      "notes": "Owner may decline to move the top item; the pile stays unchanged and no boar is gained."
+    },
+    {
+      "id": "E103-empty-pile-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "card_goods_bottom_to_top": [],
+        "gained_good": "clay"
+      },
+      "action": {
+        "trigger": "after_good_gain",
+        "good": "clay"
+      },
+      "expected": {
+        "gains": {},
+        "card_goods_bottom_to_top": []
+      },
+      "notes": "Once all 3 goods have been moved off the card, subsequent good gains do not trigger E103."
     }
   ]
 }

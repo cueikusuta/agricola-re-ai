@@ -209,7 +209,7 @@ fn v08_nested_all_of_one_of_cartesian_expansion() {
     g.public.players[0].supply.reed = 1;
 
     g.apply(Action {
-        space: Space::MajorImprovement,
+        space: Space::MeetingPlace,
         detail: Detail::PlayMinorCostOption {
             card_id: "V08_C044".into(),
             cost_option: 1,
