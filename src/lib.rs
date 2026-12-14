@@ -21,6 +21,7 @@ pub mod evaluation;
 pub mod harvest;
 pub mod hints;
 pub mod interrupt_queue;
+pub mod legal_action_api;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
