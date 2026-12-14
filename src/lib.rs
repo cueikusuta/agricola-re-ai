@@ -34,6 +34,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod other_player_reactions;
 pub mod pending;
+pub mod player_targeting;
 pub mod policy;
 pub mod post_play_destination;
 pub mod puct_ablation;
@@ -45,6 +46,7 @@ pub mod turn_flow_ops;
 pub mod validation;
 pub mod verification;
 pub mod web;
+pub mod worker_placement_ops;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {
