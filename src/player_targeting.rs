@@ -25,8 +25,11 @@ use crate::score::Score;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// The 7 standard Agricola scoring categories whose maximum score is 4 points.
-pub const MAX_4_POINT_CATEGORIES: [&str; 7] = [
+/// The 8 standard Agricola scoring categories whose maximum score is 4 points.
+/// Mirrors `ScoreBonusRule::CategoriesAtMaxFour` (src/cards/mod.rs) for `D100`
+/// 君主 / `E127`; `fenced_stables` is the 8th category (capped at 4 points per
+/// the D100 spec, `docs/bga-card-effect-vocabulary.md`, `data/bga-card-specs/D100.json`).
+pub const MAX_4_POINT_CATEGORIES: [&str; 8] = [
     "fields",
     "pastures",
     "grain",
@@ -34,6 +37,7 @@ pub const MAX_4_POINT_CATEGORIES: [&str; 7] = [
     "sheep",
     "boar",
     "cattle",
+    "fenced_stables",
 ];
 
 /// Metric used by `AllTiedMost` and `SoleMost` cross-player scoring selectors.
@@ -375,7 +379,7 @@ pub fn per_entity_threshold_sum(
     }
 }
 
-/// Count how many of the 7 standard 4-point-max Agricola scoring categories
+/// Count how many of the 8 standard 4-point-max Agricola scoring categories
 /// reached 4 points (`max_scoring_categories_count` for `D100` 君主 / `E127`).
 pub fn max_scoring_categories_count(score: &Score) -> usize {
     MAX_4_POINT_CATEGORIES
