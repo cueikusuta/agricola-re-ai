@@ -450,7 +450,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                         .map(|index| {
                             if index % 2 == 0 {
                                 crate::model::RoundSpacePayload::Good {
-                                    good: Good::Brick,
+                                    good: Good::Clay,
                                     amount: 1,
                                 }
                             } else {
@@ -1711,8 +1711,20 @@ mod verified_band_d_tests {
         use crate::model::{Improvement, Pasture, RoundCard, RoundSpacePayload};
         use std::collections::{BTreeMap, BTreeSet};
 
-        let set = set();
-        let def = set.definition("D040").expect("D040 must be registered");
+        let mut set = set();
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "OCC1".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+        let def = set
+            .definition("D040")
+            .expect("D040 must be registered")
+            .clone();
         assert_eq!(def.points, -1);
         assert!(def.cost.is_empty());
         assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
@@ -1723,8 +1735,8 @@ mod verified_band_d_tests {
             crop: None,
             remaining: 0,
         };
-        p_fail_fields.occupations.push("OCC1".into());
-        assert!(!set.prerequisites_satisfied(&p_fail_fields, "D040", 10));
+        p_fail_fields.played_cards.push("OCC1".into());
+        assert!(!prerequisites_met(&set, &def, &p_fail_fields, 10));
 
         let mut p_fail_occ = Player::new(0, 0);
         p_fail_occ.farm[2].tile = Tile::Field {
@@ -1735,11 +1747,12 @@ mod verified_band_d_tests {
             crop: None,
             remaining: 0,
         };
-        assert!(!set.prerequisites_satisfied(&p_fail_occ, "D040", 10));
+        assert!(!prerequisites_met(&set, &def, &p_fail_occ, 10));
 
         let mut p = p_fail_occ;
-        p.occupations.push("OCC1".into());
-        assert!(set.prerequisites_satisfied(&p, "D040", 10));
+        p.played_cards.push("OCC1".into());
+        assert!(prerequisites_met(&set, &def, &p, 10));
+        assert!(can_play(&set, &def, &p, 10, 0));
 
         // Add pasture capacity for 2 boars.
         p.pastures.push(Pasture {
@@ -1751,7 +1764,7 @@ mod verified_band_d_tests {
         p.farm[10].tile = Tile::Pasture { id: 0 };
         p.farm[11].tile = Tile::Pasture { id: 0 };
 
-        // Play in round 10 -> schedules R11(Brick 1), R12(Boar 1), R13(Brick 1), R14(Boar 1).
+        // Play in round 10 -> schedules R11(Clay 1), R12(Boar 1), R13(Clay 1), R14(Boar 1).
         p.played_cards.push("D040".into());
         let mut players = vec![p, Player::new(1, 0)];
         let mut cards = CardState::default();
@@ -1792,7 +1805,7 @@ mod verified_band_d_tests {
                 (
                     11,
                     RoundSpacePayload::Good {
-                        good: Good::Brick,
+                        good: Good::Clay,
                         amount: 1
                     }
                 ),
@@ -1806,7 +1819,7 @@ mod verified_band_d_tests {
                 (
                     13,
                     RoundSpacePayload::Good {
-                        good: Good::Brick,
+                        good: Good::Clay,
                         amount: 1
                     }
                 ),
@@ -1842,7 +1855,7 @@ mod verified_band_d_tests {
             )
             .unwrap();
         }
-        assert_eq!(players[0].supply.brick, 2);
+        assert_eq!(players[0].supply.clay, 2);
         assert_eq!(players[0].animal_count(Animal::Boar), 2);
         assert!(players[0].round_space_deliveries.is_empty());
 
@@ -1856,7 +1869,7 @@ mod verified_band_d_tests {
             crop: None,
             remaining: 0,
         };
-        last_round_players[0].occupations.push("OCC1".into());
+        last_round_players[0].played_cards.push("OCC1".into());
         last_round_players[0].played_cards.push("D040".into());
         dispatch_play(
             &set,
@@ -1885,19 +1898,36 @@ mod verified_band_d_tests {
         use crate::model::{Improvement, Pasture, RoundCard, RoundSpacePayload};
         use std::collections::{BTreeMap, BTreeSet};
 
-        let set = set();
-        let def = set.definition("D041").expect("D041 must be registered");
+        let mut set = set();
+        for id in ["OCC1", "OCC2", "OCC3"] {
+            set.definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let def = set
+            .definition("D041")
+            .expect("D041 must be registered")
+            .clone();
         assert_eq!(def.points, 0);
         assert_eq!(def.cost, vec![(Good::Wood, 2)]);
         assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
 
-        // Prerequisite checks: 3 occupations.
+        // Prerequisite and cost checks: 3 occupations and 2 wood.
         let mut p = Player::new(0, 0);
-        p.occupations.push("OCC1".into());
-        p.occupations.push("OCC2".into());
-        assert!(!set.prerequisites_satisfied(&p, "D041", 10));
-        p.occupations.push("OCC3".into());
-        assert!(set.prerequisites_satisfied(&p, "D041", 10));
+        p.played_cards.push("OCC1".into());
+        p.played_cards.push("OCC2".into());
+        assert!(!prerequisites_met(&set, &def, &p, 10));
+        p.played_cards.push("OCC3".into());
+        assert!(prerequisites_met(&set, &def, &p, 10));
+        assert!(!can_play(&set, &def, &p, 10, 0));
+        p.supply.wood = 2;
+        assert!(can_play(&set, &def, &p, 10, 0));
 
         // Add pasture capacity for 2 sheep.
         p.pastures.push(Pasture {
@@ -2006,9 +2036,9 @@ mod verified_band_d_tests {
 
         // Playing in round 14 schedules nothing.
         let mut last_round_players = vec![Player::new(0, 0), Player::new(1, 0)];
-        last_round_players[0].occupations.push("OCC1".into());
-        last_round_players[0].occupations.push("OCC2".into());
-        last_round_players[0].occupations.push("OCC3".into());
+        last_round_players[0].played_cards.push("OCC1".into());
+        last_round_players[0].played_cards.push("OCC2".into());
+        last_round_players[0].played_cards.push("OCC3".into());
         last_round_players[0].played_cards.push("D041".into());
         dispatch_play(
             &set,

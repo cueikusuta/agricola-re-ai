@@ -70,7 +70,7 @@
               "mode": "alternating_remaining",
               "sequence": [
                 {
-                  "good": "brick",
+                  "good": "clay",
                   "amount": 1
                 },
                 {
@@ -106,6 +106,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "notes": "On play, place 1 brick and 1 wild boar alternately on all remaining round spaces starting with brick; collect each at its round start. Stays in played_area (Issue #715)."
+    "notes": "On play, place 1 clay and 1 wild boar alternately on all remaining round spaces starting with clay; collect each at its round start. Stays in played_area (Issue #715)."
   }
 }

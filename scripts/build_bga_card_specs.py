@@ -2087,7 +2087,7 @@ CARDS = {
                     schedule={
                         "mode": "alternating_remaining",
                         "sequence": [
-                            {"good": "brick", "amount": 1},
+                            {"good": "clay", "amount": 1},
                             {"good": "boar", "amount": 1},
                         ],
                         "overflow": "discard",
@@ -2105,7 +2105,7 @@ CARDS = {
         ],
         "checked_on": "2026-12-14",
         "implementation_status": "tested",
-        "notes": "On play, place 1 brick and 1 wild boar alternately on all remaining round spaces starting with brick; collect each at its round start. Stays in played_area (Issue #715).",
+        "notes": "On play, place 1 clay and 1 wild boar alternately on all remaining round spaces starting with clay; collect each at its round start. Stays in played_area (Issue #715).",
         "tests": [
             case("D040-cost-prereq", {"fields": 2, "occupations": 1}, {"play": "D040"},
                  {"can_play": True}, scope="legal_play"),
@@ -2113,7 +2113,7 @@ CARDS = {
                  {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
             case("D040-normal", {"round": 10}, {"play": "D040"},
                  {"marked_rounds": [11, 12, 13, 14],
-                  "goods_per_space": [{"brick": 1}, {"boar": 1}, {"brick": 1}, {"boar": 1}]}),
+                  "goods_per_space": [{"clay": 1}, {"boar": 1}, {"clay": 1}, {"boar": 1}]}),
             case("D040-last-round", {"round": 14}, {"play": "D040"},
                  {"marked_rounds": []}),
         ],
