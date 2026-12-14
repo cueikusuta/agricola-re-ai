@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2625",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
+        "checked_on": "2026-12-14",
         "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix PDF (section 3 Major Improvements and section 4 Upgrades)"
+      },
+      {
+        "url": "https://da.boardgamearena.com/bug?id=101078",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report #101078 confirming Saddler triggers when building a major improvement"
       }
     ]
   },
@@ -45,25 +57,39 @@
   },
   "effects": [
     {
-      "trigger": "on_build_major_improvement",
-      "conditions": [],
+      "trigger": "after_improvement",
+      "conditions": [
+        {
+          "predicate": "improvement_matches",
+          "params": {
+            "kind": "major"
+          }
+        }
+      ],
       "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
         {
           "operation": "plow_field",
           "target": "owner",
           "params": {
-            "cost_food": 1,
             "amount": 1
           }
         }
       ],
       "optional": true,
-      "frequency": "once_per_event",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When building a major improvement, may pay 1 food to plow 1 field"
+      "notes": "Each time after the owner builds a major improvement (including Fireplace-to-Cooking Hearth upgrades), may pay 1 food to plow 1 field following normal adjacency rules"
     }
   ],
   "post_play": {
@@ -72,14 +98,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 大進歩建設後トリガー（after_major_improvement_built）での任意「食料1→畑1耕作」が語彙・エンジンに未定義"
+      "effects.0.conditions: 語彙・基盤不足 — 大進歩建設のみに限定する V02 述語 improvement_matches(kind=major) および大進歩購入・改良イベント後の任意「食料1→畑1耕作」配線が語彙正本・エンジンに未実装（E165 と同系のゲート）"
     ],
     "test_case_ids": [
-      "E128-normal"
+      "E128-normal",
+      "E128-minor-no-trigger",
+      "E128-no-food",
+      "E128-declined"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 大進歩を建てるたび任意で食料1を支払い畑1を耕せる。残課題は大進歩建設トリガー語彙不足のみ。"
+    "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2625 / 公式付録）: 所有者が大きい進歩を建設するたび（かまど返却による調理場への改良を含む、小進歩プレイは対象外）、任意で食料1を支払い通常ルールに従い畑1を耕せる。非標準トリガー on_build_major_improvement・cost_food を標準形（after_improvement + V02 improvement_matches(kind=major) + spend_resource/plow_field）へ整理。残課題は V02 大進歩判定述語およびエンジン配線不足のみ。"
   }
 }
