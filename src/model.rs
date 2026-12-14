@@ -488,6 +488,16 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Per-card, per-round usage ledger for optional-payment future-round
+    /// delivery windows (Issue #806, e.g. C064 once-per-round payment).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
+    /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay
+    /// byte-identical when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::future_delivery_ops::FutureDeliveryWindowState::is_empty"
+    )]
+    pub future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState,
 }
 
 /// What a card places on a future round space.
@@ -621,6 +631,8 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
+            ),
         }
     }
 
