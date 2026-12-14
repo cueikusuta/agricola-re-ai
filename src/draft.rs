@@ -28,6 +28,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Version of the on-disk/server draft schema.
 pub const DRAFT_SCHEMA_VERSION: u32 = 2;
 
+/// Canonical ruleset identifier for the official 4-player 10-7 draft rules
+/// confirmed in Issue #155 / `docs/rule-decisions.md` (2026-12-04).
+pub const OFFICIAL_4P_10_7_RULESET_ID: &str = "issue-155-4p-10-7-v1";
+
 /// A card is either an occupation or a minor improvement for draft purposes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,7 +49,7 @@ impl CardKind {
     }
 }
 
-/// The four modes required by Issue #104.
+/// Draft modes supported by Issue #104 (including Issue #155 / BGA 10-7 variants).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DraftMode {
@@ -54,8 +58,13 @@ pub enum DraftMode {
     /// 7-7 draft: pick 1 per kind per round, pass the rest to the neighbour.
     Draft77,
     /// 10-7 simultaneous: pick occupation + minor together, pass both packets
-    /// only after every seat has committed.
+    /// only after every seat has committed; remaining 3 + 3 cards per packet
+    /// are privately discarded after round 7.
     Draft10_7Simultaneous,
+    /// 10-7 sequential: draft 7 of 10 cards of one kind first (passing
+    /// clockwise and privately discarding the remaining 3 per packet after
+    /// round 7), then repeat for the other kind (BGA `OPTION_DRAFT_10_OCCUPATIONS`).
+    Draft10_7Sequential,
     /// 10-7 non-draft: pick 7 of your own 10 per kind with no passing.
     Choose10_7,
 }
@@ -66,6 +75,7 @@ impl DraftMode {
             DraftMode::Deal7 => "deal_7",
             DraftMode::Draft77 => "draft_7_7",
             DraftMode::Draft10_7Simultaneous => "draft_10_7_simultaneous",
+            DraftMode::Draft10_7Sequential => "draft_10_7_sequential",
             DraftMode::Choose10_7 => "choose_10_7",
         }
     }
@@ -74,7 +84,9 @@ impl DraftMode {
     pub fn dealt_per_kind(self) -> usize {
         match self {
             DraftMode::Deal7 | DraftMode::Draft77 => 7,
-            DraftMode::Draft10_7Simultaneous | DraftMode::Choose10_7 => 10,
+            DraftMode::Draft10_7Simultaneous
+            | DraftMode::Draft10_7Sequential
+            | DraftMode::Choose10_7 => 10,
         }
     }
 
@@ -89,6 +101,14 @@ impl DraftMode {
     /// Cards kept in the final hand per kind (always 7).
     pub fn final_hand_per_kind(self) -> usize {
         7
+    }
+
+    /// Whether this mode passes packets between seats (requiring clockwise direction).
+    pub fn uses_clockwise_passing(self) -> bool {
+        matches!(
+            self,
+            DraftMode::Draft77 | DraftMode::Draft10_7Simultaneous | DraftMode::Draft10_7Sequential
+        )
     }
 }
 
@@ -135,6 +155,19 @@ impl DraftRuleset {
             direction_minor,
             occupation_phase_first,
         }
+    }
+
+    /// Official 4-player 10-7 draft convention confirmed in Issue #155 /
+    /// `docs/rule-decisions.md` (2026-12-04): clockwise passing
+    /// (`1P -> 2P -> 3P -> 4P -> 1P`) for both kinds, occupations-first order
+    /// when used in sequential modes.
+    pub fn official_4p_10_7() -> Self {
+        Self::explicit(
+            OFFICIAL_4P_10_7_RULESET_ID,
+            Direction::Right,
+            Direction::Right,
+            true,
+        )
     }
 
     pub fn direction(&self, kind: CardKind) -> Direction {
@@ -219,11 +252,9 @@ pub struct DraftSetup {
 impl DraftSetup {
     pub fn validate(&self) -> Result<(), String> {
         self.pool.check_supply(self.mode, self.player_count)?;
-        if matches!(
-            self.mode,
-            DraftMode::Draft77 | DraftMode::Draft10_7Simultaneous
-        ) && (self.ruleset.direction_occupation != Direction::Right
-            || self.ruleset.direction_minor != Direction::Right)
+        if self.mode.uses_clockwise_passing()
+            && (self.ruleset.direction_occupation != Direction::Right
+                || self.ruleset.direction_minor != Direction::Right)
         {
             return Err("draft packets must pass clockwise (right) for both kinds".into());
         }
@@ -301,11 +332,13 @@ impl DraftSetup {
             _ => DraftPhase::Drafting,
         };
         let active_kind = match mode {
-            DraftMode::Draft77 => Some(if self.ruleset.occupation_phase_first {
-                CardKind::Occupation
-            } else {
-                CardKind::MinorImprovement
-            }),
+            DraftMode::Draft77 | DraftMode::Draft10_7Sequential => {
+                Some(if self.ruleset.occupation_phase_first {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                })
+            }
             _ => None,
         };
         let state = DraftState {
@@ -456,6 +489,73 @@ impl DraftObservation {
     pub fn card_info(&self, id: &str) -> Option<&DraftCardInfo> {
         self.catalog.iter().find(|info| info.id == id)
     }
+
+    /// Offered card IDs that are legally selectable for `kind` in the current
+    /// phase and mode. Returns an empty slice when `kind` cannot be chosen now.
+    pub fn legal_pick_cards(&self, kind: CardKind) -> &[String] {
+        match (self.phase, self.mode) {
+            (DraftPhase::Drafting, DraftMode::Draft77 | DraftMode::Draft10_7Sequential) => {
+                if self.active_kind == Some(kind) {
+                    match kind {
+                        CardKind::Occupation => &self.offered_occupation,
+                        CardKind::MinorImprovement => &self.offered_minor,
+                    }
+                } else {
+                    &[]
+                }
+            }
+            (DraftPhase::Drafting, DraftMode::Draft10_7Simultaneous)
+            | (DraftPhase::Choosing, DraftMode::Choose10_7) => match kind {
+                CardKind::Occupation => &self.offered_occupation,
+                CardKind::MinorImprovement => &self.offered_minor,
+            },
+            _ => &[],
+        }
+    }
+
+    /// Enumerate every legal round-pick commitment for this viewer from
+    /// observation data alone (usable by both human UI and AI/MCTS).
+    /// Returns an empty vector outside [`DraftPhase::Drafting`].
+    pub fn legal_picks(&self) -> Vec<DraftCommit> {
+        if self.phase != DraftPhase::Drafting {
+            return Vec::new();
+        }
+        match self.mode {
+            DraftMode::Draft77 | DraftMode::Draft10_7Sequential => match self.active_kind {
+                Some(CardKind::Occupation) => self
+                    .offered_occupation
+                    .iter()
+                    .map(|id| DraftCommit {
+                        occupation: Some(id.clone()),
+                        minor: None,
+                    })
+                    .collect(),
+                Some(CardKind::MinorImprovement) => self
+                    .offered_minor
+                    .iter()
+                    .map(|id| DraftCommit {
+                        occupation: None,
+                        minor: Some(id.clone()),
+                    })
+                    .collect(),
+                None => Vec::new(),
+            },
+            DraftMode::Draft10_7Simultaneous => {
+                let mut picks =
+                    Vec::with_capacity(self.offered_occupation.len() * self.offered_minor.len());
+                for occ in &self.offered_occupation {
+                    for minor in &self.offered_minor {
+                        picks.push(DraftCommit {
+                            occupation: Some(occ.clone()),
+                            minor: Some(minor.clone()),
+                        });
+                    }
+                }
+                picks
+            }
+            DraftMode::Deal7 | DraftMode::Choose10_7 => Vec::new(),
+        }
+    }
 }
 
 /// Full private state. Serializing this is equivalent to a server-side save.
@@ -496,6 +596,57 @@ impl DraftState {
 
     pub fn is_complete(&self) -> bool {
         self.phase == DraftPhase::Complete
+    }
+
+    /// Returns whether `viewer` has already submitted a pick or choice for the
+    /// current round.
+    pub fn has_committed(&self, viewer: usize) -> Result<bool, String> {
+        if viewer >= self.player_count {
+            return Err("invalid draft viewer".into());
+        }
+        Ok(self.commitments[viewer].is_some())
+    }
+
+    /// Seat indices that still need to commit in the current round or phase.
+    /// Empty once the draft is [`DraftPhase::Complete`].
+    pub fn pending_seats(&self) -> Vec<usize> {
+        if self.is_complete() {
+            return Vec::new();
+        }
+        self.commitments
+            .iter()
+            .enumerate()
+            .filter_map(|(seat, commit)| commit.is_none().then_some(seat))
+            .collect()
+    }
+
+    /// Enumerate every legal round-pick commitment for `viewer` right now.
+    /// Returns an empty vector if `viewer` has already committed this round or
+    /// if the draft is not in [`DraftPhase::Drafting`].
+    pub fn legal_picks(&self, viewer: usize) -> Result<Vec<DraftCommit>, String> {
+        if viewer >= self.player_count {
+            return Err("invalid draft viewer".into());
+        }
+        if self.phase != DraftPhase::Drafting || self.commitments[viewer].is_some() {
+            return Ok(Vec::new());
+        }
+        Ok(self.observe(viewer, self.current_token())?.legal_picks())
+    }
+
+    /// Serialize the authoritative draft state after verifying all structural
+    /// invariants.
+    pub fn to_json(&self) -> Result<String, String> {
+        self.validate_invariants()?;
+        serde_json::to_string(self).map_err(|err| format!("failed to serialize draft state: {err}"))
+    }
+
+    /// Deserialize an authoritative draft state and verify all structural
+    /// invariants before returning it.
+    pub fn from_json_verified(json: &str) -> Result<Self, String> {
+        let state: Self = serde_json::from_str(json)
+            .map_err(|err| format!("failed to deserialize draft state: {err}"))?;
+        state.validate_invariants()?;
+        Ok(state)
     }
 
     /// The final 7 + 7 hand per seat, only meaningful once complete.
@@ -630,7 +781,7 @@ impl DraftState {
             return Err("seat already committed this round".into());
         }
         match self.mode {
-            DraftMode::Draft77 => {
+            DraftMode::Draft77 | DraftMode::Draft10_7Sequential => {
                 let kind = self.active_kind.ok_or("missing active draft kind")?;
                 let card = match kind {
                     CardKind::Occupation => {
@@ -815,10 +966,16 @@ impl DraftState {
             });
         }
         match self.mode {
-            DraftMode::Draft77 => {
+            DraftMode::Draft77 | DraftMode::Draft10_7Sequential => {
                 let kind = self.active_kind.ok_or("missing active draft kind")?;
                 if self.round < 7 {
                     self.pass_packets(kind)?;
+                } else if self.mode == DraftMode::Draft10_7Sequential {
+                    let mut leftovers = Vec::new();
+                    for packet in self.packets.iter_mut().filter(|p| p.kind == kind) {
+                        leftovers.append(&mut packet.cards);
+                    }
+                    self.discarded.append(&mut leftovers);
                 }
                 self.commitments = vec![None; self.player_count];
                 if self.round >= 7 {
@@ -941,11 +1098,9 @@ impl DraftState {
         if self.start_player >= self.player_count {
             return Err("draft initial start player out of range".into());
         }
-        if matches!(
-            self.mode,
-            DraftMode::Draft77 | DraftMode::Draft10_7Simultaneous
-        ) && (self.ruleset.direction_occupation != Direction::Right
-            || self.ruleset.direction_minor != Direction::Right)
+        if self.mode.uses_clockwise_passing()
+            && (self.ruleset.direction_occupation != Direction::Right
+                || self.ruleset.direction_minor != Direction::Right)
         {
             return Err("draft packet direction is not clockwise".into());
         }
@@ -1076,7 +1231,7 @@ pub fn cpu_pick(obs: &DraftObservation) -> Result<DraftCommit, String> {
         return Err("CPU is not in a picking phase".into());
     }
     let (occupation, minor) = match obs.mode {
-        DraftMode::Draft77 => match obs.active_kind {
+        DraftMode::Draft77 | DraftMode::Draft10_7Sequential => match obs.active_kind {
             Some(CardKind::Occupation) => (obs.offered_occupation.first().cloned(), None),
             Some(CardKind::MinorImprovement) => (None, obs.offered_minor.first().cloned()),
             None => return Err("CPU draft round has no active kind".into()),
@@ -1142,4 +1297,339 @@ fn shuffle(ids: &[String], seed: u64, salt: u64) -> Vec<String> {
     let mut deck = ids.to_vec();
     deck.shuffle(&mut rng);
     deck
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_pool(count_per_kind: usize) -> DraftPool {
+        DraftPool::new(
+            (0..count_per_kind).map(|i| format!("occ_{i:02}")).collect(),
+            (0..count_per_kind).map(|i| format!("min_{i:02}")).collect(),
+        )
+    }
+
+    fn test_setup(
+        mode: DraftMode,
+        players: usize,
+        seed: u64,
+        occupation_phase_first: bool,
+    ) -> DraftSetup {
+        DraftSetup {
+            mode,
+            ruleset: DraftRuleset::explicit(
+                OFFICIAL_4P_10_7_RULESET_ID,
+                Direction::Right,
+                Direction::Right,
+                occupation_phase_first,
+            ),
+            pool: test_pool(mode.dealt_per_kind() * players),
+            player_count: players,
+            seed,
+            deck_version: "unit-test-v1".into(),
+        }
+    }
+
+    fn complete_with_cpu(state: &mut DraftState) {
+        match state.mode {
+            DraftMode::Deal7 => {}
+            DraftMode::Choose10_7 => {
+                for seat in 0..state.player_count {
+                    let token = state.current_token();
+                    let obs = state.observe(seat, token).unwrap();
+                    let (occ, minor) = cpu_choice(&obs).unwrap();
+                    state.commit_choice(seat, token, occ, minor).unwrap();
+                }
+            }
+            DraftMode::Draft77
+            | DraftMode::Draft10_7Simultaneous
+            | DraftMode::Draft10_7Sequential => {
+                let mut steps = 0usize;
+                while !state.is_complete() {
+                    steps += 1;
+                    assert!(steps <= 32, "draft did not terminate");
+                    let token = state.current_token();
+                    for seat in 0..state.player_count {
+                        let obs = state.observe(seat, token).unwrap();
+                        let pick = cpu_pick(&obs).unwrap();
+                        state
+                            .commit_pick(seat, token, pick.occupation, pick.minor)
+                            .unwrap();
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn official_4p_10_7_ruleset_matches_issue_155() {
+        let ruleset = DraftRuleset::official_4p_10_7();
+        assert_eq!(ruleset.id, OFFICIAL_4P_10_7_RULESET_ID);
+        assert_eq!(ruleset.direction_occupation, Direction::Right);
+        assert_eq!(ruleset.direction_minor, Direction::Right);
+        assert!(ruleset.occupation_phase_first);
+
+        let setup = DraftSetup {
+            mode: DraftMode::Draft10_7Simultaneous,
+            ruleset,
+            pool: test_pool(40),
+            player_count: 4,
+            seed: 155,
+            deck_version: "official-4p-test".into(),
+        };
+        let mut state = setup.start().unwrap();
+        complete_with_cpu(&mut state);
+        assert!(state.is_complete());
+        assert_eq!(state.discarded.len(), 24);
+    }
+
+    #[test]
+    fn sequential_10_7_full_flow_2p_3p_4p_and_private_discards() {
+        for players in [2usize, 3, 4] {
+            for occ_first in [true, false] {
+                let first_kind = if occ_first {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                };
+                let second_kind = if occ_first {
+                    CardKind::MinorImprovement
+                } else {
+                    CardKind::Occupation
+                };
+                let setup = test_setup(
+                    DraftMode::Draft10_7Sequential,
+                    players,
+                    700 + players as u64 + u64::from(occ_first),
+                    occ_first,
+                );
+                let mut state = setup.start().unwrap();
+                assert_eq!(state.phase, DraftPhase::Drafting);
+                assert_eq!(state.round, 1);
+                assert_eq!(state.active_kind, Some(first_kind));
+
+                // Capture round-1 packets to verify clockwise pass-next wraparound.
+                let mut round1_remaining = Vec::with_capacity(players);
+                let token_r1 = state.current_token();
+                for seat in 0..players {
+                    let obs = state.observe(seat, token_r1).unwrap();
+                    let cards = obs.legal_pick_cards(first_kind).to_vec();
+                    assert_eq!(cards.len(), 10);
+                    assert!(obs.legal_pick_cards(second_kind).is_empty());
+                    let pick = cpu_pick(&obs).unwrap();
+                    let picked_id = pick
+                        .occupation
+                        .clone()
+                        .or_else(|| pick.minor.clone())
+                        .unwrap();
+                    round1_remaining.push(
+                        cards
+                            .into_iter()
+                            .filter(|id| id != &picked_id)
+                            .collect::<Vec<_>>(),
+                    );
+                    state
+                        .commit_pick(seat, token_r1, pick.occupation, pick.minor)
+                        .unwrap();
+                }
+
+                // After round 1 resolves, each packet must have passed clockwise: seat -> (seat + 1) % players.
+                assert_eq!(state.round, 2);
+                assert_eq!(state.active_kind, Some(first_kind));
+                for (from_seat, expected) in round1_remaining.iter().enumerate() {
+                    let to_seat = (from_seat + 1) % players;
+                    let obs = state.observe(to_seat, state.current_token()).unwrap();
+                    assert_eq!(obs.legal_pick_cards(first_kind), expected.as_slice());
+                }
+
+                // Finish phase 1 (rounds 2..=7).
+                for _ in 2..=7 {
+                    let token = state.current_token();
+                    for seat in 0..players {
+                        let obs = state.observe(seat, token).unwrap();
+                        let pick = cpu_pick(&obs).unwrap();
+                        state
+                            .commit_pick(seat, token, pick.occupation, pick.minor)
+                            .unwrap();
+                    }
+                }
+
+                // Phase 1 leftovers (3 per seat) are privately discarded and phase 2 begins.
+                assert_eq!(state.phase, DraftPhase::Drafting);
+                assert_eq!(state.active_kind, Some(second_kind));
+                assert_eq!(state.round, 1);
+                assert_eq!(state.discarded.len(), 3 * players);
+                assert!(state
+                    .discarded
+                    .iter()
+                    .all(|id| state.card_kind(id) == Some(first_kind)));
+
+                // Finish phase 2 (rounds 1..=7).
+                complete_with_cpu(&mut state);
+                assert!(state.is_complete());
+                assert_eq!(state.discarded.len(), 6 * players);
+                let discarded_set: BTreeSet<&String> = state.discarded.iter().collect();
+                let hands = state.final_hands();
+                assert_eq!(hands.len(), players);
+                for (seat, (occs, minors)) in hands.iter().enumerate() {
+                    assert_eq!(occs.len(), 7);
+                    assert_eq!(minors.len(), 7);
+                    for id in occs.iter().chain(minors.iter()) {
+                        assert!(!discarded_set.contains(id));
+                    }
+                    let obs = state.observe(seat, state.current_token()).unwrap();
+                    assert!(obs.offered_occupation.is_empty());
+                    assert!(obs.offered_minor.is_empty());
+                    assert_eq!(obs.own_picked.len(), 14);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sequential_10_7_rejects_counterclockwise_direction() {
+        let mut setup = test_setup(DraftMode::Draft10_7Sequential, 4, 99, true);
+        setup.ruleset.direction_occupation = Direction::Left;
+        assert!(setup.validate().is_err());
+
+        let mut setup2 = test_setup(DraftMode::Draft10_7Sequential, 4, 99, true);
+        setup2.ruleset.direction_minor = Direction::Left;
+        assert!(setup2.validate().is_err());
+    }
+
+    #[test]
+    fn legal_picks_and_pending_seats_across_all_modes() {
+        // Deal7: already complete.
+        let deal7 = test_setup(DraftMode::Deal7, 3, 1, true).start().unwrap();
+        assert!(deal7.pending_seats().is_empty());
+        assert!(deal7.legal_picks(0).unwrap().is_empty());
+
+        // Draft77: 7 single-kind picks; committing removes seat from pending_seats.
+        let mut d77 = test_setup(DraftMode::Draft77, 3, 2, true).start().unwrap();
+        assert_eq!(d77.pending_seats(), vec![0, 1, 2]);
+        assert!(!d77.has_committed(0).unwrap());
+        let picks_s0 = d77.legal_picks(0).unwrap();
+        assert_eq!(picks_s0.len(), 7);
+        assert!(picks_s0
+            .iter()
+            .all(|p| p.occupation.is_some() && p.minor.is_none()));
+        let token = d77.current_token();
+        d77.commit_pick(
+            0,
+            token,
+            picks_s0[0].occupation.clone(),
+            picks_s0[0].minor.clone(),
+        )
+        .unwrap();
+        assert!(d77.has_committed(0).unwrap());
+        assert_eq!(d77.pending_seats(), vec![1, 2]);
+        assert!(d77.legal_picks(0).unwrap().is_empty());
+
+        // Draft10_7Simultaneous: 10 x 10 = 100 pairs on round 1.
+        let mut sim = test_setup(DraftMode::Draft10_7Simultaneous, 4, 3, true)
+            .start()
+            .unwrap();
+        let sim_picks = sim.legal_picks(0).unwrap();
+        assert_eq!(sim_picks.len(), 100);
+        assert!(sim_picks
+            .iter()
+            .all(|p| p.occupation.is_some() && p.minor.is_some()));
+        let token = sim.current_token();
+        for seat in 0..4 {
+            let pick = sim.legal_picks(seat).unwrap().remove(0);
+            sim.commit_pick(seat, token, pick.occupation, pick.minor)
+                .unwrap();
+        }
+        assert_eq!(sim.round, 2);
+        assert_eq!(sim.legal_picks(0).unwrap().len(), 81);
+
+        // Draft10_7Sequential: 10 single-kind picks on round 1.
+        let seq = test_setup(DraftMode::Draft10_7Sequential, 4, 4, true)
+            .start()
+            .unwrap();
+        assert_eq!(seq.legal_picks(0).unwrap().len(), 10);
+
+        // Choose10_7: choosing phase exposes 10 cards per kind, no round picks.
+        let choose = test_setup(DraftMode::Choose10_7, 2, 5, true)
+            .start()
+            .unwrap();
+        assert!(choose.legal_picks(0).unwrap().is_empty());
+        assert_eq!(choose.pending_seats(), vec![0, 1]);
+        let obs = choose.observe(0, choose.current_token()).unwrap();
+        assert_eq!(obs.legal_pick_cards(CardKind::Occupation).len(), 10);
+        assert_eq!(obs.legal_pick_cards(CardKind::MinorImprovement).len(), 10);
+    }
+
+    #[test]
+    fn observation_privacy_isolation_in_10_7_modes() {
+        for mode in [
+            DraftMode::Draft10_7Simultaneous,
+            DraftMode::Draft10_7Sequential,
+        ] {
+            let mut state = test_setup(mode, 4, 404, true).start().unwrap();
+            let obs0_r1 = state.observe(0, state.current_token()).unwrap();
+            let obs0_json = serde_json::to_string(&obs0_r1).unwrap();
+            // Round 1: seat 0 must never see cards currently in seats 1..=3's starting packets.
+            for packet in state.packets.iter().filter(|p| p.owner_seat != 0) {
+                for card in &packet.cards {
+                    assert!(
+                        !obs0_json.contains(card),
+                        "seat 0 observation leaked unseen card {card}"
+                    );
+                }
+            }
+            complete_with_cpu(&mut state);
+            let obs0_end = state.observe(0, state.current_token()).unwrap();
+            let own_set: BTreeSet<&String> = obs0_end.own_picked.iter().collect();
+            for other_hand in state.picked.iter().skip(1) {
+                for card in other_hand {
+                    assert!(!own_set.contains(card));
+                }
+            }
+            for card in &state.discarded {
+                assert!(!own_set.contains(card));
+            }
+        }
+    }
+
+    #[test]
+    fn determinism_replay_and_verified_serde_roundtrip() {
+        for mode in [
+            DraftMode::Deal7,
+            DraftMode::Draft77,
+            DraftMode::Draft10_7Simultaneous,
+            DraftMode::Draft10_7Sequential,
+            DraftMode::Choose10_7,
+        ] {
+            let setup_a = test_setup(mode, 4, 2026, true);
+            let setup_b = test_setup(mode, 4, 2026, true);
+            let setup_c = test_setup(mode, 4, 2027, true);
+
+            let mut state_a = setup_a.start().unwrap();
+            let mut state_b = setup_b.start().unwrap();
+            let mut state_c = setup_c.start().unwrap();
+            complete_with_cpu(&mut state_a);
+            complete_with_cpu(&mut state_b);
+            complete_with_cpu(&mut state_c);
+
+            assert_eq!(state_a.state_hash(), state_b.state_hash());
+            assert_eq!(state_a.log_hash(), state_b.log_hash());
+            assert_ne!(state_a.state_hash(), state_c.state_hash());
+
+            let replayed = replay_draft(&setup_a, &state_a.actions).unwrap();
+            assert_eq!(replayed.state_hash(), state_a.state_hash());
+            assert_eq!(replayed.log_hash(), state_a.log_hash());
+
+            let saved = state_a.to_json().unwrap();
+            let restored = DraftState::from_json_verified(&saved).unwrap();
+            assert_eq!(restored.state_hash(), state_a.state_hash());
+
+            // Tampered JSON must be rejected by from_json_verified.
+            let mut tampered = state_a.clone();
+            tampered.start_player = (tampered.start_player + 1) % tampered.player_count;
+            let tampered_json = serde_json::to_string(&tampered).unwrap();
+            assert!(DraftState::from_json_verified(&tampered_json).is_err());
+        }
+    }
 }

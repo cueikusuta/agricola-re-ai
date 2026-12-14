@@ -38,7 +38,8 @@ pub use dispatch::{
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_work_step, dispatch_harvest_field,
     dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
-    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
+    dispatch_play_with_accumulations_and_space, dispatch_round_end,
+    dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations,
@@ -94,6 +95,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // B073 贈り物かご's room-count table is an instantaneous play-time
         // effect — Before phase, same as the other on-play gains.
         CardEffect::OnPlayGainIfRoomCount { .. } => TriggerPhase::Before,
+        // C161 芋掘り's empty-field threshold table is an instantaneous play-time
+        // effect — Before phase, same as the other on-play gains.
+        CardEffect::OnPlayGainByEmptyFields { .. } => TriggerPhase::Before,
         // On-play resource exchange — Before phase (instantaneous at play time)
         CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
@@ -315,6 +319,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
     }
 }
 

@@ -77,8 +77,8 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand",
-    "notes": "回る進歩: use once then pass to left neighbor"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715)."
   },
   "review": {
     "status": "needs_resolution",
@@ -95,6 +95,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 wood OR 1 food (OR cost, Stage 1). Effect: When building an improvement costing 2+ clay, gain 1 stone. Passes to left neighbor. Ledger has cost=unknown and cost_alternative='1 木/1 飯'."
+    "notes": "Cost: 1 wood OR 1 food (OR cost, Stage 1). Effect: When building an improvement costing 2+ clay, gain 1 stone. Ledger has cost=unknown and cost_alternative='1 木/1 飯'."
   }
 }
