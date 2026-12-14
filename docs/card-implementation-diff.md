@@ -22,8 +22,8 @@ python3 scripts/card_impl_diff.py \
 | 同・定義の総数（人数別バリアントを含む） | 262 |
 | 一次台帳が「実装済み」と主張するID | 34 |
 | 差分が1件以上あるカード | 230 |
-| うち**重い差分**（下記3節） | 8 |
-| 情報提供の差分だけのカード | 221 |
+| うち**重い差分**（下記3節） | 19 |
+| 情報提供の差分だけのカード | 210 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 「実装」はコードに `CardDefinition` があることを指す。**配布可能でも公式照合済みでもない。**
@@ -81,12 +81,23 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---|---|
 | A005 | 粘土積み場 | `spec-cost-unrecorded`, `spec-points-unrecorded` | presets.rs / pool=verified_immediate_resource_cards |
 | A037 | 大枠のこぎり | `effect-hook-unresolved-in-code` | presets.rs / pool=verified_round_and_harvest_cards |
+| B021 | 干し草小屋 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
+| B048 | 森の石 | `spec-cost-unrecorded`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | B054 | 肥料運搬車 | `duplicate-id-across-builders` | band_b.rs / pool=verified_band_b_cards |
+| B055 | 整備保証 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | B117 | 情報屋 | `duplicate-id-across-builders` | band_b.rs / pool=verified_band_b_cards |
 | B151 | 小百姓 | `duplicate-id-across-builders` | band_b.rs / pool=verified_band_b_cards |
 | B160 | 飲み屋の亭主 | `duplicate-id-across-builders` | band_b.rs / pool=verified_band_b_cards |
+| C075 | 薪 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
 | C117 | 補助作業員 | `kind-differs-from-audit-ledger`, `kind-differs-from-preliminary-ledger`, `kind-differs-from-spec` | mod.rs / 未登録=new_mechanism_card_definitions |
+| C120 | 農作業従事者 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
+| D020 | 折り返し鋤 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_d_counter_cards |
 | D043 | ウサギ小屋 | `points-differ-from-spec` | band_d.rs / pool=verified_band_d_cards |
+| E031 | 室内装飾品 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
+| E038 | 釣竿集め | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
+| E051 | 鯨油 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
+| E052 | 小部屋 | `cost-differs-from-spec`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
+| E056 | ローマ土器 | `cost-differs-from-spec`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 
 各項目は `src/cards` を直接読んで確認した上で掲載している。
 **修正はカード効果エンジン側（`src/`）の範囲なので本PRでは行わない。**
@@ -361,7 +372,7 @@ Issue #115 が名指しした高リスクカードの在処:
 ## 5. 層化サンプルの整合性
 
 - 対象: 16 件（deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids）
-- 差分あり: 14 件 → A001, A005, A011, B002, B011, B054, B121, C002, C016, C117, D004, D012, D043, E027
+- 差分あり: 14 件 → A001, A005, A011, B002, B011, B021, B121, C002, C016, C075, D004, D012, D020, E031
 - 差分なし: 2 件 → A012, B010
 
 | ID | 種別 | 重い差分 | 情報提供の差分 |
@@ -371,17 +382,17 @@ Issue #115 が名指しした高リスクカードの在処:
 | A011 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A001 | informational | — | `preliminary-says-unimplemented` |
 | B010 | clean | — | — |
-| B054 | hard | `duplicate-id-across-builders` | `preliminary-says-unimplemented` |
+| B021 | hard | `cost-differs-from-spec` | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B011 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B002 | informational | — | `preliminary-says-unimplemented` |
 | B121 | parser-gap | — | — |
-| C117 | hard | `kind-differs-from-audit-ledger`, `kind-differs-from-preliminary-ledger`, `kind-differs-from-spec` | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C075 | hard | `cost-differs-from-spec` | `preliminary-says-unimplemented` |
 | C016 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C002 | informational | — | `preliminary-says-unimplemented` |
-| D043 | hard | `points-differ-from-spec` | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| D020 | hard | `cost-differs-from-spec` | `preliminary-says-unimplemented` |
 | D012 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D004 | informational | — | `preliminary-says-unimplemented` |
-| E027 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E031 | hard | `cost-differs-from-spec` | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 
 これは**仕様JSON・台帳・コードの三者一致率**であり、公式カードとの
 偽陽性・偽陰性ではない。公式一次資料がないため、公式に対する誤り率は本環境では測れない。

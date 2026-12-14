@@ -1,6 +1,6 @@
 # 台帳スキーム拡張と実装×台帳の一対一差分（Issue #115 / M10-DATA）
 
-更新日：2026-12-13。対象：Issue #115。
+更新日：2026-12-11。対象：Issue #115。
 **本ファイルは台帳側の監査記録であり、カードの効果が公式ルールと一致することの証明ではない。**
 公式照合は 0 件のまま（`docs/card-catalog-audit-method.md` の受入条件どおり、
 「構造検証済み」と「公式照合済み」を別々に数える）。
@@ -111,44 +111,6 @@ python3 scripts/card_impl_diff.py --sample-size 40
 **これらはカード効果エンジン（`src/`）の範囲なので、本 PR では修正しない。**
 台帳側の `review_status` も動かさない（`unverified` のまま）。記録のみ行い、
 後続 Issue の入力とする。
-
-### 2026-12-13 の再生成と分類追補
-
-上表の作成後、`src/cards/counter_cards.rs`（#709 のカウンター21枚）と
-後続の実装 PR（#746, #1149, #1160, #1162 等）が `main` に入ったが、
-コミット済みレポート（`docs/card-implementation-diff.{json,md}`）と
-分類ルールが追随しておらず `script-tests` の `Python unittest discovery`
-が落ちていた。本更新で次を行う。
-
-- コミット済みレポートを現在のツリーで再生成（`python3 scripts/card_impl_diff.py`）。
-  コードが定義するカードIDは **229 → 256**、定義数は **235 → 262**。
-- **分類追補**：仕様JSON の `review.implementation_status` が `not_started`
-  （＝仕様側がエンジン実装をまだ主張していない）のカードについて、
-  費用・点数の不一致（`cost-differs-from-spec`, `points-differ-from-spec`,
-  `spec-cost-unrecorded`, `spec-points-unrecorded`）を**情報提供**として
-  記録する。差分そのものは消さず件数・一覧には残る。構造的な重い差分
-  （`duplicate-id-across-builders`, `kind-differs-from-*`,
-  `effect-hook-unresolved-in-code`）は実装状態に関わらず重い差分のまま。
-  実装状態を主張するカード（A005 `implemented`, B054 等 `tested`,
-  C117 `implemented`, D043 `in_progress`）の費用・点数不一致は従来どおり重い差分。
-- 結果として**重い差分は上表の8件のまま**（ピン付きのレビュー済み集合と一致）。
-
-| 項目 | 値（2026-12-13） |
-|---|---:|
-| コードが定義するカードID | 256 |
-| 定義の総数（人数別バリアントを含む） | 262 |
-| コードにあり台帳に無いID | 0 |
-| 一次台帳が実装済みと主張してコードに無いID | 0 |
-| 差分が1件以上あるカード | 230 |
-| うち**重い差分** | **8** |
-| 情報提供の差分だけのカード | 221 |
-| パーサ限界だけのカード | 1（B121） |
-
-`not_started` のまま費用・点数がコードと食い違う11枚
-（B021, B048, B055, C075, C120, D020, E031, E038, E051, E052, E056、
-いずれも #709 の `counter_cards.rs` 定義）は情報提供として一覧に残り、
-カードが着手された時点で台帳・仕様と突合する。**本更新は差分を解決せず
-分類と記録を正したもので、`verified` への昇格は行わない。**
 
 ### 差分として数えないもの（誤検知の抑制）
 
