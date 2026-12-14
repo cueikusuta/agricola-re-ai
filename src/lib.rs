@@ -1,6 +1,7 @@
 pub mod alt_action_access;
 pub mod api;
 pub mod benchmark;
+pub mod bonus_scoring_ops;
 pub mod breeding;
 pub mod card_animal_hold;
 pub mod card_events;

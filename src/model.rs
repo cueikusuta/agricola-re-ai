@@ -489,6 +489,12 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Round number (1..=14) in which each played card entered play (e.g. D099
+    /// Earthenware Potter checking `round <= 4`). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when empty so `LOG_VERSION=5`
+    /// `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub played_card_rounds: BTreeMap<String, u8>,
 }
 
 /// What a card places on a future round space.
@@ -622,6 +628,7 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            played_card_rounds: BTreeMap::new(),
         }
     }
 
