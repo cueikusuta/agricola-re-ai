@@ -1785,8 +1785,8 @@ mod verified_band_d_tests {
             .iter()
             .any(|id| id == "D055"));
         assert_eq!(game.public.players[0].card_points, 1);
-        // MeetingPlace itself grants 1 food; D055 must not trigger on MeetingPlace.
-        assert_eq!(game.public.players[0].supply.food, 1);
+        // MeetingPlace grants no food in Revised Edition; D055 must not trigger on it.
+        assert_eq!(game.public.players[0].supply.food, 0);
 
         game.public.animal_accumulations.insert(Space::PigMarket, 1);
         game.public
