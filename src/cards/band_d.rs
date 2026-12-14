@@ -482,6 +482,24 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D055 新しい市場 (New Market): minor improvement, cost 1 wood + 1 clay, 1 VP,
+        // no prerequisite. Each time you use an action space card on round spaces 8-11
+        // (Stage 3: VegetableSeeds / PigMarket; Stage 4: CattleMarket / EasternQuarry),
+        // gain 1 additional food.
+        CardDefinition {
+            use_limit: None,
+            id: "D055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                gain(Space::VegetableSeeds, Good::Food, 1),
+                gain(Space::PigMarket, Good::Food, 1),
+                gain(Space::CattleMarket, Good::Food, 1),
+                gain(Space::EasternQuarry, Good::Food, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1622,5 +1640,234 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    #[test]
+    fn d055_cost_points_and_effect_params_match_spec() {
+        let card_set = set();
+        let card = card_set
+            .definitions
+            .iter()
+            .find(|c| c.id == "D055")
+            .expect("D055");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1), (Good::Clay, 1)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::AfterWorkerGain {
+                    space: Space::VegetableSeeds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::PigMarket,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::CattleMarket,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::EasternQuarry,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ]
+        );
+
+        let mut p = Player::new(0, 0);
+        assert!(!can_play(&card_set, card, &p, 1, 0));
+        p.supply.wood = 1;
+        assert!(!can_play(&card_set, card, &p, 1, 0));
+        p.supply.clay = 1;
+        assert!(can_play(&card_set, card, &p, 1, 0));
+    }
+
+    fn d055_engine_game() -> Game {
+        use crate::model::{Config, Game, RoundCard};
+
+        let mut card_set = verified_basic_card_set(2).expect("verified basic card set");
+        card_set.definitions.push(
+            verified_band_d_cards()
+                .into_iter()
+                .find(|c| c.id == "D055")
+                .expect("D055 in band D"),
+        );
+        let card_set = card_set
+            .projected_for_players(2)
+            .expect("projected 2p card set");
+
+        let occs: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .take(14)
+            .collect();
+        let minors: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "D055")
+            .map(|c| c.id.clone())
+            .take(13)
+            .collect();
+        assert_eq!(occs.len(), 14);
+        assert_eq!(minors.len(), 13);
+
+        let mut hand0 = Vec::with_capacity(14);
+        hand0.extend(occs[0..7].iter().cloned());
+        hand0.push("D055".to_owned());
+        hand0.extend(minors[0..6].iter().cloned());
+
+        let mut hand1 = Vec::with_capacity(14);
+        hand1.extend(occs[7..14].iter().cloned());
+        hand1.extend(minors[6..13].iter().cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("explicit 7+7 hands");
+
+        for round_card in [
+            RoundCard::MajorImprovement,
+            RoundCard::Fencing,
+            RoundCard::GrainUtilization,
+            RoundCard::SheepMarket,
+            RoundCard::FamilyGrowthWithRoom,
+            RoundCard::HouseRedevelopment,
+            RoundCard::WesternQuarry,
+            RoundCard::VegetableSeeds,
+            RoundCard::PigMarket,
+            RoundCard::CattleMarket,
+            RoundCard::EasternQuarry,
+        ] {
+            if !game.public.revealed.contains(&round_card) {
+                game.public.revealed.push(round_card);
+            }
+        }
+        game.public.round = 11;
+        game.public.active_player = 0;
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.public.players[0].supply.set(Good::Food, 0);
+        game
+    }
+
+    #[test]
+    fn d055_grants_one_food_on_each_round_8_to_11_space() {
+        use crate::engine::AnimalPlan;
+
+        let mut game = d055_engine_game();
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D055".into(),
+            },
+        })
+        .expect("play D055 via MeetingPlace");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D055"));
+        assert_eq!(game.public.players[0].card_points, 1);
+        // MeetingPlace itself grants 1 food; D055 must not trigger on MeetingPlace.
+        assert_eq!(game.public.players[0].supply.food, 1);
+
+        game.public.animal_accumulations.insert(Space::PigMarket, 1);
+        game.public
+            .animal_accumulations
+            .insert(Space::CattleMarket, 1);
+        game.public.accumulations.insert(Space::EasternQuarry, 1);
+
+        for (space, detail) in [
+            (Space::VegetableSeeds, Detail::None),
+            (
+                Space::PigMarket,
+                Detail::Animals(AnimalPlan::discard_all(Animal::Boar, 1)),
+            ),
+            (
+                Space::CattleMarket,
+                Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, 1)),
+            ),
+            (Space::EasternQuarry, Detail::None),
+        ] {
+            game.public.players[0].people_home = 2;
+            game.public.active_player = 0;
+            let before = game.public.players[0].supply.food;
+            game.apply(Action { space, detail })
+                .expect("owner uses round 8-11 space");
+            assert_eq!(
+                game.public.players[0].supply.food,
+                before + 1,
+                "D055 must grant 1 additional food when owner uses {space:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn d055_does_not_trigger_outside_rounds_8_to_11_or_for_opponent() {
+        use crate::engine::AnimalPlan;
+
+        let mut game = d055_engine_game();
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D055".into(),
+            },
+        })
+        .expect("play D055 via MeetingPlace");
+
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 1);
+        game.public.accumulations.insert(Space::WesternQuarry, 1);
+        game.public.accumulations.insert(Space::Forest, 1);
+
+        for (space, detail) in [
+            (Space::Forest, Detail::None),
+            (
+                Space::SheepMarket,
+                Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 1)),
+            ),
+            (Space::WesternQuarry, Detail::None),
+        ] {
+            game.public.players[0].people_home = 2;
+            game.public.active_player = 0;
+            let before = game.public.players[0].supply.food;
+            game.apply(Action { space, detail })
+                .expect("owner uses non-R8-11 space");
+            assert_eq!(
+                game.public.players[0].supply.food, before,
+                "D055 must not grant food on non-R8-11 space {space:?}"
+            );
+        }
+
+        // Opponent using a round 8-11 space must not grant food to either player.
+        let owner_before = game.public.players[0].supply.food;
+        let opp_before = game.public.players[1].supply.food;
+        game.public.players[1].people_home = 2;
+        game.public.active_player = 1;
+        game.apply(Action {
+            space: Space::VegetableSeeds,
+            detail: Detail::None,
+        })
+        .expect("opponent uses VegetableSeeds");
+        assert_eq!(game.public.players[0].supply.food, owner_before);
+        assert_eq!(game.public.players[1].supply.food, opp_before);
     }
 }
