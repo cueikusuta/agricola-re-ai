@@ -175,6 +175,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterWorkerGainInRounds { .. } => TriggerPhase::After,
         // Harvest/baking — After phase
         CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
+        // A030 optional exchange after Bake Bread — Interrupt phase (requires player decision)
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => TriggerPhase::After,
@@ -1260,6 +1262,21 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::ExactCropFields { crop, number } => {
+            p.farm
+                .iter()
+                .filter(|cell| {
+                    matches!(
+                        cell.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(found),
+                            ..
+                        } if found == *crop
+                    )
+                })
+                .count()
+                == usize::from(*number)
+        }
     };
 
     if !ok {

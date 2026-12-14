@@ -1500,6 +1500,17 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// A030 パン焼き天板 (Baking Sheet): after each Bake Bread action, the
+    /// owner may optionally pay `cost_amount` of `cost_good` (1 grain) to gain
+    /// `gain_amount` of `gain_good` (2 food) and `bonus_points` (1 VP).
+    /// Appended at the enum tail so existing serde variants stay byte-identical.
+    AfterBakeBreadOptionalExchange {
+        cost_good: Good,
+        cost_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        bonus_points: u32,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +1999,9 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                "after_bake_bread_optional_exchange"
+            }
         }
     }
 }
@@ -2312,6 +2326,14 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// A030 パン焼き天板 (Baking Sheet): `grain_field_count = 0` — the owner
+    /// must have exactly `number` fields planted with `crop` (`0` grain fields).
+    /// Appended at the enum tail so existing variants' serialized representation
+    /// is unaffected.
+    ExactCropFields {
+        crop: Crop,
+        number: u8,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -2845,6 +2867,11 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        CardEffect::AfterBakeBreadOptionalExchange {
+                            gain_amount,
+                            bonus_points,
+                            ..
+                        } => (*gain_amount).max(*bonus_points),
                     };
                     amount == 0 || amount > 30
                 })
@@ -3545,6 +3572,22 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                     })
                     .count()
                     >= usize::from(*min)
+            }
+            CardRequirement::ExactCropFields { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(
+                            cell.tile,
+                            Tile::Field {
+                                crop: Some(found),
+                                ..
+                            } if found == *crop
+                        )
+                    })
+                    .count()
+                    == usize::from(*number)
             }
         }
     })

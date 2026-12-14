@@ -898,6 +898,33 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A030 パン焼き天板 (Baking Sheet): cost 0, requires no grain fields
+        // (`grain_field_count = 0`), 0 printed points. After each Bake Bread
+        // action, the owner may optionally exchange 1 grain for 2 food and 1
+        // bonus point (data/bga-card-specs/A030.json).
+        CardDefinition {
+            use_limit: None,
+            id: "A030".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactCropFields {
+                        crop: crate::model::Crop::Grain,
+                        number: 0,
+                    },
+                },
+                CardEffect::AfterBakeBreadOptionalExchange {
+                    cost_good: Good::Grain,
+                    cost_amount: 1,
+                    gain_good: Good::Food,
+                    gain_amount: 2,
+                    bonus_points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1511,5 +1538,182 @@ mod verified_band_a_tests {
             result.is_err(),
             "A002 should fail when no empty cell available"
         );
+    }
+
+    #[test]
+    fn a030_requires_no_grain_fields() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A030").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+
+        let mut p = Player::new(0, 2);
+        assert!(can_play(&set, card, &p, 1, 0));
+
+        // Empty field and vegetable field do not block A030.
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        assert!(can_play(&set, card, &p, 1, 0));
+
+        // Any grain field blocks A030.
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert!(!can_play(&set, card, &p, 1, 0));
+
+        let mut hand = vec!["A030".into()];
+        let err = play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A030",
+            CardKind::MinorImprovement,
+            0,
+            1,
+        );
+        assert!(err.is_err(), "A030 must not be playable with a grain field");
+    }
+
+    #[test]
+    fn a030_after_bake_bread_optional_exchange_confirm_and_decline() {
+        use crate::engine::{Action, Config, Detail, Game};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let setup_game = || {
+            let set = CardSet {
+                definitions: verified_band_a_cards(),
+            };
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 0xA030,
+                    additional_action_space_enabled: false,
+                },
+                set,
+                vec![vec![], vec![]],
+                0,
+            )
+            .expect("game setup");
+            game.public.players[0].played_cards.push("A030".into());
+            game.public.players[0]
+                .improvements
+                .push(Improvement::Fireplace2);
+            game.public.players[0].supply.grain = 2;
+            game
+        };
+
+        // Confirm: 1 grain baked (2 food) + A030 exchanges 1 grain for 2 food and 1 bonus point.
+        let mut game_confirm = setup_game();
+        let tr = game_confirm
+            .apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("bake bread should succeed");
+        assert!(matches!(tr, Transition::Paused(_)));
+        let pending = game_confirm.pending().expect("A030 pending decision");
+        assert!(matches!(
+            &pending.kind,
+            PendingKind::Custom { source_card, .. } if source_card == "A030"
+        ));
+        let outcome = game_confirm
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": true }),
+            })
+            .expect("confirm resolution");
+        assert_eq!(outcome, Transition::Completed);
+        assert_eq!(game_confirm.public.players[0].supply.grain, 0);
+        assert_eq!(game_confirm.public.players[0].supply.food, 4);
+        assert_eq!(game_confirm.public.players[0].bonus_points, 1);
+
+        // Decline: keeps the remaining 1 grain, no extra food or bonus point.
+        let mut game_decline = setup_game();
+        let tr = game_decline
+            .apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("bake bread should succeed");
+        assert!(matches!(tr, Transition::Paused(_)));
+        let outcome = game_decline
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            })
+            .expect("decline resolution");
+        assert_eq!(outcome, Transition::Completed);
+        assert_eq!(game_decline.public.players[0].supply.grain, 1);
+        assert_eq!(game_decline.public.players[0].supply.food, 2);
+        assert_eq!(game_decline.public.players[0].bonus_points, 0);
+    }
+
+    #[test]
+    fn a030_not_triggered_when_no_grain_left_after_bake() {
+        use crate::engine::{Action, Config, Detail, Game};
+        use crate::pending::Transition;
+
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0xA031,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![vec![], vec![]],
+            0,
+        )
+        .expect("game setup");
+        game.public.players[0].played_cards.push("A030".into());
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 1;
+
+        let tr = game
+            .apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("bake bread should succeed");
+        assert_eq!(tr, Transition::Completed);
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].bonus_points, 0);
     }
 }

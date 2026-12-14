@@ -3889,6 +3889,61 @@ impl Game {
                         }
                     }
                     Ok(())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_bake_bread_optional_exchange")
+                {
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if confirmed {
+                        let cost_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("cost_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid cost_good in pending context: {e}"))?;
+                        let cost_amount = pending
+                            .context
+                            .get("cost_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let gain_good: Good = serde_json::from_value(
+                            pending
+                                .context
+                                .get("gain_good")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::Null),
+                        )
+                        .map_err(|e| format!("invalid gain_good in pending context: {e}"))?;
+                        let gain_amount = pending
+                            .context
+                            .get("gain_amount")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let bonus_points = pending
+                            .context
+                            .get("bonus_points")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0) as u32;
+                        let pts_i32 = i32::try_from(bonus_points)
+                            .map_err(|_| "bonus points overflow".to_owned())?;
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(cost_good, cost_amount)?;
+                        let next = player
+                            .supply
+                            .get(gain_good)
+                            .checked_add(gain_amount)
+                            .ok_or("resource overflow")?;
+                        player.supply.set(gain_good, next);
+                        player.bonus_points = player
+                            .bonus_points
+                            .checked_add(pts_i32)
+                            .ok_or("bonus points overflow")?;
+                    }
+                    Ok(())
                 } else if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { payload, .. }

@@ -214,7 +214,15 @@ pub(super) fn effect_condition_holds(
                 && rounds.matches(round)
                 && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
         }
-        CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
+        CardEffect::AfterHarvestBakeGain { .. } => {
+            trigger.site == EventKind::Bake
+                && trigger.baked
+                && round >= 2
+                && crate::model::HARVEST_ROUNDS.contains(&(round - 1))
+        }
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::Bake && trigger.baked
+        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
         // live in the handler (the scan cannot see the ordinal), so the

@@ -494,7 +494,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainInRounds { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
+                crate::cards::CardEffect::AfterHarvestBakeGain { .. }
+                | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                    EventKind::Bake
+                }
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                     EventKind::WorkerPlaced
@@ -789,6 +792,10 @@ impl CardRegistryBuilder {
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
+                        | crate::cards::CardEffect::AfterBakeBreadOptionalExchange {
+                            gain_amount: amount,
+                            ..
+                        }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                                                 | crate::cards::CardEffect::AfterHarvestGain { amount, .. }
