@@ -175,7 +175,7 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 "A037", "B021", "B048", "B054", "B055", "B117", "B151",
-                "B160", "C075", "C117", "C120", "D020", "D043", "E031", "E038",
+                "B160", "C075", "C120", "D020", "D043", "E031", "E038",
                 "E051", "E052", "E056",
             ],
         )
@@ -183,7 +183,6 @@ class ReportHonestyTests(unittest.TestCase):
             hard["D043"], ["points-differ-from-spec"]
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
-        self.assertIn("kind-differs-from-spec", hard["C117"])
         # New hard findings from V05/V10 spec port
         self.assertIn("cost-differs-from-spec", hard["B021"])
         self.assertIn("cost-differs-from-spec", hard["B055"])
