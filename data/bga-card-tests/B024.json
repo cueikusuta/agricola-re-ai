@@ -5,18 +5,67 @@
     {
       "id": "B024-valid-placement",
       "scope": "effect_only",
-      "setup": {},
-      "action": { "place_family": ["sheep_market", "day_laborer"] },
-      "expected": { "placements_allowed": true },
-      "notes": "1 on sheep market (livestock market), 1 on day laborer - valid"
+      "setup": {
+        "card_played": "B024",
+        "owners_turn": true,
+        "workers_remaining": 2,
+        "revealed": [
+          "sheep_market"
+        ]
+      },
+      "action": {
+        "first_placement": "forest",
+        "second_placement": "sheep_market"
+      },
+      "expected": {
+        "placements_allowed": true,
+        "placements_in_a_row": 2,
+        "next_turn_skipped": false,
+        "card_destination": "played_area"
+      },
+      "notes": "Two placements that are the owner's own two turns in a row; the second one satisfies the livestock-market constraint."
     },
     {
       "id": "B024-invalid-placement",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": "B024",
+        "owners_turn": true,
+        "workers_remaining": 2,
+        "revealed": [
+          "sheep_market"
+        ]
+      },
+      "action": {
+        "first_placement": "forest",
+        "second_placement": "day_laborer"
+      },
+      "expected": {
+        "rejected": true
+      },
+      "notes": "Rejected because neither placement is on Sheep/Boar/Cattle Market."
+    },
+    {
+      "id": "B024-play-does-not-start-ability",
       "scope": "legal_play",
-      "setup": {},
-      "action": { "place_family": ["day_laborer", "fishing"] },
-      "expected": { "placements_allowed": false },
-      "notes": "Neither on livestock market - invalid"
+      "setup": {
+        "card_in_hand": "B024",
+        "workers_remaining_before_play": 2,
+        "revealed": [
+          "sheep_market"
+        ]
+      },
+      "action": {
+        "play": "B024",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "play_allowed": true,
+        "placements_in_a_row": 0,
+        "workers_remaining_after_play": 1,
+        "ability_available_next_turn": false
+      },
+      "notes": "Playing the card is one ordinary turn and must not be turned into three placements in a row; with only 1 worker left the two-placement ability is simply unavailable."
     }
   ]
 }
