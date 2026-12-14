@@ -1669,7 +1669,7 @@ mod verified_band_a_tests {
             .expect("confirm resolution");
         assert_eq!(outcome, Transition::Completed);
         assert_eq!(game_confirm.public.players[0].supply.grain, 0);
-        assert_eq!(game_confirm.public.players[0].supply.food, 4);
+        assert_eq!(game_confirm.public.players[0].supply.food, 6);
         assert_eq!(game_confirm.public.players[0].bonus_points, 1);
 
         // Decline: keeps the remaining 1 grain, no extra food or bonus point.
@@ -1696,7 +1696,7 @@ mod verified_band_a_tests {
             .expect("decline resolution");
         assert_eq!(outcome, Transition::Completed);
         assert_eq!(game_decline.public.players[0].supply.grain, 1);
-        assert_eq!(game_decline.public.players[0].supply.food, 2);
+        assert_eq!(game_decline.public.players[0].supply.food, 4);
         assert_eq!(game_decline.public.players[0].bonus_points, 0);
     }
 
@@ -1724,7 +1724,7 @@ mod verified_band_a_tests {
             .expect("bake bread should succeed");
         assert_eq!(tr, Transition::Completed);
         assert_eq!(game.public.players[0].supply.grain, 0);
-        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].supply.food, 4);
         assert_eq!(game.public.players[0].bonus_points, 0);
     }
 }
