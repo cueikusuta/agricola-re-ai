@@ -96,6 +96,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "in_progress",
-    "notes": "Gain 1 food in each feeding phase; may no longer keep animals in the house."
+    "notes": "Gain 1 food in each feeding phase. The printed 'no animals in the house' restriction is not implemented (the engine has no house-animal state); tracked as follow-up work."
   }
 }
