@@ -194,7 +194,11 @@ fn observation_hides_opponent_discard_ids_and_mcts_reconstructs_hidden_discards(
     let obs0 = game.observation(0).unwrap();
     assert_eq!(obs0.discarded, vec![p0_disc.clone()]);
     assert_eq!(obs0.discard_counts, vec![1, 2]);
-    let obs0_json = serde_json::to_string(&obs0).unwrap();
+    let mut obs0_val = serde_json::to_value(&obs0).unwrap();
+    // `card_set` is the public catalog of all cards in the deck; strip it so we
+    // verify no private/public state field leaks Seat 1's discarded IDs.
+    obs0_val.as_object_mut().unwrap().remove("card_set");
+    let obs0_json = serde_json::to_string(&obs0_val).unwrap();
     assert!(
         !obs0_json.contains(&p1_disc_a) && !obs0_json.contains(&p1_disc_b),
         "opponent discarded IDs must not appear in observer's Observation"
