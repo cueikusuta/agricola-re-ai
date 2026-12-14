@@ -27,6 +27,7 @@ pub mod evaluation;
 pub mod exit_student;
 pub mod farm_geometry;
 pub mod field_sow_special_ops;
+pub mod future_delivery_ops;
 pub mod game_clock;
 pub mod harvest;
 pub mod harvest_window_and_adjacency;
