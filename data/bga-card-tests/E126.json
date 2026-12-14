@@ -9,7 +9,7 @@
         "card_played": true,
         "house": "stone",
         "wood": 0,
-        "brick": 0,
+        "clay": 0,
         "reed": 0,
         "stone": 0
       },

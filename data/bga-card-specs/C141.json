@@ -84,7 +84,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Each time any player (including you) uses the Sheep Market accumulation space, you get 1 grain."
   }
 }

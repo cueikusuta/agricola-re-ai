@@ -47,9 +47,9 @@
     ],
     "prerequisites": [
       {
-        "predicate": "room_count_at_least",
+        "predicate": "custom",
         "params": {
-          "n": 3
+          "note": "3部屋"
         },
         "negate": false
       }
@@ -61,13 +61,9 @@
       "trigger": "round_start",
       "conditions": [
         {
-          "predicate": "hand_occupation_count_greater_than_hand_minor_improvement_count",
+          "predicate": "raw_text",
           "params": {
-            "hand": "owner",
-            "counted_kinds": [
-              "occupation",
-              "minor_improvement"
-            ]
+            "text": "手札の職業カードの枚数が、手札の小さい進歩カードの枚数を上回っている（原文: 「手札の進歩よりも職業のほうが多ければ」）"
           }
         }
       ],
@@ -82,29 +78,30 @@
         }
       ],
       "optional": false,
-      "frequency": "every_round",
+      "frequency": "per_round",
       "duration": "permanent",
-      "snapshot": "before_event",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Before the start of each round: if the owner's HAND holds more occupations than minor improvements, gain 1 food. Only the private hand counts; played cards never do."
+      "notes": "「毎ラウンドの開始前に」— judged at the round-start dispatch (the B070 timing reading). The hand-count comparison predicate is unregistered vocabulary — raw_text until V02 is extended."
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "D048-cost-prereq",
-      "D048-normal",
-      "D048-not-triggered",
-      "D048-legal-play"
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "V02: hand-card-kind count comparison predicate (unplayed occupation count > unplayed minor count) is unregistered vocabulary — the condition is carried as raw_text",
+      "BGA台帳の手札枚数比較に対応する述語と、非公開手札を漏らさず食料獲得を観測する契約が未整備。"
     ],
-    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2873 + Compendium v4.1)",
-    "checked_on": "2026-12-07",
-    "implementation_status": "implemented",
-    "notes": "Civic Facade (Req 3 Rooms. Cost 1C.) Before the start of each round, if you have more occupations than improvements in your hand, you get 1 food. The ledger card_text and the Compendium print no pass-left clause, so the earlier left_neighbor_hand destination was a transcription error and is corrected to played_area here."
+    "test_case_ids": [
+      "D048-cost-prereq"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
+    "implementation_status": "not_started",
+    "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始前（ラウンド開始時）、手札（未プレイ）の職業枚数が小進歩枚数より多ければ食料1を得る。残課題は手札比較述語の語彙不足と観測契約の整備。 [2026-12-06 verify] Collated against ledger card_text (text is the norm): the hand-side reading (both counts are the owner's own HAND: occupations vs minor improvements) is settled by 「手札の進歩よりも職業のほうが」; trigger reads 「開始前に」 and is judged at the round-start dispatch (B070-parallel). Condition encoded with the registered raw_text escape (C117 precedent); status stays needs_resolution (no engine implementation). Not implemented per instruction. post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

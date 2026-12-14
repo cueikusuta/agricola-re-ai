@@ -62,22 +62,20 @@
       "notes": "Player may decline; marker still consumed"
     },
     {
-      "id": "D091-round-14-overflow",
+      "id": "D091-overflow",
       "scope": "effect_only",
       "setup": {
-        "current_round": 11
+        "current_round": 8
       },
       "action": {
         "play": "D091"
       },
       "expected": {
-        "play_allowed": true,
         "markers_placed": {
-          "round_14": 1,
-          "note": "round_15 and round_18 would overflow - per MQ-08 capped at 14"
+          "round_12": 1
         }
       },
-      "notes": "Round 11: +4=15, +7=18, +10=21 -> capped at round 14 per MQ-08"
+      "notes": "Played in round 8: current+4=12 is placed; current+7=15 and current+10=18 exceed round 14 and are discarded (overflow rule: docs/future-round-reservation-foundation.md)."
     }
   ]
 }
