@@ -2731,7 +2731,7 @@ impl Game {
                 Ok(t) => t,
             },
             crate::pending::Continuation::ReturningHome(cont) => {
-                match crate::returning_home::resume_returning_home_continuation(self, cont) {
+                match crate::returning_home::resume_returning_home_continuation(self, *cont) {
                     Err(err) => {
                         *self = state_snapshot;
                         return Err(err);

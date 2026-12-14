@@ -1058,13 +1058,13 @@ fn build_returning_home_pending(
         },
         state_hash_before,
         context,
-        continuation: Continuation::ReturningHome(ReturningHomeContinuation {
+        continuation: Continuation::ReturningHome(Box::new(ReturningHomeContinuation {
             stage,
             pending_effects,
             resume_round: game.public.round,
             worker_index: effect.worker_index,
             already_applied_count,
-        }),
+        })),
     })
 }
 
