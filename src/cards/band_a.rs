@@ -1590,7 +1590,7 @@ mod verified_band_a_tests {
         game.public.players[0].supply.clay = 4;
         game.public.players[0].supply.food = 0;
 
-        // 1) Playing A055 itself via MeetingPlace pays 1 wood + 1 clay and grants 1 food (+1 from MeetingPlace = 2).
+        // 1) Playing A055 itself via MeetingPlace pays 1 wood + 1 clay and grants 1 food from A055 (MeetingPlace has 0 food in round 1).
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -1600,7 +1600,7 @@ mod verified_band_a_tests {
         .unwrap();
         assert_eq!(game.public.players[0].supply.wood, 1);
         assert_eq!(game.public.players[0].supply.clay, 3);
-        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].supply.food, 1);
 
         // Opponent plays a filler worker action so seat 0 acts next.
         game.apply(Action {
@@ -1608,7 +1608,7 @@ mod verified_band_a_tests {
             detail: Detail::None,
         })
         .unwrap();
-        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].supply.food, 1);
 
         // 2) Seat 0 plays another MinorImprovement (A016) via MajorImprovement: +1 food from A055 (no double fire).
         game.apply(Action {
@@ -1618,7 +1618,7 @@ mod verified_band_a_tests {
             },
         })
         .unwrap();
-        assert_eq!(game.public.players[0].supply.food, 3);
+        assert_eq!(game.public.players[0].supply.food, 2);
 
         // Opponent takes Forest.
         game.apply(Action {
@@ -1640,7 +1640,7 @@ mod verified_band_a_tests {
         })
         .unwrap();
         assert_eq!(game.public.players[0].supply.clay, 1);
-        assert_eq!(game.public.players[0].supply.food, 4);
+        assert_eq!(game.public.players[0].supply.food, 3);
     }
 
     #[test]
@@ -1653,7 +1653,7 @@ mod verified_band_a_tests {
         game.public.players[0].supply.food = 0;
         game.public.players[1].supply.clay = 2;
 
-        // Seat 0 plays A055 (+1 MeetingPlace, +1 A055 = 2 food).
+        // Seat 0 plays A055 (+1 from A055, MeetingPlace has 0 food in round 1).
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -1661,7 +1661,7 @@ mod verified_band_a_tests {
             },
         })
         .unwrap();
-        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].supply.food, 1);
 
         // Opponent (seat 1) builds a MajorImprovement: seat 0 gets 0 food.
         game.apply(Action {
@@ -1672,7 +1672,7 @@ mod verified_band_a_tests {
             },
         })
         .unwrap();
-        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].supply.food, 1);
 
         // Seat 0 plays an Occupation via Lessons: does NOT trigger A055.
         game.apply(Action {
@@ -1682,7 +1682,7 @@ mod verified_band_a_tests {
             },
         })
         .unwrap();
-        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].supply.food, 1);
 
         // Opponent takes DayLaborer to finish round 1, then save/load and verify A055 still triggers after reload.
         game.apply(Action {
@@ -1706,6 +1706,6 @@ mod verified_band_a_tests {
                 },
             })
             .unwrap();
-        assert_eq!(reloaded.public.players[0].supply.food, 3);
+        assert_eq!(reloaded.public.players[0].supply.food, 2);
     }
 }
