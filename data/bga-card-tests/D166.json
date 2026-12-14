@@ -4,17 +4,63 @@
   "cases": [
     {
       "id": "D166-build-2-stables-same-turn",
-      "scope": "effect_only",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "stables_built_this_turn": 0
+      },
+      "action": {
+        "build_stables_in_turn": 2
+      },
+      "expected": {
+        "cattle_delta": 1
+      },
+      "notes": "Building 2 stables on the same turn grants 1 cattle."
+    },
+    {
+      "id": "D166-build-3-stables-same-turn-grants-one",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "stables_built_this_turn": 0
+      },
+      "action": {
+        "build_stables_in_turn": 3
+      },
+      "expected": {
+        "cattle_delta": 1
+      },
+      "notes": "Building 3 or 4 stables on the same turn still grants only 1 cattle."
+    },
+    {
+      "id": "D166-build-1-stable-each-across-two-turns-no-trigger",
+      "scope": "integration",
       "setup": {
         "card_played": true
       },
       "action": {
-        "verify_effect": "D166-build-2-stables-same-turn"
+        "turn_1_build_stables": 1,
+        "turn_2_build_stables": 1
       },
       "expected": {
-        "effect_verified": true
+        "cattle_delta": 0
       },
-      "notes": "Test case for D166: D166-build-2-stables-same-turn"
+      "notes": "Building 1 stable on two separate turns in the same round does not trigger D166."
+    },
+    {
+      "id": "D166-build-2-stables-via-action-and-card-same-turn",
+      "scope": "integration",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "build_stables_via_worker_action": 1,
+        "build_stables_via_card_effect_same_turn": 1
+      },
+      "expected": {
+        "cattle_delta": 1
+      },
+      "notes": "Building 1 stable via worker action and 1 stable via a card effect on the same turn totals 2 stables and grants 1 cattle."
     }
   ]
 }

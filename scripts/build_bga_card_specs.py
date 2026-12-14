@@ -739,16 +739,21 @@ CARDS = {
     },
     "B007": {
         "post": "left_neighbor_hand",
+        "checked_on": "2026-12-14",
+        "extra_references": [
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-14",
+                "note": "Official 2016 Revised Edition Rules PDF p.2 major improvements supply board illustration confirming the 5 bottom-row major improvements (Clay Oven, Stone Oven, Joinery, Pottery, Basketmaker's Workshop)",
+            },
+        ],
         "effects": [
             effect("on_play", [gain("food", 2),
                                gain("food", per(count("major_improvement_bottom_row"), 1))]),
         ],
-        "notes": "Gain 2 food plus 1 food per major improvement taken from the bottom row.",
+        "notes": "Gain 2 food plus 1 food per owned major improvement from the bottom row of the supply board (Clay Oven, Stone Oven, Joinery, Pottery, Basketmaker's Workshop per Official 2016 Rules PDF p.2); pass left after playing.",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "major_improvement_bottom_row の対象構成（Joinery / Pottery / Basketry の3種のみか、他の大進歩（Fireplace/Hearth/ClayOven/StoneOven/Well 等）を含むか）がリポジトリ内 spec データからは導出できない。公式ゲームボード照合が必要（AGENTS §3・人間決定待ち、Issue #348）"
-        ],
         "tests": [
             case("B007-normal", {"major_bottom_row": 2}, {"play": "B007"}, {"food_delta": 4}),
             case("B007-zero", {"major_bottom_row": 0}, {"play": "B007"}, {"food_delta": 2}),
@@ -2230,6 +2235,7 @@ CARDS = {
                                        threshold=4, amount=1)]),
         ],
         "notes": "Gain 1 of each building resource already held 4 or more of; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("E006-normal", {"wood": 4, "clay": 3, "reed": 5, "stone": 0},
                  {"play": "E006"}, {"wood_delta": 1, "clay_delta": 0,
@@ -2369,6 +2375,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "When a Minor Improvement action is granted, may build a major improvement instead.",
+        "implementation_status": "implemented",
         "tests": [
             case("E024-normal", {"hand": ["clay_oven"]}, {"use_space": "minor_improvement"},
                  {"can_build_any_major": True}),
@@ -2454,6 +2461,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 1 point for each of the 5 farmyard columns that contains at least one room.",
+        "implementation_status": "implemented",
         "tests": [
             case("E032-normal", {"columns_with_room": 3}, {"end_scoring": True},
                  {"points_delta": 3}),
@@ -2497,6 +2505,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2 bonus points if every farmyard space is used.",
+        "implementation_status": "implemented",
         "tests": [
             case("E034-normal", {"unused_farmyard_spaces": 0}, {"end_scoring": True},
                  {"points_delta": 2}),
@@ -2512,6 +2521,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2/3/5 bonus points for exactly 4/3/2 family members.",
+        "implementation_status": "implemented",
         "tests": [
             case("E035-four", {"family": 4}, {"end_scoring": True}, {"points_delta": 2}),
             case("E035-two", {"family": 2}, {"end_scoring": True}, {"points_delta": 5}),
@@ -3144,34 +3154,56 @@ CARDS = {
                 ],
             },
             "C056": {
+                "checked_on": "2026-12-14",
+                "extra_references": [
+                    {
+                        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                        "language": "en",
+                        "checked_on": "2026-12-14",
+                        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms 1 food per new stable (3 food instead for last stable) and 1 clay instead of 2 wood for 1 stable per build",
+                    },
+                    {
+                        "url": "https://ms.boardgamearena.com/forum/viewtopic.php?t=27818",
+                        "language": "en",
+                        "checked_on": "2026-12-14",
+                        "note": "BGA forum corroborating card text ('1 clay instead of 2 wood') and interaction with Groom (B089)",
+                    },
+                    {
+                        "url": "https://forum.boardgamearena.com/viewtopic.php?t=50603",
+                        "language": "en",
+                        "checked_on": "2026-12-14",
+                        "note": "BGA forum user report (unconfirmed by developer) noting BGA triggers 3 food only on the 4th stable even if 1 stable was returned via C054 Market Stall",
+                    },
+                ],
                 "post": "played_area",
                 "effects": [
                     effect("after_stable_built",
                            [gain("food", 1)],
                            optional=False, freq="every_use", dur="permanent", snap="after_event",
-                           notes="For each newly built stable gain 1 food; for the last one gain 3 food instead (provisional: encoded as +1 per build with the final-build bonus left to the predicate flagged in unresolved)."),
+                           notes="For each newly built stable gain 1 food; for your last one gain 3 food instead (provisional: encoded as +1 per build with the final-build 3-food replacement left to the V02 predicate flagged in unresolved)."),
                     effect("passive",
                            [special("build_stable_alternate_cost", pay_good="clay", pay_amount=1, once_per_build=True)],
                            optional=False, freq="always", dur="permanent", snap="live_state", order=1,
-                           notes="Each time you build stables you may build exactly 1 of them for 1 clay instead of 1 wood.")
+                           notes="Each time you build stables you may build exactly 1 of them for 1 clay instead of 2 wood.")
                 ],
-                "notes": "Cost: 1 wood. Printed points: 0. Effect 1: each time you build a stable, gain 1 food; if it's the last stable (no farmyard space remains for another / last in game), gain 3 food instead. 'Last stable' predicate not in vocabulary; threshold table on stable count used as provisional encoding. Effect 2: each time you build stables, you may build exactly 1 stable for 1 clay instead of wood. Per-build alternative payment not in established discount vocabulary; modeled as build_stable_alternate_cost. Verified via BGA Wiki (wiki_literature - complex card with last-stable detection and per-build alternate cost). Source: https://agricola.cloudfree.jp/?p=3033 (ja, 2026-11-16). 条件なし。コスト：1木。勝利点：0。効果：新たに厩1を建設するたび、食料1を得る。それが最後の厩なら代わりに食料3を得る。厩を建設するたび、ちょうど厩1を木材の代わりに粘土1で建設できる。プレイエリアに残る。",
+                "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=3033 / BGA Forum t=27818）: コスト木1・印刷点0・前提なし。厩を新規建設するたび食料1（最後の厩なら代わりに食料3）、また厩建設アクションごとにちょうど1棟まで木材2の代わりにレンガ1で建設できる（旧spec/testの木材1誤記を修正）。残課題は V02（stable_ordinal_built / is_last_stable 述語および C054 露店併用時の「最後の厩」判定：4棟目固定か残サプライ0か、BGAフォーラム t=50603 は開発者未確認）と V04（build_stable_alternate_cost のエンジン支払選択配線）。",
                 "tests": [
                     case("C056-normal", {"food": 0, "stables": 1}, {"build_stables": 1},
                          {"food_delta": 1, "stables_delta": 1}),
-                    case("C056-clay-build", {"clay": 1, "wood": 0, "stables": 0}, {"build_stables": 1, "pay": "clay"},
-                         {"stables_delta": 1, "clay_delta": -1}),
-                    case("C056-clay-limited", {"clay": 3, "wood": 3, "stables": 0}, {"build_stables": 2, "pay": "clay"},
-                         {"stables_delta": 2, "clay_delta": -1, "wood_delta": -1},
-                         notes="Exactly 1 stable per build action may use the clay alternative."),
-                    case("C056-timing-pending", {"stables": 4, "farmyard_space_left": 0}, {"build_stables": 1},
+                    case("C056-clay-build", {"clay": 1, "wood": 0, "stables": 0, "food": 0}, {"build_stables": 1, "pay": "clay"},
+                         {"stables_delta": 1, "clay_delta": -1, "food_delta": 1},
+                         notes="Building 1 stable using 1 clay instead of 2 wood also grants 1 food."),
+                    case("C056-clay-limited", {"clay": 3, "wood": 3, "stables": 0, "food": 0}, {"build_stables": 2, "pay": "clay"},
+                         {"stables_delta": 2, "clay_delta": -1, "wood_delta": -2, "food_delta": 2},
+                         notes="Exactly 1 stable per build action may use 1 clay instead of 2 wood; the second stable still costs 2 wood."),
+                    case("C056-timing-pending", {"stables": 3, "stables_in_supply": 1}, {"build_stables": 1},
                          {"review_status": "needs_resolution"},
-                         notes="Fail-closed: 'last stable' cannot be detected with the established predicates."),
+                         notes="Fail-closed: building the 4th/last stable should grant 3 food instead of 1, but stable_ordinal_built/is_last_stable predicate and C054 supply-return edge case remain unresolved."),
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "effects[0].params: 'last stable' detection (no farmyard space remains / last in game) not in vocabulary",
-                    "effects[1].params.kind: 'build_stable_alternate_cost' per-build alternative payment not in established vocabulary"
+                    "effects[0] (V02 remaining): stable_ordinal_built / is_last_stable predicate is not yet in active vocabulary/engine, and C054 Market Stall edge case (4th stable on farmyard vs 0 left in supply; BGA forum t=50603 unconfirmed by dev) remains open",
+                    "effects[1] (V04 remaining): build_stable_alternate_cost (1 clay instead of 2 wood, once per build) engine payment-choice wiring is pending"
                 ],
             },
             "C057": {
@@ -5167,12 +5199,8 @@ update_cost_spec(
 )
 
 
-# C056's committed spec was re-reviewed on main after the V04 analysis; keep that
-# review block (richer effect gaps) instead of reverting it to the older text.
-CARDS["C056"]["unresolved"] = ["effects (V02 remaining)"]
-CARDS["C056"]["notes"] = (
-    "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02."
-)
+# C056's committed spec was re-reviewed in Batch C3-1 (2026-12-14); its review
+# block is authored directly in CARDS["C056"] above.
 
 
 def build_spec(row: dict) -> dict:
