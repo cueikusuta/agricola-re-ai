@@ -13037,7 +13037,7 @@
         "resolved"
       ],
       "hooks_spec": [
-        "on_take_from_accumulation"
+        "after_take_from_accumulation"
       ],
       "players_code": null,
       "players_spec": [
@@ -13090,7 +13090,7 @@
         "resolved"
       ],
       "hooks_spec": [
-        "on_take_from_accumulation"
+        "after_take_from_accumulation"
       ],
       "players_code": null,
       "players_spec": [

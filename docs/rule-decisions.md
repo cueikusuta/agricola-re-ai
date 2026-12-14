@@ -836,6 +836,62 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
 
+## 2026-12-14 Lane-C Batch C2-6：`D142` / `D143` / `D146` / `E022` / `E053` 一次出典調査・仕様整理
+
+対象5枚（すべて `review.status == "needs_resolution"` の未着手カード）を、Agricola: Revised Edition (2016) Lookout 公式付録・Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 記載URL）・BGA フォーラム／バグ報告と照合し、仕様JSON・テスト契約を更新した。出典間に不一致がある場合は 2026-12-04 決定に従い **BGA 優先** とする。**全5枚ともルール意味論は整理できたが、語彙・エンジン基盤（V01/V02/V03/V05/V07/V10）が未実装のためフェイルクローズ原則に従い `review.status: "needs_resolution"` を維持**した。
+
+### 1. `D142` じゃがいも植え（Potato Planter）— `needs_resolution` 維持（語彙1点のみ残存）
+
+- **確定したルール意味論**：
+  - タイミングは各ラウンドの労働フェイズ終了時（帰宅フェイズ前、`after_work_phase`）。既存の未解決メモにあった `end_of_work_phase` は `docs/bga-card-effect-vocabulary.md` の正本 `after_work_phase` で解消済み。
+  - 条件は「所有者が粘土坑（`clay_pit`）を占有し、かつ葦原（`reed_bank`）がいずれのプレイヤーにも占有されていない」またはその逆。成立時は強制で野菜1を得る（`optional: false`, `frequency: "once_per_round"`）。
+  - 2分岐は構造上排他であり同一ラウンドに二重発動しない（両方を所有者が占有した場合も「もう片方が未占有」を満たさず0個。他プレイヤーがもう片方を占有した場合も不発）。
+- **残存ブロッカー（V02/V03）**：
+  - 所有者の配置判定は正本述語 `worker_on_space` に置換したが、「指定スペースが全プレイヤーを通じて未占有である」を表す述語（`accumulation_space_unoccupied` / `space_unoccupied`）が語彙正本に未登録（`worker_on_space` の否定では所有者不在しか表せない）。
+- **典拠**：Lookout 2016 公式付録（Work Phase・Clay Pit / Reed Bank 定義）、Unofficial Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2779`）。
+
+### 2. `D143` 木材裁断師（Tree Cutter）— `needs_resolution` 維持（V01 + V03 待ち）
+
+- **確定したルール意味論**：
+  - 累積スペース使用時、取得前の累積在庫（`snapshot: "before_event"`。旧仕様の `after_event` は誤りのため修正）に木材以外の同種品物が3個以上あるたび、強制で追加の木材1を得る（`frequency: "every_use"`）。
+  - **食料の扱い（確定）**：Compendium v4.1・BGA wiki ともに「食料も品物とみなす」旨を明記しており、漁（`fishing`）や小劇場（`small_theater`）で食料3以上を取得する場合も発動する。対象品物は `clay` / `reed` / `stone` / `sheep` / `boar` / `cattle` / `food` のいずれか単一種で3以上。木材累積スペース（森林等）および異種合計3は対象外。
+- **残存ブロッカー（V01 + V03）**：
+  - 取得前累積在庫ペイロードを持つ `after_take_from_accumulation`（V01）および単一種別閾値述語 `accumulation_per_good_threshold`（V03）は `docs/bga-card-effect-vocabulary.md` の 2026-12-04 追補（設計案）段階であり未実装。
+- **典拠**：Lookout 2016 公式付録、Unofficial Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2778`）。
+
+### 3. `D146` 荷物運搬人（Porter）— `needs_resolution` 維持（V01 + V03 待ち）
+
+- **確定したルール意味論**：
+  - 累積スペースから同種の建築資材（`wood` / `clay` / `reed` / `stone` のみ。食料・作物・家畜は対象外）を4個以上取るたび、その同種の建築資材1と食料1を追加で得る（強制、`frequency: "every_use"`）。
+  - Compendium v4.1 の補足裁定により、**取得前にその累積スペース上に同種の建築資材が4個以上置かれていること**が必要（`snapshot: "before_event"`。旧仕様の `after_event` を修正）。他カードの追加獲得分を合算して4個にすることや、異種資材の合計4個（例：木2＋レンガ2）は対象外。
+- **残存ブロッカー（V01 + V03）**：
+  - `after_take_from_accumulation`（V01）、建築資材4以上判定の `accumulation_per_good_threshold`（V03）、取得資源と同種を返す動的参照 `same_good_as_taken`（V03）がいずれも未実装。
+- **典拠**：Lookout 2016 公式付録（建築資材の定義）、Unofficial Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2775`）。
+
+### 4. `E022` ゲストルーム（Guest Room）— `needs_resolution` 維持（V10 + V07 + V05 待ち）
+
+- **確定したルール意味論**：
+  - コスト木4＋葦1、前提なし、印刷0点、プレイ後は `played_area`。プレイ時に手元ストックから任意の個数（0個以上）の食料をこのカード上に置く。
+  - 各ラウンド1回まで（**このカードをプレイしたラウンド自身も含む**ことは BGA フォーラム `p=256451` で確認済み）、カード上の食料1を捨てることで、手元ストックにある未配置の人物（家族が5人未満であること）1人をそのラウンドに配置できる。
+  - **一時人物のライフサイクル**：改訂版 Compendium v4.1 の「ストックから人物を配置する」共通規則（`A022` 電報等と同様）により、配置した人物は帰宅フェイズに手元ストックへ戻る（家族増員ではなく、部屋不要・収穫時の給餌不要・最終得点3点対象外）。
+- **未確定・残存論点と候補（V10 + V07 + V05）**：
+  - **論点A（労働フェイズ内の配置タイミング）**：
+    - 候補1（BGA / Compendium 準拠）：そのラウンドの労働フェイズ中に通常の追加1手番（人物配置手番）として配置する（旧仕様の `round_end` は語彙不足による暫定近似であり不正確）。
+    - 候補2：カード発動直後に連続配置する（`C003` 型）。ただし文言は「そのラウンドに配置できる（in that round）」であり候補1が自然。
+  - **語彙・基盤ブロッカー**：`V10`（労働フェイズ内の各ラウンド1回任意発動窓 `anytime` / `round_purchase_window`）、`V07`（カード上食料保管・消費）、`V05`（ストック人物の一時配置・帰宅フェイズ回収・非給餌ライフサイクル）。
+  - `E022` は `scripts/build_bga_card_specs.py` 管理対象のため、同スクリプトの `CARDS["E022"]` と生成JSONを同期済み。
+- **典拠**：Unofficial Compendium v4.1（`E022`・`A022` 一時人物規則）、BGA wiki（`https://agricola.cloudfree.jp/?p=2731`）、BGA フォーラム（`https://sl.boardgamearena.com/forum/viewtopic.php?p=256451`）。
+
+### 5. `E053` ボアスピア（Boar Spear）— `needs_resolution` 維持（V01 + V02 待ち）
+
+- **確定したルール意味論**：
+  - コスト木1＋石1、前提なし、印刷1点、プレイ後は `played_area`（なお `data/bga-card-base-ledger.csv` は表記揺れ `"1 木, 1_石"` により `cost=unknown` のままだが、本バッチでは台帳を変更しない）。
+  - 収穫の繁殖フェイズ**以外**で猪を1頭以上得るたび（猪市場のほか、ラウンドスペース配送・カード効果・繁殖フェイズとみなさない `D167` 純血種の育成者や羊追い等を含む。BGA バグ報告 `#168416`・`#198628` で確認）、その直後に今回得た猪のうち任意の頭数（`0..=獲得頭数`、既所有の猪は不可）を1頭につき食料4へ変換できる（変換した猪は農場収容力を消費しない）。
+  - 収穫の繁殖フェイズに生まれた猪には使用できない。
+- **残存ブロッカー（V01 + V02）**：
+  - `after_good_gain`（`exclude_sources: ["harvest_breeding"]`、V01）と、`animal_is` / `not_harvest_breeding` 述語および収容判定バイパス付きの部分変換選択（`0..=gained_count`、V02）がいずれも未実装。
+- **典拠**：Unofficial Compendium v4.1、BGA wiki（`https://agricola.cloudfree.jp/?p=2700`）、BGA バグ報告（`https://br.boardgamearena.com/bug?id=168416`、`https://en.boardgamearena.com/bug?id=198628`）。
+
 ## 2026-12-13 Lane-C Batch C2-1：`needs_resolution` 精査（C115 / C117 / C120 / C128 / C130）
 
 一次出典（Lookout 2016年改訂版公式付録・Unofficial Compendium v4.1・BGA バグ報告/フォーラム・BGA Wiki）を照合し、C帯5枚のルール意味論と語彙/基盤ブロッカーを切り分けた。5枚すべて現行コア語彙（`docs/bga-card-effect-vocabulary.md`）で近似なく表現できないため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持した。
