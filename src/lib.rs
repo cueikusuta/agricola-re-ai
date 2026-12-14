@@ -140,6 +140,7 @@ pub mod counting {
 // the two PRs merge without a conflict.
 pub mod accumulation_mixed_pile;
 pub mod action_space_condition_triggers;
+pub mod bonus_category_ops;
 pub mod bonus_ledger_replay_ops;
 pub mod bonus_point_decision_ops;
 pub mod bureaucrat_scoring_ops;
