@@ -1122,6 +1122,9 @@ impl Game {
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+        self.public
+            .round_placement_history
+            .record_placement(player, space);
     }
 
     /// Record returning-home round ledger facts for a committed work-phase action:
@@ -2932,6 +2935,8 @@ impl Game {
             self.dispatch_work_phase_end()?;
         }
         self.run_pre_harvest_returning_home_stages()?;
+        // Return card-hosted workers (Issue #593: D103 Canal Boatman)
+        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,

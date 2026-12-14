@@ -1524,6 +1524,22 @@ pub enum CardEffect {
         on_space_amount: u32,
         other_amount: u32,
     },
+    /// A166 草干し (Haydryer): at the start of each harvest, the owner may buy
+    /// 1 `animal` (Cattle) for `base_food` (4 food) minus `discount_per_pasture`
+    /// (1 food) per pasture owned (minimum 0 food).
+    HarvestStartBuyAnimalPerPasture {
+        animal: Animal,
+        base_food: u32,
+        discount_per_pasture: u32,
+    },
+    /// A167 種畜買い付け人 (Breeder Buyer): after a worker turn in which the
+    /// owner builds at least `min_rooms` (1) room and at least `min_stables` (1)
+    /// stable, gain 1 Sheep / Boar / Cattle according to their current house
+    /// material (Wood / Clay / Stone).
+    AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+        min_rooms: usize,
+        min_stables: usize,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2037,6 +2053,12 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::OnPlayGainBySpace { .. } => "on_play_gain_by_space",
+            CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
+                "harvest_start_buy_animal_per_pasture"
+            }
+            CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
+                "after_worker_build_room_and_stable_gain_animal_by_house"
+            }
         }
     }
 }
@@ -2642,7 +2664,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
-                        | CardEffect::AnimalHolding { .. } => 1,
+                        | CardEffect::AnimalHolding { .. }
+                        | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
                         // t_128d1f02 action-space trigger chapter: every row of
                         // every tier grants a single unit of a good (or one
                         // animal), so the per-effect ceiling is 1.

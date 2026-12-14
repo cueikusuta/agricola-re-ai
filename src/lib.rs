@@ -27,6 +27,7 @@ pub mod evaluation;
 pub mod exit_student;
 pub mod farm_geometry;
 pub mod field_sow_special_ops;
+pub mod future_delivery_ops;
 pub mod game_clock;
 pub mod harvest;
 pub mod harvest_window_and_adjacency;
@@ -59,6 +60,7 @@ pub mod validation;
 pub mod verification;
 pub mod web;
 pub mod worker_placement_ops;
+pub mod worker_relocation;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {
@@ -193,6 +195,7 @@ pub mod space_resource_transfer_ops;
 pub mod space_subaction_triggers;
 pub mod space_transfer_group_a_ops;
 pub mod special_field_unified_ops;
+pub mod stock_threshold_ops;
 pub mod stone_house_bonus_ops;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
