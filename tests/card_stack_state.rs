@@ -32,6 +32,7 @@ fn card_stacks_field_exists_and_serializes() {
         space_occupants: std::collections::BTreeMap::new(),
         first_non_accum_space_used: None,
         space_occupant_owner: std::collections::BTreeMap::new(),
+        c129_urgent_wish_first_worker: None,
         players: vec![],
         improvement_market: vec![],
         work_quota: vec![2, 2],
