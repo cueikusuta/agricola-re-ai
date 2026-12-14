@@ -498,19 +498,57 @@ impl Game {
             return Ok((Transition::Completed, None));
         }
         // Optional `operation: renovate` on a card played by this action
-        // (e.g., A013 Renovation Company). Runs BEFORE `AfterClayConstruction`
-        // so confirming the renovation lets `renovation_qualifies` see
+        // (e.g., A013 Renovation Company) and post-play improvement choices
+        // (e.g., E122 Cottar). Runs BEFORE `AfterClayConstruction` so
+        // confirming the renovation lets `renovation_qualifies` see
         // `previous.house != player.house` and fire all `AfterRenovation*`
         // triggers (D081, B016, B134, A120, etc.).
         if previous.played_cards.len() < self.public.players[player].played_cards.len() {
+            let prev_len = previous.played_cards.len();
             let played = self.public.players[player].played_cards.clone();
-            for (card_index, card_id) in played.iter().enumerate().skip(previous.played_cards.len())
-            {
+            let played_minor_improvement = played.iter().skip(prev_len).any(|card_id| {
+                self.card_set
+                    .definition(card_id)
+                    .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+            });
+            for (card_index, card_id) in played.iter().enumerate() {
                 let Some(card) = self.card_set.definition(card_id) else {
                     continue;
                 };
                 for (effect_index, effect) in card.effects.iter().enumerate() {
-                    if let crate::cards::CardEffect::OnPlayRenovate {
+                    if card_index < prev_len {
+                        if played_minor_improvement {
+                            if let crate::cards::CardEffect::AfterImprovementChooseGain {
+                                options,
+                            } = effect
+                            {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::ChooseGain {
+                                        source_card: card_id.clone(),
+                                        options: options
+                                            .iter()
+                                            .map(|&(good, amount)| crate::pending::GainOption {
+                                                good,
+                                                amount,
+                                            })
+                                            .collect(),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "Interrupt",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
+                    } else if let crate::cards::CardEffect::OnPlayRenovate {
                         cost,
                         optional: true,
                         target_house,

@@ -1396,6 +1396,17 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::AfterImprovementGain { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                }
+                                CardEffect::AfterImprovementChooseGain { options } => options
+                                    .iter()
+                                    .map(|(good, amount)| {
+                                        card_good_value(*good) * i64::from(*amount)
+                                    })
+                                    .max()
+                                    .unwrap_or(0)
+                                    * horizon,
                             };
     }
     Some(value)

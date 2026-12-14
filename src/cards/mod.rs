@@ -1500,6 +1500,20 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// A055 物置 (Junk Room): each time the owner plays or builds any
+    /// improvement (minor or major; including this card itself when
+    /// `include_self == true`), gain `amount` of `good`.
+    AfterImprovementGain {
+        good: Good,
+        amount: u32,
+        include_self: bool,
+    },
+    /// E122 小作農 (Cottar): each time the owner plays or builds any
+    /// improvement (minor or major), after paying its cost, choose one of
+    /// `options` to gain (e.g., 1 wood or 1 clay).
+    AfterImprovementChooseGain {
+        options: Vec<(Good, u32)>,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2002,8 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterImprovementGain { .. } => "after_improvement_gain",
+            CardEffect::AfterImprovementChooseGain { .. } => "after_improvement_choose_gain",
         }
     }
 }
@@ -2835,7 +2851,11 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
-                        | CardEffect::PlowField { amount, .. } => *amount,
+                        | CardEffect::PlowField { amount, .. }
+                        | CardEffect::AfterImprovementGain { amount, .. } => *amount,
+                        CardEffect::AfterImprovementChooseGain { options } => {
+                            options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
