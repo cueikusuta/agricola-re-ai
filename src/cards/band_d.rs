@@ -1675,10 +1675,10 @@ mod verified_band_d_tests {
 
         let run_dispatch = |prev: &Player, after: Player| -> Player {
             let mut players = vec![after];
-            let mut cards = vec![vec![]];
+            let mut cards = CardState::default();
             let mut market = vec![];
-            let mut delayed_well = vec![];
-            let used_spaces = vec![];
+            let mut delayed_well = BTreeMap::new();
+            let used_spaces = std::collections::BTreeSet::new();
             let mut event_budget = crate::model::DEFAULT_EVENT_BUDGET;
             let mut card_uses = BTreeMap::new();
             let mut card_uses_game = BTreeMap::new();

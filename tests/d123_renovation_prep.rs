@@ -117,7 +117,8 @@ fn advance_to_owner(game: &mut Game) {
             .expect("filler action available for opponent");
         let detail = SimpleDetails
             .produce(&game.observation(actor).unwrap(), space)
-            .expect("valid filler detail");
+            .expect("valid filler detail")
+            .detail;
         game.apply(work_action(space, detail))
             .expect("opponent filler action succeeds");
     }
