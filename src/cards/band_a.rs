@@ -1705,7 +1705,8 @@ mod verified_band_a_tests {
         use crate::engine::{Action, Detail};
         use crate::pending::Transition;
 
-        let mut game = a030_test_game(0xA031);
+        // Use seed 0xA030 so GrainUtilization is revealed in round 1.
+        let mut game = a030_test_game(0xA030);
         game.public.players[0].supply.grain = 1;
 
         let tr = game
