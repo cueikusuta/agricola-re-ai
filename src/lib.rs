@@ -184,6 +184,7 @@ pub mod interrupt_decision_queue;
 pub mod legal_detail_api;
 pub mod mass_eval_harness;
 pub mod move_budget_governor;
+pub mod non_harvest_round_end_ops;
 pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
 pub mod other_player_space_reaction_ops;
