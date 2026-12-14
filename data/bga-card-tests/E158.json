@@ -13,7 +13,8 @@
       },
       "expected": {
         "food_delta": 1
-      }
+      },
+      "notes": "One revealed stone accumulation space holding stone yields 1 food."
     },
     {
       "id": "E158-two-spaces",
@@ -26,7 +27,8 @@
       },
       "expected": {
         "food_delta": 2
-      }
+      },
+      "notes": "Both Western Quarry and Eastern Quarry holding stone yield 2 food."
     },
     {
       "id": "E158-none",
@@ -39,7 +41,24 @@
       },
       "expected": {
         "food_delta": 0
-      }
+      },
+      "notes": "No revealed stone accumulation spaces with stone yields 0 food."
+    },
+    {
+      "id": "E158-multiple-stones-one-space",
+      "scope": "effect_only",
+      "setup": {
+        "western_quarry_stone": 3,
+        "eastern_quarry_stone": 0,
+        "stone_accumulation_spaces_with_stone": 1
+      },
+      "action": {
+        "end_work_phase": true
+      },
+      "expected": {
+        "food_delta": 1
+      },
+      "notes": "Counts stone accumulation spaces holding stone (1), not total stones on the space (3)."
     }
   ]
 }
