@@ -12,7 +12,6 @@ fn new_test_game() -> Game {
         seed: 42,
         ..Config::default()
     })
-    .expect("new game")
 }
 
 #[test]
@@ -96,15 +95,12 @@ fn b137_fails_closed_without_animal_capacity_preserving_card_stack() {
 #[test]
 fn b137_isolates_players_and_preserves_state_hash() {
     let mut game = new_test_game();
-    let v5_before = game.state_hash().expect("state_hash before");
-    let int_before = game.integrity_hash().expect("integrity_hash before");
+    let v5_before = game.state_hash();
+    let int_before = game.integrity_hash();
 
     on_play_b137(&mut game, 0).expect("on_play_b137");
-    assert_eq!(game.state_hash().expect("state_hash after"), v5_before);
-    assert_ne!(
-        game.integrity_hash().expect("integrity_hash after"),
-        int_before
-    );
+    assert_eq!(game.state_hash(), v5_before);
+    assert_ne!(game.integrity_hash(), int_before);
     assert_eq!(
         on_after_worker_space_b137(&mut game, 1, Space::VegetableSeeds, None).expect("p1"),
         None
