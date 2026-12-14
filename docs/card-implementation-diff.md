@@ -18,12 +18,12 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 257 |
-| 同・定義の総数（人数別バリアントを含む） | 263 |
+| `src/cards/*.rs` が定義するカードID | 259 |
+| 同・定義の総数（人数別バリアントを含む） | 265 |
 | 一次台帳が「実装済み」と主張するID | 34 |
-| 差分が1件以上あるカード | 231 |
+| 差分が1件以上あるカード | 233 |
 | うち**重い差分**（下記3節） | 19 |
-| 情報提供の差分だけのカード | 211 |
+| 情報提供の差分だけのカード | 213 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 「実装」はコードに `CardDefinition` があることを指す。**配布可能でも公式照合済みでもない。**
@@ -33,7 +33,7 @@ python3 scripts/card_impl_diff.py \
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 223 件
+- コードにあるが一次台帳が未実装と主張するID: 225 件
 - `build_default_registry()` に未接続のID: A036, D009
 
 Issue #115 が名指しした高リスクカードの在処:
@@ -62,7 +62,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `cost-differs-from-spec` | **重い** | 9 |
 | `cost-modelled-as-requirement` | 情報提供 | 1 |
 | `duplicate-id-across-builders` | **重い** | 4 |
-| `effect-hook-differs-from-spec` | 情報提供 | 65 |
+| `effect-hook-differs-from-spec` | 情報提供 | 67 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
@@ -71,7 +71,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 2 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-| `preliminary-says-unimplemented` | 情報提供 | 223 |
+| `preliminary-says-unimplemented` | 情報提供 | 225 |
 | `spec-cost-unrecorded` | **重い** | 2 |
 | `spec-points-unrecorded` | **重い** | 1 |
 
@@ -296,6 +296,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C116 | 調度品職人 | Furniture Maker | occupation/occupation/occupation | 0/0 | 0/0 | after_occupation, on_play/after_occupation, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C117 | 補助作業員 | Legworker | minor_improvement/occupation/occupation | 0/0 | 0/0 | passive/after_worker_space | 未記録/2, 3, 4 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `kind-differs-from-audit-ledger`, `kind-differs-from-preliminary-ledger`, `kind-differs-from-spec`, `effect-hook-differs-from-spec` |
 | C120 | 農作業従事者 | Agricultural Labourer | occupation/occupation/occupation | food1/0 | 0/0 | after_worker_space, on_play/on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_c_counter_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
+| C123 | フリーメイソン | Freemason | occupation/occupation/occupation | 0/0 | 0/0 | work_phase_start/round_start | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C132 | こけら葺き職人 | Timber Shingle Maker | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, passive/end_scoring, passive | 未記録/3, 4 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented` |
 | C141 | 羊の世話人 | Sheep Provider | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented` |
 | C142 | てき屋 | Market Crier | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 3, 4/3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
@@ -359,6 +360,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E074 | トネリコの木 | Ash Trees | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, other/on_play, passive | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E084 | ドリーの母 | Dolly's Mother | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | other, passive/harvest_breeding | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E096 | 長老 | Elder | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented` |
+| E100 | 博物館の館長 | Museum Caretaker | occupation/occupation/occupation | 0/0 | 0/0 | work_phase_start/round_start | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E102 | 獲得者 | Acquirer | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/未記録 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented` |
 | E107 | 土地調査士 | Land Surveyor | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase/harvest_field_phase | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E110 | 歯医者 | Dentist | occupation/occupation/occupation | 0/0 | 0/0 | after_harvest, other/harvest_feeding, harvest_start | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
