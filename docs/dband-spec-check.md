@@ -228,8 +228,10 @@ D070–D073, D076, D077, D080 の7枚の仕様は `post_play.destination = "left
 
 ## 第8章 人間への質問チェックリスト
 
-- [ ] **Q-1（D070–D073, D076, D077, D080 の移動先）** 7枚の `post_play.destination = left_neighbor_hand` を削除し `played_area` に戻してよいか。
+- [x] **Q-1（D070–D073, D076, D077, D080 の移動先）** 7枚の `post_play.destination = left_neighbor_hand` を削除し `played_area` に戻してよいか。
       traveling の根拠は印刷テキストの文言で判断した（B008 で校正済み）。反例（この7枚が traveling である典拠）があれば提示してほしい。D074/D075 は `played_area` のため対象外。
+      **2026-12-13 追記（Issue #715 で決着）**：本稿の判定どおり、traveling は各デッキ `001`–`009` のみ。7枚とも `played_area` に修正した
+      （B072 も同様に修正）。決定の記録は [`docs/rule-decisions.md`](rule-decisions.md) の「Issue #715」節。
 - [ ] **Q-2（D097 物乞い）** 「物乞い（乞食 Marker）」を仕様の資源語彙に追加するか。追加しない場合、この効果をどう表現するか。
 - [ ] **Q-3（D092 食料2）** 仕様の `cost_food: 2` はどこに由来するか。文献には無いため、独自裁定ならその旨を `notes` に残す必要がある。
 - [ ] **Q-4（D074 柵）** 農場拡充で支払う木材に柵の木材を含むか。BGA の実装変更の記述があり、文献だけでは決められない。
