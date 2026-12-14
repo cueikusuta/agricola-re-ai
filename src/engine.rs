@@ -1311,14 +1311,21 @@ impl Game {
             )
     }
 
-    /// B054 肥料運搬車 (Tumbrel): dispatch the after-sow trigger for the
-    /// player who just resolved a Sow (`card_events::dispatch_after_sow`).
-    /// Called by the engine's sow sites (GrainUtilization / Cultivation) right
-    /// after `engine::sow` succeeded with at least one planting.
-    fn dispatch_after_sow(&mut self, player: usize) -> Result<()> {
-        crate::card_events::dispatch_after_sow_with_accumulations(
+    /// Dispatch the after-sow trigger (`card_events::dispatch_after_sow_with_payload`)
+    /// for the player who just resolved a Sow, recording the rich `SowPayload` on
+    /// `Player::last_sow_payload`. Called by the engine's sow sites
+    /// (GrainUtilization / Cultivation) right after `engine::sow` succeeded with
+    /// at least one planting.
+    fn dispatch_after_sow_with_payload(
+        &mut self,
+        player: usize,
+        payload: crate::sow_hooks::SowPayload,
+    ) -> Result<()> {
+        self.public.players[player].last_sow_payload = Some(payload.clone());
+        crate::card_events::dispatch_after_sow_with_payload(
             &self.card_set,
             player,
+            Some(&payload),
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.card_accumulations,
@@ -1437,7 +1444,7 @@ impl Game {
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
                 && !me.farm[i].stable
-                && (me.fields() == 0
+                && (me.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(me.farm[j].tile, Tile::Field { .. })))
@@ -3554,12 +3561,20 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_plantings(
+                            p,
+                            Some(Space::GrainUtilization),
+                            true,
+                            plantings,
+                            &[],
+                        )
+                    });
                     bake_bread(p, *bake)?;
-                    // B054 肥料運搬車: the after-sow trigger fires once the
-                    // sow resolved (official timing: after each Sow). An
-                    // action that only baked never sowed and never fires it.
-                    if sowed {
-                        self.dispatch_after_sow(id)?;
+                    // After-sow trigger fires once the sow resolved (official timing:
+                    // after each Sow). An action that only baked never sowed and never fires it.
+                    if let Some(payload) = payload {
+                        self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
                 Detail::SowDetailed { plantings, baking } => {
@@ -3568,9 +3583,18 @@ impl Game {
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_plantings(
+                            p,
+                            Some(Space::GrainUtilization),
+                            true,
+                            plantings,
+                            &[],
+                        )
+                    });
                     bake_allocated(p, baking)?;
-                    if sowed {
-                        self.dispatch_after_sow(id)?;
+                    if let Some(payload) = payload {
+                        self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
                 _ => return Err("sow/bake details required".into()),
@@ -3584,15 +3608,26 @@ impl Game {
                     if cell.is_none() && plantings.is_empty() {
                         return Err("must cultivate".into());
                     }
+                    let mut newly_plowed = Vec::new();
                     if let Some(i) = cell {
-                        plow(p, *i)?
-                    };
+                        plow(p, *i)?;
+                        newly_plowed.push(*i);
+                    }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_plantings(
+                            p,
+                            Some(Space::Cultivation),
+                            true,
+                            plantings,
+                            &newly_plowed,
+                        )
+                    });
                     // Cultivation's plow half is not a sow; the trigger needs
                     // at least one planting.
-                    if sowed {
-                        self.dispatch_after_sow(id)?;
+                    if let Some(payload) = payload {
+                        self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 } else {
                     return Err("cultivation details required".into());
@@ -3965,6 +4000,10 @@ impl Game {
                 }
             }
         }
+        // Collect any heterogeneous / bonus goods placed on this action space
+        // (Issue #794: e.g. C093, C114, C130, D101, E015). Fast-paths when
+        // `space_extra_goods` is empty.
+        crate::accum_hetero_ops::collect_space_extra_goods(&mut self.public, id, space);
         // End of a worker action: a space that shrank during the action (a
         // field sown on under A011, grain spent under C086, a pasture removed
         // under B011/C012) has already returned its surplus animals to the
@@ -4180,7 +4219,7 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
         return Err("field needs empty tile".into());
     }
     if adjacent
-        && p.fields() > 0
+        && p.farm_fields() > 0
         && !neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
@@ -4225,7 +4264,7 @@ pub fn auto_plow_fields(
             matches!(p.farm[i].tile, Tile::Empty)
                 && !p.farm[i].stable
                 && (!adjacent
-                    || p.fields() == 0
+                    || p.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -4263,7 +4302,7 @@ pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Re
                 && matches!(preview.farm[i].tile, Tile::Empty)
                 && !preview.farm[i].stable
                 && (!adjacent
-                    || preview.fields() == 0
+                    || preview.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(preview.farm[j].tile, Tile::Field { .. })))
@@ -4330,10 +4369,13 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             0
         };
         p.supply.pay(good, 1 + extra)?;
-        let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: base + extra as u8,
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                a.crop,
+                extra,
+                p.sow_yield_delta,
+            ),
         };
     }
     Ok(())
