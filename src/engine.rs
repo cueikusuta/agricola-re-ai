@@ -1113,7 +1113,7 @@ impl Game {
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
                 && !me.farm[i].stable
-                && (me.fields() == 0
+                && (me.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(me.farm[j].tile, Tile::Field { .. })))
@@ -3764,7 +3764,7 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
         return Err("field needs empty tile".into());
     }
     if adjacent
-        && p.fields() > 0
+        && p.farm_fields() > 0
         && !neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
@@ -3809,7 +3809,7 @@ pub fn auto_plow_fields(
             matches!(p.farm[i].tile, Tile::Empty)
                 && !p.farm[i].stable
                 && (!adjacent
-                    || p.fields() == 0
+                    || p.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -3847,7 +3847,7 @@ pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Re
                 && matches!(preview.farm[i].tile, Tile::Empty)
                 && !preview.farm[i].stable
                 && (!adjacent
-                    || preview.fields() == 0
+                    || preview.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(preview.farm[j].tile, Tile::Field { .. })))

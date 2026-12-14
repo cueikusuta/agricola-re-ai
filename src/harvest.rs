@@ -191,7 +191,8 @@ impl Game {
                         _ => 0,
                     })
                     .sum();
-                player.field_goods_before_final_harvest = Some(goods);
+                player.field_goods_before_final_harvest =
+                    Some(goods + player.total_card_field_goods());
             }
         }
         for p in 0..self.public.players.len() {
@@ -249,6 +250,7 @@ impl Game {
             // `cards::harvest_field_rewards` via
             // [`crate::cards::harvest_field_stones`].
             crate::cards::harvest_field_stones(&self.card_set, p)?;
+            let _card_field_events = crate::card_field::harvest_card_fields(p);
         }
         Ok(())
     }

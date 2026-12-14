@@ -446,6 +446,11 @@ pub struct Player {
     /// without such cards and for saves written before the feature existed.
     #[serde(default)]
     pub card_animal_holdings: Vec<crate::card_animal_hold::CardAnimalHolding>,
+    /// Virtual field slots provided by played cards (V14_CARD_AS_FIELD,
+    /// see [`crate::card_field`]). Skipped when empty so LOG_VERSION=5
+    /// `state_hash()` and existing save JSON remain byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub card_fields: Vec<crate::card_field::CardField>,
     /// Number of feeding phases the player has completed (A148/B086 capacity).
     #[serde(default)]
     pub feeding_phases_completed: u32,
@@ -595,6 +600,7 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             card_animal_holdings: Vec::new(),
+            card_fields: Vec::new(),
             feeding_phases_completed: 0,
             pasture_without_stable_bonus: 0,
             lawn_fertilizer_size_one: false,
@@ -865,17 +871,32 @@ impl Player {
             .filter(|c| matches!(c.tile, Tile::Room))
             .count()
     }
-    pub fn fields(&self) -> usize {
+    /// Count physical field tiles placed on the 15-cell farmyard (excludes virtual card fields).
+    pub fn farm_fields(&self) -> usize {
         self.farm
             .iter()
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
             .count()
     }
+    /// Sum `counts_as_fields` across all virtual card fields (`V14_CARD_AS_FIELD`).
+    pub fn card_field_count(&self) -> usize {
+        self.card_fields
+            .iter()
+            .map(|cf| cf.counts_as_fields())
+            .sum()
+    }
+    /// Total goods currently sitting on virtual card fields.
+    pub fn total_card_field_goods(&self) -> u32 {
+        self.card_fields.iter().map(|cf| cf.total_goods()).sum()
+    }
+    pub fn fields(&self) -> usize {
+        self.farm_fields() + self.card_field_count()
+    }
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
     pub fn plow_field(&mut self) -> Result<(), String> {
-        // Find first empty tile that can be a field (adjacent to existing field or any if no fields)
-        let has_fields = self.fields() > 0;
+        // Find first empty tile that can be a field (adjacent to existing farm field or any if no farm fields)
+        let has_fields = self.farm_fields() > 0;
         for i in 0..FARM_CELLS {
             if matches!(self.farm[i].tile, Tile::Empty)
                 && !self.farm[i].stable
@@ -991,6 +1012,17 @@ impl Player {
                         remaining,
                     } if x == kind => remaining as u32,
                     _ => 0,
+                })
+                .sum::<u32>()
+            + self
+                .card_fields
+                .iter()
+                .map(|cf| {
+                    let target = match kind {
+                        Crop::Grain => crate::card_field::CardFieldCrop::Grain,
+                        Crop::Vegetable => crate::card_field::CardFieldCrop::Vegetable,
+                    };
+                    cf.crop_total(target)
                 })
                 .sum::<u32>()
     }
@@ -4199,6 +4231,7 @@ pub fn validate_player_state(
     {
         return Err("vegetable-only marker outside a field".into());
     }
+    crate::card_field::validate_card_fields(player)?;
     if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {
         return Err("invalid worker count".into());
     }
