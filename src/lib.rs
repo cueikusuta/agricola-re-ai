@@ -145,6 +145,7 @@ pub mod bonus_point_decision_ops;
 pub mod bureaucrat_scoring_ops;
 pub mod card_play_order_ops;
 pub mod construction_cost_pipeline;
+pub mod exit_teacher_dataset;
 pub mod field_and_unused_space_triggers;
 pub mod interrupt_decision_queue;
 pub mod mass_eval_harness;
