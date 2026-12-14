@@ -8,48 +8,46 @@
       "setup": {
         "food": 3,
         "wood": 0,
-        "clay": 2,
-        "reed": 1,
-        "stone": 1
+        "clay": 0,
+        "reed": 0,
+        "stone": 3
       },
       "action": {
         "trigger": "on_play",
-        "build_major_improvement": "fireplace",
+        "build_major_improvement": "well",
         "substitute_wood_with_food": 1
       },
       "expected": {
         "improvement_built": true,
         "food_delta": -1,
         "wood_delta": 0,
-        "clay_delta": -2,
-        "reed_delta": -1,
-        "stone_delta": -1
+        "stone_delta": -3
       },
-      "notes": "Fireplace costs 2 clay, 1 reed, 1 stone, 3 wood. Substitute 1 wood with 1 food (have 0 wood). Pay rest normally."
+      "notes": "Well costs 1 wood, 3 stone in Revised Edition. Substitute 1 wood with 1 food (have 0 wood) and pay 3 stone normally."
     },
     {
-      "id": "D095-substitute-all-four-materials",
+      "id": "D095-substitute-multiple-material-types",
       "scope": "effect_only",
       "setup": {
-        "food": 4,
-        "wood": 0,
+        "food": 2,
+        "wood": 1,
         "clay": 0,
         "reed": 0,
-        "stone": 0
+        "stone": 1
       },
       "action": {
         "trigger": "on_play",
-        "build_major_improvement": "cooking_hearth",
+        "build_major_improvement": "joinery",
         "substitute_wood_with_food": 1,
-        "substitute_clay_with_food": 1,
-        "substitute_reed_with_food": 1,
         "substitute_stone_with_food": 1
       },
       "expected": {
         "improvement_built": true,
-        "food_delta": -4
+        "food_delta": -2,
+        "wood_delta": -1,
+        "stone_delta": -1
       },
-      "notes": "Cooking Hearth costs 1 wood, 3 clay, 1 reed. Substitute 1 of each building material type with food (max 1 each)."
+      "notes": "Joinery costs 2 wood, 2 stone in Revised Edition. Substitute up to 1 of each distinct building resource type (1 wood + 1 stone) with 1 food each."
     },
     {
       "id": "D095-cannot-substitute-more-than-one-per-type",
@@ -57,21 +55,40 @@
       "setup": {
         "food": 5,
         "wood": 0,
+        "clay": 1,
+        "reed": 0,
+        "stone": 1
+      },
+      "action": {
+        "trigger": "on_play",
+        "build_major_improvement": "stone_oven",
+        "substitute_stone_with_food": 2
+      },
+      "expected": {
+        "improvement_built": false,
+        "reason": "cannot substitute more than 1 per material type"
+      },
+      "notes": "Stone Oven costs 1 clay, 3 stone in Revised Edition. At most 1 stone can be replaced with food, so attempting to replace 2 stone with food must fail."
+    },
+    {
+      "id": "D095-play-without-affordable-major",
+      "scope": "legal_play",
+      "setup": {
+        "food": 0,
+        "wood": 0,
         "clay": 0,
         "reed": 0,
         "stone": 0
       },
       "action": {
         "trigger": "on_play",
-        "build_major_improvement": "stone_oven",
-        "substitute_wood_with_food": 2,
-        "substitute_clay_with_food": 2
+        "play_card": "D095"
       },
       "expected": {
-        "improvement_built": false,
-        "reason": "cannot substitute more than 1 per material type"
+        "play_allowed": true,
+        "improvement_built": false
       },
-      "notes": "Stone Oven costs 1 wood, 3 clay. Can substitute at most 1 wood and 1 clay with food. Attempting 2 each should fail."
+      "notes": "Per Official Rules p.12, playing the occupation remains legal even when no major improvement can be afforded."
     }
   ]
 }

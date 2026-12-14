@@ -2435,6 +2435,21 @@ pub enum ScoreBonusRule {
     /// 2 at 6+). Appended at the enum tail so existing serde variants and
     /// saved-game bytes are unchanged.
     VegetablesFifthSixth,
+    /// E135 ピクルス作り (Pickler): at end scoring, 3 bonus points to every
+    /// player tied for most total vegetables (vegetable tokens on fields +
+    /// vegetable in supply). Cross-player comparison; 0 vegetables counts as
+    /// a valid score (if all holders have 0, all tied holders gain 3). The
+    /// per-player computation in `end_game_bonus_for_definitions` returns 0
+    /// for this rule; the actual award is made by
+    /// `compute_cross_player_end_game_bonuses` from `standings_with_cards`.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    MostTotalVegetables,
+    /// C135 村長 (Mayor): at end-game scoring, 3 bonus points to all players
+    /// who have never had negative points. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    NoNegativePoints,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -4340,10 +4355,87 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // C059: the 5th and 6th vegetable in supply each score 1 point.
                     player.supply.vegetable.saturating_sub(4).min(2) as i32
                 }
+                ScoreBonusRule::MostTotalVegetables => {
+                    // E135 ピクルス作り (Pickler): cross-player bonus for most
+                    // total vegetables. Handled in
+                    // `compute_cross_player_end_game_bonuses`, which compares
+                    // all players; the per-player bonus is 0 here to avoid
+                    // double-counting.
+                    0
+                }
+                ScoreBonusRule::NoNegativePoints => {
+                    // C135 村長: at end-game scoring, 3 bonus points to all players
+                    // who have never had negative points. This is computed
+                    // cross-player when all player states are available.
+                    // Currently 0 as this hand-less function only accesses
+                    // the owner's state; cross-player scoring is pending.
+                    0
+                }
             },
             _ => 0,
         })
         .sum()
+}
+
+/// Computes cross-player end-game bonuses for all players.
+/// Currently handles `ScoreBonusRule::MostTotalVegetables` (E135 Pickler):
+/// 3 points to every player tied for most total vegetables among players
+/// who have the card. Returns a vector of bonus points, one per player in
+/// the same order as `players`. Players without the card are excluded from
+/// the comparison entirely (their vegetable count cannot deny a holder the
+/// bonus, and they never receive it).
+pub fn compute_cross_player_end_game_bonuses(
+    players: &[Player],
+    definitions: &[CardDefinition],
+) -> Vec<i32> {
+    let mut bonuses = vec![0; players.len()];
+
+    // Determine which players have MostTotalVegetables in their played cards.
+    let has_card: Vec<bool> = players
+        .iter()
+        .map(|p| {
+            p.played_cards.iter().any(|card_id| {
+                definitions.iter().any(|def| {
+                    &def.id == card_id
+                        && def.effects.iter().any(|eff| {
+                            matches!(eff, CardEffect::EndGameBonus { rule } if *rule == ScoreBonusRule::MostTotalVegetables)
+                        })
+                })
+            })
+        })
+        .collect();
+
+    // If no player has the card, return all zeros.
+    if !has_card.iter().any(|&x| x) {
+        return bonuses;
+    }
+
+    // Compute total vegetables for each player (field vegetables + supply vegetables).
+    let veg_counts: Vec<u32> = players
+        .iter()
+        .map(|p| {
+            p.total_crop(Crop::Vegetable)
+                .saturating_add(p.supply.vegetable)
+        })
+        .collect();
+
+    // Find the maximum vegetable count only among players who have the card.
+    let max_veg = veg_counts
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| has_card[*i])
+        .map(|(_, &count)| count)
+        .max()
+        .unwrap_or(0);
+
+    // Award 3 points to all players with the card who are tied for maximum.
+    for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
+        if has && count == max_veg {
+            bonuses[i] = 3;
+        }
+    }
+
+    bonuses
 }
 
 #[cfg(test)]
