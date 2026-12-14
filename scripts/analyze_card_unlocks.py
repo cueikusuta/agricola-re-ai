@@ -69,6 +69,22 @@ SUPPORTED_TRIGGERS: frozenset[str] = frozenset(
         "when_buying",
         "after_animal_accommodation",
         "before_sow",
+        # V01 event_foundation triggers
+        "after_work_phase",
+        "after_returning_home",
+        "on_turn_end",
+        "before_worker_placement",
+        "before_worker_space",
+        "after_field_phase",
+        "harvest_feeding_start",
+        "harvest_feeding_end",
+        "harvest_breeding_phase",
+        "before_final_harvest",
+        "after_renovation",
+        "after_cooking_conversion",
+        "after_good_gain",
+        "after_field_plowed",
+        "after_stable_built",
     }
 )
 
@@ -127,10 +143,24 @@ SUPPORTED_PREDICATES: frozenset[str] = frozenset(
         "goods_on_upcoming_round_spaces",
         "space_occupied",
         "other_player_uses",
+        "other_player_only",
         "min_players",
         "max_players",
         "all_accumulated_animals_accommodated",
         "sow_unconditional",
+        "right_neighbor_last_used",
+        # V01/V02/V03 event_foundation predicates
+        "round_lte",
+        "space_unoccupied",
+        "occupies_accumulation_space",
+        "accumulation_space_unoccupied",
+        "is_cumulative_space",
+        "worker_on_space",
+        "has_cooking_improvement",
+        "good_is",
+        "exclude_sources",
+        "stable_ordinal_built",
+        "renovated_to",
     }
 )
 
@@ -142,6 +172,13 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "add_good_to_empty_fields",
         "forbid_house_animals",
         "substitute_cost",
+        "use_other_space_with_same_person",
+        "reuse_second_person_space",
+        "reuse_neighbor_used_space",
+        "recall_first_placed_person",
+        "return_placed_person_home",
+        "place_person_on_card_for_resources",
+        "move_person_to_unoccupied_space_and_act",
     }
 )
 

@@ -42,7 +42,7 @@
       "trigger": "on_play",
       "conditions": [
         {
-          "predicate": "current_round_lte",
+          "predicate": "round_lte",
           "params": {
             "n": 4
           }
@@ -157,7 +157,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1-2].conditions: predicate 'round_is' is custom; exact vocabulary for round-number equality TBD (round_space_has_placed_good is already in the vocabulary)",
       "effects: V09 fixed_remaining placement on round 9 is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
@@ -166,7 +165,7 @@
       "E119-round-9-collection"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round space 9; at the start of round 9, gain them. If played in round 5+, no effect."
   }

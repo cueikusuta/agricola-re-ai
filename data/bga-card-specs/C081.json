@@ -68,8 +68,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps: material markers stacked on this card have no vocabulary representation (stack_goods_on_card needs a fixed goods list)",
-      "effects[1].trigger/conditions: watching every player's accumulation takes against per-good thresholds (wood 5 / clay 4 / reed 3 / stone 3) is not in the predicate vocabulary"
+      "effects[0].steps: material markers stacked on this card require V07 add_to_card_storage / take_from_card_storage (V01/V02/V03 trigger & per-good threshold resolved)"
     ],
     "test_case_ids": [
       "C081-normal"

@@ -172,7 +172,8 @@ pub fn apply_on_play_effects_legacy(
                         }),
                     };
                 }
-                crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                | crate::cards::PassiveRule::AllowStoneOvenViaMinor => {}
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
@@ -207,6 +208,9 @@ pub fn apply_on_play_effects_legacy(
                         material_to: *material_to,
                         max_per_action: *max_per_action,
                     }),
+                crate::cards::PassiveRule::ReuseSecondPersonSpace
+                | crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons
+                | crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}

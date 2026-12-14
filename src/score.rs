@@ -156,25 +156,62 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
     result
 }
 
-pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
-    // First compute base scores for all players
-    let mut scores = players
-        .iter()
-        .map(|p| score_with_cards(p, cards))
-        .collect::<Vec<_>>();
+/// Full public score for `player_id` across all `players`, including cross-player
+/// end-game bonuses, player-count thresholds, fractional rounding, and unused-space
+/// penalty negations (B6 / V06 + V12).
+pub fn score_with_cards_in_players(
+    players: &[Player],
+    player_id: usize,
+    cards: &crate::cards::CardSet,
+) -> Score {
+    crate::player_scoring::score_player_with_cross_player_bonuses(players, player_id, cards)
+}
 
-    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
-    let cross_bonuses =
-        crate::cards::compute_cross_player_end_game_bonuses(players, &cards.definitions);
-    for (i, bonus) in cross_bonuses.into_iter().enumerate() {
-        if bonus != 0 {
-            scores[i]
-                .categories
-                .insert("cross_player_card_bonus".to_owned(), bonus);
-            scores[i].total += bonus;
-        }
+/// Full public score evaluated against the complete [`PublicState`], combining
+/// B6 cross-player bonuses (`score_with_cards_in_players`) with B1 V01/V02/V03
+/// `EventRule` end-scoring rules (e.g. `card_played_round` for C100 Butler).
+pub fn score_with_cards_in_state(
+    public: &PublicState,
+    player_id: usize,
+    cards: &crate::cards::CardSet,
+) -> Score {
+    let mut result = score_with_cards_in_players(&public.players, player_id, cards);
+    let rule_bonus = crate::event_foundation::end_game_event_rule_bonus(cards, public, player_id);
+    if rule_bonus != 0 {
+        *result
+            .categories
+            .entry("card_bonus".to_owned())
+            .or_insert(0) += rule_bonus;
+        result.total += rule_bonus;
     }
+    result
+}
 
+pub fn standings_with_cards_in_state(
+    public: &PublicState,
+    cards: &crate::cards::CardSet,
+) -> Standings {
+    let scores = (0..public.players.len())
+        .map(|pid| score_with_cards_in_state(public, pid, cards))
+        .collect::<Vec<_>>();
+    let mut rank = vec![1; public.players.len()];
+    for i in 0..public.players.len() {
+        rank[i] = 1 + scores
+            .iter()
+            .filter(|other| {
+                other.total > scores[i].total
+                    || other.total == scores[i].total
+                        && other.tiebreak_resources > scores[i].tiebreak_resources
+            })
+            .count()
+    }
+    Standings { scores, rank }
+}
+
+pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
+    let scores = (0..players.len())
+        .map(|pid| score_with_cards_in_players(players, pid, cards))
+        .collect::<Vec<_>>();
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {
         rank[i] = 1 + scores

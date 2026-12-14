@@ -400,8 +400,17 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                     ..
-                                } => {
+                                }
+                                | crate::cards::CardEffect::ConsecutivePlacement { .. }
+                                | crate::cards::CardEffect::OnPlaySkipPhase { .. }
+                                | crate::cards::CardEffect::OnPlayOptionalExchange { .. }
+                                | crate::cards::CardEffect::AnytimeFreeAction { .. }
+                                | crate::cards::CardEffect::ReplaceAction { .. }
+                                | crate::cards::CardEffect::ForbidAction { .. } => {
                                     EventKind::CardPlayed
+                                }
+                                crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
+                                    EventKind::WorkerPlaced
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
                                     EventKind::CardPlayed
@@ -501,9 +510,29 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterWorkerTargetedGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::SpaceUseTax { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::OnPlayAffectedPlayerChoice { .. } => {
+                    EventKind::CardPlayed
+                }
                 // A001/C002/E001: free stable builds fire at play time.
-                crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
-                crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayBuildStable { .. }
+                | crate::cards::CardEffect::OnPlayRenovate { .. }
+                | crate::cards::CardEffect::OnPlayStoreItem { .. }
+                | crate::cards::CardEffect::OnPlayRegisterVirtualField { .. }
+                | crate::cards::CardEffect::OnPlayRegisterCardActionSpace { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerTakeStored { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterRenovationRefillStored { .. } => {
+                    EventKind::ClayConstruction
+                }
+                crate::cards::CardEffect::HarvestStartStoreItem { .. }
+                | crate::cards::CardEffect::HarvestFeedingGainPerStoredItem { .. } => {
+                    EventKind::Harvest
+                }
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
                     EventKind::WorkerPlaced
@@ -531,6 +560,16 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
                     EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterWorkerSpaceJump { .. }
+                | crate::cards::CardEffect::AfterWorkerRecallOtherPerson { .. }
+                | crate::cards::CardEffect::RecallFirstPersonOnSecondAction { .. }
+                | crate::cards::CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                | crate::cards::CardEffect::WorkPhaseEndMoveFromSpace { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {
+                    EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => {
                     EventKind::WorkerPlaced
@@ -643,6 +682,33 @@ impl CardRegistryBuilder {
                     | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                         EventKind::WorkerPlaced
                     }
+                },
+                crate::cards::CardEffect::EventRule(rule) => match rule.timing {
+                    crate::event_foundation::EventTiming::OnPlay
+                    | crate::event_foundation::EventTiming::AfterOccupation
+                    | crate::event_foundation::EventTiming::AfterImprovement
+                    | crate::event_foundation::EventTiming::BeforePayOccupationCost
+                    | crate::event_foundation::EventTiming::BeforeImprovement => {
+                        EventKind::CardPlayed
+                    }
+                    crate::event_foundation::EventTiming::AfterWorkPhase
+                    | crate::event_foundation::EventTiming::AfterReturningHome => {
+                        EventKind::WorkPhaseEnd
+                    }
+                    crate::event_foundation::EventTiming::BeforeFinalHarvest
+                    | crate::event_foundation::EventTiming::AfterFieldPhase
+                    | crate::event_foundation::EventTiming::HarvestFeedingStart
+                    | crate::event_foundation::EventTiming::HarvestFeedingEnd
+                    | crate::event_foundation::EventTiming::HarvestBreedingPhase
+                    | crate::event_foundation::EventTiming::AfterHarvest => EventKind::Harvest,
+                    crate::event_foundation::EventTiming::BeforeRenovation
+                    | crate::event_foundation::EventTiming::AfterRenovation => {
+                        EventKind::ClayConstruction
+                    }
+                    crate::event_foundation::EventTiming::EndScoring => {
+                        EventKind::AfterHarvestComplete
+                    }
+                    _ => EventKind::WorkerPlaced,
                 },
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
@@ -800,6 +866,20 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
                         }
+                        crate::cards::CardEffect::OnPlayStoreItem { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerTakeStored { amount, .. }
+                        | crate::cards::CardEffect::HarvestStartStoreItem { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterRenovationRefillStored {
+                            refill_to, ..
+                        } => *refill_to,
+                        crate::cards::CardEffect::OnPlayRegisterVirtualField {
+                            sow_slots, ..
+                        } => u32::from(*sow_slots),
+                        crate::cards::CardEffect::OnPlayRegisterCardActionSpace { .. } => 1,
+                        crate::cards::CardEffect::HarvestFeedingGainPerStoredItem {
+                            gain_per_item,
+                            ..
+                        } => *gain_per_item,
                         crate::cards::CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -815,7 +895,13 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceJump { .. }
+                        | crate::cards::CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+                        | crate::cards::CardEffect::AfterWorkerRecallOtherPerson { .. }
+                        | crate::cards::CardEffect::RecallFirstPersonOnSecondAction { .. }
+                        | crate::cards::CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                        | crate::cards::CardEffect::WorkPhaseEndMoveFromSpace { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the
@@ -873,6 +959,19 @@ impl CardRegistryBuilder {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
+                        crate::cards::CardEffect::AfterWorkerTargetedGain { grants, .. } => {
+                            grants.iter().map(|g| g.amount).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::SpaceUseTax { cost, .. } => {
+                            cost.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        crate::cards::CardEffect::OnPlayAffectedPlayerChoice { options, .. } => {
+                            if options.is_empty() {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         crate::cards::CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
                             *food_cost
@@ -953,7 +1052,14 @@ impl CardRegistryBuilder {
                                 .max()
                                 .unwrap_or(1)
                         }
-                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        crate::cards::CardEffect::StartRoundCollectOwnRoundSpace
+                        | crate::cards::CardEffect::AnytimeFreeAction { .. }
+                        | crate::cards::CardEffect::ConsecutivePlacement { .. }
+                        | crate::cards::CardEffect::ReplaceAction { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::OnPlaySkipPhase { .. }
+                        | crate::cards::CardEffect::ForbidAction { .. }
+                        | crate::cards::CardEffect::OnPlayOptionalExchange { .. } => 1,
                         crate::cards::CardEffect::AfterRenovationInRounds {
                             goods, points, ..
                         }
@@ -1071,7 +1177,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::EventRule(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -1436,6 +1543,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
         );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::v05_v10_turn_flow_cards(players),
+        );
     }
 
     // Collect player-count-independent cards (add for all player counts)
@@ -1454,6 +1566,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
         crate::cards::verified_band_b_cards(),
+        crate::cards::verified_v01_v02_v03_cards(),
         // B-deck chapter 1: after_worker_space simple gain cards
         // (B017/B047/B051/B060/B063). Minor improvements with bga_checked
         // after_worker_space triggers. Kept out of the A/B two-player preset,
@@ -1474,6 +1587,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_c_counter_cards(),
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
+        // B6 (V12 + V06): cross-player targeting, aggregation, and extended scoring cards.
+        crate::cards::verified_player_scoring_cards(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {

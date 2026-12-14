@@ -289,6 +289,21 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
         }
+        // V05 GrantActionAfterSpace (e.g., E115 Seed Servant)
+        CardEffect::GrantActionAfterSpace {
+            spaces,
+            action,
+            optional,
+        } => {
+            handle_grant_action_after_space(ctx, card_id, spaces, *action, *optional, trigger_data)?
+        }
+        // B5 declarative effects handled by engine play/free/work paths directly
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::ForbidAction { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => EffectResult::Resolved,
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,
@@ -556,6 +571,51 @@ pub(super) fn resolve_effect(
         CardEffect::AfterRenovationBuildStable { free_stables } => {
             handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
         }
+        CardEffect::OnPlayStoreItem {
+            item,
+            amount,
+            irretrievable,
+            capacity,
+        } => {
+            ctx.player
+                .add_to_card_storage(card_id, *item, *amount, *irretrievable, *capacity)?;
+            EffectResult::Resolved
+        }
+        CardEffect::AfterWorkerTakeStored {
+            spaces,
+            item,
+            amount,
+        } => {
+            if trigger_data.site == EventKind::WorkerPlaced
+                && trigger_data.space.is_some_and(|s| spaces.contains(&s))
+            {
+                let taken = ctx.player.take_from_card_storage(card_id, *item, *amount)?;
+                if taken > 0 {
+                    if let crate::card_state::StoredItem::Good(good) = *item {
+                        ctx.player.supply.gain(good, taken);
+                    }
+                }
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterRenovationRefillStored { item, refill_to } => {
+            if renovation_qualifies(ctx.player, trigger_data) {
+                let _ = ctx.player.refill_card_storage(card_id, *item, *refill_to)?;
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayRegisterVirtualField {
+            allowed,
+            sow_slots,
+            counts_as_fields,
+        } => {
+            ctx.player
+                .register_virtual_fields(card_id, *allowed, *sow_slots, *counts_as_fields);
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayRegisterCardActionSpace { .. }
+        | CardEffect::HarvestStartStoreItem { .. }
+        | CardEffect::HarvestFeedingGainPerStoredItem { .. } => EffectResult::Resolved,
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,
@@ -984,7 +1044,16 @@ pub(super) fn resolve_effect(
         CardEffect::AfterCardPlayGainFromCard { .. } => EffectResult::Resolved,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
-        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectResult::Resolved,
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        | CardEffect::AfterWorkerSpaceJump { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. }
+        | CardEffect::AfterWorkerTargetedGain { .. }
+        | CardEffect::SpaceUseTax { .. }
+        | CardEffect::OnPlayAffectedPlayerChoice { .. } => EffectResult::Resolved,
         CardEffect::AfterMajorImprovementPlaceOnCard { good, amount } => {
             handle_after_major_improvement_place_on_card(
                 ctx,
@@ -1065,5 +1134,6 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::EventRule(_) => EffectResult::Resolved,
     })
 }

@@ -87,7 +87,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effect: '食料供給フェイズのはじめに、このカードに置かれたものと同じ数の食料を得る' — the feeding-phase gain is a second trigger not fully captured in a single effect entry",
       "effect: food placement per room built is tracked on the card; needs persistent state across turns"
     ],
     "test_case_ids": [
@@ -95,8 +94,8 @@
       "E052-feeding"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. [B1 V01 resolved: harvest_feeding_start]"
   }
 }

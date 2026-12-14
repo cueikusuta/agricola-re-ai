@@ -140,6 +140,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::Lessons | Space::ExtraLessons => 16,
+        Space::Card(_) => 18,
     }
 }
 impl SpacePolicy for GreedyPolicy {
@@ -183,7 +184,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
             && !crate::cards::future_site_locked(p, i)
-            && (p.fields() == 0
+            && (p.farm_fields() == 0
                 || neighbors(i)
                     .iter()
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -670,6 +671,7 @@ impl DetailPolicy for SimpleDetails {
                 Detail::Animals(animal_plan(p, species, count))
             }
             Space::AnimalMarket => Detail::Animals(animal_plan(p, Animal::Sheep, 1)),
+            Space::Card(_) => Detail::None,
         };
         Some(Action { space, detail })
     }
@@ -743,6 +745,9 @@ fn card_priority(
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                                | CardEffect::AfterWorkerTargetedGain { .. }
+                                | CardEffect::SpaceUseTax { .. }
+                                | CardEffect::OnPlayAffectedPlayerChoice { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                 | CardEffect::PlaceClayOnUnusedFarmyard
@@ -983,6 +988,12 @@ fn card_priority(
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
+                CardEffect::AfterWorkerSpaceJump { .. }
+                | CardEffect::AfterWorkerRecallOtherPerson { .. }
+                | CardEffect::RecallFirstPersonOnSecondAction { .. }
+                | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                | CardEffect::WorkPhaseEndMoveFromSpace { .. } => horizon * 5,
+                CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => 8,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
                                                                 CardEffect::AfterHarvestGain { good, amount, .. }
@@ -1246,6 +1257,7 @@ fn card_priority(
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                                                                                                                CardEffect::EventRule(_) => 6 * horizon / 2,
                                 // Round-space placement chapter
                                 // (A019/A044/A047/B020/D043): the scheduled
                                 // goods arrive over the coming rounds, so each
@@ -1311,6 +1323,27 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
+                                CardEffect::OnPlayStoreItem { amount, .. } => {
+                                    i64::from(*amount) * 2
+                                }
+                                CardEffect::AfterWorkerTakeStored { amount, .. } => {
+                                    i64::from(*amount) * horizon / 2
+                                }
+                                CardEffect::AfterRenovationRefillStored { refill_to, .. } => {
+                                    i64::from(*refill_to) * 2
+                                }
+                                CardEffect::OnPlayRegisterVirtualField { sow_slots, .. } => {
+                                    i64::from(*sow_slots) * 6
+                                }
+                                CardEffect::OnPlayRegisterCardActionSpace { .. } => {
+                                    4 * horizon
+                                }
+                                CardEffect::HarvestStartStoreItem { .. } => 0,
+                                CardEffect::HarvestFeedingGainPerStoredItem {
+                                    gain_good,
+                                    gain_per_item,
+                                    ..
+                                } => card_good_value(*gain_good) * i64::from(*gain_per_item) * 2,
                                 CardEffect::AfterRenovationInRounds {
                                     rounds,
                                     goods,
@@ -1396,6 +1429,17 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::AnytimeFreeAction { .. }
+                                | CardEffect::ConsecutivePlacement { .. }
+                                | CardEffect::ReplaceAction { .. }
+                                | CardEffect::GrantActionAfterSpace { .. } => horizon,
+                                CardEffect::OnPlaySkipPhase { .. }
+                                | CardEffect::ForbidAction { .. } => 0,
+                                CardEffect::OnPlayOptionalExchange {
+                                    receive_good,
+                                    receive_amount,
+                                    ..
+                                } => card_good_value(*receive_good) * i64::from(*receive_amount) / 2,
                             };
     }
     Some(value)

@@ -51,7 +51,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 'grant_public_action_space' (acting player gets 3 wood + owner 1 wood; owner using gets 4 wood) and acting_player recipient are not in docs/bga-card-effect-vocabulary.md"
+      "effects: 'grant_public_action_space' (V13) is not yet implemented [V12 acting_player recipient resolved by B6]"
     ],
     "test_case_ids": [
       "C162-normal"

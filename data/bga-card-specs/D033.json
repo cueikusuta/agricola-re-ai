@@ -45,9 +45,9 @@
     ],
     "prerequisites": [
       {
-        "predicate": "raw_text",
+        "predicate": "house_is",
         "params": {
-          "text": "まだ木の家: 現在の家が木の家であること"
+          "house": "wood"
         }
       }
     ],
@@ -62,17 +62,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"石の家に住んでいれば\" - stone-house condition needs formalization",
-      "effects: \"家と縦横に隣接する未使用スペースそれぞれにつきボーナス2点\" - adjacency and empty-space counting need geometry formalization",
-      "play.prerequisites: predicate uses raw_text; wood-house condition not in vocabulary"
+      "effects: \"家と縦横に隣接する未使用スペースそれぞれにつきボーナス2点\" - adjacency and empty-space counting need geometry formalization"
     ],
     "test_case_ids": [
       "D033-stone-house",
       "D033-not-stone-house"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost wood3 stone1. Prereq: currently a wood house. Effect: end-game scoring: if living in a stone house, 2 bonus points per horizontally/vertically adjacent unused board space. Adjacency formalization needs resolution."
+    "notes": "Cost wood3 stone1. Prereq: currently a wood house. Effect: end-game scoring: if living in a stone house, 2 bonus points per horizontally/vertically adjacent unused board space. Adjacency formalization needs resolution. [B1 V02 resolved: house_is(wood/stone)]"
   }
 }

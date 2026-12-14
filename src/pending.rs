@@ -136,6 +136,40 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume post-commit worker effects (A129/B130/B150/B152 jump, C022 move,
+    /// D093 recall, D103 place-on-card) after the worker placement has already
+    /// been committed, then advance turn / round.
+    PostCommitWorker {
+        player: usize,
+        action: Action,
+        previous_player: Box<Player>,
+        next_stage: u8,
+        harvest_plans: Option<Vec<FeedingPlan>>,
+        breeding_plans: Option<Vec<BreedingPlan>>,
+        logged_before: String,
+    },
+    /// Resume end-of-work-phase effects (E010 Straw Hat) before harvest and
+    /// round advancement.
+    WorkPhaseEnd {
+        harvest_plans: Option<Vec<FeedingPlan>>,
+        breeding_plans: Option<Vec<BreedingPlan>>,
+    },
+    /// B6 (V12): Sequential independent choices across a queue of affected players
+    /// (`decision_owner: affected_player`), followed by optional owner extra animal
+    /// and the outer continuation (e.g. `PostWork`).
+    AffectedPlayerChoiceQueue(Box<AffectedPlayerChoiceQueueState>),
+}
+
+/// Boxed payload for [`Continuation::AffectedPlayerChoiceQueue`] to keep
+/// [`PendingDecision`] compact.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AffectedPlayerChoiceQueueState {
+    pub source_card: String,
+    pub remaining_players: Vec<usize>,
+    pub options: Vec<crate::player_scoring::PlayerChoiceOption>,
+    pub owner: usize,
+    pub owner_extra_animal: Option<(crate::model::Animal, u32)>,
+    pub next_continuation: Box<Continuation>,
 }
 
 /// The kind of decision pending.
@@ -282,6 +316,59 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target_house: Option<crate::model::House>,
     },
+    /// A129/B130/B150/B152: optionally pay `food_cost` to move the same worker
+    /// from `from_space` to one of `candidate_spaces` and take that action.
+    WorkerSpaceJump {
+        source_card: String,
+        from_space: crate::model::Space,
+        candidate_spaces: Vec<crate::model::Space>,
+        food_cost: u32,
+        even_occupied: bool,
+    },
+    /// C022 籠椅子 (Basket Chair): optionally move the first person placed this
+    /// work phase from `from_space` onto C022 and take an immediate extra turn.
+    MoveFirstPersonToCard {
+        source_card: String,
+        from_space: crate::model::Space,
+    },
+    /// D093 羊調査員 (Sheep Inspector): once per work phase, optionally pay
+    /// `sheep_cost` sheep and `food_cost` food to return another placed person
+    /// home. `candidates` are `(placement_index, space)` pairs.
+    RecallPlacedPerson {
+        source_card: String,
+        candidates: Vec<(usize, crate::model::Space)>,
+        sheep_cost: u32,
+        food_cost: u32,
+    },
+    /// D103 運河の船頭 (Canal Boatman): optionally pay `food_cost` to place an
+    /// unplaced person on this card and receive one bundle from `options`.
+    PlacePersonOnCardForGain {
+        source_card: String,
+        food_cost: u32,
+        options: Vec<Vec<GainOption>>,
+    },
+    /// E010 麦わら帽子 (Straw Hat): at end of work phase in rounds 3 and 6,
+    /// move your person from `from_space` to an unoccupied legal space in
+    /// `candidate_spaces` and act, or take `fallback_food` food.
+    WorkPhaseEndMove {
+        source_card: String,
+        from_space: crate::model::Space,
+        candidate_spaces: Vec<crate::model::Space>,
+        fallback_food: u32,
+    },
+    /// V05 GrantActionAfterSpace (e.g. E115 Seed Servant): an additional
+    /// optional/mandatory action granted after using a matching action space.
+    GrantedAction {
+        source_card: String,
+        action: crate::turn_flow::GrantedActionKind,
+        trigger_space: crate::model::Space,
+        optional: bool,
+    },
+    /// B6 (V12): Affected player independently chooses one option from `options`.
+    AffectedPlayerChoice {
+        source_card: String,
+        options: Vec<crate::player_scoring::PlayerChoiceOption>,
+    },
 }
 
 /// A single gain option.
@@ -387,6 +474,42 @@ pub enum PendingResolution {
     Renovate {
         confirmed: bool,
     },
+    /// A129/B130/B150/B152: `None` to decline; `Some(action)` to pay food,
+    /// move the worker to `action.space`, and execute `action`.
+    WorkerSpaceJump {
+        chosen: Option<Action>,
+    },
+    /// C022: `true` to move the 1st person to C022 and gain an immediate extra
+    /// turn; `false` to decline.
+    MoveFirstPersonToCard {
+        confirmed: bool,
+    },
+    /// D093: `None` to decline; `Some(idx)` to pay sheep+food and recall that
+    /// placement index home.
+    RecallPlacedPerson {
+        chosen_placement_index: Option<usize>,
+    },
+    /// D103: `None` to decline; `Some(idx)` to pay food, place an unplaced
+    /// person on the card, and receive `options[idx]`.
+    PlacePersonOnCardForGain {
+        chosen_option: Option<usize>,
+    },
+    /// E010: either `chosen: Some(action)` to move from Farmland and act, or
+    /// `chosen: None` with `take_fallback_food: true` to take 1 food (or false
+    /// to decline).
+    WorkPhaseEndMove {
+        chosen: Option<Action>,
+        take_fallback_food: bool,
+    },
+    /// Resolution for `PendingKind::GrantedAction`: `None` declines the
+    /// optional granted action, `Some(detail)` executes it.
+    GrantedAction {
+        detail: Option<crate::engine::Detail>,
+    },
+    /// B6 (V12): Index into `PendingKind::AffectedPlayerChoice::options`.
+    AffectedPlayerChoice {
+        option_index: usize,
+    },
 }
 
 impl PendingKind {
@@ -443,6 +566,45 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            Self::WorkerSpaceJump { .. } => {
+                Some(PendingResolution::WorkerSpaceJump { chosen: None })
+            }
+            Self::MoveFirstPersonToCard { .. } => {
+                Some(PendingResolution::MoveFirstPersonToCard { confirmed: false })
+            }
+            Self::RecallPlacedPerson { .. } => Some(PendingResolution::RecallPlacedPerson {
+                chosen_placement_index: None,
+            }),
+            Self::PlacePersonOnCardForGain { .. } => {
+                Some(PendingResolution::PlacePersonOnCardForGain {
+                    chosen_option: None,
+                })
+            }
+            Self::WorkPhaseEndMove { .. } => Some(PendingResolution::WorkPhaseEndMove {
+                chosen: None,
+                take_fallback_food: true,
+            }),
+            // V05 GrantActionAfterSpace: one-shot `Game::apply()` declines the
+            // optional granted action so headless runs never stall.
+            Self::GrantedAction { optional: true, .. } => {
+                Some(PendingResolution::GrantedAction { detail: None })
+            }
+            Self::AffectedPlayerChoice { options, .. } => {
+                if options.is_empty() {
+                    None
+                } else {
+                    let idx = options
+                        .iter()
+                        .position(|opt| {
+                            matches!(
+                                opt,
+                                crate::player_scoring::PlayerChoiceOption::GainGood { .. }
+                            )
+                        })
+                        .unwrap_or(0);
+                    Some(PendingResolution::AffectedPlayerChoice { option_index: idx })
+                }
+            }
             _ => None,
         }
     }
@@ -479,6 +641,16 @@ impl PendingDecision {
                     Ok(())
                 } else {
                     Err("invalid reservation index".into())
+                }
+            }
+            (
+                PendingKind::AffectedPlayerChoice { options, .. },
+                PendingResolution::AffectedPlayerChoice { option_index },
+            ) => {
+                if *option_index < options.len() {
+                    Ok(())
+                } else {
+                    Err("chosen affected-player option index out of range".into())
                 }
             }
             (PendingKind::ChooseGain { options, .. }, PendingResolution::ChooseGain { chosen }) => {
@@ -616,6 +788,64 @@ impl PendingDecision {
                     seen.push(site);
                 }
                 Ok(())
+            }
+            (
+                PendingKind::WorkerSpaceJump {
+                    candidate_spaces, ..
+                },
+                PendingResolution::WorkerSpaceJump { chosen },
+            ) => match chosen {
+                None => Ok(()),
+                Some(act) if candidate_spaces.contains(&act.space) => Ok(()),
+                Some(_) => Err("chosen jump space is not in candidate_spaces".into()),
+            },
+            (
+                PendingKind::MoveFirstPersonToCard { .. },
+                PendingResolution::MoveFirstPersonToCard { .. },
+            ) => Ok(()),
+            (
+                PendingKind::RecallPlacedPerson { candidates, .. },
+                PendingResolution::RecallPlacedPerson {
+                    chosen_placement_index,
+                },
+            ) => match chosen_placement_index {
+                None => Ok(()),
+                Some(idx) if candidates.iter().any(|(i, _)| i == idx) => Ok(()),
+                Some(_) => Err("chosen placement index is not in recall candidates".into()),
+            },
+            (
+                PendingKind::PlacePersonOnCardForGain { options, .. },
+                PendingResolution::PlacePersonOnCardForGain { chosen_option },
+            ) => match chosen_option {
+                None => Ok(()),
+                Some(idx) if *idx < options.len() => Ok(()),
+                Some(_) => Err("chosen gain option index out of range".into()),
+            },
+            (
+                PendingKind::WorkPhaseEndMove {
+                    candidate_spaces, ..
+                },
+                PendingResolution::WorkPhaseEndMove {
+                    chosen,
+                    take_fallback_food,
+                },
+            ) => match chosen {
+                None => Ok(()),
+                Some(_) if *take_fallback_food => {
+                    Err("cannot both move worker and take fallback food".into())
+                }
+                Some(act) if candidate_spaces.contains(&act.space) => Ok(()),
+                Some(_) => Err("chosen work-phase-end space is not in candidate_spaces".into()),
+            },
+            (
+                PendingKind::GrantedAction { optional, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => {
+                if detail.is_none() && !*optional {
+                    Err("mandatory granted action cannot be declined".into())
+                } else {
+                    Ok(())
+                }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }

@@ -89,8 +89,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0 kind 'feeding_requirement_modifier' has no precedent (nearest requirement modifier: E030 newborn_food_requirement)",
-      "effects.1 kind 'family_score_override' has no precedent; the standard family scoring rule (3 points per family member) needs an engine hook to replace"
+      "effects.0 kind 'feeding_requirement_modifier' has no precedent (V11) [V06 family_score_override resolved by B6 ScoringFormula::OverrideFamilyPoints]"
     ],
     "test_case_ids": [
       "E159-feeding",

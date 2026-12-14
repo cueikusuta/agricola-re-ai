@@ -187,7 +187,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.public_space: 'grant_public_action_space' and mandatory pre-use 1-food tax by non-owner users are not yet in docs/bga-card-effect-vocabulary.md (3-way exchange interpretation resolved in docs/rule-decisions.md)"
+      "effects.0.public_space: 'grant_public_action_space' (V13) is not yet implemented [V12 mandatory pre-use 1-food tax resolved by B6 SpaceUseTax]"
     ],
     "test_case_ids": [
       "B042-legal-play",

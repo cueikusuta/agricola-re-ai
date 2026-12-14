@@ -99,6 +99,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        // Post-commit worker movement/recall/card-placement effects are executed
+        // by the engine's post-commit / work-phase-end hooks after space/worker
+        // bookkeeping, not inside the pre-commit card_events dispatcher.
+        CardEffect::AfterWorkerSpaceJump { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -279,6 +288,13 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
         CardEffect::AfterFireplaceUpgradeGain { .. } => TriggerPhase::After,
+        CardEffect::OnPlayStoreItem { .. }
+        | CardEffect::OnPlayRegisterVirtualField { .. }
+        | CardEffect::OnPlayRegisterCardActionSpace { .. } => TriggerPhase::Before,
+        CardEffect::AfterWorkerTakeStored { .. }
+        | CardEffect::AfterRenovationRefillStored { .. }
+        | CardEffect::HarvestStartStoreItem { .. }
+        | CardEffect::HarvestFeedingGainPerStoredItem { .. } => TriggerPhase::After,
         // Card counter effects — phase depends on trigger
         CardEffect::OnPlayPlaceOnCard { .. } => TriggerPhase::Before,
         CardEffect::AfterWorkerPlaceOnCard { .. } => TriggerPhase::After,
@@ -314,6 +330,26 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                 TriggerPhase::After
             }
+        },
+        // B5 turn-flow & anytime free-action foundation (V05/V10)
+        CardEffect::AnytimeFreeAction { .. }
+        | CardEffect::ReplaceAction { .. }
+        | CardEffect::ForbidAction { .. } => TriggerPhase::Replace,
+        CardEffect::ConsecutivePlacement { .. }
+        | CardEffect::OnPlaySkipPhase { .. }
+        | CardEffect::OnPlayOptionalExchange { .. } => TriggerPhase::Before,
+        CardEffect::GrantActionAfterSpace { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerTargetedGain { .. } => TriggerPhase::After,
+        CardEffect::SpaceUseTax { .. } => TriggerPhase::Replace,
+        CardEffect::OnPlayAffectedPlayerChoice { .. } => TriggerPhase::After,
+        CardEffect::EventRule(rule) => match rule.timing {
+            crate::event_foundation::EventTiming::OnPlay
+            | crate::event_foundation::EventTiming::BeforeWorkerPlacement
+            | crate::event_foundation::EventTiming::BeforeRenovation
+            | crate::event_foundation::EventTiming::BeforeImprovement
+            | crate::event_foundation::EventTiming::BeforePayOccupationCost
+            | crate::event_foundation::EventTiming::BeforeFinalHarvest => TriggerPhase::Before,
+            _ => TriggerPhase::After,
         },
     }
 }
@@ -401,6 +437,7 @@ pub struct DispatchContext<'a> {
 
 // Result of resolving a single effect.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::large_enum_variant)]
 pub enum EffectResult {
     // Effect resolved normally.
     Resolved,
@@ -1242,6 +1279,16 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
+        crate::cards::CardRequirement::MaximumRound(max) => ctx.round <= *max,
+        crate::cards::CardRequirement::PastureSpacesAtLeastCompletedRounds => {
+            let pasture_spaces = p
+                .farm
+                .iter()
+                .filter(|cell| matches!(cell.tile, crate::model::Tile::Pasture { .. }))
+                .count();
+            pasture_spaces >= usize::from(ctx.round.saturating_sub(1))
+        }
+        crate::cards::CardRequirement::Condition(_) => true,
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
@@ -1338,7 +1385,8 @@ fn handle_passive(
                 }),
             };
         }
-        crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+        crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+        | crate::cards::PassiveRule::AllowStoneOvenViaMinor => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
@@ -1365,6 +1413,9 @@ fn handle_passive(
                 material_to: *material_to,
                 max_per_action: *max_per_action,
             }),
+        crate::cards::PassiveRule::ReuseSecondPersonSpace
+        | crate::cards::PassiveRule::DualSpaceDayLaborerAndLessons
+        | crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
     }
     Ok(EffectResult::Resolved)
 }

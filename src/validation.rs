@@ -161,6 +161,37 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.work_quota != pre.public.work_quota {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
+    // Worker movement / recall / dual-space / card-worker / extra-turn
+    // mechanisms legitimately alter used/workers_placed/active_player beyond
+    // the 1-worker-1-space fast path; fall back to full validation.
+    if post.public.dual_space_uses != pre.public.dual_space_uses
+        || post.public.workers_on_cards != pre.public.workers_on_cards
+        || post.public.immediate_extra_turn_player != pre.public.immediate_extra_turn_player
+        || (pre.card_set.enabled()
+            && post.public.players[pre.public.active_player]
+                .played_cards
+                .iter()
+                .any(|id| {
+                    matches!(
+                        id.as_str(),
+                        "A129"
+                            | "A130"
+                            | "B130"
+                            | "B150"
+                            | "B152"
+                            | "C022"
+                            | "C023"
+                            | "C150"
+                            | "D093"
+                            | "D094"
+                            | "D103"
+                            | "D150"
+                            | "E010"
+                    )
+                }))
+    {
+        return Verdict::Unsure;
+    }
     // 5. Exactly one worker placed by the pre-action active player.
     let n = pre.public.players.len();
     if pre.public.active_player >= n {
@@ -182,11 +213,25 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = expected_active_player(
-        pre.public.active_player,
-        &post.public.workers_placed,
-        &post.public.work_quota,
-    );
+    let expected = if let Some(cp) = &post.public.turn_flow.consecutive_placement {
+        if cp.remaining_placements > 0
+            && post.public.workers_placed[cp.player] < post.public.work_quota[cp.player]
+        {
+            cp.player
+        } else {
+            expected_active_player(
+                pre.public.active_player,
+                &post.public.workers_placed,
+                &post.public.work_quota,
+            )
+        }
+    } else {
+        expected_active_player(
+            pre.public.active_player,
+            &post.public.workers_placed,
+            &post.public.work_quota,
+        )
+    };
     if expected >= n {
         // All workers placed but round hasn't advanced — engine invariant broken.
         return Verdict::Fail("all workers placed but round not advanced".into());

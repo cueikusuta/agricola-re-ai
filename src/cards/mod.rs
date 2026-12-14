@@ -1,6 +1,7 @@
 //! Card-set metadata is supplied by callers; copyrighted card text is never bundled.
 //! This is a deliberately small deterministic effect vocabulary, not a claim that
 //! the full Agricola Revised deck has been implemented.
+use crate::card_state::{CardSpaceEffect, CardSpaceResetTrigger, StoredItem, VirtualFieldCrop};
 use crate::model::{
     Animal, Crop, FirstRenovationStoneDiscount, Good, House, Improvement, Player,
     RoundSpacePayload, Space, Tile,
@@ -24,7 +25,10 @@ mod band_c;
 mod band_d;
 mod band_e;
 mod counter_cards;
+mod player_scoring_cards;
 mod presets;
+mod v01_v02_v03;
+mod v05_v10_turn_flow;
 
 pub use after_worker_space::*;
 pub use animal_holding::*;
@@ -34,7 +38,10 @@ pub use band_c::*;
 pub use band_d::*;
 pub use band_e::*;
 pub use counter_cards::*;
+pub use player_scoring_cards::*;
 pub use presets::*;
+pub use v01_v02_v03::*;
+pub use v05_v10_turn_flow::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1294,6 +1301,54 @@ pub enum CardEffect {
         wood: u32,
         vegetable: u32,
     },
+    /// V07: On play, store `amount` of `item` on this card (e.g. B055 Maintenance Premium: 3 food).
+    OnPlayStoreItem {
+        item: StoredItem,
+        amount: u32,
+        irretrievable: bool,
+        capacity: Option<u32>,
+    },
+    /// V07: After placing a worker on one of `spaces`, take up to `amount` of `item`
+    /// from this card's storage into the owner's supply (e.g. B055 wood spaces -> 1 food).
+    AfterWorkerTakeStored {
+        spaces: Vec<Space>,
+        item: StoredItem,
+        amount: u32,
+    },
+    /// V07: After each renovation, refill this card's stored `item` up to `refill_to`
+    /// (e.g. B055 Maintenance Premium refills food to 3).
+    AfterRenovationRefillStored {
+        item: StoredItem,
+        refill_to: u32,
+    },
+    /// V14: On play, register `sow_slots` virtual field slots on this card,
+    /// of which `counts_as_fields` count toward `Player::fields()`.
+    OnPlayRegisterVirtualField {
+        allowed: VirtualFieldCrop,
+        sow_slots: u8,
+        counts_as_fields: u8,
+    },
+    /// V13: On play, register this card as a public or owner-only action space.
+    OnPlayRegisterCardActionSpace {
+        owner_only: bool,
+        effect: CardSpaceEffect,
+        accumulation: Option<(Good, u32)>,
+        reset_on_reveal: Option<CardSpaceResetTrigger>,
+    },
+    /// V07: At harvest start, owner may place `amount` of `item` from supply onto this card
+    /// (e.g. E110 Dentist: 1 wood, irretrievable). Executed via `FeedingPlan` in `harvest.rs`.
+    HarvestStartStoreItem {
+        item: StoredItem,
+        amount: u32,
+        irretrievable: bool,
+    },
+    /// V07: During harvest feeding phase, gain `gain_per_item` of `gain_good` per stored `item`
+    /// on this card (e.g. E110 Dentist: 1 food per wood on card). Executed in `harvest.rs`.
+    HarvestFeedingGainPerStoredItem {
+        item: StoredItem,
+        gain_good: Good,
+        gain_per_item: u32,
+    },
     /// B134 名家録の編纂者 (Housebook Master): after the owner's renovation
     /// ends at the stone house (the wood -> clay -> stone ladder makes that
     /// at most once per game), gain `food` food and `points` bonus points
@@ -1500,6 +1555,115 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// A129/B130/B150/B152: after using a matching action space, optionally pay
+    /// `food_cost` to move the same worker to an eligible target space and take
+    /// that action (at most once per turn).
+    AfterWorkerSpaceJump {
+        trigger_spaces: Vec<Space>,
+        target_spaces: Vec<Space>,
+        symmetric_pair: bool,
+        even_occupied: bool,
+        food_cost: u32,
+    },
+    /// C022 籠椅子 (Basket Chair): when played during the work phase, optionally
+    /// move the first person placed this work phase onto this card and take an
+    /// immediate consecutive turn.
+    OnPlayMoveFirstPersonToCardAndExtraTurn,
+    /// D093 羊調査員 (Sheep Inspector): once per work phase after completing a
+    /// person action, optionally pay `sheep_cost` sheep and `food_cost` food to
+    /// return another placed person home.
+    AfterWorkerRecallOtherPerson {
+        sheep_cost: u32,
+        food_cost: u32,
+    },
+    /// D094 恐妻家 / D150 信仰深い配偶者: when taking a specific action with the
+    /// 2nd person placed this round, return the 1st person placed home (unless
+    /// on Meeting Place).
+    RecallFirstPersonOnSecondAction {
+        trigger: SecondPersonRecallTrigger,
+        exclude_meeting_place: bool,
+    },
+    /// D103 運河の船頭 (Canal Boatman): after using one of `spaces`, optionally
+    /// pay `food_cost` to place an unplaced person on this card and choose one
+    /// resource bundle from `options`.
+    AfterWorkerPlacePersonOnCard {
+        spaces: Vec<Space>,
+        food_cost: u32,
+        options: Vec<Vec<(Good, u32)>>,
+    },
+    /// E010 麦わら帽子 (Straw Hat): at the end of the work phase of `rounds`,
+    /// if the owner has a person on `from_space`, move them to an unoccupied
+    /// action space and take that action, or gain `fallback_food` food.
+    WorkPhaseEndMoveFromSpace {
+        rounds: Vec<u8>,
+        from_space: Space,
+        fallback_food: u32,
+    },
+    /// V10 anytime / windowed free action dispatched via `FreeAction::CardEffect`.
+    AnytimeFreeAction {
+        window: crate::turn_flow::ActionWindow,
+        frequency: crate::turn_flow::FreeActionFrequency,
+        kind: crate::turn_flow::CardFreeActionKind,
+    },
+    /// V05 consecutive family-member placements (e.g., B024 Lasso).
+    ConsecutivePlacement {
+        count: u8,
+        constraint: crate::turn_flow::ConsecutivePlacementConstraint,
+    },
+    /// V05 action substitution (e.g., C140 Packaging Artist: MinorImprovement -> BakeBread).
+    ReplaceAction {
+        from: crate::turn_flow::ActionKind,
+        to: crate::turn_flow::ActionKind,
+    },
+    /// V05 grant an additional action after using a matching worker space (e.g., E115 Seed Servant).
+    GrantActionAfterSpace {
+        spaces: Vec<Space>,
+        action: crate::turn_flow::GrantedActionKind,
+        optional: bool,
+    },
+    /// V05 skip a game phase when played (e.g., C108 Layabout skips next harvest).
+    OnPlaySkipPhase {
+        phase: crate::turn_flow::SkippablePhase,
+    },
+    /// V05 forbid an action category while active in play.
+    ForbidAction {
+        action: crate::turn_flow::ForbiddenActionKind,
+    },
+    /// Optional on-play resource exchange resolved via `PlayMinorChoice`
+    /// (`option: 0` declines, `option: 1` performs the exchange) or declined on
+    /// plain `PlayMinor` (e.g., C057 Crudite: pay 3 food for 1 vegetable).
+    OnPlayOptionalExchange {
+        give_good: Good,
+        give_amount: u32,
+        receive_good: Good,
+        receive_amount: u32,
+    },
+    /// B6 (V12): After a worker uses `space` by an actor matching `actor_scope`,
+    /// grant resources to one or more cross-player targets (e.g. `acting_player` + `owner`).
+    AfterWorkerTargetedGain {
+        space: Space,
+        actor_scope: crate::player_scoring::TriggerActorScope,
+        grants: Vec<crate::player_scoring::TargetedGoodGrant>,
+    },
+    /// B6 (V12): Mandatory space-use tax paid from the acting player to the card owner
+    /// before using `space` (illegal if the actor cannot pay and `if_cannot_pay_illegal`).
+    SpaceUseTax {
+        space: Space,
+        actor_scope: crate::player_scoring::TriggerActorScope,
+        cost: Vec<(Good, u32)>,
+        if_cannot_pay_illegal: bool,
+    },
+    /// B6 (V12): On play, each player selected by `target` independently chooses one option
+    /// in turn order (`decision_owner: affected_player`), optionally followed by an extra
+    /// animal grant to the card owner (e.g. E167 Dairy Crier).
+    OnPlayAffectedPlayerChoice {
+        target: crate::player_scoring::PlayerSelector,
+        options: Vec<crate::player_scoring::PlayerChoiceOption>,
+        owner_extra_animal: Option<(Animal, u32)>,
+    },
+    /// Unified V01 + V02 + V03 declarative event rule. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    EventRule(Box<crate::event_foundation::EventRuleSpec>),
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1517,6 +1681,14 @@ pub enum PlowFieldTrigger {
     /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
     /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
     AfterAccumulatedAnimalsAccommodated,
+}
+
+/// Which 2nd-person action triggers returning the 1st person home (D094 / D150).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SecondPersonRecallTrigger {
+    BuildRooms,
+    FamilyGrowth,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1948,6 +2120,17 @@ impl CardEffect {
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
+            CardEffect::OnPlayStoreItem { .. } => "on_play_store_item",
+            CardEffect::AfterWorkerTakeStored { .. } => "after_worker_take_stored",
+            CardEffect::AfterRenovationRefillStored { .. } => "after_renovation_refill_stored",
+            CardEffect::OnPlayRegisterVirtualField { .. } => "on_play_register_virtual_field",
+            CardEffect::OnPlayRegisterCardActionSpace { .. } => {
+                "on_play_register_card_action_space"
+            }
+            CardEffect::HarvestStartStoreItem { .. } => "harvest_start_store_item",
+            CardEffect::HarvestFeedingGainPerStoredItem { .. } => {
+                "harvest_feeding_gain_per_stored_item"
+            }
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
             CardEffect::AfterWorkerGainFromCard { .. } => "after_worker_gain_from_card",
@@ -1988,6 +2171,27 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterWorkerSpaceJump { .. } => "after_worker_space_jump",
+            CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {
+                "on_play_move_first_person_to_card_and_extra_turn"
+            }
+            CardEffect::AfterWorkerRecallOtherPerson { .. } => "after_worker_recall_other_person",
+            CardEffect::RecallFirstPersonOnSecondAction { .. } => {
+                "recall_first_person_on_second_action"
+            }
+            CardEffect::AfterWorkerPlacePersonOnCard { .. } => "after_worker_place_person_on_card",
+            CardEffect::WorkPhaseEndMoveFromSpace { .. } => "work_phase_end_move_from_space",
+            CardEffect::AnytimeFreeAction { .. } => "anytime_free_action",
+            CardEffect::ConsecutivePlacement { .. } => "consecutive_placement",
+            CardEffect::ReplaceAction { .. } => "replace_action",
+            CardEffect::GrantActionAfterSpace { .. } => "grant_action_after_space",
+            CardEffect::OnPlaySkipPhase { .. } => "on_play_skip_phase",
+            CardEffect::ForbidAction { .. } => "forbid_action",
+            CardEffect::OnPlayOptionalExchange { .. } => "on_play_optional_exchange",
+            CardEffect::AfterWorkerTargetedGain { .. } => "after_worker_targeted_gain",
+            CardEffect::SpaceUseTax { .. } => "space_use_tax",
+            CardEffect::OnPlayAffectedPlayerChoice { .. } => "on_play_affected_player_choice",
+            CardEffect::EventRule(_) => "event_rule",
         }
     }
 }
@@ -2139,6 +2343,9 @@ pub enum PassiveRule {
     },
     /// D081 屋根梯子 (Roof Ladder): each renovation pays `n` less reed.
     RenovationReedDiscount(u32),
+    /// E161 パン職人の長老 (Elder Baker): allows building Stone Oven when taking
+    /// a Minor Improvement action (MeetingPlace).
+    AllowStoneOvenViaMinor,
     /// A025 乳母車 (Bassinet): once per work phase, the owner may use the
     /// first non-accumulating space that is occupied by exactly one other
     /// player. This is tracked per-round in the game state.
@@ -2184,6 +2391,16 @@ pub enum PassiveRule {
         material_to: Good,
         max_per_action: Option<u32>,
     },
+    /// A130 ママっ子 (Mummy's Boy): once per round, a 3rd+ person may be placed
+    /// on the action space occupied by the owner's 2nd person and reuse it.
+    ReuseSecondPersonSpace,
+    /// C023 雇用契約 (Job Contract): when Day Laborer and adjacent Lessons are
+    /// both unoccupied, one person may use both in that order and both count as
+    /// occupied afterward.
+    DualSpaceDayLaborerAndLessons,
+    /// C150 オウムブリーダー (Parrot Breeder): on your turn, pay 1 grain to the
+    /// general supply to use the action space your right neighbor just used.
+    ReuseRightNeighborLastSpace,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2312,6 +2529,12 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// Maximum round in which the card may be played (V02).
+    MaximumRound(u8),
+    /// B052 成育農場: pasture spaces >= completed rounds (V02).
+    PastureSpacesAtLeastCompletedRounds,
+    /// Generic V02 condition prerequisite.
+    Condition(Box<crate::event_foundation::ConditionExpr>),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -2330,7 +2553,7 @@ pub enum RenovateCost {
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScoreBonusRule {
     PastureArea,
@@ -2425,21 +2648,8 @@ pub enum ScoreBonusRule {
     /// 2 at 6+). Appended at the enum tail so existing serde variants and
     /// saved-game bytes are unchanged.
     VegetablesFifthSixth,
-    /// E135 ピクルス作り (Pickler): at end scoring, 3 bonus points to every
-    /// player tied for most total vegetables (vegetable tokens on fields +
-    /// vegetable in supply). Cross-player comparison; 0 vegetables counts as
-    /// a valid score (if all holders have 0, all tied holders gain 3). The
-    /// per-player computation in `end_game_bonus_for_definitions` returns 0
-    /// for this rule; the actual award is made by
-    /// `compute_cross_player_end_game_bonuses` from `standings_with_cards`.
-    /// Appended at the enum tail so existing serde variants and saved-game
-    /// bytes are unchanged.
-    MostTotalVegetables,
-    /// C135 村長 (Mayor): at end-game scoring, 3 bonus points to all players
-    /// who have never had negative points. Appended at the enum tail so
-    /// existing variants' serialized representation and saved-game bytes are
-    /// unchanged.
-    NoNegativePoints,
+    /// B6 (V06 + V12): Composable cross-player / extended end-game scoring bonus.
+    CrossPlayerBonus(crate::player_scoring::CrossPlayerScoringBonus),
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -2662,7 +2872,13 @@ impl CardSet {
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
                         // non-resource effects.
-                        CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::AfterRenovationBuildStable { .. }
+                        | CardEffect::AfterWorkerSpaceJump { .. }
+                        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+                        | CardEffect::AfterWorkerRecallOtherPerson { .. }
+                        | CardEffect::RecallFirstPersonOnSecondAction { .. }
+                        | CardEffect::AfterWorkerPlacePersonOnCard { .. }
+                        | CardEffect::WorkPhaseEndMoveFromSpace { .. } => 1,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -2769,14 +2985,45 @@ impl CardSet {
                         CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
+                        CardEffect::AfterWorkerTargetedGain { grants, .. } => {
+                            grants.iter().map(|g| g.amount).max().unwrap_or(1)
+                        }
+                        CardEffect::SpaceUseTax { cost, .. } => {
+                            cost.iter().map(|(_, a)| *a).max().unwrap_or(1)
+                        }
+                        CardEffect::OnPlayAffectedPlayerChoice { options, .. } => {
+                            if options.is_empty() {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
                             (*wood).max(*vegetable)
+                        }
+                        CardEffect::OnPlayStoreItem { amount, .. } => *amount,
+                        CardEffect::AfterWorkerTakeStored { amount, .. } => *amount,
+                        CardEffect::AfterRenovationRefillStored { refill_to, .. } => *refill_to,
+                        CardEffect::OnPlayRegisterVirtualField { sow_slots, .. } => {
+                            u32::from(*sow_slots)
+                        }
+                        CardEffect::OnPlayRegisterCardActionSpace { .. } => 1,
+                        CardEffect::HarvestStartStoreItem { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGainPerStoredItem { gain_per_item, .. } => {
+                            *gain_per_item
                         }
                         CardEffect::OnPlayPlowField { .. } => 1,
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::AnytimeFreeAction { .. }
+                        | CardEffect::ConsecutivePlacement { .. }
+                        | CardEffect::ReplaceAction { .. }
+                        | CardEffect::GrantActionAfterSpace { .. }
+                        | CardEffect::OnPlaySkipPhase { .. }
+                        | CardEffect::ForbidAction { .. }
+                        | CardEffect::OnPlayOptionalExchange { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
@@ -2843,7 +3090,8 @@ impl CardSet {
                         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
-                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::EventRule(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -3517,6 +3765,16 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
+            CardRequirement::MaximumRound(max) => round <= *max,
+            CardRequirement::PastureSpacesAtLeastCompletedRounds => {
+                let pasture_spaces = player
+                    .farm
+                    .iter()
+                    .filter(|cell| matches!(cell.tile, Tile::Pasture { .. }))
+                    .count();
+                pasture_spaces >= usize::from(round.saturating_sub(1))
+            }
+            CardRequirement::Condition(_) => true,
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -3893,7 +4151,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
-                PassiveRule::AllowMajorViaMinor { .. } => {}
+                PassiveRule::AllowMajorViaMinor { .. } | PassiveRule::AllowStoneOvenViaMinor => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
@@ -3972,6 +4230,11 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::ConservatorWoodToStone => {
                     player.has_conservator = true;
                 }
+                PassiveRule::ReuseSecondPersonSpace
+                | PassiveRule::DualSpaceDayLaborerAndLessons
+                | PassiveRule::ReuseRightNeighborLastSpace => {
+                    // Checked dynamically against played cards & round placement history.
+                }
             },
             CardEffect::OnPlayPlowField {
                 fields,
@@ -3980,6 +4243,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
             } => {
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
             }
+            CardEffect::AfterWorkerTargetedGain { .. }
+            | CardEffect::SpaceUseTax { .. }
+            | CardEffect::OnPlayAffectedPlayerChoice { .. } => {}
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
@@ -4344,87 +4610,16 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // C059: the 5th and 6th vegetable in supply each score 1 point.
                     player.supply.vegetable.saturating_sub(4).min(2) as i32
                 }
-                ScoreBonusRule::MostTotalVegetables => {
-                    // E135 ピクルス作り (Pickler): cross-player bonus for most
-                    // total vegetables. Handled in
-                    // `compute_cross_player_end_game_bonuses`, which compares
-                    // all players; the per-player bonus is 0 here to avoid
-                    // double-counting.
-                    0
-                }
-                ScoreBonusRule::NoNegativePoints => {
-                    // C135 村長: at end-game scoring, 3 bonus points to all players
-                    // who have never had negative points. This is computed
-                    // cross-player when all player states are available.
-                    // Currently 0 as this hand-less function only accesses
-                    // the owner's state; cross-player scoring is pending.
-                    0
+                ScoreBonusRule::CrossPlayerBonus(spec) => {
+                    let temp_set = CardSet {
+                        definitions: definitions.to_vec(),
+                    };
+                    crate::player_scoring::evaluate_single_player_fallback(player, &temp_set, spec)
                 }
             },
             _ => 0,
         })
         .sum()
-}
-
-/// Computes cross-player end-game bonuses for all players.
-/// Currently handles `ScoreBonusRule::MostTotalVegetables` (E135 Pickler):
-/// 3 points to every player tied for most total vegetables among players
-/// who have the card. Returns a vector of bonus points, one per player in
-/// the same order as `players`. Players without the card are excluded from
-/// the comparison entirely (their vegetable count cannot deny a holder the
-/// bonus, and they never receive it).
-pub fn compute_cross_player_end_game_bonuses(
-    players: &[Player],
-    definitions: &[CardDefinition],
-) -> Vec<i32> {
-    let mut bonuses = vec![0; players.len()];
-
-    // Determine which players have MostTotalVegetables in their played cards.
-    let has_card: Vec<bool> = players
-        .iter()
-        .map(|p| {
-            p.played_cards.iter().any(|card_id| {
-                definitions.iter().any(|def| {
-                    &def.id == card_id
-                        && def.effects.iter().any(|eff| {
-                            matches!(eff, CardEffect::EndGameBonus { rule } if *rule == ScoreBonusRule::MostTotalVegetables)
-                        })
-                })
-            })
-        })
-        .collect();
-
-    // If no player has the card, return all zeros.
-    if !has_card.iter().any(|&x| x) {
-        return bonuses;
-    }
-
-    // Compute total vegetables for each player (field vegetables + supply vegetables).
-    let veg_counts: Vec<u32> = players
-        .iter()
-        .map(|p| {
-            p.total_crop(Crop::Vegetable)
-                .saturating_add(p.supply.vegetable)
-        })
-        .collect();
-
-    // Find the maximum vegetable count only among players who have the card.
-    let max_veg = veg_counts
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| has_card[*i])
-        .map(|(_, &count)| count)
-        .max()
-        .unwrap_or(0);
-
-    // Award 3 points to all players with the card who are tied for maximum.
-    for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
-        if has && count == max_veg {
-            bonuses[i] = 3;
-        }
-    }
-
-    bonuses
 }
 
 #[cfg(test)]
@@ -5745,8 +5940,9 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            insert_cards(players, &v05_v10_turn_flow_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 20] = [
+        let count_independent: [Vec<CardDefinition>; 22] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5762,6 +5958,7 @@ mod p1_2_repro_tests {
             verified_band_c_cards(),
             verified_band_d_cards(),
             verified_band_e_cards(),
+            verified_v01_v02_v03_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
             // (B017/B047/B051/B060/B063) — mirrors build_default_registry's
             // independent_cards collection (not in the verified 2p preset).
@@ -5780,6 +5977,8 @@ mod p1_2_repro_tests {
             verified_band_c_counter_cards(),
             verified_band_d_counter_cards(),
             verified_band_e_counter_cards(),
+            // B6 (V12 + V06): cross-player targeting, aggregation, and extended scoring cards.
+            verified_player_scoring_cards(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {
