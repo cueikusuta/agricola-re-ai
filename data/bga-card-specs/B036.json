@@ -44,17 +44,16 @@
       "notes": "Variable cost: 1 clay + 1 food per family member at time of play"
     }
   ],
-  "post_play": { "destination": "left_neighbor_hand", "notes": "Minor improvement passes to left neighbor" },
+  "post_play": { "destination": "played_area", "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)." },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: cost is not fixed but scales with family size (1 clay + 1 food per person) - needs special cost handling",
-      "effects[0].steps[0].operation: dynamic cost calculation at play time needs formalization"
+      "bga ledger inconsistency: data/bga-card-base-ledger.csv records cost=none, but the card text and the wiki require 1 clay + 1 food per family member; play.cost stays null and play.cost_expr holds the real cost until the ledger row is corrected"
     ],
     "test_case_ids": ["B036-cost-2p", "B036-cost-4p"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost: variable (1 clay + 1 food per family member). 4 printed points. Effect: cost scales with family size at play time. Dynamic cost needs formalization."
+    "notes": "Cost: variable (1 clay + 1 food per family member). 4 printed points. Effect: cost scales with family size at play time. Dynamic cost needs formalization. post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

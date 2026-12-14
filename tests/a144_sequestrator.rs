@@ -222,7 +222,6 @@ fn fence_cell(game: &mut Game, cell: usize) {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![cell]],
-            clay_segments: 0,
         },
     })
     .expect("fencing action must succeed");
@@ -403,7 +402,6 @@ fn a144_another_players_achievement_pays_that_player() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![8]],
-            clay_segments: 0,
         },
     })
     .expect("seat 1's crossing fence must succeed");

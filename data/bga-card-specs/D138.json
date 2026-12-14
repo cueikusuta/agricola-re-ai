@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.41); confirms optional ('you can') replacement on 1-animal accumulation spaces and interaction with Animal Dealer A147"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=75103",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA fixed bug #75103 confirming Pet Lover presents an optional choice to the owner"
+      },
+      {
+        "url": "https://sv.boardgamearena.com/bug?id=62234",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report #62234 documenting Pet Lover + Animal Dealer interaction"
       }
     ]
   },
@@ -46,33 +58,44 @@
   },
   "effects": [
     {
-      "trigger": "on_action_use",
+      "trigger": "before_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_name",
+          "predicate": "worker_space_used",
           "params": {
-            "name": "animal_accumulation"
+            "spaces": [
+              "sheep_market",
+              "pig_market",
+              "cattle_market"
+            ]
           }
         },
         {
-          "predicate": "accumulation_space_has_exactly_one",
+          "predicate": "accumulation_exactly",
           "params": {
-            "animal_type": [
-              "sheep",
-              "boar",
-              "cattle"
-            ]
+            "n": 1
           }
         }
       ],
       "steps": [
         {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "replace_action",
+            "from_action": "take_accumulated_animal",
+            "leave_animal_on_space": true,
+            "notes": "スペース上の家畜1頭を取らずにそのまま残す"
+          }
+        },
+        {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "same_animal_as_space",
+            "good": "same_good_as_taken",
             "amount": 1,
-            "note": "Gain 1 animal of the same type that was on the accumulation space, from supply"
+            "source": "supply",
+            "notes": "共通ストックから同種の家畜1頭を得る"
           }
         },
         {
@@ -92,13 +115,13 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "When using an accumulation space with exactly 1 sheep/boar/cattle: leave the animal, gain 1 of that animal from supply, plus 3 food and 1 grain."
+      "decision_owner": "owner",
+      "notes": "When using an animal accumulation space (sheep_market, pig_market, cattle_market) with exactly 1 animal, owner may leave that animal on the space and instead gain 1 animal of the same type from general supply plus 3 food and 1 grain."
     }
   ],
   "post_play": {
@@ -107,17 +130,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 家畜累積スペースに家畜がちょうど1頭ある条件での「スペース上の家畜を残したままストックから同種1頭＋食料3＋小麦1獲得」置換処理が語彙・エンジンに未定義"
+      "effects (V03/V05 vocabulary/engine blocker): optional replacement of an accumulation-space take that leaves the 1 animal on the space (replace_action, V05) while granting 1 matching animal from general supply (same_good_as_taken, V03) + 3 food + 1 grain is not yet in core vocabulary/engine."
     ],
     "test_case_ids": [
       "D138-sheep-1-gain",
       "D138-boar-1-gain",
       "D138-cattle-1-gain",
+      "D138-optional-decline",
       "D138-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 家畜がちょうど1頭置かれた任意の家畜累積スペース使用時、スペース上の家畜を取らずに残し、一般ストックから同種の家畜1頭と食料3・小麦1を得る。残課題は語彙・基盤不足のみ。"
+    "notes": "ルール解釈確定（Compendium v4.1 p.41 / BGA wiki ?p=2783 / BGA #75103）: 家畜がちょうど1頭置かれた家畜累積スペース（羊市場・猪市場・牛市場）使用時、任意でスペース上の家畜を残したまま一般ストックから同種1頭＋食料3＋小麦1を得られる（Animal Dealer A147 との併用可）。残課題は累積取得の置換（V05 replace_action）および動的家畜参照（V03 same_good_as_taken）の語彙・エンジン不足のみ。"
   }
 }

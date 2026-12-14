@@ -20,20 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2959",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-04",
+        "checked_on": "2026-12-13",
         "note": "Unofficial Compendium v4.1 C130 entry; effect semantics confirmed"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=171530",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #171530 (dev alexwjb): confirms chaining Hollow -> place 2 reed on Grove -> extra person on Grove -> place 2 reed on Hollow -> extra person on Forest"
       }
     ]
   },
@@ -43,80 +49,25 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "passive",
-      "conditions": [
-        {
-          "predicate": "action_space_used",
-          "params": {
-            "space": "small_forest"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "clay",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
-      "snapshot": "live_state",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Each time Small Forest accumulation space is used, gain 1 clay from supply"
-    },
-    {
-      "trigger": "passive",
-      "conditions": [
-        {
-          "predicate": "action_space_used",
-          "params": {
-            "space": "hollow"
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
-      "snapshot": "live_state",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "Each time Hollow accumulation space is used, gain 1 wood from supply"
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: placing 2 reed from general supply onto the other space of Grove/Hollow pair and immediately placing another person lacks inter-space placement operation vocabulary (rule semantics confirmed in docs/rule-decisions.md)"
+      "effects (語彙不足 V03+V05): 自分の「小さな森（Grove）」または「窪地（Hollow）」使用時に、任意で一般ストックからもう一方の累積スペースへ葦2を置き、即座に未配置の人物1人を配置する効果（連鎖可・BGA #171530 確認済み）。旧仕様JSONにあった誤った資源獲得ダミー（clay 1 / wood 1）を撤去し `effects: null` とした。`add_good_to_accumulation` + `other_of_pair`（V03）および連鎖可能な即時追加配置 `place_unplaced_person`（V05）がコア語彙未登録のため未解決",
+      "effects.precondition (エッジケース未確認): 未配置の人物が0人の状態で「もう一方のスペースへ葦2だけ置く」選択が BGA で許可されるか（通常原則どおり未配置人物1人以上を前提とするか）要BGA実機確認"
     ],
     "test_case_ids": [
       "C130-normal",
-      "C130-small-forest",
-      "C130-hollow"
+      "C130-grove-to-hollow",
+      "C130-hollow-to-grove-chain",
+      "C130-edge"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "Lane-C Batch C2-1 source audit",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: own use of Grove or Hollow may place 2 reed from general supply onto the other space to immediately place another person (chainable). Kept needs_resolution due to missing inter-space placement vocabulary."
+    "notes": "Removed erroneous placeholder effects (gain 1 clay / gain 1 wood) and set effects: null per vocabulary rule 5. Confirmed via Compendium v4.1 & BGA #171530: own use of Grove or Hollow may place 2 reed from general supply onto the other space to immediately place another person (chainable). Kept needs_resolution for V03/V05 vocabulary blockers and 0-unplaced-person edge case."
   }
 }

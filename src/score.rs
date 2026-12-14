@@ -1,5 +1,4 @@
 //! Scoring table from the 2016 Revised Edition appendix, part 10.
-use crate::cards::CardSet;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -75,11 +74,19 @@ pub fn score(p: &Player) -> Score {
         "cattle".into(),
         at_least(p.animal_count(Animal::Cattle), &[1, 2, 4, 6]),
     );
+    // B038 建設予定地 (Future Building Site): while the card is in play and
+    // every other farm space is used, the unused spaces adjacent to the house
+    // count as used (they do not count against the unused-space penalty).
     c.insert(
         "unused".into(),
         -(p.farm
             .iter()
-            .filter(|x| matches!(x.tile, Tile::Empty) && !x.stable)
+            .enumerate()
+            .filter(|(i, x)| {
+                matches!(x.tile, Tile::Empty)
+                    && !x.stable
+                    && !crate::cards::future_site_score_exempt(p, *i)
+            })
             .count() as i32),
     );
     c.insert(
@@ -141,7 +148,7 @@ pub fn standings(players: &[Player]) -> Standings {
 
 /// Full public score when a declared implemented card set is in use.
 /// The ordinary cardless score remains byte-for-byte compatible with M1-M4.
-pub fn score_with_cards(player: &Player, cards: &CardSet) -> Score {
+pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score {
     let mut result = score(player);
     let extra = crate::cards::end_game_bonus(cards, player);
     result.categories.insert("card_bonus".to_owned(), extra);
@@ -149,18 +156,16 @@ pub fn score_with_cards(player: &Player, cards: &CardSet) -> Score {
     result
 }
 
-pub fn standings_with_cards(players: &[Player], cards: &CardSet) -> Standings {
-    // First compute base scores with single-player card bonuses.
+pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
+    // First compute base scores for all players
     let mut scores = players
         .iter()
         .map(|p| score_with_cards(p, cards))
         .collect::<Vec<_>>();
 
-    // Compute cross-player bonuses (most comparisons, thresholds, etc.).
-    let cross_bonuses = crate::cards::end_game_cross_player_bonus(&cards.definitions, players);
-
-    // Apply cross-player bonuses to each player's score.
-    // Only insert "cross_player_card_bonus" category when non-zero for replay/save compatibility.
+    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
+    let cross_bonuses =
+        crate::cards::compute_cross_player_end_game_bonuses(players, &cards.definitions);
     for (i, bonus) in cross_bonuses.into_iter().enumerate() {
         if bonus != 0 {
             scores[i]

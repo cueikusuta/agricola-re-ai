@@ -34,8 +34,6 @@ fn two_cell_pasture_action() -> (Game, Action) {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2]],
-
-            clay_segments: 0,
         },
     };
     (game, action)
@@ -82,8 +80,6 @@ fn illegal_details_are_rejected_without_changing_state() {
         detail: Detail::Fence {
             // Cell 0 is a starting room and cannot be fenced.
             pastures: vec![vec![0, 1]],
-
-            clay_segments: 0,
         },
     };
     assert!(game.validate_action(&bad).is_err());
@@ -127,8 +123,6 @@ fn human_and_ai_paths_agree_on_the_shared_validator() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![3, 4, 5]],
-
-            clay_segments: 0,
         },
     };
     assert!(game.validate_action(&illegal).is_err());
@@ -394,10 +388,12 @@ fn sow_detail_can_choose_a_layout_the_default_policy_never_picks() {
         Plant {
             cell: 1,
             crop: Crop::Vegetable,
+            extra: false,
         },
         Plant {
             cell: 2,
             crop: Crop::Grain,
+            extra: false,
         },
     ];
     assert_ne!(default_plantings, &chosen);
@@ -448,16 +444,19 @@ fn sow_detail_rejects_a_duplicate_or_non_field_cell() {
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             },
             Plant {
                 cell: 1,
                 crop: Crop::Grain,
+                extra: false,
             },
         ],
         // A room is not a field.
         vec![Plant {
             cell: 0,
             crop: Crop::Grain,
+            extra: false,
         }],
     ] {
         let action = Action {
@@ -508,6 +507,7 @@ fn animal_detail_can_place_stock_where_the_default_policy_never_does() {
         pet: false,
         cook: 0,
         discard: 0,
+        to_cards: vec![],
     };
     assert_ne!(default_plan, chosen);
     let action = Action {
@@ -554,6 +554,7 @@ fn animal_detail_rejects_a_plan_that_exceeds_capacity() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     };
     assert!(game.validate_action(&action).is_err());
