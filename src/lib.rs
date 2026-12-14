@@ -25,6 +25,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod pending;
 pub mod policy;
+pub mod puct_teacher_labels;
 pub mod registry;
 pub mod score;
 pub mod validation;
