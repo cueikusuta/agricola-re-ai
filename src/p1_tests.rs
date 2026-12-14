@@ -1140,6 +1140,11 @@ fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
     game.public.players[0].supply.grain = 2;
     game.public.players[0].improvements = vec![crate::model::Improvement::StoneOven];
     game.public.round = 4;
+    // Round cards enter the board only through `start_round`, so a test that
+    // jumps the clock has to reveal the space it wants to use.
+    game.public
+        .revealed
+        .push(crate::model::RoundCard::GrainUtilization);
 
     // GrainUtilization is the bake/sow space: an empty `plantings` list with
     // `bake: 1` is a pure Bake Bread action (no sow, so no after-sow trigger).

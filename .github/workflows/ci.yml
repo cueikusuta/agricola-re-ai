@@ -176,11 +176,27 @@ jobs:
       # All remaining src/bin/*.rs targets are verified by clippy --all-targets.
       - name: Run full Rust test suite (nextest ci-test)
         if: ${{ needs.changes.outputs.rust == 'true' }}
-        run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/nextest"
+          cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval 2>&1 | tee "$RUNNER_TEMP/nextest/nextest.log"
         env:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
           CARGO_INCREMENTAL: "0"
+      - name: Surface nextest failures as an annotation
+        if: failure() && needs.changes.outputs.rust == 'true'
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/nextest/nextest.log"
+          {
+            echo "summary:"
+            grep -E "Summary .*[0-9]+ test" "$log" | tail -3
+            echo "failures:"
+            grep -E "^ *FAIL|panicked at|assertion" "$log" | head -60
+          } > "$RUNNER_TEMP/nextest/summary.txt" 2>&1 || true
+          python3 -c "import pathlib,sys; t=pathlib.Path(sys.argv[1]).read_text(errors='replace')[-12000:]; print('::error title=nextest failures::' + t.replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'))" "$RUNNER_TEMP/nextest/summary.txt"
       # When only data/bga-card-specs/** changed (no Rust code touched), run only
       # the integration tests that read data/bga-card-specs/*.json directly.
       - name: Run data-spec Rust integration tests
