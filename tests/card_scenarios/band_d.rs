@@ -196,15 +196,19 @@ fn d038_milking_stool_requires_two_occupations_and_scores_cattle() {
 fn d038_milking_stool_harvest_cattle_thresholds_in_real_engine() {
     for (cattle, expected_bonus_food) in [(0u32, 0u32), (1, 1), (3, 2), (5, 3)] {
         let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
-        s.game.public.round = 4;
-        s.place_played_card(0, "D038")
+        s.set_round(4)
+            .place_played_card(0, "D038")
             .set_good(0, Good::Food, 10)
             .set_good(1, Good::Food, 10);
         if cattle > 0 {
             s.add_pasture(0, 1, vec![5, 6, 7], Some(Animal::Cattle), cattle);
         }
-        s.finish_round_with_feeding(vec![]);
-        // 10 starting food - 4 feeding (2 family members) + D038 field-phase bonus.
+        // Place P0 on non-food spaces so only D038 affects P0's food during round 4.
+        s.must_apply(Space::Forest, Detail::None); // P0
+        s.must_apply(Space::ClayPit, Detail::None); // P1
+        s.must_apply(Space::ReedBank, Detail::None); // P0
+        s.must_apply(Space::DayLaborer, Detail::None); // P1 -> triggers round 4 harvest
+                                                       // 10 starting food - 4 feeding (2 family members) + D038 field-phase bonus.
         assert_eq!(
             s.good(0, Good::Food),
             6 + expected_bonus_food,
