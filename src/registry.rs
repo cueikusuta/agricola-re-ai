@@ -644,6 +644,7 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::OnPlayGainBySpace { .. } => EventKind::CardPlayed,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1065,6 +1066,11 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        crate::cards::CardEffect::OnPlayGainBySpace {
+                            on_space_amount,
+                            other_amount,
+                            ..
+                        } => (*on_space_amount).max(*other_amount),
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }

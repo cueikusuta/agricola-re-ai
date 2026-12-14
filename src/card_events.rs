@@ -38,7 +38,8 @@ pub use dispatch::{
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_work_step, dispatch_harvest_field,
     dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
-    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
+    dispatch_play_with_accumulations_and_space, dispatch_round_end,
+    dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations,
@@ -315,6 +316,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
     }
 }
 
