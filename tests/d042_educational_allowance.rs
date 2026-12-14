@@ -225,7 +225,7 @@ fn d042_requires_two_improvements_and_one_food() {
     assert!(!can_play(&set, &card, &player, 1, 0));
 
     // 1 minor + 1 major improvement -> satisfied with 1 food.
-    player.improvements.insert(Improvement::Fireplace2);
+    player.improvements.push(Improvement::Fireplace2);
     assert!(can_play(&set, &card, &player, 1, 0));
 
     // 0 food -> rejected even with 2 improvements.
