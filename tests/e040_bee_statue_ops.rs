@@ -1,5 +1,6 @@
 //! Integration tests for E040 蜂の彫像 (Bee Statue) card-stack ops (Kanban `t_9af2c1b5`).
 
+use agricola_re_ai::cards::{CardDefinition, CardKind, PostPlayDestination};
 use agricola_re_ai::e040_bee_statue_ops::{
     on_after_worker_space_e040, on_play_e040, peek_e040_top, remaining_e040_tokens,
 };
@@ -80,6 +81,15 @@ fn e040_isolates_players_and_validates_bounds() {
 #[test]
 fn e040_preserves_state_hash_and_updates_integrity_hash() {
     let mut game = new_test_game();
+    game.card_set.definitions.push(CardDefinition {
+        id: "E040".to_string(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    });
     game.public.players[0].played_cards.push("E040".to_string());
     let v5_before = game.state_hash();
     let int_before = game.integrity_hash();
