@@ -158,6 +158,7 @@ pub mod game_clock_ops;
 pub mod gumbel_sequential_halving;
 pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
+pub mod improvement_acquisition_rules;
 pub mod infoset_card_tracker;
 pub mod interrupt_decision_queue;
 pub mod legal_detail_api;
