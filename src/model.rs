@@ -474,6 +474,12 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Rich payload captured from this player's most recent resolved Sow action
+    /// (Issue #757 `before_sow` / `after_sow` foundation). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when `None` so `LOG_VERSION=5`
+    /// `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sow_payload: Option<crate::sow_hooks::SowPayload>,
     /// Foundation state for Issue #772 special card mechanisms
     /// (A165/B103/B155/D117/E082). Excluded from `PlayerHashMaterialV5` and
     /// skipped when empty so `LOG_VERSION=5` `state_hash`, saves, and MCTS
@@ -498,6 +504,23 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Persistent action prohibitions (e.g. A010 Wooden Shed: forbid renovation). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_prohibitions: Vec<crate::persistent_effects::ActionProhibition>,
+    /// Conditional housing capacity modifiers (e.g. C010 Bunk Beds: +1 capacity at 4 rooms).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditional_housing_rules: Vec<crate::persistent_effects::ConditionalHousingRule>,
+    /// Temporary housing capacity rules with round-end expiry (e.g. A127 Lodger through round 9).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub temporary_housing_rules: Vec<crate::persistent_effects::TemporaryHousingRule>,
+    /// Persistent cost waivers by construction scope (e.g. C014 Straw-Thatched Roof: waive reed
+    /// for room building and renovation). Excluded from `PlayerHashMaterialV5` and skipped when
+    /// empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost_waivers: Vec<crate::persistent_effects::CostWaiverRule>,
     /// Per-card, per-round usage ledger for optional-payment future-round
     /// delivery windows (Issue #806, e.g. C064 once-per-round payment).
     /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
@@ -530,7 +553,6 @@ pub struct Player {
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
 }
-
 /// What a card places on a future round space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -659,10 +681,15 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            last_sow_payload: None,
             special_ops: crate::card_special_ops::CardSpecialOpsState::default(),
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            action_prohibitions: Vec::new(),
+            conditional_housing_rules: Vec::new(),
+            temporary_housing_rules: Vec::new(),
+            cost_waivers: Vec::new(),
             future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
             ),
             action_timing_rules: Vec::new(),
