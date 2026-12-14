@@ -267,6 +267,21 @@ impl WorkPhaseTurnScheduler {
 
     /// Selects the next seat that should place a worker given `remaining_workers[seat]`,
     /// guaranteed to terminate without deadlock even when every seat has deferred skips.
+    ///
+    /// Placement phases, in order:
+    ///  1. Preemptive placements (`PreemptiveFirst`, e.g. C125).
+    ///  2. Consecutive in-turn continuation (`ConsecutiveInTurn`).
+    ///  3. Normal clockwise pass honoring deferred skips (`DeferredSkip`), with a
+    ///     deadlock-prevention fallback.
+    ///  4. Post-all-placement placements (`PostAllPlacement`, e.g. E125): once every
+    ///     seat has placed all its normal workers (`total_remaining == 0`), each
+    ///     seat registered in `post_all_queue` gets one extra placement turn.
+    ///
+    /// `remaining_workers[seat]` counts that seat's *normal* workers for the round.
+    /// Post-all placements returned in phase 4 are extra placements beyond this
+    /// count — the seat's `remaining_workers` is already `0` at that point — so the
+    /// caller must not decrement `remaining_workers[seat]` for a post-all placement
+    /// (it would underflow).
     pub fn next_actor(&mut self, remaining_workers: &[usize]) -> Option<usize> {
         // 1. Preemptive placements first (e.g. C125)
         while let Some(seat) = self.preemptive_queue.first().copied() {
@@ -288,6 +303,12 @@ impl WorkPhaseTurnScheduler {
         // 3. Normal clockwise pass honoring deferred skips (at most one full pass with skips)
         let total_remaining: usize = remaining_workers.iter().sum();
         if total_remaining == 0 {
+            // 4. Post-all-placement queue (e.g. E125): after the normal round ends,
+            //    each registered seat gets one extra placement turn.
+            if let Some(seat) = self.post_all_queue.first().copied() {
+                self.post_all_queue.remove(0);
+                return Some(seat);
+            }
             return None;
         }
 
@@ -306,20 +327,12 @@ impl WorkPhaseTurnScheduler {
             return Some(seat);
         }
 
-        // 4. Deadlock fallback: if every remaining seat consumed a skip in the pass above,
+        // 5. Deadlock fallback: if every remaining seat consumed a skip in the pass above,
         //    force-select the next seat with remaining workers.
         for offset in 0..self.player_count {
             let seat = (self.cursor_seat + offset) % self.player_count;
             if remaining_workers.get(seat).copied().unwrap_or(0) > 0 {
                 self.cursor_seat = (seat + 1) % self.player_count;
-                return Some(seat);
-            }
-        }
-
-        // 5. Post-all-placement queue (e.g. E125)
-        while let Some(seat) = self.post_all_queue.first().copied() {
-            self.post_all_queue.remove(0);
-            if remaining_workers.get(seat).copied().unwrap_or(0) > 0 {
                 return Some(seat);
             }
         }
@@ -407,5 +420,45 @@ mod tests {
         let json = serde_json::to_string(&sched).expect("serialize scheduler");
         let parsed: WorkPhaseTurnScheduler = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(parsed, sched);
+    }
+
+    #[test]
+    fn turn_scheduler_post_all_placement_runs_after_normal_round_ends() {
+        // E125-style: seat 2 registers a post-all-placement exception and receives
+        // one extra turn only after every seat has placed all its normal workers.
+        let mut sched = WorkPhaseTurnScheduler::new(3, 0).expect("valid 3p scheduler");
+        sched.register_exception(2, TurnOrderException::PostAllPlacement);
+
+        let mut remaining = vec![2usize, 2, 2];
+        let mut order = Vec::new();
+        while let Some(seat) = sched.next_actor(&remaining) {
+            // Post-all placements are extra turns beyond remaining_workers;
+            // do not decrement when the seat has no normal workers left.
+            if remaining[seat] > 0 {
+                remaining[seat] -= 1;
+            }
+            order.push(seat);
+        }
+
+        // Normal round runs in start-player order 0,1,2,0,1,2, then the post-all
+        // extra placement for seat 2 comes last — never interleaved mid-round.
+        assert_eq!(order, vec![0, 1, 2, 0, 1, 2, 2]);
+        assert_eq!(remaining, vec![0, 0, 0]);
+
+        // A second post-all registration for the same seat yields a second extra turn.
+        let mut sched2 = WorkPhaseTurnScheduler::new(2, 0).expect("valid 2p scheduler");
+        sched2.register_exception(1, TurnOrderException::PostAllPlacement);
+        sched2.register_exception(1, TurnOrderException::PostAllPlacement);
+
+        let mut remaining2 = vec![1usize, 1];
+        let mut order2 = Vec::new();
+        while let Some(seat) = sched2.next_actor(&remaining2) {
+            if remaining2[seat] > 0 {
+                remaining2[seat] -= 1;
+            }
+            order2.push(seat);
+        }
+        assert_eq!(order2, vec![0, 1, 1, 1]);
+        assert_eq!(remaining2, vec![0, 0]);
     }
 }
