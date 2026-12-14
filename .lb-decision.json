@@ -1,0 +1,10 @@
+{
+  "kind": "structural_conflict",
+  "cause": "Merging origin/main into atelier/pr-1258 (PR #1258, feat(engine): add V11_FARM_GEOMETRY_OPS shared foundation module) produced conflicts requiring changes to protected paths under tests/. origin/main commit d9ce9958 (#1265) added its own V11 farm-geometry foundation, so src/farm_geometry.rs (new file on both branches), tests/test_card_impl_diff.py, and tests/v11_farm_geometry_foundation.rs (new test file on both branches) are all add/add or content conflicts. Only 3 files conflicted (under the 15-core-file threshold), but 2 of the 3 are in the protected tests/ path, which rule 3 forbids modifying. Never close the PR.",
+  "conflicted_files": [
+    "src/farm_geometry.rs",
+    "tests/test_card_impl_diff.py",
+    "tests/v11_farm_geometry_foundation.rs"
+  ],
+  "requested_action": "fresh_branch"
+}
