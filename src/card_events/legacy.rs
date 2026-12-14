@@ -70,6 +70,20 @@ pub fn apply_on_play_effects_legacy(
                     .ok_or("resource overflow")?;
                 player.supply.set(*good, next);
             }
+            CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+                let amount = crate::cards::resolve_threshold_tier(
+                    crate::cards::empty_field_count(player),
+                    tiers,
+                );
+                if amount > 0 {
+                    let next = player
+                        .supply
+                        .get(*good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    player.supply.set(*good, next);
+                }
+            }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let count = crate::cards::improvement_count_in_front(set, player);
                 let bonus = count
