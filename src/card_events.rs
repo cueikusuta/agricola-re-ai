@@ -315,6 +315,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => TriggerPhase::Interrupt,
     }
 }
 
@@ -1260,6 +1261,7 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
     };
 
     if !ok {

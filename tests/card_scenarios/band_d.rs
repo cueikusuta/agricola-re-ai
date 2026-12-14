@@ -1,9 +1,12 @@
-//! Band D card scenario tests (3 cards: D005, D009, D109).
+//! Band D card scenario tests (4 cards: D005, D009, D070, D109).
 
 use super::harness::Scenario;
-use agricola_re_ai::cards::verified_exchange_cards;
-use agricola_re_ai::engine::{Detail, Plant};
-use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
+use agricola_re_ai::cards::{
+    verified_band_d_cards, verified_basic_card_set, verified_exchange_cards,
+};
+use agricola_re_ai::engine::{Action, Detail, Plant};
+use agricola_re_ai::harvest::{FeedingPlan, SimpleHarvestDetails};
+use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, RoundCard, Space, Tile};
 
 // ---------------------------------------------------------------------------
 // D005 畑の粘土 (Field Clay): cost 1 food; gain 1 clay per sown field; pass left.
@@ -146,4 +149,270 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
         s.must_apply(Space::Forest, Detail::None);
         assert_eq!(s.good(0, Good::Food), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// D070 わら肥料 (Straw Manure): prereq 2 fields; before harvest field phase
+// begins, optionally pay 1 grain from supply to place 1 vegetable on up to 2
+// fields with vegetables (at most 1 per field; 1 field or decline allowed).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn d070_play_requires_two_fields() {
+    let mut s_one = Scenario::with_extra_cards(2, verified_band_d_cards());
+    s_one.set_field(0, 2, None).give_hand_card(0, "D070");
+    assert!(
+        s_one.play_minor("D070").is_err(),
+        "D070 must require at least 2 fields"
+    );
+
+    let mut s_two = Scenario::with_extra_cards(2, verified_band_d_cards());
+    s_two
+        .set_field(0, 2, Some((Crop::Vegetable, 1)))
+        .set_field(0, 3, None)
+        .give_hand_card(0, "D070");
+    s_two
+        .play_minor("D070")
+        .expect("D070 must play with 2 fields");
+    assert!(s_two.player(0).played_cards.iter().any(|id| id == "D070"));
+}
+
+#[test]
+fn d070_two_vegetable_fields_places_one_on_each_before_harvest() {
+    let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+    s.set_round(4)
+        .place_played_card(0, "D070")
+        .set_good(0, Good::Food, 4)
+        .set_good(0, Good::Grain, 1)
+        .set_good(0, Good::Vegetable, 0)
+        .set_field(0, 2, Some((Crop::Vegetable, 1)))
+        .set_field(0, 3, Some((Crop::Vegetable, 2)));
+
+    let plans = vec![
+        FeedingPlan {
+            d070_fields: vec![2, 3],
+            ..Default::default()
+        },
+        FeedingPlan::default(),
+    ];
+    s.finish_round_with_feeding(plans);
+
+    assert_eq!(s.good(0, Good::Grain), 0);
+    assert_eq!(s.good(0, Good::Vegetable), 2);
+    assert_eq!(
+        s.player(0).farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        }
+    );
+    assert_eq!(
+        s.player(0).farm[3].tile,
+        Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        }
+    );
+}
+
+#[test]
+fn d070_one_field_and_decline_allowed() {
+    // Choose 1 vegetable field: pays 1 grain, places 1 vegetable on cell 2 only.
+    {
+        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        s.set_round(4)
+            .place_played_card(0, "D070")
+            .set_good(0, Good::Food, 4)
+            .set_good(0, Good::Grain, 1)
+            .set_good(0, Good::Vegetable, 0)
+            .set_field(0, 2, Some((Crop::Vegetable, 1)))
+            .set_field(0, 3, Some((Crop::Vegetable, 1)));
+
+        let plans = vec![
+            FeedingPlan {
+                d070_fields: vec![2],
+                ..Default::default()
+            },
+            FeedingPlan::default(),
+        ];
+        s.finish_round_with_feeding(plans);
+
+        assert_eq!(s.good(0, Good::Grain), 0);
+        assert_eq!(s.good(0, Good::Vegetable), 2);
+        assert_eq!(
+            s.player(0).farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1,
+            }
+        );
+        assert_eq!(
+            s.player(0).farm[3].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0,
+            }
+        );
+    }
+
+    // Decline: empty d070_fields pays 0 grain and harvests normally.
+    {
+        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        s.set_round(4)
+            .place_played_card(0, "D070")
+            .set_good(0, Good::Food, 4)
+            .set_good(0, Good::Grain, 1)
+            .set_good(0, Good::Vegetable, 0)
+            .set_field(0, 2, Some((Crop::Vegetable, 1)))
+            .set_field(0, 3, Some((Crop::Vegetable, 1)));
+
+        s.finish_round_with_feeding(vec![FeedingPlan::default(), FeedingPlan::default()]);
+
+        assert_eq!(s.good(0, Good::Grain), 1);
+        assert_eq!(s.good(0, Good::Vegetable), 2);
+        assert_eq!(
+            s.player(0).farm[2].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0,
+            }
+        );
+        assert_eq!(
+            s.player(0).farm[3].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0,
+            }
+        );
+    }
+}
+
+#[test]
+fn d070_invalid_targets_and_insufficient_grain_rejected() {
+    // Plan validation rejects duplicate cells, >2 cells, and out-of-bounds cells.
+    assert!(FeedingPlan {
+        d070_fields: vec![2, 2],
+        ..Default::default()
+    }
+    .validate()
+    .is_err());
+    assert!(FeedingPlan {
+        d070_fields: vec![2, 3, 4],
+        ..Default::default()
+    }
+    .validate()
+    .is_err());
+    assert!(FeedingPlan {
+        d070_fields: vec![99],
+        ..Default::default()
+    }
+    .validate()
+    .is_err());
+
+    // Insufficient grain in supply is rejected.
+    {
+        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        s.set_round(4)
+            .place_played_card(0, "D070")
+            .set_good(0, Good::Food, 4)
+            .set_good(0, Good::Grain, 0)
+            .set_field(0, 2, Some((Crop::Vegetable, 1)))
+            .set_field(0, 3, None);
+        s.game.public.workers_placed = s.game.public.work_quota - 1;
+        let err = s.apply_with_feeding(
+            Space::DayLaborer,
+            Detail::None,
+            vec![
+                FeedingPlan {
+                    d070_fields: vec![2],
+                    ..Default::default()
+                },
+                FeedingPlan::default(),
+            ],
+        );
+        assert!(err.is_err(), "D070 without grain must fail");
+    }
+
+    // Targeting a grain field or empty field is rejected.
+    {
+        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        s.set_round(4)
+            .place_played_card(0, "D070")
+            .set_good(0, Good::Food, 4)
+            .set_good(0, Good::Grain, 1)
+            .set_field(0, 2, Some((Crop::Grain, 2)))
+            .set_field(0, 3, None);
+        s.game.public.workers_placed = s.game.public.work_quota - 1;
+        let err = s.apply_with_feeding(
+            Space::DayLaborer,
+            Detail::None,
+            vec![
+                FeedingPlan {
+                    d070_fields: vec![2],
+                    ..Default::default()
+                },
+                FeedingPlan::default(),
+            ],
+        );
+        assert!(err.is_err(), "D070 targeting grain field must fail");
+    }
+}
+
+#[test]
+fn d070_verified_basic_card_set_and_replay_hash() {
+    let mut set = verified_basic_card_set(2).expect("verified basic card set");
+    let def = verified_band_d_cards()
+        .into_iter()
+        .find(|c| c.id == "D070")
+        .expect("D070 in verified_band_d_cards");
+    set.definitions.push(def);
+
+    let config = Config {
+        players: 2,
+        seed: 7070,
+        additional_action_space_enabled: false,
+    };
+    let hands = vec![vec!["D070".to_string()], vec![]];
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
+        .expect("game setup with D070 in seat 0 hand");
+    let baseline_hash = game.state_hash();
+    assert!(!baseline_hash.is_empty());
+
+    // Set up round 4 harvest state for seat 0 with 2 vegetable fields and 1 grain.
+    game.public.round = 4;
+    while game.public.revealed.len() < 4 {
+        let next = game.hidden_round_deck.remove(0);
+        game.public.revealed.push(next);
+    }
+    let p0 = &mut game.public.players[0];
+    p0.supply.set(Good::Clay, 0);
+    p0.supply.set(Good::Food, 4);
+    p0.supply.set(Good::Grain, 1);
+    p0.farm[2].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 1,
+    };
+    p0.farm[3].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 1,
+    };
+    game.public.players[1].supply.set(Good::Food, 4);
+
+    // Seat 0 plays D070 via MeetingPlace, then finishes round 4 with SimpleHarvestDetails.
+    game.apply_with_harvest_policy(
+        Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayCard {
+                card: "D070".to_string(),
+                pay_with: None,
+                choice: None,
+            },
+        },
+        &SimpleHarvestDetails,
+    )
+    .expect("seat 0 plays D070");
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "D070"));
 }

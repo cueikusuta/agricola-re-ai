@@ -590,6 +590,8 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        // D070 is executed plan-driven by `Game::harvest` before `harvest_fields`.
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => false,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

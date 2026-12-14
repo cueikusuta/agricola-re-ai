@@ -1500,6 +1500,20 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
+    /// optionally pay `cost_amount` of `cost_good` from supply to choose up
+    /// to `max_fields` fields currently planted with `crop` and place
+    /// `amount_per_field` of `crop` on each (at most 1 application per
+    /// field; fewer than `max_fields` or declining is allowed).
+    /// Executed plan-driven via `FeedingPlan::d070_fields` before
+    /// `harvest_fields`; the phase dispatcher scan stays dormant.
+    HarvestFieldOptionalAddCrop {
+        cost_good: Good,
+        cost_amount: u32,
+        crop: Crop,
+        amount_per_field: u32,
+        max_fields: u32,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2002,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
         }
     }
 }
@@ -2312,6 +2327,9 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// D070 わら肥料 (Straw Manure): at least `n` field tiles on the farm
+    /// (sown and unsown both count, matching `field_count`).
+    MinimumFields(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -2835,7 +2853,11 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
-                        | CardEffect::PlowField { amount, .. } => *amount,
+                        | CardEffect::PlowField { amount, .. }
+                        | CardEffect::HarvestFieldOptionalAddCrop {
+                            amount_per_field: amount,
+                            ..
+                        } => *amount,
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
@@ -3546,6 +3568,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                     .count()
                     >= usize::from(*min)
             }
+            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
         }
     })
 }

@@ -1396,6 +1396,22 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestFieldOptionalAddCrop {
+                                    crop,
+                                    amount_per_field,
+                                    max_fields,
+                                    ..
+                                } => {
+                                    let crop_good = match crop {
+                                        crate::model::Crop::Grain => Good::Grain,
+                                        crate::model::Crop::Vegetable => Good::Vegetable,
+                                    };
+                                    card_good_value(crop_good)
+                                        * i64::from(*amount_per_field)
+                                        * i64::from(*max_fields)
+                                        * horizon
+                                        / 4
+                                }
                             };
     }
     Some(value)

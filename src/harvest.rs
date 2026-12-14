@@ -89,6 +89,12 @@ pub struct FeedingPlan {
     /// None declines.
     #[serde(default)]
     pub d084_animal: Option<Animal>,
+    /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
+    /// optionally pay 1 grain from supply to choose up to 2 distinct fields
+    /// currently planted with vegetables and place 1 vegetable on each
+    /// (1 field or empty/decline is allowed).
+    #[serde(default)]
+    pub d070_fields: Vec<usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -104,6 +110,7 @@ impl Default for FeedingPlan {
             c063_brew: false,
             d062_grain: 0,
             d084_animal: None,
+            d070_fields: vec![],
         }
     }
 }
@@ -139,6 +146,15 @@ impl FeedingPlan {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
             }
+        }
+        if self.d070_fields.len() > 2 {
+            return Err("d070 straw manure can target at most 2 fields".into());
+        }
+        let distinct_d070: BTreeSet<usize> = self.d070_fields.iter().copied().collect();
+        if distinct_d070.len() != self.d070_fields.len()
+            || self.d070_fields.iter().any(|&idx| idx >= FARM_CELLS)
+        {
+            return Err("d070 straw manure must list distinct valid farm cells".into());
         }
         Ok(())
     }
@@ -321,6 +337,49 @@ impl Game {
                 }
                 let Some(cell_idx) = found_cell else { continue };
                 c063_field_cell[id] = Some(cell_idx);
+            }
+            // D070 わら肥料 (Straw Manure): before the harvest field phase
+            // begins, optionally pay 1 grain from supply to choose up to 2
+            // distinct fields with vegetables and place 1 vegetable on each.
+            for (id, plan) in feeding.iter().enumerate() {
+                if plan.d070_fields.is_empty() {
+                    continue;
+                }
+                let p = &mut self.public.players[id];
+                let owns_d070 = p.played_cards.iter().any(|c| c == "D070");
+                if !owns_d070 {
+                    return Err("d070 straw manure requires the printed card".into());
+                }
+                if p.supply.grain < 1 {
+                    return Err("d070 straw manure requires 1 grain in supply".into());
+                }
+                for &cell_idx in &plan.d070_fields {
+                    let cell = p
+                        .farm
+                        .get(cell_idx)
+                        .ok_or("d070 target cell out of bounds")?;
+                    if !matches!(
+                        cell.tile,
+                        Tile::Field {
+                            crop: Some(Crop::Vegetable),
+                            remaining,
+                        } if remaining > 0
+                    ) {
+                        return Err("d070 target must be a field with vegetables".into());
+                    }
+                }
+                p.supply.pay(Good::Grain, 1)?;
+                for &cell_idx in &plan.d070_fields {
+                    if let Tile::Field {
+                        crop: Some(Crop::Vegetable),
+                        remaining,
+                    } = &mut p.farm[cell_idx].tile
+                    {
+                        *remaining = remaining
+                            .checked_add(1)
+                            .ok_or("d070 vegetable stack overflow")?;
+                    }
+                }
             }
         }
         self.harvest_fields()?;
