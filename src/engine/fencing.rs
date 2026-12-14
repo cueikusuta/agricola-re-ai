@@ -170,14 +170,6 @@ pub(super) fn build_pastures(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
-) -> Result<()> {
-    build_pastures_with_plan(p, regions, occupancy, None)
-}
-
-pub(super) fn build_pastures_with_plan(
-    p: &mut Player,
-    regions: &[Vec<usize>],
-    occupancy: Option<&[PastureOccupancy]>,
     substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<()> {
     if regions.is_empty() {

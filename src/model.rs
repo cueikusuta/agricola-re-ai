@@ -823,88 +823,75 @@ impl Player {
         if pair_list.is_empty() {
             return plans;
         }
-        fn dfs(
-            player: &Player,
+        struct EnumerateDfsCtx<'a> {
+            player: &'a Player,
             scope: CostSubstitutionScope,
-            base_costs: &BTreeMap<Good, u32>,
-            pairs: &[(Good, Good)],
-            idx: usize,
-            base_rem: &mut BTreeMap<Good, u32>,
-            current: &mut Vec<CostSubstitutionEntry>,
-            out: &mut Vec<CostSubstitutionPlan>,
-        ) {
-            if idx == pairs.len() {
-                if !current.is_empty() {
-                    let candidate = CostSubstitutionPlan::new(current.clone());
-                    if player
-                        .resolve_cost_with_substitution_plan(scope, base_costs, Some(&candidate))
+            base_costs: &'a BTreeMap<Good, u32>,
+            pairs: &'a [(Good, Good)],
+            base_rem: BTreeMap<Good, u32>,
+            current: Vec<CostSubstitutionEntry>,
+            out: Vec<CostSubstitutionPlan>,
+        }
+        fn dfs(ctx: &mut EnumerateDfsCtx<'_>, idx: usize) {
+            if idx == ctx.pairs.len() {
+                if !ctx.current.is_empty() {
+                    let candidate = CostSubstitutionPlan::new(ctx.current.clone());
+                    if ctx
+                        .player
+                        .resolve_cost_with_substitution_plan(
+                            ctx.scope,
+                            ctx.base_costs,
+                            Some(&candidate),
+                        )
                         .is_ok()
                     {
-                        out.push(candidate);
+                        ctx.out.push(candidate);
                     }
                 }
                 return;
             }
             // Branch 0: do not use pair `idx`.
-            dfs(
-                player,
-                scope,
-                base_costs,
-                pairs,
-                idx + 1,
-                base_rem,
-                current,
-                out,
-            );
-            let (from, to) = pairs[idx];
-            let rem_from = base_rem.get(&from).copied().unwrap_or(0);
-            let cap_sum: u32 = player
+            dfs(ctx, idx + 1);
+            let (from, to) = ctx.pairs[idx];
+            let rem_from = ctx.base_rem.get(&from).copied().unwrap_or(0);
+            let cap_sum: u32 = ctx
+                .player
                 .cost_substitutions
                 .iter()
-                .filter(|r| r.scope == scope && r.material_from == from && r.material_to == to)
+                .filter(|r| r.scope == ctx.scope && r.material_from == from && r.material_to == to)
                 .fold(0u32, |acc, r| match r.max_per_action {
                     None => u32::MAX,
                     Some(c) => acc.saturating_add(c),
                 });
-            let max_amt = rem_from.min(cap_sum).min(player.supply.get(to));
+            let max_amt = rem_from.min(cap_sum).min(ctx.player.supply.get(to));
             for amt in 1..=max_amt {
-                base_rem.insert(from, rem_from - amt);
-                current.push(CostSubstitutionEntry {
+                ctx.base_rem.insert(from, rem_from - amt);
+                ctx.current.push(CostSubstitutionEntry {
                     material_from: from,
                     material_to: to,
                     amount: amt,
                 });
-                dfs(
-                    player,
-                    scope,
-                    base_costs,
-                    pairs,
-                    idx + 1,
-                    base_rem,
-                    current,
-                    out,
-                );
-                current.pop();
-                base_rem.insert(from, rem_from);
+                dfs(ctx, idx + 1);
+                ctx.current.pop();
+                ctx.base_rem.insert(from, rem_from);
             }
         }
-        let mut base_rem: BTreeMap<Good, u32> = base_costs
+        let base_rem: BTreeMap<Good, u32> = base_costs
             .iter()
             .filter(|(_, &v)| v > 0)
             .map(|(&g, &v)| (g, v))
             .collect();
-        let mut current = Vec::new();
-        dfs(
-            self,
+        let mut ctx = EnumerateDfsCtx {
+            player: self,
             scope,
             base_costs,
-            &pair_list,
-            0,
-            &mut base_rem,
-            &mut current,
-            &mut plans,
-        );
-        plans
+            pairs: &pair_list,
+            base_rem,
+            current: Vec::new(),
+            out: plans,
+        };
+        dfs(&mut ctx, 0);
+        ctx.out
     }
 
     /// Resolve a post-discount cost map using active `CostSubstitutionRule`s for `scope`.

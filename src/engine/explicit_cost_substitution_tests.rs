@@ -2,7 +2,7 @@ use super::*;
 use crate::cards::verified_basic_card_set;
 use crate::model::{
     Config, CostSubstitutionEntry, CostSubstitutionPlan, CostSubstitutionRule,
-    CostSubstitutionScope, Game, Good,
+    CostSubstitutionScope, Game, Good, RoundCard,
 };
 use std::collections::BTreeMap;
 
@@ -25,7 +25,7 @@ fn setup_two_player_game(seed: u64) -> Game {
     assert_eq!(minor_ids.len(), 14);
     assert_eq!(occ_ids.len(), 14);
 
-    let mut hands = [Vec::new(), Vec::new()];
+    let mut hands = vec![Vec::new(), Vec::new()];
     for i in 0..7 {
         hands[0].push(minor_ids[i].clone());
         hands[0].push(occ_ids[i].clone());
@@ -46,7 +46,7 @@ fn explicit_substitution_applies_even_when_base_materials_are_sufficient() {
     // Case (a): player has enough wood for a 4-wood fence, but chooses to
     // conserve wood by substituting 2 clay for 2 wood via A016 (Rammed Clay).
     let mut game = setup_two_player_game(101);
-    game.public.round_actions.push(Space::Fencing);
+    game.public.revealed.push(RoundCard::Fencing);
     game.public.players[0].supply.wood = 4;
     game.public.players[0].supply.clay = 3;
     game.public.players[0]
@@ -68,7 +68,7 @@ fn explicit_substitution_applies_even_when_base_materials_are_sufficient() {
         space: Space::Fencing,
         detail: Detail::WithCostSubstitution {
             detail: Box::new(Detail::Fence {
-                pastures: vec![vec![0]],
+                pastures: vec![vec![2]],
             }),
             plan,
         },
@@ -86,7 +86,7 @@ fn explicit_mixed_substitution_across_resource_types_and_caps() {
     // Case (b) & (c): mixed substitution across two rules (clay unlimited + grain capped at 2)
     // when building a 4-wood fence.
     let mut game = setup_two_player_game(202);
-    game.public.round_actions.push(Space::Fencing);
+    game.public.revealed.push(RoundCard::Fencing);
     game.public.players[0].supply.wood = 2;
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.grain = 2;
@@ -124,7 +124,7 @@ fn explicit_mixed_substitution_across_resource_types_and_caps() {
         space: Space::Fencing,
         detail: Detail::WithCostSubstitution {
             detail: Box::new(Detail::Fence {
-                pastures: vec![vec![0]],
+                pastures: vec![vec![2]],
             }),
             plan: mixed_plan,
         },
@@ -218,6 +218,9 @@ fn rejects_over_cap_unaffordable_and_invalid_substitution_plans() {
 #[test]
 fn explicit_substitution_works_for_major_improvement_and_rejects_non_cost_actions() {
     let mut game = setup_two_player_game(303);
+    if !game.public.revealed.contains(&RoundCard::MajorImprovement) {
+        game.public.revealed.push(RoundCard::MajorImprovement);
+    }
     // Fireplace2 costs 2 clay; grant an ImprovementCost rule allowing food for clay (capped at 1).
     game.public.players[0].supply.clay = 2;
     game.public.players[0].supply.food = 2;
