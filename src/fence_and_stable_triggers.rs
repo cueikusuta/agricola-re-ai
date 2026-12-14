@@ -98,15 +98,15 @@ pub const fn d166_triggers_on_two_stables_same_turn(event: StableBuildTurnEvent)
 }
 
 /// D168: returns immediate animals granted for newly built 2nd/3rd/4th stables (non-retroactive).
-/// Mapping: 2nd -> Sheep, 3rd -> Boar, 4th -> Cattle.
+/// Mapping: 2nd -> Cattle, 3rd -> Boar, 4th -> Sheep.
 pub fn d168_animals_for_newly_built_stables(event: StableBuildTurnEvent) -> Vec<Animal> {
     event
         .newly_built_ordinals()
         .into_iter()
         .filter_map(|ord| match ord {
-            2 => Some(Animal::Sheep),
+            2 => Some(Animal::Cattle),
             3 => Some(Animal::Boar),
-            4 => Some(Animal::Cattle),
+            4 => Some(Animal::Sheep),
             _ => None,
         })
         .collect()
@@ -169,10 +169,10 @@ mod tests {
         assert_eq!(event.newly_built_ordinals(), vec![3, 4]);
         assert!(c056_triggers_on_fourth_stable(event));
         assert!(d166_triggers_on_two_stables_same_turn(event));
-        // Non-retroactive: 2nd stable does NOT trigger D168; only 3rd (Boar) & 4th (Cattle).
+        // Non-retroactive: 2nd stable does NOT trigger D168; only 3rd (Boar) & 4th (Sheep).
         assert_eq!(
             d168_animals_for_newly_built_stables(event),
-            vec![Animal::Boar, Animal::Cattle]
+            vec![Animal::Boar, Animal::Sheep]
         );
         // Non-retroactive: 1st & 2nd do NOT trigger E114; only 3rd & 4th (Vegetable x2).
         assert_eq!(
