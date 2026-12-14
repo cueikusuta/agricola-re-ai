@@ -3,13 +3,29 @@
   "card_id": "D092",
   "cases": [
     {
+      "id": "D092-legal-play",
+      "scope": "legal_play",
+      "setup": {},
+      "action": {
+        "play": "D092"
+      },
+      "expected": {
+        "play_allowed": true,
+        "cost": {},
+        "prerequisites": [],
+        "printed_points": 0
+      },
+      "notes": "職業としてコスト・前提なしで使用でき、印刷点は0"
+    },
+    {
       "id": "D092-family-growth-with-empty-room",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "round": 5,
         "rooms": 3,
-        "people": 2,
-        "food": 2
+        "food": 0,
+        "persons": 2
       },
       "action": {
         "trigger": "after_worker_space",
@@ -18,20 +34,49 @@
       },
       "expected": {
         "family_growth_allowed": true,
-        "people_delta": 1,
-        "food_delta": -2,
-        "points_delta": -2
+        "family_growth_actor_person_index": 0,
+        "additional_worker_placement_required": false,
+        "newborns_delta": 1,
+        "newborn_can_act_this_round": false,
+        "food_delta": 0,
+        "points_delta": -2,
+        "persons_delta": 1
       },
-      "notes": "Round 5+, empty room exists (3 rooms, 2 people). After person's action, may do family growth paying 2 food, gaining newborn person, -2 points."
+      "notes": "食料0でもラウンド5以降で空き部屋があれば、直前に行動した人物で家族増加できる。追加の人物配置は不要で、新生児は当日行動できない"
+    },
+    {
+      "id": "D092-family-size-does-not-add-food-cost",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 6,
+        "rooms": 4,
+        "food": 0,
+        "persons": 3
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "person_index": 1,
+        "choose_family_growth": true
+      },
+      "expected": {
+        "family_growth_allowed": true,
+        "newborns_delta": 1,
+        "food_delta": 0,
+        "points_delta": -2,
+        "persons_delta": 1
+      },
+      "notes": "家族が3人になっても食料コストは発生しない。収穫時の給餌は別費用"
     },
     {
       "id": "D092-no-empty-room",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "round": 5,
         "rooms": 2,
-        "people": 2,
-        "food": 2
+        "food": 0,
+        "persons": 2
       },
       "action": {
         "trigger": "after_worker_space",
@@ -40,18 +85,21 @@
       },
       "expected": {
         "family_growth_allowed": false,
-        "reason": "no empty room (rooms == people)"
+        "food_delta": 0,
+        "points_delta": 0,
+        "persons_delta": 0
       },
-      "notes": "No empty room (2 rooms, 2 people). Family growth not offered."
+      "notes": "空き部屋がなければ家族増加できない"
     },
     {
       "id": "D092-before-round-5",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "round": 4,
         "rooms": 3,
-        "people": 2,
-        "food": 2
+        "food": 0,
+        "persons": 2
       },
       "action": {
         "trigger": "after_worker_space",
@@ -60,9 +108,134 @@
       },
       "expected": {
         "family_growth_allowed": false,
-        "reason": "round < 5"
+        "food_delta": 0,
+        "points_delta": 0,
+        "persons_delta": 0
       },
-      "notes": "Round 4, even with empty room, effect not active yet (starts round 5)."
+      "notes": "ラウンド5より前は効果が発生しない"
+    },
+    {
+      "id": "D092-decline-no-points",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 5,
+        "rooms": 3,
+        "food": 0,
+        "persons": 2
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "person_index": 0,
+        "choose_family_growth": false
+      },
+      "expected": {
+        "family_growth_allowed": true,
+        "food_delta": 0,
+        "points_delta": 0,
+        "persons_delta": 0
+      },
+      "notes": "家族増加を辞退した場合はマイナス点もない"
+    },
+    {
+      "id": "D092-max-family",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 5,
+        "rooms": 6,
+        "food": 0,
+        "persons": 5
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "person_index": 0,
+        "choose_family_growth": true
+      },
+      "expected": {
+        "family_growth_allowed": false,
+        "food_delta": 0,
+        "points_delta": 0,
+        "persons_delta": 0
+      },
+      "notes": "家族は最大5人までで、6人目には増やせない"
+    },
+    {
+      "id": "D092-other-player-action",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "actor": "other_player",
+        "round": 5,
+        "rooms": 3,
+        "food": 0,
+        "persons": 2
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "person_index": 0,
+        "choose_family_growth": true
+      },
+      "expected": {
+        "family_growth_allowed": false,
+        "owner_food_delta": 0,
+        "owner_points_delta": 0,
+        "owner_persons_delta": 0
+      },
+      "notes": "他プレイヤーの人物アクションでは所有者の効果は発生しない"
+    },
+    {
+      "id": "D092-same-turn-lessons",
+      "scope": "integration",
+      "setup": {
+        "card_in_hand": true,
+        "occupations_before": 0,
+        "round": 5,
+        "rooms": 3,
+        "food": 0,
+        "persons": 2
+      },
+      "action": {
+        "play_on_space": "lessons",
+        "choose_family_growth": true,
+        "person_index": 0
+      },
+      "expected": {
+        "play_allowed": true,
+        "lessons_occupation_cost": 0,
+        "family_growth_allowed": true,
+        "family_growth_actor_person_index": 0,
+        "additional_worker_placement_required": false,
+        "newborns_delta": 1,
+        "food_delta": 0,
+        "points_delta": -2,
+        "persons_delta": 1
+      },
+      "notes": "授業で児童相談員を出した同じ人物アクションでも、アクション終了時に家族増加できる"
+    },
+    {
+      "id": "D092-newborn-counts-toward-room",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 5,
+        "rooms": 3,
+        "newborns": 1,
+        "food": 0,
+        "persons": 3
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "person_index": 0,
+        "choose_family_growth": true
+      },
+      "expected": {
+        "family_growth_allowed": false,
+        "food_delta": 0,
+        "points_delta": 0,
+        "persons_delta": 0
+      },
+      "notes": "空き部屋判定には帰宅前の新生児も含むため、実質3人であれば増やせない"
     }
   ]
 }
