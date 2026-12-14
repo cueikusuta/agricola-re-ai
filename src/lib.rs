@@ -23,6 +23,7 @@ pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
 pub mod pending;
+pub mod persistent_effects;
 pub mod policy;
 pub mod registry;
 pub mod score;

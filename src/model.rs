@@ -488,6 +488,23 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Persistent action prohibitions (e.g. A010 Wooden Shed: forbid renovation). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_prohibitions: Vec<crate::persistent_effects::ActionProhibition>,
+    /// Conditional housing capacity modifiers (e.g. C010 Bunk Beds: +1 capacity at 4 rooms).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditional_housing_rules: Vec<crate::persistent_effects::ConditionalHousingRule>,
+    /// Temporary housing capacity rules with round-end expiry (e.g. A127 Lodger through round 9).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub temporary_housing_rules: Vec<crate::persistent_effects::TemporaryHousingRule>,
+    /// Persistent cost waivers by construction scope (e.g. C014 Straw-Thatched Roof: waive reed
+    /// for room building and renovation). Excluded from `PlayerHashMaterialV5` and skipped when
+    /// empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost_waivers: Vec<crate::persistent_effects::CostWaiverRule>,
 }
 
 /// What a card places on a future round space.
@@ -621,6 +638,10 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            action_prohibitions: Vec::new(),
+            conditional_housing_rules: Vec::new(),
+            temporary_housing_rules: Vec::new(),
+            cost_waivers: Vec::new(),
         }
     }
 
