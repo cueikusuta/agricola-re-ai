@@ -96,15 +96,17 @@ fn b137_fails_closed_without_animal_capacity_preserving_card_stack() {
 #[test]
 fn b137_isolates_players_and_preserves_state_hash() {
     let mut game = new_test_game();
-    game.card_set.definitions.push(CardDefinition {
-        id: "B137".to_string(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![],
-        post_play: PostPlayDestination::PlayedArea,
-        use_limit: None,
-    });
+    std::sync::Arc::make_mut(&mut game.card_set)
+        .definitions
+        .push(CardDefinition {
+            id: "B137".to_string(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        });
     game.public.players[0].played_cards.push("B137".to_string());
     let v5_before = game.state_hash();
     let int_before = game.integrity_hash();
