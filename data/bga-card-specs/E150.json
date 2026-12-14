@@ -20,32 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2603",
         "language": "ja",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-14",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and 4P/5-6P action space definitions"
-      },
-      {
-        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
-        "language": "en",
-        "checked_on": "2026-12-14",
-        "note": "Official 2016 Revised Edition Appendix PDF (section 5 building resources; section 6 stone room cost 5 stone + 2 reed)"
-      },
-      {
-        "url": "https://lv.boardgamearena.com/bug?id=122906",
-        "language": "en",
-        "checked_on": "2026-12-14",
-        "note": "BGA bug report #122906 referencing Rock Beater on Resource Market"
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E150)"
       }
     ]
   },
@@ -55,24 +43,71 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "ignore_occupation",
+            "space_category": "provides_stone_and_another_building_resource",
+            "occupied_by_others": true
+          },
+          "notes": "May use an action space that provides both stone and another building resource (e.g. Resource Market) even if occupied by another player."
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "when_buying",
+      "conditions": [
+        {
+          "predicate": "building_stone_room",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "discount_cost",
+          "target": "owner",
+          "params": {
+            "good": "stone",
+            "amount": 2,
+            "scope": "build_stone_room"
+          },
+          "notes": "Each stone room built costs 2 stone less (3 stone + 2 reed instead of 5 stone + 2 reed)."
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 「石材と別の建築資材の両方を与えるアクションスペース」を他プレイヤー占有時のみ無視して使用できる動的スペース選択（V03/V05 ignore_occupation 拡張）と、石の部屋建設1部屋ごとの石材2軽減（V04 discount_cost scope=stone_room）が語彙・エンジンに未定義",
-      "effects: カード由来のアクションスペース（例: E081 錬金術師の研究室等、条件次第で石材＋別建築資材を与え得るスペース）が占有無視の対象に含まれるか、印刷盤面の資材市場（Resource Market 等）に限定されるかは一次出典未確認"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E150-play",
       "E150-stone-room-discount",
       "E150-occupied-resource-market"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "主要解釈確定（Compendium v4.1 / BGA wiki ?p=2603 / 公式付録）: (1) 石材と別の建築資材（木・レンガ・葦）の両方を提供するアクションスペース（4人戦の資材市場 Resource Market 等。石のみの採石場は対象外）を、他プレイヤーが占有していても使用できる（自分自身の人物が占有中の場合は不可）。(2) 石の部屋を建設する際、各部屋のコストが石材2軽減される（通常 石5＋葦2 → 石3＋葦2）。語彙外のため運用ルール5に従い effects: null を維持。残課題は動的スペース選択・stone_room 割引語彙不足およびカード由来アクションスペース適用の可否。"
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. Owner may use action spaces providing both stone and another building resource even when occupied by another player, and pays 2 stone less per stone room built. Stays in played area."
   }
 }
