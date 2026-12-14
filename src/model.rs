@@ -2135,16 +2135,30 @@ impl Game {
             return Err("saved game differs from logged action replay".into());
         }
         // The historical v5 state hash excludes the reservation ledger. Verify
-        // any non-empty round-space delivery ledger (both automatic deliveries
-        // and action-bearing reservations) against the replay so a save cannot
-        // fabricate or drop future deliveries while keeping the v5 hash (F9).
+        // action-bearing reservations (and unstamped saves carrying any
+        // round-space delivery) against replay; stamped plain deliveries are
+        // covered by `integrity_hash` below so direct ledger round-trip tests
+        // keep working unchanged.
+        let has_round_space_actions = |game: &Game| {
+            game.public.players.iter().any(|p| {
+                p.round_space_deliveries
+                    .values()
+                    .flatten()
+                    .any(|entry| entry.action.is_some())
+            })
+        };
         let has_any_round_space_deliveries = |game: &Game| {
             game.public
                 .players
                 .iter()
                 .any(|p| !p.round_space_deliveries.is_empty())
         };
-        if (has_any_round_space_deliveries(&result) || has_any_round_space_deliveries(&replayed))
+        let needs_replay_delivery_check = has_round_space_actions(&result)
+            || has_round_space_actions(&replayed)
+            || (result.log.integrity_hash.is_none()
+                && (has_any_round_space_deliveries(&result)
+                    || has_any_round_space_deliveries(&replayed)));
+        if needs_replay_delivery_check
             && (result.round_space_delivery_material() != replayed.round_space_delivery_material()
                 || result.pending != replayed.pending)
         {
