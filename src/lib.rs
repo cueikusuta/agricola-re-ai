@@ -25,6 +25,7 @@ pub mod model;
 pub mod pending;
 pub mod policy;
 pub mod registry;
+pub mod round_boundary;
 pub mod score;
 pub mod validation;
 pub mod verification;
