@@ -2204,9 +2204,11 @@ mod verified_band_c_tests {
 
         // Round 2 start: C118 grants 1 wood and C077 grants 1 clay.
         assert_eq!(game.public.round, 2);
-        assert_eq!(game.players[0].supply.wood, 1);
-        assert_eq!(game.players[0].supply.clay, 1);
-        assert!(!game.players[0].round_space_deliveries.contains_key(&2));
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.clay, 1);
+        assert!(!game.public.players[0]
+            .round_space_deliveries
+            .contains_key(&2));
 
         // Round 2: seat 0 plays C078 (1 food -> reed on 7, 9, 11, 13; +13=15 discarded).
         game.apply(Action {
@@ -2217,20 +2219,22 @@ mod verified_band_c_tests {
         })
         .unwrap();
         assert_eq!(game.public.workers_placed[0], 1);
-        assert_eq!(game.players[0].supply.food, 0);
-        assert!(game.players[0]
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert!(game.public.players[0]
             .round_space_deliveries
             .get(&7)
             .unwrap()
             .iter()
             .any(|d| d.card_id == "C078"));
-        assert!(game.players[0]
+        assert!(game.public.players[0]
             .round_space_deliveries
             .get(&13)
             .unwrap()
             .iter()
             .any(|d| d.card_id == "C078"));
-        assert!(!game.players[0].round_space_deliveries.contains_key(&15));
+        assert!(!game.public.players[0]
+            .round_space_deliveries
+            .contains_key(&15));
     }
 
     #[test]
@@ -2295,9 +2299,9 @@ mod verified_band_c_tests {
 
         // Round 2 start: C074 delivers 1 wood for even round 2 (total 2 wood).
         assert_eq!(game.public.round, 2);
-        assert_eq!(game.players[0].supply.wood, 2);
+        assert_eq!(game.public.players[0].supply.wood, 2);
         assert_eq!(
-            game.players[0]
+            game.public.players[0]
                 .round_space_deliveries
                 .keys()
                 .copied()
@@ -2331,7 +2335,7 @@ mod verified_band_c_tests {
 
         // Round 3 start: odd round, so C118 delivers 1 wood (total 3) while C074 waits.
         assert_eq!(game.public.round, 3);
-        assert_eq!(game.players[0].supply.wood, 3);
+        assert_eq!(game.public.players[0].supply.wood, 3);
 
         // Round 3: seat 0 plays C079 (2 wood, 2 occupations satisfied -> stone on 4,6,8,10,12,14).
         game.apply(Action {
@@ -2342,7 +2346,7 @@ mod verified_band_c_tests {
         })
         .unwrap();
         assert_eq!(game.public.workers_placed[0], 1);
-        assert_eq!(game.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.wood, 1);
         game.apply(Action {
             space: Space::ReedBank,
             detail: Detail::None,
@@ -2361,7 +2365,7 @@ mod verified_band_c_tests {
 
         // Round 4 start: even round 4 delivers 1 stone (C079) and 2 wood (C074 + C118).
         assert_eq!(game.public.round, 4);
-        assert_eq!(game.players[0].supply.stone, 1);
-        assert_eq!(game.players[0].supply.wood, 3);
+        assert_eq!(game.public.players[0].supply.stone, 1);
+        assert_eq!(game.public.players[0].supply.wood, 3);
     }
 }
