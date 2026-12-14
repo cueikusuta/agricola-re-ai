@@ -1,5 +1,5 @@
-use agricola::model::{Animal, Config, Game, Good, House, Space};
-use agricola::trigger_phase::{
+use agricola_re_ai::model::{Animal, Config, Game, Good, House, Space};
+use agricola_re_ai::trigger_phase::{
     collect_matching_triggers, ActorScope, CookingItem, GainSource, ImprovementKindFilter,
     PhaseEvent, PhaseTriggerCondition, PhaseTriggerSpec, RegisteredPhaseTrigger, TriggerFrequency,
     TriggerSnapshotTiming, TriggerUseKey, TriggerUseLedger, TurnEventSummary, V01TriggerKind,
