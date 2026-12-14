@@ -59,7 +59,7 @@
         }
       ],
       "optional": true,
-      "frequency": "every_fence_build",
+      "frequency": "every_fence_build_action",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -71,18 +71,16 @@
     "notes": "職業: stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 柵建設イベント終了トリガー（after_fence_build_action）および木材コスト0の厩建設（build_stable wood_cost=0）の標準語彙化が未完了"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D089-build-1-fence-get-stable",
       "D089-build-3-fences-get-3-stables",
       "D089-decline-stable"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 柵を1本以上建てるアクション（イベント）ごとに1回、無料で厩1つを建てられる（柵1本ごとではない）。残課題はイベントトリガーおよび無料厩建設の語彙・基盤不足のみ。"
+    "notes": "Interpretation confirmed (Compendium v4.1): per fence-building action (event), may build 1 stable for free (not per fence). All rule meaning resolved; vocabulary/engine for after_fence_build_action trigger and free stable build are confirmed expressible in existing vocabulary."
   }
 }
