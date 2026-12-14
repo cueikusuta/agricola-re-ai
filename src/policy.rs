@@ -629,6 +629,30 @@ impl DetailPolicy for SimpleDetails {
                                 detail: Detail::PlayMinorChoice { card_id, option },
                             });
                         }
+                        if let Some(crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                            max_stables,
+                            ..
+                        }) = card.effects.iter().find(|e| {
+                            matches!(
+                                e,
+                                crate::cards::CardEffect::OnPlayReturnStablesForGood { .. }
+                            )
+                        }) {
+                            let option = p
+                                .farm
+                                .iter()
+                                .filter(|c| {
+                                    c.stable
+                                        && !matches!(c.tile, Tile::Pasture { .. })
+                                        && c.stable_animal.is_none()
+                                })
+                                .count()
+                                .min(*max_stables as usize);
+                            return Some(Action {
+                                space,
+                                detail: Detail::PlayMinorChoice { card_id, option },
+                            });
+                        }
                         if let Some(crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                             first,
                             ..
@@ -1172,7 +1196,8 @@ fn card_priority(
                                                                 }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
-                                CardEffect::OnPlayChoiceGain { .. } => 0,
+                                CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
@@ -1550,11 +1575,15 @@ impl DetailPolicy for CardChoiceDetails {
                         })
                         .definition(&card_id)
                         {
-                            if let Some(crate::cards::CardEffect::OnPlayChoiceGain { .. }) =
-                                card.effects.iter().find(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                                })
-                            {
+                            if card.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                            ..
+                                        }
+                                )
+                            }) {
                                 return None;
                             }
                         }
@@ -1570,17 +1599,21 @@ impl DetailPolicy for CardChoiceDetails {
                     preferred_card(obs, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
-                        // Choice cards (C007) need the choice as action data.
+                        // Choice cards (C007/E076) need the choice as action data.
                         if let Some(card) = (crate::cards::CardSet {
                             definitions: obs.card_definitions.clone(),
                         })
                         .definition(&card_id)
                         {
-                            if let Some(crate::cards::CardEffect::OnPlayChoiceGain { .. }) =
-                                card.effects.iter().find(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                                })
-                            {
+                            if card.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                            ..
+                                        }
+                                )
+                            }) {
                                 return None;
                             }
                         }
