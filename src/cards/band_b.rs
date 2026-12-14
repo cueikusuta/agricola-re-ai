@@ -1598,7 +1598,7 @@ mod verified_band_b_tests {
                 other_amount: 2,
             }]
         );
-        assert_eq!(card.effects[0].effect_type_name(), "on_play_gain_by_space");
+        assert_eq!(card.effects[0].public_tag(), "on_play_gain_by_space");
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
 
         for players in [2, 3, 4] {
