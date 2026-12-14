@@ -135,4 +135,5 @@ pub mod counting {
 pub mod bonus_point_decision_ops;
 pub mod field_and_unused_space_triggers;
 pub mod mass_eval_harness;
+pub mod stock_threshold_ops;
 pub use model::{Config, Game, Observation};
