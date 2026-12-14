@@ -17,6 +17,7 @@ pub mod card_stack;
 pub mod card_storage;
 pub mod card_zones;
 pub mod cards;
+pub mod d156_retail_dealer_ops;
 pub mod dataset_split;
 pub mod decision_budget;
 pub mod draft;
