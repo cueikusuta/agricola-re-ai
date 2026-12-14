@@ -28,7 +28,7 @@
           "food": 1
         }
       },
-      "notes": "D018 costs wood1 food1; after the return-home phase, pay wood2 food1 to plow without placing a person (trigger timing unresolved)"
+      "notes": "D018 costs wood1 food1; after the return-home phase, pay wood2 food1 to plow without placing a person (trigger timing unresolved, V01/V05)"
     },
     {
       "id": "D018-not-triggered",
