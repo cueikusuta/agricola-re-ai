@@ -1,9 +1,10 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
+    ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Improvement, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -16,6 +17,61 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A013 改築事業所 (Renovation Company): minor improvement, cost 4 wood,
+        // prerequisites: wooden house + exactly 2 rooms, 0 points. On play,
+        // gain 3 clay; immediately afterward, may renovate without paying any
+        // building resources. Spec: data/bga-card-specs/A013.json,
+        // tests: data/bga-card-tests/A013.json, wiki: agricola.cloudfree.jp/?p=3412.
+        CardDefinition {
+            use_limit: None,
+            id: "A013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 4)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactRoomCount(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 3,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::FreeBuildingResources,
+                    optional: true,
+                    target_house: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A016 踏み粘土 (Rammed Clay): no cost, 0 points; on play gain 1 clay,
+        // and when building fences clay may be paid instead of wood (1-for-1,
+        // mixed wood+clay permitted). Spec: data/bga-card-specs/A016.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SubstituteCost {
+                        scope: CostSubstitutionScope::FenceBuilding,
+                        material_from: Good::Wood,
+                        material_to: Good::Clay,
+                        max_per_action: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -854,6 +910,24 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A017 開墾鋤 (Reclamation Plow): minor improvement, cost 1 wood, 0 VP, no prerequisite.
+        // After the next time you take animals from an accumulation space and accommodate
+        // all of them on your farm, you can plow 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "A017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated,
+                amount: 1,
+                optional: true,
+                once_per_game: true,
+                cost: None,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

@@ -46,7 +46,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "wild_boar",
+            "good": "boar",
             "amount": 1
           }
         }
@@ -67,7 +67,7 @@
           "target": "board",
           "params": {
             "scope": "unplanted_field",
-            "animal": "wild_boar",
+            "animal": "boar",
             "animal_capacity": 1
           }
         }

@@ -223,3 +223,17 @@ E056 E060 E065 E124 E125 E155 E157 E165 E167
 - Local checks: Markdown structure/links and changed-file scope checked before PR; no Rust/Cargo checks run (documentation-only task).
 - Final verification: GitHub Actions checks on the PR HEAD are authoritative and must be checked after PR creation. Record check names, conclusions, and run URLs in the PR description.
 
+## arena/4462fe69-agricola-re-ai — Issue #552 基本ルール仕様書の静的レビュー指摘対応（文書のみ）
+
+- **目的**: Issue #552 の指摘（集会所の手番順、and/or の実行順、非隣接牧場、職業コスト、準備フェイズ順序、井戸の予定品物、品物タイル数、家族増員の人数）を `docs/base-rules-spec.md` に反映し、公式確認が済んでいない論点は §15 の未確定表へ分離する。`src/`・`tests/`・`data/` は変更しない。
+- **成果物**: `docs/base-rules-spec.md`（§2 用語、§3.3、§4/§4.1–4.3、§5.1、§6、§8、§11、§12.1、§14、§15、§16）、`docs/reviews/issue-552-base-rules-spec.md`（指摘ごとの対応表と実装差分の切り分け）。
+- **判断**: 公式原本を独立確認できない論点は断定しない（AGENTS.md 第3項）。コード側の変更が必要な3点（準備フェイズ順序・種まきとパン焼きの逆順・非隣接牧場）は本PRの範囲外として記録した。
+- **検証**: Rust 変更なし。ローカルは `git diff --check`、Markdown リンク・表の検査、Python ゲート3本。最終検証は PR の GitHub Actions 全緑。
+
+## arena/a949ae6f-agricola-re-ai — Issue #622: 終了時採点コンテキスト設計（非Rust）
+
+- **目的**: C035 ランタンの家へ終了時の手札枚数を渡す `ScoringInput<'a>`（A案）と、採点・AI/MCTS・保存互換・B133 境界の設計を `docs/vocab-design/end-scoring-context.md` に記録する。`src/`・`tests/`・保護パス・カード JSON は変更しない。
+- **基準・成果物**: `origin/main` `f7c5676c47b6af2f8afe0c1302843c713dc638c3`。新設計書に加え、`docs/design.md` / `docs/card-engine-v2-design.md` へ導線を追加。現行 `Player.hand_size` の同期欠落と C035 の未配線・契約不足を現状監査として記録し、Rust 実装と5ケース化は後続の複数カードバッチへ分離。
+- **検証**: `cargo` は未実行。Markdown リンク・コード参照、静的呼び出し棚卸し、`git diff --check`、Python の spec / catalog / blockers / status consistency ゲートはすべて合格。
+- **PR・現在地**: [PR #1148](https://github.com/cueikusuta/agricola-re-ai/pull/1148) 作成済み（マージしない）。実装担当の非 Rust 検証と PR HEAD の必須 Actions 確認を行い、結果は PR 本文へ記録する。設計・秘匿・保存/AI 境界に関わるため、次は別セッションの独立レビュー待ち。
+- **次の作業**: 後続実装 PR で `standings_for_game` / `ActionProjection` へ全呼び出し元を移行し、`Player.hand_size` を廃止する。C035 の Registry 配線・残りの印刷効果・5ケース契約はプール不変の移行と分けた複数カードバッチで完成させる。#699 / #726 / #778 / #1128 との統合順に注意する。

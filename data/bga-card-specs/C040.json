@@ -62,7 +62,7 @@
         {
           "predicate": "cost_paid_with",
           "params": {
-            "resource": "wheat"
+            "resource": "grain"
           },
           "negate": false
         }

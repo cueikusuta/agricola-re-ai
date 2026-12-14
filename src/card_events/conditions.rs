@@ -104,7 +104,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
-        CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
+            trigger.site == EventKind::Harvest
+        }
         CardEffect::StartRoundGain { house, rooms, .. } => {
             trigger.site == EventKind::RoundStart && {
                 let house_ok = house.is_none_or(|h| player.house == h);
@@ -312,6 +314,7 @@ pub(super) fn effect_condition_holds(
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
+        CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
@@ -499,6 +502,93 @@ pub(super) fn effect_condition_holds(
         // before the first worker placement.
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             trigger.site == EventKind::WorkPhaseStart
+        }
+        // Card counter effects — conditions
+        CardEffect::OnPlayPlaceOnCard { .. } => true,
+        CardEffect::AfterWorkerPlaceOnCard { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterWorkerGainFromCard { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterRenovationRestockCard { .. } => {
+            trigger.site == EventKind::ClayConstruction
+        }
+        CardEffect::CardEmptyTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
+        CardEffect::CardThresholdTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
+        CardEffect::EndGameScoreFromCard { .. } => true,
+        CardEffect::OnPlayOccupationGainAllFromCard { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::StartRoundGainFromCard { condition, .. } => {
+            trigger.site == EventKind::RoundStart
+                && match condition {
+                    crate::cards::RoundStartCardCondition::None => true,
+                    crate::cards::RoundStartCardCondition::LastInTurnOrder => true,
+                }
+        }
+        CardEffect::FeedingPhaseGainFromCard { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::AfterHarvestPlaceOnCard { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => true,
+        CardEffect::AfterWorkerPlowExtraFromCard { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::OnPlayPlaceFencesOnCard { .. } => true,
+        CardEffect::BuildFenceFreeFromCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(Space::Fencing)
+        }
+        CardEffect::StartRoundCardChoice { .. } => trigger.site == EventKind::RoundStart,
+        CardEffect::AfterCardPlayGainFromCard { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::AfterAnyWorkerPlaceOnCard { until_round, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && until_round.is_none_or(|last| u32::from(round) <= u32::from(last))
+        }
+        CardEffect::MajorImprovementFreeFromCard { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::AfterRoomBuildPlaceOnCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(Space::FarmExpansion)
+                && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
+        }
+        CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger.improvement.is_some_and(is_fireplace_hearth_or_kiln)
+        }
+        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
+        CardEffect::GrowFamilyNoRoom
+        | CardEffect::MoveAllCardCounterToSupply { .. }
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => false,
+        CardEffect::PlowField {
+            trigger: plow_trigger,
+            amount,
+            cost,
+            ..
+        } => {
+            if let Some((good, cost_amt)) = cost {
+                if player.supply.get(*good) < *cost_amt {
+                    return false;
+                }
+            }
+            if super::worker::valid_plow_sites_for_player(player).len() < *amount as usize {
+                return false;
+            }
+            match plow_trigger {
+                crate::cards::PlowFieldTrigger::OnPlay => trigger.site == EventKind::CardPlayed,
+                crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.space.is_some_and(|s| spaces.contains(&s))
+                }
+                crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.all_accumulated_animals_accommodated
+                }
+                crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
+            }
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,

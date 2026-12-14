@@ -457,9 +457,11 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
     let mut players = vec![Player::new(0, 0)];
     players[0].played_cards = vec!["plow_a".to_string(), "plow_b".to_string()];
     let all_players = players.clone();
+    let mut card_accumulations = BTreeMap::new();
     let mut ctx = DispatchContext {
         card_set: &set,
         player: &mut players[0],
+        card_accumulations: &mut card_accumulations,
         cards: &mut crate::cards::CardState {
             hands: vec![vec![]],
             undealt: vec![],
@@ -496,6 +498,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        all_accumulated_animals_accommodated: false,
     };
     resolve_phase(
         &mut ctx,

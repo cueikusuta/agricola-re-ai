@@ -151,7 +151,7 @@
         "adjacent_room_pairs": 1
       },
       "action": {
-        "gain_animal": "wild_boar"
+        "gain_animal": "boar"
       },
       "expected": {
         "place_rejected": true
