@@ -140,6 +140,7 @@ pub mod counting {
 // the two PRs merge without a conflict.
 pub mod accumulation_mixed_pile;
 pub mod action_space_condition_triggers;
+pub mod bonus_category_ops;
 pub mod bonus_ledger_replay_ops;
 pub mod bonus_point_decision_ops;
 pub mod bureaucrat_scoring_ops;
@@ -153,6 +154,7 @@ pub mod exit_teacher_dataset;
 pub mod fence_and_stable_triggers;
 pub mod field_and_unused_space_triggers;
 pub mod field_gain_and_occupation_cost_ops;
+pub mod future_round_policy_ops;
 pub mod future_round_reservation_ops;
 pub mod game_clock_ops;
 pub mod gumbel_sequential_halving;
@@ -176,6 +178,7 @@ pub mod room_and_renovation_triggers;
 pub mod round_boundary_action_channel;
 pub mod sow_lifecycle_hooks;
 pub mod space_resource_transfer_ops;
+pub mod space_subaction_triggers;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub use model::{Config, Game, Observation};
