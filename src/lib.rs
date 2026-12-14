@@ -143,6 +143,7 @@ pub mod action_space_condition_triggers;
 pub mod bonus_ledger_replay_ops;
 pub mod bonus_point_decision_ops;
 pub mod bureaucrat_scoring_ops;
+pub mod card_effect_special_ops;
 pub mod card_play_order_ops;
 pub mod construction_cost_pipeline;
 pub mod exit_teacher_dataset;
