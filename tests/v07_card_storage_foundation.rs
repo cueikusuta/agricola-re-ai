@@ -275,7 +275,7 @@ fn regression_f4_d158_flushes_on_second_and_third_cycles() {
     let mut delayed_well = BTreeMap::new();
     let used = BTreeSet::new();
     let mut accumulations = BTreeMap::new();
-    let mut animal_accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
     let mut budget = 100;
     let mut card_uses = BTreeMap::new();
     let mut card_uses_game = BTreeMap::new();
@@ -299,7 +299,7 @@ fn regression_f4_d158_flushes_on_second_and_third_cycles() {
             0,
             &used,
             &mut accumulations,
-            &mut animal_accumulations,
+            &animal_accumulations,
             &mut budget,
             &mut card_uses,
             &mut card_uses_game,
