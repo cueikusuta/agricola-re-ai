@@ -4,6 +4,7 @@ pub mod benchmark;
 pub mod breeding;
 pub mod card_animal_hold;
 pub mod card_events;
+pub mod card_fields;
 pub mod card_pool;
 pub mod card_zones;
 pub mod cards;
