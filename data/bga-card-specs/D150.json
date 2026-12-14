@@ -78,9 +78,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: action_type and person_is_second_placed_this_round predicates need formalization",
       "effects[0].steps[0].operation: return_person_to_home needs formal definition - returning a worker to home during action resolution",
-      "effects[0].frequency: once_per_round limit needs clarification on tracking",
       "effects[0].notes: whether this works with Family Growth from any source (action space, card effect, etc.)"
     ],
     "test_case_ids": [
@@ -90,8 +88,8 @@
       "D150-second-family-growth-same-round"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Family Growth with 2nd person this round, return 1st person home. Once per round. Not eligible for 2-3 player games. Effect formalization needs resolution."
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Family Growth with 2nd person this round, return 1st person home. Once per round. Not eligible for 2-3 player games. Effect formalization needs resolution. [B1 V01/V02 resolved: worker_placement_ordinal(2) + once_per_round]"
   }
 }

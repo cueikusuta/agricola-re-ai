@@ -89,8 +89,8 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "vocabulary/engine blocker (V10): trigger=anytime free-action window (allowed_windows, once_per_game state, replay hash, undo boundary) is not yet implemented in the Rust engine",
-      "vocabulary/engine blocker (V02): room_count lower-bound comparison (min: 5, i.e., >= 5 rooms) is not yet in core predicate vocabulary",
-      "vocabulary/engine blocker (V05): build_room free non-action-space room addition (free: true, counts_as_build_rooms_action: false per BGA #77890) requires V05 engine support"
+      "vocabulary/engine blocker (V05): build_room free non-action-space room addition (free: true, counts_as_build_rooms_action: false per BGA #77890) requires V05 engine support",
+      "effects[0].trigger: passive with condition check for room count >= 5 needs timing clarification"
     ],
     "test_case_ids": [
       "D087-4-rooms-no-action",
@@ -102,6 +102,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via BGA wiki (?p=2834), Compendium v4.1, and BGA bug #77890: once owner's house has >=5 rooms, anytime once per game owner may add 1 room of current house material at no cost on an orthogonally adjacent unused space; does NOT count as a Build Rooms action. Remains needs_resolution solely due to V10 anytime window, V02 room_count >= 5 predicate, and V05 free non-action build_room engine blockers."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2834), Compendium v4.1, and BGA bug #77890: once owner's house has >=5 rooms, anytime once per game owner may add 1 room of current house material at no cost on an orthogonally adjacent unused space; does NOT count as a Build Rooms action. Remains needs_resolution solely due to V10 anytime window, V02 room_count >= 5 predicate, and V05 free non-action build_room engine blockers. [B1 V02 resolved: room_count>=5]"
   }
 }

@@ -595,6 +595,8 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        // EventRule effects are dispatched by `crate::event_foundation::dispatch_event_rules`.
+        CardEffect::EventRule(_) => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,

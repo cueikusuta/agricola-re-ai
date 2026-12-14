@@ -91,7 +91,8 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "vocabulary/engine blocker (V11): effects[0].steps[0].params.kind=grant_residence_slot (non-house living space for 1 person) is proposed in V11 but not yet implemented in the Rust engine",
-      "vocabulary/engine blocker (V02): game-mode predicate distinguishing non-draft random hand (6 occupations) vs draft variant including Keep 7 out of 10 (7 occupations, per BGA #195340) is not yet in core vocabulary or engine state"
+      "vocabulary/engine blocker (V02): game-mode predicate distinguishing non-draft random hand (6 occupations) vs draft variant including Keep 7 out of 10 (7 occupations, per BGA #195340) is not yet in core vocabulary or engine state",
+      "effects[0].trigger: passive condition check timing for occupation count needs clarification"
     ],
     "test_case_ids": [
       "D085-5-occupations-no-slot",
@@ -103,6 +104,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via BGA wiki (?p=2836), Compendium v4.1, and BGA bug #195340: passive live_state check; as soon as owner has 6 played occupations (including D085) in non-draft random-hand mode, or 7 played occupations in draft variant (including BGA Keep 7 out of 10), this card provides 1 non-house residence slot for 1 person (enables Family Growth with Room without counting as a house room for scoring or renovation). Remains needs_resolution solely due to V11 grant_residence_slot and game-mode draft_variant predicate engine blockers."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2836), Compendium v4.1, and BGA bug #195340: passive live_state check; as soon as owner has 6 played occupations (including D085) in non-draft random-hand mode, or 7 played occupations in draft variant (including BGA Keep 7 out of 10), this card provides 1 non-house residence slot for 1 person (enables Family Growth with Room without counting as a house room for scoring or renovation). Remains needs_resolution solely due to V11 grant_residence_slot and game-mode draft_variant predicate engine blockers. [B1 V02 resolved: occupation_count(min=6)]"
   }
 }

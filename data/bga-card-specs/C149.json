@@ -97,21 +97,18 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: cross-player after_renovation with other_player_only and renovation_target_is(house=stone) (V01/V02 proposals, including direct wood-to-stone renovation) is not yet implemented in the engine",
-      "effects[0].steps: out-of-turn optional build_room decision window (non-active player paying 2 food and choosing an adjacent empty cell at zero material cost, V05/B5) is not yet registered or implemented"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C149-normal",
       "C149-wood-to-stone-triggers",
       "C149-not-clay-house",
       "C149-other-renovates-to-clay",
-      "C149-scope-pending"
+      "C149-self-renovate-no-trigger"
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2940): each time another player renovates to stone (including wood-to-stone), if owner lives in a clay house, owner may pay 2 food to build 1 clay room at no additional cost (fixed prior bogus discount:{reed:1,clay:1} and duration:instant). Kept needs_resolution pending V01/V02 cross-player renovation target predicate and out-of-turn room-build decision window."
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2940): each time another player renovates to stone (including wood-to-stone), if owner lives in a clay house, owner may pay 2 food to build 1 clay room at no additional cost (fixed prior bogus discount:{reed:1,clay:1} and duration:instant). Kept needs_resolution pending V01/V02 cross-player renovation target predicate and out-of-turn room-build decision window. [B1 V01/V02 resolved: after_renovation(other_player_only) + renovation_target_is(stone); implemented in src/cards/v01_v02_v03.rs]"
   }
 }

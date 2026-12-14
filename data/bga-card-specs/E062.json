@@ -44,7 +44,7 @@
       {
         "predicate": "occupation_count",
         "params": {
-          "n": 3
+          "min": 3
         }
       },
       {
@@ -96,8 +96,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V01 vocabulary/engine blocker: trigger 'before_worker_placement' is not yet formalized in core vocabulary/engine",
-      "V02 vocabulary/engine blocker: predicates 'has_unplaced_person(scope=all_players, min=1)' and 'improvement_matches(kind=baking)' are not yet formalized in core vocabulary",
       "V05 vocabulary/engine blocker: turn-flow action replacement (skipping person placement without consuming an unplaced person to take a Bake Bread action instead) is not yet supported in core vocabulary/engine"
     ],
     "test_case_ids": [
@@ -109,6 +107,6 @@
     "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (3 occupations + 1 baking improvement prerequisite; all players must have >=1 unplaced person; skips placement without consuming a person to take a Bake Bread action once per round). Remains needs_resolution due to V01/V02/V05 vocabulary and turn-flow blockers; not official Lookout verification."
+    "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (3 occupations + 1 baking improvement prerequisite; all players must have >=1 unplaced person; skips placement without consuming a person to take a Bake Bread action once per round). Remains needs_resolution due to V01/V02/V05 vocabulary and turn-flow blockers; not official Lookout verification. [B1 V01/V02 resolved: before_worker_placement + has_unplaced_person + prereq]"
   }
 }

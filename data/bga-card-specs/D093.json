@@ -62,7 +62,7 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_round",
+      "frequency": "once_per_work_phase",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -77,7 +77,6 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "effects[0].steps[0].params.kind=other: return_placed_person_home の詳細仕様（対象人物の選択制約・同一人物の複数回使用可否・コスト支払い不可時の挙動）が未確定",
-      "effects[0].trigger: after_work_phase で『各労働フェイズに1回』をどう制限するか（ラウンド単位かフェイズ単位か）",
       "classification: 段階外（単一サイト: アクション後/人物の帰還）だが、労働フェイズ終了時のタイミングと1回制限のスコープが要確認"
     ],
     "test_case_ids": [
@@ -86,8 +85,8 @@
       "D093-once-per-work-phase"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Effect: Once per work phase, pay 1 sheep and 2 food to return one placed person home. Trigger: after_work_phase. Unresolved: target person selection constraints, cost payment failure handling, once-per scope (per round vs per work phase)."
+    "notes": "Cost: none. Prereq: none. Points: 0. Effect: Once per work phase, pay 1 sheep and 2 food to return one placed person home. Trigger: after_work_phase. Unresolved: target person selection constraints, cost payment failure handling, once-per scope (per round vs per work phase). [B1 V01 resolved: after_work_phase + once_per_work_phase]"
   }
 }

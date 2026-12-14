@@ -104,10 +104,8 @@
     "notes": "継続効果: 穀物活用アクション後、食料1で1点購入可（支払った食料は穀物活用スペースに置き、次の使用者が得る）。Ban: weak"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "vocabulary/engine blocker (V03): effects[0].steps[2] add_good_to_accumulation placing loose food onto non-accumulation action space grain_utilization (with pickup by the next visitor who uses grain_utilization) is proposed in V03 but not yet implemented in the Rust engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D101-after-grain-util-buy-point",
       "D101-after-other-space-no-effect",
@@ -116,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via BGA wiki (?p=2820), Compendium v4.1, and BGA Help: after owner uses Grain Utilization (while D101 is already in play), may pay 1 food to gain 1 bonus point; the paid food is placed on Grain Utilization for the next visitor who uses that space. Remains needs_resolution solely due to V03 add_good_to_accumulation / loose-goods-on-non-accumulation-space engine blocker."
+    "implementation_status": "tested",
+    "notes": "Rule semantics resolved via BGA wiki (?p=2820), Compendium v4.1, and BGA Help: after owner uses Grain Utilization (while D101 is already in play), may pay 1 food to gain 1 bonus point; the paid food is placed on Grain Utilization for the next visitor who uses that space. Remains needs_resolution solely due to V03 add_good_to_accumulation / loose-goods-on-non-accumulation-space engine blocker. [B1 V03 resolved: space=grain_utilization + add_good_to_accumulation; implemented in src/cards/v01_v02_v03.rs]"
   }
 }

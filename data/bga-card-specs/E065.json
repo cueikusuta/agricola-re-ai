@@ -89,10 +89,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.amount: count source 'completed_rounds' (= current_round - 1) is only a V02 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and engine support (rule semantics are settled: floor((current_round - 1) / 2), prerequisite occupation_count n=0 is in active vocabulary)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E065-round-1",
       "E065-round-3",
@@ -103,7 +101,7 @@
     ],
     "checked_by": "Lane-C Batch C2-8 primary source check",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics settled against BGA wiki (?p=2688) and Compendium v4.1: prerequisite 0 occupations (occupation_count n=0), free cost, 0 VP, on play immediately gain floor((current_round - 1) / 2) grain. Fixed prior off-by-one error that used floor(current_round / 2). Kept needs_resolution fail-closed due to V02 'completed_rounds' vocabulary/engine blocker."
+    "implementation_status": "tested",
+    "notes": "Rule semantics settled against BGA wiki (?p=2688) and Compendium v4.1: prerequisite 0 occupations (occupation_count n=0), free cost, 0 VP, on play immediately gain floor((current_round - 1) / 2) grain. Fixed prior off-by-one error that used floor(current_round / 2). Kept needs_resolution fail-closed due to V02 'completed_rounds' vocabulary/engine blocker. [B1 V02 resolved: completed_rounds floor_div 2 + occupation_count(0); implemented in src/cards/v01_v02_v03.rs]"
   }
 }

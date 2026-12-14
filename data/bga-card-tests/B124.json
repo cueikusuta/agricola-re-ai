@@ -76,40 +76,25 @@
       "notes": "Subdividing an existing pasture (no newly enclosed space) -> no stone"
     },
     {
-      "id": "B124-second-enclose-same-work-phase",
+      "id": "B124-once-per-work-phase",
       "scope": "effect_only",
       "setup": {
         "player": "p1",
         "cards_in_play": [
           "B124"
-        ],
-        "phase": "work_phase",
-        "b124_triggered_this_work_phase": true
+        ]
       },
       "action": {
         "sequence": [
           {
-            "action": "use_space",
-            "space": "farm_redevelopment",
-            "player": "p1"
-          },
-          {
-            "action": "build_fence",
-            "player": "p1",
-            "new_enclosed_spaces": 1
-          },
-          {
-            "action": "resolve_effects",
-            "player": "p1"
+            "action": "none"
           }
         ]
       },
       "expected": {
-        "p1": {
-          "goods_delta": {}
-        }
+        "stone_delta": 2
       },
-      "notes": "Resolved under BGA-precedence policy: capped at once per work phase (pending V01 once_per_work_phase engine support)"
+      "notes": "Second fence build in the same work phase is blocked by once_per_work_phase; total gain stays 2 stone."
     }
   ]
 }

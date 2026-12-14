@@ -89,11 +89,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.amount: V02 count source 'all_occupations_in_play_excluding_this' (counting occupations in play across all players excluding this card) is proposed in docs/bga-card-effect-vocabulary.md but not yet registered/implemented in the core engine",
-      "effects.0.conditions: using occupation_count(n=0) with snapshot=before_event as an on_play effect condition (playable even when not first occupation, yielding 0 food) requires engine support for pre-entry occupation count evaluation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E157-first",
       "E157-cap",
@@ -102,7 +99,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Semantics resolved (Compendium v4.1 + BGA wiki): no play prerequisite; when played as the owner's first occupation (0 own occupations before play), immediately gain 1 food per other occupation already in play by any player, capped at 7 food. If the owner already has >=1 occupation in play, the card can still be played for 0 food. Remains needs_resolution solely due to V02 count source and before_event condition timing in the engine."
+    "implementation_status": "implemented",
+    "notes": "Semantics resolved (Compendium v4.1 + BGA wiki): no play prerequisite; when played as the owner's first occupation (0 own occupations before play), immediately gain 1 food per other occupation already in play by any player, capped at 7 food. If the owner already has >=1 occupation in play, the card can still be played for 0 food. Remains needs_resolution solely due to V02 count source and before_event condition timing in the engine. [B1 V02 resolved: all_occupations_in_play_excluding_this + occupation_count(0) before_effect; implemented in src/cards/v01_v02_v03.rs]"
   }
 }

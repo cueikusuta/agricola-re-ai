@@ -109,7 +109,6 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1].trigger: generic gain trigger 'after_good_gain' is only a V01 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and engine support",
       "effects[1].conditions[0]: predicate 'gained_good_matches_top_of_card' is not registered in docs/bga-card-effect-vocabulary.md (V07 card-stack comparison blocker)",
       "effects[1] rule edge cases (see docs/rule-decisions.md): (1) whether harvest field-phase grain triggers 'get a good', and (2) whether a simultaneous multi-good gain (e.g. grain + wood) can chain two triggers in one event"
     ],
@@ -124,6 +123,6 @@
     "checked_by": "Lane-C Batch C2-8 primary source check",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Core semantics confirmed against BGA wiki (?p=2650) and Compendium v4.1: pile 1 clay, 1 wood, 1 grain (bottom to top) on play; whenever owner gains a good matching the top item, owner may move that top item to supply (without self-triggering) and gain 1 wild boar. Kept needs_resolution fail-closed due to V01/V07 vocabulary/engine blockers and harvest/simultaneous-gain edge cases documented in docs/rule-decisions.md."
+    "notes": "Core semantics confirmed against BGA wiki (?p=2650) and Compendium v4.1: pile 1 clay, 1 wood, 1 grain (bottom to top) on play; whenever owner gains a good matching the top item, owner may move that top item to supply (without self-triggering) and gain 1 wild boar. Kept needs_resolution fail-closed due to V01/V07 vocabulary/engine blockers and harvest/simultaneous-gain edge cases documented in docs/rule-decisions.md. [B1 V01 resolved: after_good_gain]"
   }
 }

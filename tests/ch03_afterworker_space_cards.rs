@@ -116,10 +116,12 @@ fn game_with_valid_cards(players: usize, seed: u64) -> Game {
 /// card score, exactly as a real play records them.
 fn move_card_to_played_area(game: &mut Game, player: usize, card_id: &str) {
     let mut removed = false;
-    for hand in &mut game.cards.hands {
+    let mut taken_from: Option<usize> = None;
+    for (idx, hand) in game.cards.hands.iter_mut().enumerate() {
         if let Some(pos) = hand.iter().position(|id| id == card_id) {
             hand.remove(pos);
             removed = true;
+            taken_from = Some(idx);
             break;
         }
     }
@@ -130,6 +132,31 @@ fn move_card_to_played_area(game: &mut Game, player: usize, card_id: &str) {
         }
     }
     assert!(removed, "{card_id} must exist in the card state");
+    // If the instance came out of ANOTHER player's hand, backfill that hand
+    // from undealt (preferring the same kind) so the synthetic state keeps
+    // the hand-counts invariant observation/sample_game rely on (a hand
+    // shrunk without a played-cards entry is irreconcilable for sampling).
+    // Registry growth can deal the target card to any player under a seed.
+    if let Some(src) = taken_from {
+        if src != player {
+            let kind = game.card_set.definition(card_id).map(|c| c.kind);
+            let backfill = game
+                .cards
+                .undealt
+                .iter()
+                .position(
+                    |id| match (kind, game.card_set.definition(id).map(|c| c.kind)) {
+                        (Some(k), Some(k2)) => k == k2,
+                        _ => true,
+                    },
+                )
+                .or_else(|| (!game.cards.undealt.is_empty()).then_some(0));
+            if let Some(pos) = backfill {
+                let filler = game.cards.undealt.remove(pos);
+                game.cards.hands[src].push(filler);
+            }
+        }
+    }
     game.public.players[player]
         .played_cards
         .push(card_id.to_string());

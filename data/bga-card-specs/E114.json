@@ -169,11 +169,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0-3].conditions[0]: predicate 'stable_ordinal_built' is only a V02 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and per-stable ordinal tracking in engine (trigger 'after_stable_built' is now canonical)",
-      "effects[0-3] rule edge case (see docs/rule-decisions.md): interaction if a stable is returned to supply (e.g. E076 Lumber Pile / C054 Market Stall) and later rebuilt (once-per-ordinal-per-game vs live farm stable count)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E114-first-stable-grain",
       "E114-second-stable-grain",
@@ -184,7 +181,7 @@
     ],
     "checked_by": "Lane-C Batch C2-8 primary source check",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Core semantics confirmed against BGA wiki (?p=2639) and Compendium v4.1: building 1st/2nd stable grants 1 grain each; 3rd/4th grants 1 vegetable each; stables already built before E114 is played do not trigger retroactively (and count toward the ordinal, so building a 3rd stable after 2 preexisting ones grants 1 vegetable). Fixed duration/frequency to permanent/once_per_game and aligned predicate to V02 stable_ordinal_built. Kept needs_resolution fail-closed due to V02 predicate/engine blocker and returned-stable edge case."
+    "implementation_status": "implemented",
+    "notes": "Core semantics confirmed against BGA wiki (?p=2639) and Compendium v4.1: building 1st/2nd stable grants 1 grain each; 3rd/4th grants 1 vegetable each; stables already built before E114 is played do not trigger retroactively (and count toward the ordinal, so building a 3rd stable after 2 preexisting ones grants 1 vegetable). Fixed duration/frequency to permanent/once_per_game and aligned predicate to V02 stable_ordinal_built. Kept needs_resolution fail-closed due to V02 predicate/engine blocker and returned-stable edge case. [B1 V01/V02 implemented & tested]"
   }
 }

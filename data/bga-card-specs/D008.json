@@ -42,15 +42,17 @@
     "cost": [],
     "prerequisites": [
       {
-        "predicate": "empty_field_count",
+        "predicate": "field_state_count",
         "params": {
-          "n": 1
+          "state": "empty",
+          "min": 1
         }
       },
       {
-        "predicate": "cultivated_fields_at_least",
+        "predicate": "field_state_count",
         "params": {
-          "n": 2
+          "state": "cultivated",
+          "min": 2
         }
       }
     ],
@@ -105,8 +107,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "vocabulary/engine blocker (V11): effects[0].steps[2] must_sow_immediately (mandatory immediate sow of the just-gained 1 grain, distinct from optional general Sow) is proposed in V11 but not yet implemented in the Rust engine",
-      "vocabulary/engine blocker (V02): play.prerequisites field-state combination (empty_field_count >= 1 and cultivated_fields_at_least >= 2 / V02 field_state_count) requires engine prerequisite wiring"
+      "vocabulary/engine blocker (V11): effects[0].steps[2] must_sow_immediately (mandatory immediate sow of the just-gained 1 grain, distinct from optional general Sow) is proposed in V11 but not yet implemented in the Rust engine"
     ],
     "test_case_ids": [
       "D008-normal",
@@ -117,6 +118,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via BGA wiki (?p=2913) and Compendium v4.1: free minor improvement; prereq 1 empty field + 2 planted/cultivated fields; gain 2 food and 1 grain, and must immediately sow that 1 grain into an empty field (player chooses which empty field if multiple exist); pass card to left neighbor's hand. Remains needs_resolution solely due to V11 must_sow_immediately and V02 field-state prerequisite engine blockers."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2913) and Compendium v4.1: free minor improvement; prereq 1 empty field + 2 planted/cultivated fields; gain 2 food and 1 grain, and must immediately sow that 1 grain into an empty field (player chooses which empty field if multiple exist); pass card to left neighbor's hand. Remains needs_resolution solely due to the V11 must_sow_immediately engine blocker. [B1 V02 resolved: field_state_count(empty>=1, cultivated>=2)]"
   }
 }

@@ -112,7 +112,7 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "V07 vocabulary/engine blocker: card-local storage (add_to_card_storage / take_from_card_storage with exhaustion at 0) is not yet formalized in core vocabulary/engine",
-      "V02 vocabulary/engine blocker: turn-order position predicate (last player in turn order at work_phase_start) is not yet formalized in core vocabulary"
+      "cost shows '1 レンガ' in wiki but ledger says clay:1 - using clay:1 from ledger; alternative_cost_notes captures '1 brick'"
     ],
     "test_case_ids": [
       "E056-on-play",
@@ -123,6 +123,6 @@
     "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-14",
     "implementation_status": "in_progress",
-    "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (1 clay cost confirmed; work_phase_start timing; 4 food stored on card, 1 moved per round when last in turn order). Remains needs_resolution due to V07 card storage and V02 turn-order predicate blockers; not official Lookout verification."
+    "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (1 clay cost confirmed; work_phase_start timing; 4 food stored on card, 1 moved per round when last in turn order). Remains needs_resolution due to V07 card storage and V02 turn-order predicate blockers; not official Lookout verification. [B1 V02 resolved: worker_placement_ordinal]"
   }
 }
