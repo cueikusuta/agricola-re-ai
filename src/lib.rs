@@ -131,4 +131,5 @@ pub mod counting {
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
 pub mod field_and_unused_space_triggers;
+pub mod pass_left_direction_ops;
 pub use model::{Config, Game, Observation};
