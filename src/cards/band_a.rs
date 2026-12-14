@@ -1586,7 +1586,8 @@ mod verified_band_a_tests {
 
     #[test]
     fn a030_after_bake_bread_optional_exchange_confirm_and_decline() {
-        use crate::engine::{Action, Config, Detail, Game};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let setup_game = || {
@@ -1674,7 +1675,8 @@ mod verified_band_a_tests {
 
     #[test]
     fn a030_not_triggered_when_no_grain_left_after_bake() {
-        use crate::engine::{Action, Config, Detail, Game};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
         use crate::pending::Transition;
 
         let set = CardSet {
