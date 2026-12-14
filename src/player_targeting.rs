@@ -94,6 +94,11 @@ impl MostMetric {
 
 /// Compute a player's total livestock housing capacity across pastures,
 /// unfenced stables, and the house pet slot (for `C136` 牧場長).
+///
+/// The per-pasture and per-stable amounts come from the engine helpers
+/// [`Player::pasture_capacity`] and [`Player::unfenced_stable_capacity`] so
+/// card bonuses (`pasture_capacity_bonus`, `unfenced_stable_bonus`, stable
+/// doubling) can never disagree with the placement rules.
 pub fn total_animal_capacity(player: &Player) -> u32 {
     let fenced: BTreeSet<usize> = player
         .pastures
@@ -103,32 +108,14 @@ pub fn total_animal_capacity(player: &Player) -> u32 {
     let pasture_cap: u32 = player
         .pastures
         .iter()
-        .map(|pasture| {
-            let stables = pasture
-                .cells
-                .iter()
-                .filter(|&&idx| player.farm.get(idx).is_some_and(|c| c.stable))
-                .count() as u32;
-            let base = if pasture.cells.len() == 1 && player.lawn_fertilizer_size_one {
-                3u32
-            } else {
-                (pasture.cells.len() as u32) * 2
-            };
-            let scaled = base.saturating_mul(1u32 << stables.min(10));
-            let bonus = if stables > 0 {
-                player.pasture_with_stable_bonus
-            } else {
-                player.pasture_without_stable_bonus
-            };
-            scaled.saturating_add(bonus)
-        })
+        .map(|pasture| player.pasture_capacity(pasture))
         .sum();
     let unfenced_stable_cap: u32 = player
         .farm
         .iter()
         .enumerate()
         .filter(|(i, c)| c.stable && !fenced.contains(i))
-        .map(|_| 1u32.saturating_add(player.unfenced_stable_bonus))
+        .map(|_| player.unfenced_stable_capacity())
         .sum();
     // +1 for the house pet slot
     pasture_cap
