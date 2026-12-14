@@ -1330,7 +1330,7 @@ mod verified_band_e_tests {
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     }
 
-    fn e122_test_game() -> crate::engine::Game {
+    fn e122_test_game() -> crate::model::Game {
         use crate::model::{Config, Game};
         let mut definitions = verified_band_e_cards();
         let mut seat0_hand = vec!["E122".to_owned()];
@@ -1405,6 +1405,8 @@ mod verified_band_e_tests {
                         card_id: "E122".into(),
                     },
                 },
+                None,
+                None,
                 &SimpleHarvestDetails,
             )
             .unwrap();
@@ -1426,6 +1428,8 @@ mod verified_band_e_tests {
                         card_id: "M_E122_0".into(),
                     },
                 },
+                None,
+                None,
                 &SimpleHarvestDetails,
             )
             .unwrap();
@@ -1501,6 +1505,8 @@ mod verified_band_e_tests {
                         card_id: "M_E122_7".into(),
                     },
                 },
+                None,
+                None,
                 &SimpleHarvestDetails,
             )
             .unwrap();
@@ -1516,6 +1522,8 @@ mod verified_band_e_tests {
                         instant_bake: 0,
                     },
                 },
+                None,
+                None,
                 &SimpleHarvestDetails,
             )
             .unwrap();

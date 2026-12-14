@@ -1529,7 +1529,7 @@ mod verified_band_a_tests {
         );
     }
 
-    fn a055_test_game() -> crate::engine::Game {
+    fn a055_test_game() -> crate::model::Game {
         use crate::model::{Config, Game};
         let mut definitions = verified_band_a_cards();
         let mut seat0_hand = vec!["A055".to_owned(), "A016".to_owned()];
