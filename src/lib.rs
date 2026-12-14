@@ -22,6 +22,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod pending;
 pub mod policy;
+pub mod predicate_expr;
 pub mod registry;
 pub mod score;
 pub mod validation;
