@@ -1448,7 +1448,7 @@ impl Game {
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
                 && !me.farm[i].stable
-                && (me.fields() == 0
+                && (me.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(me.farm[j].tile, Tile::Field { .. })))
@@ -4025,6 +4025,10 @@ impl Game {
                 }
             }
         }
+        // Collect any heterogeneous / bonus goods placed on this action space
+        // (Issue #794: e.g. C093, C114, C130, D101, E015). Fast-paths when
+        // `space_extra_goods` is empty.
+        crate::accum_hetero_ops::collect_space_extra_goods(&mut self.public, id, space);
         // End of a worker action: a space that shrank during the action (a
         // field sown on under A011, grain spent under C086, a pasture removed
         // under B011/C012) has already returned its surplus animals to the
@@ -4240,7 +4244,7 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
         return Err("field needs empty tile".into());
     }
     if adjacent
-        && p.fields() > 0
+        && p.farm_fields() > 0
         && !neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
@@ -4285,7 +4289,7 @@ pub fn auto_plow_fields(
             matches!(p.farm[i].tile, Tile::Empty)
                 && !p.farm[i].stable
                 && (!adjacent
-                    || p.fields() == 0
+                    || p.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -4323,7 +4327,7 @@ pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Re
                 && matches!(preview.farm[i].tile, Tile::Empty)
                 && !preview.farm[i].stable
                 && (!adjacent
-                    || preview.fields() == 0
+                    || preview.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(preview.farm[j].tile, Tile::Field { .. })))
@@ -4390,10 +4394,13 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             0
         };
         p.supply.pay(good, 1 + extra)?;
-        let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: base + extra as u8,
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                a.crop,
+                extra,
+                p.sow_yield_delta,
+            ),
         };
     }
     Ok(())
