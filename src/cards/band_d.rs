@@ -180,6 +180,28 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D038 搾乳台 (Milking Stool): cost 1 wood, prerequisites 2 occupations,
+        // 0 printed points; in each harvest's field phase gain 1/2/3 food for
+        // at least 1/3/5 cattle, and at scoring gain 1 bonus point per 2
+        // cattle. Spec: data/bga-card-specs/D038.json.
+        card(
+            "D038",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::CattleThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::CattlePerTwo,
+                },
+            ],
+        ),
         // D035 飼料部屋 (Fodder Chamber): cost 3 stone + 3 grain, printed
         // 2 points; at scoring, 1 bonus point per threshold number of own
         // livestock (2p: 7 animals/point, 3p: 5, 4p: 4). Each player-count
@@ -564,6 +586,44 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
+}
+
+/// D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
+/// On play, gain 1 grain. Each time you use the Grain Seeds action space
+/// (not Sow / Grain Utilization), gain 1 additional grain. Spec:
+/// data/bga-card-specs/D141.json; BGA wiki ?p=2780.
+///
+/// Kept out of [`verified_band_d_cards`] on purpose: that pool is
+/// projected as a whole at two players by existing consumers
+/// (`tests/d035_fodder_chamber.rs`, the band-D card scenarios), and
+/// D141's leading `MinimumPlayers(3)` run makes a raw two-player
+/// projection lose every effect, which `CardSet::projected_for_players`
+/// rejects by design (PR #368). The registry collects this pool
+/// separately, so D141 still enters the 3- and 4-player pools through
+/// the player-count eligibility derived from its guard.
+pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
+    vec![CardDefinition {
+        use_limit: None,
+        id: "D141".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Grain,
+                amount: 1,
+            },
+            CardEffect::AfterWorkerGain {
+                space: Space::GrainSeeds,
+                good: Good::Grain,
+                amount: 1,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }]
 }
 
 #[cfg(test)]
@@ -1197,7 +1257,7 @@ mod verified_band_d_tests {
     fn band_d_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "D100", "D105", "D109", "D032", "D034", "D065", "D030", "D007",
+            "D100", "D105", "D109", "D032", "D034", "D038", "D065", "D030", "D007",
         ] {
             assert!(
                 preset.definition(id).is_none(),
@@ -1294,6 +1354,19 @@ mod verified_band_d_tests {
             definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
         }
+        // Drop cards whose MinimumPlayers prerequisite exceeds `players` (e.g.
+        // 4-player-only cards such as C161 in a 3-player fixture), matching the
+        // convention in `band_c::production_definitions`.
+        definitions.retain(|c| {
+            !c.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(min)
+                    } if usize::from(*min) > players
+                )
+            })
+        });
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
         let set = CardSet { definitions };
@@ -2059,5 +2132,236 @@ mod verified_band_d_tests {
         )
         .unwrap();
         assert!(last_round_players[0].round_space_deliveries.is_empty());
+    }
+
+    #[test]
+    fn d141_definition_has_three_player_guard_and_grain_seeds_trigger() {
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let card = set.definition("D141").expect("D141 missing from band_d");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayGain {
+                good: Good::Grain,
+                amount: 1
+            }
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerGain {
+                space: Space::GrainSeeds,
+                good: Good::Grain,
+                amount: 1
+            }
+        )));
+    }
+
+    #[test]
+    fn d141_grants_grain_on_play_and_only_on_grain_seeds_space() {
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let mut hand = vec!["D141".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "D141", CardKind::Occupation, 1, 0)
+            .expect("D141 should be playable");
+        assert_eq!(p.supply.grain, 1, "D141 grants 1 grain on play");
+
+        for space in [
+            Space::GrainSeeds,
+            Space::GrainUtilization,
+            Space::Cultivation,
+            Space::VegetableSeeds,
+            Space::DayLaborer,
+        ] {
+            after_worker(&set, &mut p, space).unwrap();
+        }
+        assert_eq!(
+            p.supply.grain, 2,
+            "D141 grants +1 grain only on GrainSeeds (not Sow/Cultivation)"
+        );
+    }
+    // ---------------- D038 搾乳台 (Milking Stool) ----------------
+
+    #[test]
+    fn d038_definition_matches_bga_spec() {
+        let set = set();
+        let card = set.definition("D038").expect("D038 implemented");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::CattleThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::CattlePerTwo,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn d038_legal_play_requires_two_occupations() {
+        let set = set();
+        let mut hand = vec!["D038".to_string()];
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+
+        // 0 occupations -> refused.
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "D038",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 1 occupation -> still refused.
+        p.played_cards.push("D100".into());
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "D038",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+
+        // 2 occupations -> succeeds and pays 1 wood.
+        p.played_cards.push("D105".into());
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "D038",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!(p.supply.wood, 0);
+        assert!(p.played_cards.iter().any(|id| id == "D038"));
+    }
+
+    #[test]
+    fn d038_dispatcher_harvest_field_cattle_thresholds() {
+        use crate::card_events::dispatch_harvest_field;
+        use std::collections::BTreeMap;
+
+        let set = set();
+        let cases = [(0u32, 0u32), (1, 1), (2, 1), (3, 2), (4, 2), (5, 3), (6, 3)];
+        for (cattle, expected_food) in cases {
+            let mut cards = CardState::default();
+            let mut players = vec![Player::new(0, 0)];
+            players[0].played_cards.push("D038".into());
+            if cattle > 0 {
+                players[0].pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Cattle),
+                    quantity: cattle,
+                });
+            }
+            let used_spaces = std::collections::BTreeSet::new();
+            let mut event_budget = 100;
+            let mut card_uses = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending = None;
+
+            dispatch_harvest_field(
+                &set,
+                0,
+                &mut cards,
+                &mut players,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                4,
+                &used_spaces,
+                &BTreeMap::new(),
+                &mut event_budget,
+                &mut card_uses,
+                &card_use_limits,
+                &mut pending,
+            )
+            .unwrap();
+            assert_eq!(
+                players[0].supply.food, expected_food,
+                "dispatcher harvest food mismatch for {cattle} cattle"
+            );
+        }
+    }
+
+    #[test]
+    fn d038_legacy_harvest_field_rewards_match_the_dispatcher() {
+        let set = set();
+        for (cattle, expected_food) in [(0u32, 0u32), (1, 1), (3, 2), (5, 3)] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("D038".into());
+            if cattle > 0 {
+                p.pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Cattle),
+                    quantity: cattle,
+                });
+            }
+            harvest_field_rewards(&set, &mut p).unwrap();
+            assert_eq!(
+                p.supply.food, expected_food,
+                "legacy harvest food mismatch for {cattle} cattle"
+            );
+        }
+    }
+
+    #[test]
+    fn d038_end_game_bonus_one_point_per_two_cattle() {
+        let set = set();
+        for (cattle, expected_bonus) in
+            [(0u32, 0i32), (1, 0), (2, 1), (3, 1), (4, 2), (5, 2), (6, 3)]
+        {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("D038".into());
+            if cattle > 0 {
+                p.pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells: vec![5, 6, 7],
+                    animal: Some(Animal::Cattle),
+                    quantity: cattle,
+                });
+            }
+            assert_eq!(
+                end_game_bonus(&set, &p),
+                expected_bonus,
+                "end-game bonus mismatch for {cattle} cattle"
+            );
+        }
     }
 }
