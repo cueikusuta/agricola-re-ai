@@ -193,15 +193,15 @@ impl LinearPolicyValueStudent {
 
             for a in 0..self.num_actions {
                 self.policy_bias[a] -= learning_rate * grad_pb[a];
-                for j in 0..self.num_features {
-                    let g = grad_pw[a][j] + l2_reg * self.policy_weights[a][j];
-                    self.policy_weights[a][j] -= learning_rate * g;
+                for (gpw, pw) in grad_pw[a].iter_mut().zip(self.policy_weights[a].iter_mut()) {
+                    let g = *gpw + l2_reg * *pw;
+                    *pw -= learning_rate * g;
                 }
             }
             self.value_bias -= learning_rate * grad_vb;
-            for j in 0..self.num_features {
-                let g = grad_vw[j] + l2_reg * self.value_weights[j];
-                self.value_weights[j] -= learning_rate * g;
+            for (gvw, vw) in grad_vw.iter_mut().zip(self.value_weights.iter_mut()) {
+                let g = *gvw + l2_reg * *vw;
+                *vw -= learning_rate * g;
             }
         }
         Ok(())
