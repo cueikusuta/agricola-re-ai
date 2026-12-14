@@ -94,7 +94,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "After a wood accumulation space with at least 7 wood in supply: build 1 stable for 1 wood."
   }
 }
