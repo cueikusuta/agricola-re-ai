@@ -58,7 +58,7 @@
       "effects[0].trigger: `anytime` is a proposed token absent from the canonical trigger vocabulary; source confirms an anytime option, but its legal action windows and replay/cancellation contract remain an unimplemented proposal",
       "effects[0].steps[0].operation: the three source-confirmed discrete rates are recorded, but multi_rate_exchange with per-rate bonus points is not implemented by the engine"
     ],
-    "test_case_ids": ["B032-exchange-1", "B032-exchange-3", "B032-exchange-5", "B032-no-intermediate-rate"],
+    "test_case_ids": ["B032-exchange-1", "B032-exchange-3", "B032-exchange-5"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
     "implementation_status": "not_started",

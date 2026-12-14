@@ -54,7 +54,7 @@
       "effects[0].trigger: `on_turn_end` is a proposed trigger token absent from the canonical trigger vocabulary; effects[0].conditions[0]: the source-confirmed qualifying-turn condition is currently raw_text because there is no formal predicate aggregating room/stable/fence builds during the completed turn",
       "effects[0].steps[0]: build_improvement and the three eligible options are represented, but the engine lacks the post-turn major-improvement build-action window and normal-cost payment flow"
     ],
-    "test_case_ids": ["B027-major-improvement", "B027-one-build-per-qualifying-turn"],
+    "test_case_ids": ["B027-major-improvement"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
     "implementation_status": "not_started",

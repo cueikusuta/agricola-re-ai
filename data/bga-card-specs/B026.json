@@ -56,10 +56,10 @@
     "unresolved_fields": [
       "The source says to replace one of Grain Utilization's two normal actions; origin/main resolves the submitted Grain Utilization detail (including its normal Sow/Bake Bread choices) and then offers an additional optional fence action at normal cost, but that pending path only offers a one-cell pasture, not the full normal Build Fences action. This lets the player keep both normal actions and take the narrower fence offer, so it is more permissive than a replacement and not source-equivalent. A true replacement/full fencing flow or explicit human ruling is needed. The `on_use_grain_utilization` trigger token is proposed and absent from the canonical trigger vocabulary."
     ],
-    "test_case_ids": ["B026-fence-substitution-bake", "B026-fence-substitution-sow"],
+    "test_case_ids": ["B026-fence-substitution"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "not_started",
     "notes": "Cost: free. 0 points. Source-confirmed effect: each time the Grain Utilization action space is used, the owner may replace exactly one of its two normal actions (Sow or Bake Bread) with Build Fences, leaving the other normal action available. Origin/main implements a post-resolution optional extra fence offer instead, limited to a one-cell pasture rather than the full Build Fences action; this is a known semantic mismatch, not a faithful replacement. `on_use_grain_utilization` is a proposed noncanonical trigger token. Keep the card unresolved until the engine offers a real slot substitution or a human ruling accepts another mapping."
   }
 }
