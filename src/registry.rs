@@ -373,6 +373,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
+                | crate::cards::CardEffect::OnPlayGainByEmptyFields { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
@@ -644,6 +645,13 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::OnPlayGainBySpace { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
+                    EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                    ..
+                } => EventKind::WorkerPlaced,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -749,8 +757,17 @@ impl CardRegistryBuilder {
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { amount, .. }
-                        | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { amount, .. }
-                        | crate::cards::CardEffect::StartRoundGain { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => {
+                            *amount
+                        }
+                        crate::cards::CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+                            if tiers.is_empty() || tiers.iter().any(|(_, a)| *a == 0) {
+                                0
+                            } else {
+                                tiers.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                            }
+                        }
+                        crate::cards::CardEffect::StartRoundGain { amount, .. }
                         | crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound {
                             amount,
                             ..
@@ -1065,13 +1082,22 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        crate::cards::CardEffect::OnPlayGainBySpace {
+                            on_space_amount,
+                            other_amount,
+                            ..
+                        } => (*on_space_amount).max(*other_amount),
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                            ..
+                        } => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -1451,6 +1477,10 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_d_cards(),
+        // D141 (3+ players only) lives outside verified_band_d_cards so
+        // that pool stays projectable whole at two players; its
+        // MinimumPlayers(3) guard still derives 3+/4+ eligibility below.
+        crate::cards::verified_band_d_three_plus_player_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
         crate::cards::verified_band_b_cards(),

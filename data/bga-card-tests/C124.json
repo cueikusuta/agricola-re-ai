@@ -33,10 +33,10 @@
           "food": 2
         },
         "resources_gained": {
-          "stone": 1
+          "stone": 2
         }
       },
-      "notes": "1st harvest: pay 2 food to gain 1 stone"
+      "notes": "1st harvest breeding phase: pay 2 food to gain exactly 2 stone"
     },
     {
       "id": "C124-harvest-3",
@@ -57,10 +57,10 @@
           "food": 3
         },
         "resources_gained": {
-          "stone": 1
+          "stone": 2
         }
       },
-      "notes": "3rd harvest: pay 3 food to gain 1 stone"
+      "notes": "3rd harvest breeding phase: pay 3 food to gain exactly 2 stone"
     },
     {
       "id": "C124-harvest-6",
@@ -81,10 +81,10 @@
           "food": 1
         },
         "resources_gained": {
-          "stone": 1
+          "stone": 2
         }
       },
-      "notes": "6th harvest: pay 1 food to gain 1 stone"
+      "notes": "6th harvest breeding phase: pay 1 food to gain exactly 2 stone"
     }
   ]
 }
