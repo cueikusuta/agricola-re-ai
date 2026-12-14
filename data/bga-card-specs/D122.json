@@ -95,8 +95,9 @@
       "effects[1] V10: docs/vocab-design/anytime-free-actions.md の購入窓共通案とD122個別例で給餌時の受付が一致しない。台帳の「いつでも」を狭めず、窓の割当と全窓共通のラウンド別回数管理は実装時に検証する。"
     ],
     "test_case_ids": [
-      "D122-on-play-gain-brick",
-      "D122-exchange-food-for-brick"
+      "D122-on-play-gain-clay",
+      "D122-exchange-food-for-clay",
+      "D122-exchange-once-per-round"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
