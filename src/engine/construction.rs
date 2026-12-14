@@ -66,6 +66,9 @@ fn renovation_payment(
     cost_mode: crate::cards::RenovateCost,
     target_house: Option<House>,
 ) -> Option<(House, Good, u32, u32)> {
+    if crate::persistent_effects::is_renovation_forbidden(p) {
+        return None;
+    }
     let (new, g, extra_discount) = renovation_target_for(p, target_house)?;
     match cost_mode {
         crate::cards::RenovateCost::FreeBuildingResources => Some((new, g, 0, 0)),
@@ -132,7 +135,7 @@ pub(super) fn can_renovate(p: &Player) -> bool {
 /// D081 屋根梯子 (Roof Ladder) makes each renovation cost 1 reed less, so the
 /// discount saturates at zero and never turns the payment negative.
 pub(crate) fn renovation_reed_cost(p: &Player) -> u32 {
-    1u32.saturating_sub(p.renovation_reed_discount)
+    crate::persistent_effects::effective_renovation_reed_cost(p)
 }
 
 pub(crate) fn room_build_site_available(p: &Player, i: usize) -> bool {
@@ -221,7 +224,7 @@ pub(crate) fn room_build_candidates(p: &Player) -> Vec<usize> {
 /// the ordinary room cost. The discount is local to this granted action; the
 /// player's normal Farm Expansion costs are not changed.
 pub(crate) fn can_build_room_with_reed_discount(p: &Player, reed_discount_per_room: u32) -> bool {
-    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, reed_discount_per_room);
     p.supply.get(room_material(p)) >= room_build_cost(p)
         && p.supply.reed >= reed_cost
         && available_room(p)
@@ -239,7 +242,7 @@ pub(crate) fn build_room_with_reed_discount(
     }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
-    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, reed_discount_per_room);
     let mut supply = p.supply.clone();
     supply.pay(material, room_cost)?;
     supply.pay(Good::Reed, reed_cost)?;
@@ -323,7 +326,8 @@ pub(crate) fn free_stable_site_candidates(
 }
 
 pub(super) fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, 0);
+    (p.supply.reed >= reed_cost
         && p.supply.get(room_material(p)) >= room_build_cost(p)
         && available_room(p))
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
@@ -344,8 +348,9 @@ pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
     }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, 0);
     p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
+    p.supply.pay(Good::Reed, reed_cost)?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
     Ok(())
