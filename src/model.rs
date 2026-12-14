@@ -474,6 +474,15 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Foundation state for Issue #772 special card mechanisms
+    /// (A165/B103/B155/D117/E082). Excluded from `PlayerHashMaterialV5` and
+    /// skipped when empty so `LOG_VERSION=5` `state_hash`, saves, and MCTS
+    /// digests stay byte-identical when no special mechanism is active.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::card_special_ops::CardSpecialOpsState::is_empty"
+    )]
+    pub special_ops: crate::card_special_ops::CardSpecialOpsState,
     /// Active alternative-action substitution rules (e.g. C140 Packaging Artist:
     /// Minor Improvement action -> Bake Bread). Excluded from `PlayerHashMaterialV5`
     /// and skipped when empty for `LOG_VERSION=5` compatibility.
@@ -640,6 +649,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            special_ops: crate::card_special_ops::CardSpecialOpsState::default(),
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),

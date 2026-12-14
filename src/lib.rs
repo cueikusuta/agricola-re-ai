@@ -10,6 +10,7 @@ pub mod card_counter_ops;
 pub mod card_events;
 pub mod card_fields;
 pub mod card_pool;
+pub mod card_special_ops;
 pub mod card_stack;
 pub mod card_zones;
 pub mod cards;
