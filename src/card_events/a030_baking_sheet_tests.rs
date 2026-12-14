@@ -82,7 +82,10 @@ fn dispatch_bake(
 /// decline, then apply the payload through the shared resolver.
 fn resolve_a030(decision: &PendingDecision, player: &mut Player, confirmed: bool) {
     let crate::pending::PendingKind::Custom { payload, .. } = &decision.kind else {
-        panic!("A030 must pause on a Custom decision, got {:?}", decision.kind);
+        panic!(
+            "A030 must pause on a Custom decision, got {:?}",
+            decision.kind
+        );
     };
     // `validate_resolution` accepts any Custom/Custom pair; the confirmation
     // is the only field the resolver reads.
@@ -343,10 +346,7 @@ fn a030_pending_payload_and_default_resolution() {
         payload.get("receive_good").cloned(),
         Some(serde_json::json!(Good::Food))
     );
-    assert_eq!(
-        payload.get("give_amount").and_then(|v| v.as_u64()),
-        Some(1)
-    );
+    assert_eq!(payload.get("give_amount").and_then(|v| v.as_u64()), Some(1));
     assert_eq!(
         payload.get("receive_amount").and_then(|v| v.as_u64()),
         Some(2)
@@ -363,7 +363,10 @@ fn a030_pending_payload_and_default_resolution() {
             payload: serde_json::json!({ "confirmed": true }),
         }
     );
-    let crate::pending::PendingResolution::Custom { payload: resolution } = &default else {
+    let crate::pending::PendingResolution::Custom {
+        payload: resolution,
+    } = &default
+    else {
         panic!("unexpected default {default:?}");
     };
     crate::card_events::apply_after_bake_optional_exchange_decision(
@@ -391,16 +394,14 @@ fn a030_fires_every_round_while_a063_keeps_its_round_gate() {
     let set = CardSet { definitions };
 
     for round in 1u8..=14 {
-        let round_after_harvest =
-            round >= 2 && crate::model::HARVEST_ROUNDS.contains(&(round - 1));
+        let round_after_harvest = round >= 2 && crate::model::HARVEST_ROUNDS.contains(&(round - 1));
         // A030: the trade is always available when grain is in stock.
         let mut player = Player::new(0, 0);
         player.played_cards.push("A030".into());
         player.supply.grain = 1;
         let (decision, mut after) = dispatch_bake(&set, &mut player, round, true);
-        let decision = decision.unwrap_or_else(|| {
-            panic!("round {round}: an affordable A030 must offer the exchange")
-        });
+        let decision = decision
+            .unwrap_or_else(|| panic!("round {round}: an affordable A030 must offer the exchange"));
         resolve_a030(&decision, &mut after, true);
         assert_eq!(after.supply.grain, 0, "round {round}: A030 pays grain");
         assert_eq!(after.supply.food, 2, "round {round}: A030 gains food");

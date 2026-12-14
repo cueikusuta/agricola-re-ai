@@ -211,7 +211,8 @@ pub fn apply_after_bake_optional_exchange_decision(
     let receive_amount = payload
         .get("receive_amount")
         .and_then(|v| v.as_u64())
-        .ok_or("after-bake optional decision missing receive_amount")? as u32;
+        .ok_or("after-bake optional decision missing receive_amount")?
+        as u32;
     let points = payload.get("points").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
     player.supply.pay(give_good, give_amount)?;
     let next = player
