@@ -1500,6 +1500,104 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// V10 anytime free action declared on a played card. Invoked explicitly
+    /// via `FreeAction::CardAnytime`, never by passive event dispatch.
+    Anytime(AnytimeSpec),
+}
+
+/// Allowed timing window for a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeWindowKind {
+    OwnTurnBeforeWork,
+    OwnTurnAfterWork,
+    HarvestFeeding,
+    HarvestBeforeBreeding,
+    RoundStartAfterSetup,
+}
+
+/// Frequency limit for a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeFrequency {
+    #[default]
+    Unlimited,
+    OncePerTurn,
+    OncePerRound,
+    OncePerGame,
+}
+
+/// Undo/commit boundary classification for a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommitBoundary {
+    /// Local supply/rearrangement conversion that may be rolled back before a
+    /// hard commit barrier (e.g., `C139`, `D122`, `D162`).
+    #[default]
+    ReversibleUntilBarrier,
+    /// Irreversible / shared-state mutation that immediately fixes the turn
+    /// checkpoint (e.g., `B069` round-space placement, `D013` renovation,
+    /// `E027` deposit/major improvement acquisition).
+    HardCommitImmediate,
+}
+
+/// One exchange rate inside [`AnytimeActionKind::Exchange`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnytimeExchangeRate {
+    pub cost: Vec<(Good, u32)>,
+    pub gain: Vec<(Good, u32)>,
+}
+
+/// Concrete mutation kind performed by a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeActionKind {
+    /// Single- or multi-rate resource exchange (e.g., `C139`, `D122`, `D162`).
+    Exchange {
+        rates: Vec<AnytimeExchangeRate>,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
+    /// Irreversibly deposit a good from the player's supply onto this card's
+    /// counter (`public.card_accumulations`) (e.g., `E027`).
+    DepositToCard {
+        good: Good,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
+    /// Spend `cost` units from this card's counter to acquire a free major
+    /// improvement from the shared market (e.g., `E027`).
+    SpendCardCounterForMajorImprovement { cost: u32 },
+    /// Pay `cost` and place `payload` onto future round spaces selected by
+    /// `targets` (e.g., `B069`).
+    PlaceOnFutureRoundSpaces {
+        cost: Vec<(Good, u32)>,
+        payload: RoundSpacePayload,
+        targets: RoundSpaceTargets,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
+    /// Renovate the player's house directly to Stone at any time (e.g., `D013`).
+    /// Standard renovation cost is `1 Reed + 1 Stone per room` plus any
+    /// `extra_cost`.
+    RenovateToStone {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        extra_cost: Vec<(Good, u32)>,
+    },
+}
+
+/// V10 anytime free-action specification attached to a card via
+/// [`CardEffect::Anytime`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnytimeSpec {
+    pub allowed_windows: Vec<AnytimeWindowKind>,
+    #[serde(default)]
+    pub frequency: AnytimeFrequency,
+    #[serde(default)]
+    pub commit_boundary: CommitBoundary,
+    #[serde(default)]
+    pub triggers_downstream: bool,
+    pub action: AnytimeActionKind,
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2086,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::Anytime(_) => "anytime",
         }
     }
 }
@@ -2828,7 +2927,8 @@ impl CardSet {
                         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
-                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | CardEffect::Anytime(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })

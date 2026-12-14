@@ -1560,6 +1560,20 @@ pub struct Game {
     /// Next decision ID for PendingDecision.
     #[serde(default)]
     pub next_decision_id: u64,
+    /// Number of free actions executed in the current turn (V10 loop guard).
+    /// Reset when a work action commits or a new round starts; skipped when 0
+    /// so existing v5 saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub free_actions_this_turn: u16,
+    /// Per-turn use counts for AnytimeFrequency::OncePerTurn cards:
+    /// (player, card_id) -> uses. Reset on turn/round advance and skipped
+    /// when empty so existing v5 saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_uses_turn: BTreeMap<(usize, String), u32>,
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
 }
 
 /// Maximum effect resolutions inside one action's effect chain (loop guard).
@@ -1787,6 +1801,8 @@ impl Game {
             event_budget: default_event_budget(),
             card_use_limits: Default::default(),
             next_decision_id: 0,
+            free_actions_this_turn: 0,
+            card_uses_turn: BTreeMap::new(),
         };
         // Per-card use limits are card data (`CardDefinition::use_limit`), so
         // the engine reads them from the set instead of a hard-coded table.
@@ -1980,6 +1996,8 @@ impl Game {
             event_budget: self.event_budget,
             card_use_limits: self.card_use_limits.clone(),
             next_decision_id: self.next_decision_id,
+            free_actions_this_turn: self.free_actions_this_turn,
+            card_uses_turn: self.card_uses_turn.clone(),
         }
     }
     /// Create a search-only position from pre-sampled components.
@@ -2033,6 +2051,8 @@ impl Game {
             event_budget,
             card_use_limits,
             next_decision_id,
+            free_actions_this_turn: 0,
+            card_uses_turn: BTreeMap::new(),
         }
     }
     pub fn save_json(&self) -> Result<String, String> {
@@ -2184,6 +2204,8 @@ impl Game {
         // Per-card use limits use the round as their period, so the ledger is
         // cleared when a new round opens.
         self.public.card_uses.clear();
+        self.free_actions_this_turn = 0;
+        self.card_uses_turn.clear();
         self.public.start_player = self.public.start_player.min(self.public.players.len() - 1);
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];

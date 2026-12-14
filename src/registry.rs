@@ -635,7 +635,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
+                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay => EventKind::CardPlayed,
                     crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
@@ -1071,7 +1072,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::Anytime(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
