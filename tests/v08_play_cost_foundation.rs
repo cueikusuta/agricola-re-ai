@@ -295,7 +295,10 @@ fn v08_animal_cost_pays_from_pasture_without_deleting_empty_pasture() {
     let card = minor_card("V08_A009", animal_atom(Animal::Sheep, 1));
     let mut g = game_with_hand(vec![card], vec!["V08_A009"]);
 
-    // Add a 1-cell pasture at cell 2 holding 1 sheep.
+    // Add a 1-cell fenced pasture at cell 2 holding 1 sheep.
+    for edge in agricola_re_ai::model::cell_edges(2) {
+        g.public.players[0].fences.insert(edge);
+    }
     g.public.players[0].pastures.push(Pasture {
         id: 0,
         cells: vec![2],
