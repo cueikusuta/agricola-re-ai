@@ -76,7 +76,7 @@ pub const fn resolve_step_options(
 pub fn can_afford_bundle(supply: &Supply, cost: &[(Good, u32)]) -> bool {
     let mut scratch = supply.clone();
     for &(good, amount) in cost {
-        if !scratch.pay(good, amount) {
+        if scratch.pay(good, amount).is_err() {
             return false;
         }
     }
@@ -91,7 +91,7 @@ pub fn pay_bundle_atomic(supply: &mut Supply, cost: &[(Good, u32)]) -> bool {
     }
     for &(good, amount) in cost {
         let paid = supply.pay(good, amount);
-        debug_assert!(paid);
+        debug_assert!(paid.is_ok());
     }
     true
 }
