@@ -1029,8 +1029,10 @@ mod tests {
         assert!(baker_tags.contains(&CardSynergyTag::FoodEngine));
         assert!(baker_tags.contains(&CardSynergyTag::OccupationTempo));
 
-        let mill_marginal = evaluate_card_marginal_synergy(&[baker.clone()], &grain_mill);
-        let plain_marginal = evaluate_card_marginal_synergy(&[baker], &unrelated);
+        let mill_marginal =
+            evaluate_card_marginal_synergy(std::slice::from_ref(&baker), &grain_mill);
+        let plain_marginal =
+            evaluate_card_marginal_synergy(std::slice::from_ref(&baker), &unrelated);
         assert!(
             mill_marginal > plain_marginal,
             "complementary grain/food/bonus card should outscore neutral card: {mill_marginal} vs {plain_marginal}"
