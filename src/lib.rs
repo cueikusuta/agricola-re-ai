@@ -134,5 +134,6 @@ pub mod counting {
 // the two PRs merge without a conflict.
 pub mod bonus_point_decision_ops;
 pub mod field_and_unused_space_triggers;
+pub mod future_round_policy_ops;
 pub mod mass_eval_harness;
 pub use model::{Config, Game, Observation};
