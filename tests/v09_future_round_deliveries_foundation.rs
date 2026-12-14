@@ -701,11 +701,12 @@ fn buy_payload_action_accept_reject_insufficient_and_decline() {
                 )
             })
             .unwrap_or(&legal[0]);
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .expect("filler");
+        let _ = game
+            .apply_with_decisions(Action {
+                space,
+                detail: Detail::None,
+            })
+            .expect("filler");
     }
     assert_eq!(game.public.round, 2);
     assert!(matches!(
@@ -734,11 +735,12 @@ fn buy_payload_action_accept_reject_insufficient_and_decline() {
                 )
             })
             .unwrap_or(&legal[0]);
-        game.apply(Action {
-            space,
-            detail: Detail::None,
-        })
-        .expect("filler");
+        let _ = game
+            .apply_with_decisions(Action {
+                space,
+                detail: Detail::None,
+            })
+            .expect("filler");
     }
     assert_eq!(game.public.round, 3);
     assert!(game
