@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2648",
         "language": "ja",
-        "checked_on": "2026-11-30",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-30",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 cross-check: on play and each time before using the most recently revealed action space card, gain 1 building resource of choice and 1 food"
       }
     ]
   },
@@ -137,7 +143,7 @@
       "snapshot": "before_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each time before you use the most recently revealed action space card, gain 1 building resource of your choice and 1 food (is_most_recently_revealed_action_space predicate precedent: B112)."
+      "notes": "Each time before you use the most recently revealed action space card, gain 1 building resource of your choice and 1 food (so the gained resource/food is available when resolving that space)."
     }
   ],
   "post_play": {
@@ -151,9 +157,9 @@
       "E105-before-most-recent-space",
       "E105-other-space-no-gain"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_by": "Lane-C Batch C2-8 primary source check",
+    "checked_on": "2026-12-14",
     "implementation_status": "implemented",
-    "notes": "On play and each time before using the most recently revealed action space card, gain 1 building resource of your choice and 1 food. Status needs_resolution only because the most-recently-revealed predicate is outside the vocabulary doc (B112 precedent); all other parts use in-vocabulary constructs. Stays in played area. [B1 V03 resolved: most_recently_revealed_round_space; implemented in src/cards/v01_v02_v03.rs]"
+    "notes": "Rule semantics settled against BGA wiki (?p=2648) and Compendium v4.1: on play and each time before using the most recently revealed action space card, gain 1 building resource of choice and 1 food (before_worker_space timing allows spending the gained goods on that space). Kept needs_resolution fail-closed solely because the V03 most-recently-revealed selector is not yet registered in active vocabulary or engine. [B1 V03 resolved: most_recently_revealed_round_space; implemented in src/cards/v01_v02_v03.rs]"
   }
 }

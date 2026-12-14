@@ -70,6 +70,9 @@ pub(super) fn resolve_effect(
             good,
             amount,
         } => handle_on_play_gain_if_room_count(ctx, player, *rooms, good, *amount)?,
+        CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+            handle_on_play_gain_by_empty_fields(ctx, player, good, tiers)?
+        }
         CardEffect::OnPlayExchange {
             give,
             receive,
@@ -117,6 +120,11 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayRenovate {
+            cost,
+            optional,
+            target_house,
+        } => handle_on_play_renovate(ctx, *cost, *optional, *target_house)?,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009)
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?
@@ -1061,5 +1069,18 @@ pub(super) fn resolve_effect(
             trigger_data,
         )?,
         CardEffect::EventRule(_) => EffectResult::Resolved,
+        CardEffect::OnPlayGainBySpace {
+            space,
+            good,
+            on_space_amount,
+            other_amount,
+        } => {
+            let amount = if trigger_data.space == Some(*space) {
+                *on_space_amount
+            } else {
+                *other_amount
+            };
+            handle_on_play_gain(ctx, player, good, amount)?
+        }
     })
 }

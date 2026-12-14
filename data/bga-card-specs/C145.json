@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 C145 entry; confirmed unoccupied Grove/Forest requirement while the other of the two is occupied"
       }
     ]
   },
@@ -78,7 +84,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time any player (including you) uses the (previously unoccupied) Grove or Forest accumulation space while the other of the two is occupied, you gain 1 reed (relational pair condition flagged in unresolved)."
+      "notes": "Each time after any player (including you) uses the previously unoccupied Grove or Forest accumulation space while the other of the two is occupied, you gain 1 reed."
     }
   ],
   "post_play": {
@@ -89,12 +95,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C145-pair-condition",
+      "C145-owner-uses-grove-while-forest-occupied",
       "C145-other-unoccupied",
+      "C145-already-occupied-no-trigger",
       "C145-other-player-trigger"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki)",
+    "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "notes": "Each time after any player (including you) uses the unoccupied Grove or Forest accumulation space while the other of the two is occupied, you get 1 reed. [B1 V03 resolved: other_of_pair([forest, reed_bank]); implemented in src/cards/v01_v02_v03.rs]"
+    "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2944): each time after any player (including owner) uses the previously unoccupied Grove or Forest accumulation space while the other of the pair is occupied, owner gains 1 reed. Kept needs_resolution pending V03 relational pair-occupancy and pre-placement unoccupied predicates. [B1 V03 resolved: other_of_pair([forest, reed_bank]); implemented in src/cards/v01_v02_v03.rs]"
   }
 }

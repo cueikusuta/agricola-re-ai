@@ -38,7 +38,8 @@ pub use dispatch::{
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_work_step, dispatch_harvest_field,
     dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
-    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
+    dispatch_play_with_accumulations_and_space, dispatch_round_end,
+    dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations,
@@ -94,6 +95,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // B073 贈り物かご's room-count table is an instantaneous play-time
         // effect — Before phase, same as the other on-play gains.
         CardEffect::OnPlayGainIfRoomCount { .. } => TriggerPhase::Before,
+        // C161 芋掘り's empty-field threshold table is an instantaneous play-time
+        // effect — Before phase, same as the other on-play gains.
+        CardEffect::OnPlayGainByEmptyFields { .. } => TriggerPhase::Before,
         // On-play resource exchange — Before phase (instantaneous at play time)
         CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
@@ -116,6 +120,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A001/C002/E001: free (or card-priced) stable builds are
         // instantaneous at play time — Before phase.
         CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayRenovate { .. } => TriggerPhase::Before,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009) — Before phase.
         // The hand-dependent ones (B003/B005) resolve deterministically from
         // the dispatcher context; the play executor cannot represent a
@@ -323,6 +328,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             | crate::event_foundation::EventTiming::BeforeFinalHarvest => TriggerPhase::Before,
             _ => TriggerPhase::After,
         },
+        CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
     }
 }
 
@@ -1258,6 +1264,8 @@ fn handle_prerequisite(
             pasture_spaces >= usize::from(ctx.round.saturating_sub(1))
         }
         crate::cards::CardRequirement::Condition(_) => true,
+        crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
+        crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),

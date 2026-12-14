@@ -54,6 +54,7 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    AfterCardPlay,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -128,6 +129,8 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume queued round-boundary optional choices / action grants (Issue #712).
+    RoundBoundary(Box<crate::round_boundary::RoundBoundaryContinuation>),
     /// Resume before-work card triggers from `next_card_index`, then execute
     /// the paused work action (`completion.action`) and its post-work chain.
     BeforeWork {
@@ -135,6 +138,9 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume queued harvest-phase decision windows and finish the remaining
+    /// harvest, round-end dispatch, and round transition (Issue #871).
+    HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
 }
 
 /// The kind of decision pending.
@@ -271,6 +277,20 @@ pub enum PendingKind {
         reed_discount_per_room: u32,
         trigger_space: crate::model::Space,
     },
+    /// Card-triggered optional `operation: renovate` (e.g., A013 Renovation
+    /// Company): owner chooses whether to renovate under `cost` (and optional
+    /// `target_house` constraint). Appended at the enum tail for save
+    /// compatibility.
+    Renovate {
+        source_card: String,
+        cost: crate::cards::RenovateCost,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target_house: Option<crate::model::House>,
+    },
+    /// Harvest-phase optional decision window (Issue #871, e.g. D129 Lumber
+    /// Virtuoso): optionally discard resources down to `keep_max` and/or take
+    /// an exclusive follow-up action at normal cost.
+    HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
 }
 
 /// A single gain option.
@@ -371,6 +391,19 @@ pub enum PendingResolution {
     BuildRooms {
         sites: Vec<usize>,
     },
+    /// Card-triggered optional `operation: renovate`: `true` renovates,
+    /// `false` declines.
+    Renovate {
+        confirmed: bool,
+    },
+    /// Resolution for `PendingKind::HarvestDecisionWindow` (Issue #871).
+    HarvestDecisionWindow {
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chosen_follow_up: Option<crate::harvest_window_and_adjacency::HarvestFollowUpAction>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sites: Vec<usize>,
+    },
 }
 
 impl PendingKind {
@@ -424,6 +457,16 @@ impl PendingKind {
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
+            // Optional card renovation (e.g., A013): confirm on the one-shot
+            // headless path so the AI/simulations take the free renovation.
+            Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
+                Some(PendingResolution::HarvestDecisionWindow {
+                    choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
+                    chosen_follow_up: None,
+                    sites: Vec::new(),
+                })
+            }
             _ => None,
         }
     }
@@ -564,6 +607,7 @@ impl PendingDecision {
                 }
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
@@ -594,6 +638,103 @@ impl PendingDecision {
                         return Err("duplicate room site in A149 action".into());
                     }
                     seen.push(site);
+                }
+                Ok(())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up,
+                    sites,
+                },
+            ) => {
+                let offer = &payload.offer;
+                let follow_up_choices = &payload.follow_up_choices;
+                let valid_room_sites = &payload.valid_room_sites;
+                let valid_stable_sites = &payload.valid_stable_sites;
+                use crate::harvest_window_and_adjacency::{
+                    HarvestDecisionChoice, HarvestFollowUpAction,
+                };
+                if *choice == HarvestDecisionChoice::Decline {
+                    if !offer.optional {
+                        return Err(format!(
+                            "harvest decision offer '{}' ({}) is mandatory and cannot be declined",
+                            offer.offer_id, offer.card_id
+                        ));
+                    }
+                    if chosen_follow_up.is_some() || !sites.is_empty() {
+                        return Err(
+                            "declined harvest decision cannot specify a follow-up or sites".into(),
+                        );
+                    }
+                    return Ok(());
+                }
+                let effective_follow_up = if !follow_up_choices.is_empty() {
+                    let Some(chosen) = chosen_follow_up.as_ref() else {
+                        return Err(
+                            "accepted harvest decision must choose one follow-up action".into()
+                        );
+                    };
+                    if !follow_up_choices.contains(chosen) {
+                        return Err("chosen harvest follow-up action was not offered".into());
+                    }
+                    Some(chosen)
+                } else if let Some(chosen) = chosen_follow_up.as_ref() {
+                    if offer.follow_up.as_ref() != Some(chosen) {
+                        return Err("chosen harvest follow-up action does not match offer".into());
+                    }
+                    Some(chosen)
+                } else {
+                    offer.follow_up.as_ref()
+                };
+                let mut seen = Vec::with_capacity(sites.len());
+                for &site in sites {
+                    if seen.contains(&site) {
+                        return Err("duplicate site in harvest decision follow-up".into());
+                    }
+                    seen.push(site);
+                }
+                match effective_follow_up {
+                    None => {
+                        if !sites.is_empty() {
+                            return Err(
+                                "harvest decision without follow-up action cannot specify sites"
+                                    .into(),
+                            );
+                        }
+                    }
+                    Some(HarvestFollowUpAction::BuildStables) => {
+                        if sites.is_empty() {
+                            return Err(
+                                "BuildStables follow-up requires at least one stable site".into()
+                            );
+                        }
+                        for site in sites {
+                            if !valid_stable_sites.contains(site) {
+                                return Err(
+                                    "chosen stable site was not offered by the harvest decision"
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                    Some(HarvestFollowUpAction::BuildRoom) => {
+                        if sites.is_empty() {
+                            return Err(
+                                "BuildRoom follow-up requires at least one room site".into()
+                            );
+                        }
+                        for site in sites {
+                            if !valid_room_sites.contains(site) {
+                                return Err(
+                                    "chosen room site was not offered by the harvest decision"
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                    Some(_) => {}
                 }
                 Ok(())
             }

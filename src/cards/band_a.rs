@@ -1,9 +1,10 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
+    ScoreBonusRule,
 };
-use crate::model::{Animal, CostSubstitutionScope, Good, Improvement, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -16,6 +17,48 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A031 担保 (Debt Security), data/bga-card-specs/A031.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MajorImprovementsCappedByUnusedSpaces,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A013 改築事業所 (Renovation Company): minor improvement, cost 4 wood,
+        // prerequisites: wooden house + exactly 2 rooms, 0 points. On play,
+        // gain 3 clay; immediately afterward, may renovate without paying any
+        // building resources. Spec: data/bga-card-specs/A013.json,
+        // tests: data/bga-card-tests/A013.json, wiki: agricola.cloudfree.jp/?p=3412.
+        CardDefinition {
+            use_limit: None,
+            id: "A013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 4)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactRoomCount(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 3,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::FreeBuildingResources,
+                    optional: true,
+                    target_house: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A016 踏み粘土 (Rammed Clay): no cost, 0 points; on play gain 1 clay,
         // and when building fences clay may be paid instead of wood (1-for-1,
         // mixed wood+clay permitted). Spec: data/bga-card-specs/A016.json.
@@ -862,6 +905,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
 mod verified_band_a_tests {
     use super::super::*;
     use crate::model::{Improvement, Pasture};
+
+    #[test]
+    fn a031_counts_major_improvements_up_to_unused_spaces() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definitions.iter().find(|c| c.id == "A031").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 2)]);
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A031".into());
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        assert_eq!(end_game_bonus(&set, &p), 2);
+        for cell in &mut p.farm[2..] {
+            cell.tile = Tile::Room;
+        }
+        p.farm[0].tile = Tile::Empty;
+        p.farm[1].tile = Tile::Empty;
+        p.farm[1].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 1);
+        p.farm[0].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
 
     #[test]
     fn a099_two_points_per_large_pasture() {

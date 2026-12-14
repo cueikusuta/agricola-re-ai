@@ -38,7 +38,7 @@
           }
         }
       },
-      "notes": "Build fence enclosing 1 new farmyard space -> gain 2 stone"
+      "notes": "Enclose >=1 new farmyard space into a pasture -> gain 2 stone"
     },
     {
       "id": "B124-subdivide",
@@ -73,7 +73,7 @@
           "goods_delta": {}
         }
       },
-      "notes": "Subdivide existing pasture (no new spaces) -> no stone (gap: work-phase cap not encoded)"
+      "notes": "Subdividing an existing pasture (no newly enclosed space) -> no stone"
     },
     {
       "id": "B124-once-per-work-phase",

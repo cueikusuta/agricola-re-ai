@@ -8,8 +8,8 @@
       "setup": {
         "card_played": true,
         "occupied_spaces": {
-          "clay_pit": true,
-          "reed_bank": false
+          "clay_pit": "owner",
+          "reed_bank": null
         }
       },
       "action": {
@@ -20,7 +20,7 @@
           "vegetable": 1
         }
       },
-      "notes": "Occupy Clay Pit, Reed Bank free. Gain 1 vegetable at end of work phase."
+      "notes": "Owner occupies Clay Pit and Reed Bank is unoccupied by any player. Gain 1 vegetable at end of work phase."
     },
     {
       "id": "D142-reed-bank-occupied-clay-free",
@@ -28,8 +28,8 @@
       "setup": {
         "card_played": true,
         "occupied_spaces": {
-          "clay_pit": false,
-          "reed_bank": true
+          "clay_pit": null,
+          "reed_bank": "owner"
         }
       },
       "action": {
@@ -40,7 +40,7 @@
           "vegetable": 1
         }
       },
-      "notes": "Occupy Reed Bank, Clay Pit free. Gain 1 vegetable at end of work phase."
+      "notes": "Owner occupies Reed Bank and Clay Pit is unoccupied by any player. Gain 1 vegetable at end of work phase."
     },
     {
       "id": "D142-both-occupied",
@@ -48,8 +48,8 @@
       "setup": {
         "card_played": true,
         "occupied_spaces": {
-          "clay_pit": true,
-          "reed_bank": true
+          "clay_pit": "owner",
+          "reed_bank": "owner"
         }
       },
       "action": {
@@ -58,7 +58,25 @@
       "expected": {
         "owner_resources": {}
       },
-      "notes": "Both occupied. Neither condition met (requires other to be free). No vegetable."
+      "notes": "Owner occupies both Clay Pit and Reed Bank. Neither space is unoccupied, so no vegetable is gained."
+    },
+    {
+      "id": "D142-other-player-occupies-reed",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "occupied_spaces": {
+          "clay_pit": "owner",
+          "reed_bank": "other_player"
+        }
+      },
+      "action": {
+        "end_work_phase": {}
+      },
+      "expected": {
+        "owner_resources": {}
+      },
+      "notes": "Owner occupies Clay Pit but another player occupies Reed Bank. Reed Bank is not unoccupied, so no vegetable is gained."
     },
     {
       "id": "D142-neither-occupied",
@@ -66,8 +84,8 @@
       "setup": {
         "card_played": true,
         "occupied_spaces": {
-          "clay_pit": false,
-          "reed_bank": false
+          "clay_pit": null,
+          "reed_bank": null
         }
       },
       "action": {
@@ -76,7 +94,7 @@
       "expected": {
         "owner_resources": {}
       },
-      "notes": "Neither occupied. No vegetable."
+      "notes": "Neither space occupied by owner. No vegetable."
     }
   ]
 }

@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3128",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B129 entry; confirms action space on round space 13 and exemption for 1+ people of immediate left and right neighbors"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Lookout Official Rules p.2, p.6; Stage 5 cards (Cultivation / Family Growth Even without Room) are shuffled onto round spaces 12 and 13"
       }
     ]
   },
@@ -57,7 +69,8 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Allows using whichever Stage 5 action space card is placed on round space 13 even if occupied by 1+ people of the owner's immediate left and/or right neighbors; does not exempt occupation by the across-table player in 4p or by the owner's own person."
     }
   ],
   "post_play": {
@@ -66,14 +79,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.occupancy_scope: the card exempts occupation by immediate left/right neighbors only; ignore_occupation precedent (A026/A028/B151) covers generic occupancy, not a neighbor-only scope"
+      "effects.0.occupancy_scope (vocabulary/engine blocker V05): rule semantics are resolved (exempts 1+ people of immediate left/right neighbors only, not across-table player in 4p or owner's own person), but ignore_occupation with occupied_by_scope='neighbors_only' is only a V05 proposal in docs/bga-card-effect-vocabulary.md."
     ],
     "test_case_ids": [
-      "B129-timing-pending"
+      "B129-neighbor-occupied-allowed",
+      "B129-non-neighbor-4p-blocked",
+      "B129-own-person-blocked"
     ],
-    "checked_by": "BGA wiki cross-check (JA and EN pages)",
-    "checked_on": "2026-12-04",
+    "checked_by": "Lane-C C1-2 primary-source cross-check (Rules p.2/p.6, Compendium v4.1, BGA wiki)",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Round-space-13 identity is variable (Cultivation or FamilyGrowthNoRoom depending on shuffle); neighbor-only exemption has no established encoding. Third-party BGA wiki check only; not official Lookout verification. [B1 V03 resolved: round_slot_space(13)]"
+    "notes": "Rule semantics resolved across Compendium v4.1, Official Rules, and BGA wiki. Kept needs_resolution strictly due to the V05 (ignore_occupation neighbors_only scope) vocabulary/engine blocker. [B1 V03 resolved: round_slot_space(13)]"
   }
 }

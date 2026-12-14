@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3133",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-13",
+        "note": "third-party BGA wiki card page; includes once-per-work-phase cap (BGA-precedence policy applied)"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B124 entry; omits once-per-work-phase cap, differs from BGA wiki"
+      },
+      {
+        "url": "https://gl.boardgamearena.com/bug?id=149263",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #149263; developer alexwjb confirms Trimmer only triggers when enclosing new spaces into pastures, not plowing fields or building stables/rooms"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=157946",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #157946; confirms Trimmer works with pastures only, not fields"
       }
     ]
   },
@@ -63,7 +81,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Resolved semantics (BGA precedence): at most once per work phase, after enclosing >=1 new farmyard space into a pasture (subdividing an existing pasture does not count), gain 2 stone. Encoded with every_use pending V01 once_per_work_phase frequency support."
     }
   ],
   "post_play": {
@@ -77,9 +96,9 @@
       "B124-subdivide",
       "B124-once-per-work-phase"
     ],
-    "checked_by": "BGA wiki cross-check (JA and EN pages)",
-    "checked_on": "2026-12-04",
+    "checked_by": "Lane-C C1-2 primary-source cross-check (Compendium v4.1, BGA wiki, BGA #149263/#157946)",
+    "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "notes": "Each time you enclose ≥1 farmyard space (new pasture, not subdivision) you get 2 stone. Once per work phase cap documented in notes. Third-party BGA wiki check only; not official Lookout verification. [B1 V01 resolved: once_per_work_phase; implemented in src/cards/v01_v02_v03.rs]"
+    "notes": "Rule semantics resolved via 2026-12-04 BGA-precedence policy: once per work phase, after enclosing >=1 new farmyard space into a pasture (not subdividing, not fields/rooms/stables per BGA #149263/#157946), gain 2 stone. Kept needs_resolution strictly due to V01 vocabulary/engine blocker for once_per_work_phase frequency cap. [B1 V01 resolved: once_per_work_phase; implemented in src/cards/v01_v02_v03.rs]"
   }
 }
