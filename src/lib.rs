@@ -10,6 +10,7 @@ pub mod card_counter_ops;
 pub mod card_events;
 pub mod card_fields;
 pub mod card_pool;
+pub mod card_special_ops;
 pub mod card_stack;
 pub mod card_zones;
 pub mod cards;
@@ -38,6 +39,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod non_harvest_round_end;
 pub mod other_player_reactions;
+pub mod payment_plan;
 pub mod pending;
 pub mod player_targeting;
 pub mod policy;
@@ -56,6 +58,7 @@ pub mod validation;
 pub mod verification;
 pub mod web;
 pub mod worker_placement_ops;
+pub mod worker_relocation;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {
