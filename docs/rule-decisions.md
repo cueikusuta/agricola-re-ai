@@ -1770,4 +1770,70 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
   - `play.cost_expr` に既存 V08 閉鎖語彙 `return_or_cook_animal(boar, 1)` を記録（台帳 `cost=unknown` のため `play.cost: null` は V08 規則どおり維持）。なお調理コスト支払い時の調理ボーナス系カード連動（BGA フォーラム `t=44908`）はエンジン実装時に検証が必要。
   - **V04（`discount_cost` 拡張）** の「家の建て直し」経由の進歩限定・所有者選択の任意建築資材1軽減、および「農場の再開発」経由の柵限定・木材3軽減が現行語彙・エンジンに未実装。
 - **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2839`)、BGA バグ報告 `#129004` (`https://br.boardgamearena.com/bug?id=129004`)、BGA フォーラム `t=44908` (`https://forum.boardgamearena.com/viewtopic.php?t=44908`)。
->>>>>>> origin/main
+
+## 2026-12-14 Lane-C Batch C4-2：`D018` / `D088` / `D089` / `D122` / `D147` の一次出典照合・仕様確定記録（Issue #1238）
+
+対象5枚（`D018` 蒸気鋤、`D088` 石臼職人、`D089` 厩番、`D122` 粘土運搬人、`D147` 罠づくり）について、2016年改訂版 Lookout 公式ルールブック／付録、Agricola Revised Edition Unofficial Compendium v4.1、BGA アグリコラカード情報 wiki（台帳記載 URL）、および BGA バグ報告・フォーラム裁定を照合した。旧 PR #1205 の内容を現在の main へ移植し、判断確定済み項目から仕様 JSON・テスト契約・ルール判断記録を再作成した。`D089` はルール意味論・語彙ともに確定し `bga_checked` へ昇格、残り4枚は意味確定のうえ語彙・基盤待ち（V01/V05・V04・V10・V09）で `needs_resolution` を維持する。
+
+### 1. `D018` 蒸気鋤 — `needs_resolution` 維持（意味確定・V01/V05 語彙ブロッカー）
+
+- **確定した仕様**:
+  - 種別: 小進歩、コスト: 木1・食1、前提: なし、印刷点: 1点。
+  - 効果: **各帰宅フェイズの直後**、任意で木材2・食料1を支払い、人物を配置せずに農地1を耕せる（`plow_field` 操作相当）。**各ラウンド1回まで**。
+- **語彙・基盤ブロッカー（V01/V05）**:
+  - 帰宅フェイズ直後トリガー（`after_return_home`）が `docs/bga-card-effect-vocabulary.md` およびエンジンに未定義。
+  - コスト付き・人物なし耕作操作（`plow_field` + `cost` + `without_person`）が中核語彙・エンジンに未整備。
+- **出典**:
+  - BGA wiki: `https://agricola.cloudfree.jp/?p=2903`
+  - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
+  - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
+
+### 2. `D088` 石臼職人 — `needs_resolution` 維持（意味確定・V04 語彙ブロッカー）
+
+- **確定した仕様**:
+  - 種別: 職業、コスト: なし、前提: なし、印刷点: 0点。
+  - 効果1（プレイ時）: 即座に小麦1を得る。
+  - 効果2（常時・任意）: 柵・厩・部屋の建設、または改築を行うたび、**その建設種別ごとに**最大2つまで、建築資材（木・粘土・葦・石）を小麦1で代用できる。混合支払いも可能（例: 部屋建設で木2を小麦2に置換、または木1・粘土1を小麦2に置換等）。
+- **語彙・基盤ブロッカー（V04）**:
+  - 動的な代用選択（建設資材の種類・個数を所有者が明示し、選択プラン全体をアクション解決まで担保する）を表現する `substitute_cost` 操作の `per_build_type`、`max_substitutions`、混合支払い検証が中核語彙・エンジンに未整備。
+- **出典**:
+  - BGA wiki: `https://agricola.cloudfree.jp/?p=2833`
+  - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
+  - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
+
+### 3. `D089` 厩番 — `bga_checked` 昇格（意味確定・語彙充足）
+
+- **確定した仕様**:
+  - 種別: 職業、コスト: なし、前提: なし、印刷点: 0点。
+  - 効果: **柵を1本以上建設するアクション（イベント）ごとに1回**、任意で木材コスト0で厩1を建設できる（柵1本ごとではない）。Compendium v4.1 および BGA wiki で一致確認済み。
+- **語彙充足**: 既存の `after_fence_build` + `build_stable(wood_cost=0)` + `optional: true` + `frequency: every_fence_build_action` で近似なく表現可能。
+- **出典**:
+  - BGA wiki: `https://agricola.cloudfree.jp/?p=2832`
+  - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
+  - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
+
+### 4. `D122` 粘土運搬人 — `needs_resolution` 維持（意味確定・V10 語彙ブロッカー）
+
+- **確定した仕様**:
+  - 種別: 職業、コスト: なし、前提: なし、印刷点: 0点。
+  - 効果1（プレイ時）: 即座にレンガ2を得る。
+  - 効果2（常時・任意・各ラウンド1回）: **いつでも**（任意のフェイズ・手番中・手番外を問わず）、食料2を支払ってレンガ2を得る。
+- **語彙・基盤ブロッカー（V10）**:
+  - `anytime`（フリーアクション窓）トリガーが中核語彙・エンジンに未定義（`docs/bga-card-effect-vocabulary.md` の V10 提案段階）。
+  - 繰り返し可能な交換アクション（`exchange`、`once_per_round`）の正式化・検証が未整備。
+- **出典**:
+  - BGA wiki: `https://agricola.cloudfree.jp/?p=2799`
+  - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
+  - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
+
+### 5. `D147` 罠づくり — `needs_resolution` 維持（意味確定・V09 語彙ブロッカー）
+
+- **確定した仕様**:
+  - 種別: 職業、コスト: なし、前提: なし、印刷点: 0点、3-4人用適格（2人不可）。
+  - 効果: **日雇い労働者を使用するたび**、次の3ラウンドのラウンドスペース上に順に食料1・食料1・猪1を置き、各ラウンド開始時にその資源を獲得する。ラウンド14を超える分（R15以上）は捨てられる（`overflow: discard`）。同一ラウンドで複数回日雇いを使った場合は**重ね置き可**（スタックする）。
+- **語彙・基盤ブロッカー（V09）**:
+  - 未来ラウンドのスペースへ資源を予約配置し、ラウンド開始時に自動獲得する操作（`schedule_future_round_resources` 相当、`overflow: discard`、`stackable: true`）が中核語彙・エンジンに未整備。
+- **出典**:
+  - BGA wiki: `https://agricola.cloudfree.jp/?p=2774`
+  - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
+  - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
