@@ -22,6 +22,7 @@ pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
 pub mod evaluation;
+pub mod exit_student;
 pub mod field_sow_special_ops;
 pub mod game_clock;
 pub mod harvest;
@@ -137,13 +138,19 @@ pub mod counting {
 // Declared at the end of the list on purpose: #168 adds `decision_budget` in the
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
+pub mod accumulation_mixed_pile;
 pub mod action_space_condition_triggers;
 pub mod bonus_ledger_replay_ops;
 pub mod bonus_point_decision_ops;
+pub mod bureaucrat_scoring_ops;
 pub mod card_play_order_ops;
+pub mod construction_cost_pipeline;
 pub mod field_and_unused_space_triggers;
 pub mod infoset_card_tracker;
+pub mod interrupt_decision_queue;
 pub mod mass_eval_harness;
 pub mod on_play_immediate_ops;
+pub mod pass_left_farm_ops;
 pub mod puct_eval_scale_ops;
+pub mod return_home_and_round_end_ops;
 pub use model::{Config, Game, Observation};
