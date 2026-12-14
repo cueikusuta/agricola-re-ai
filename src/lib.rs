@@ -55,6 +55,7 @@ pub mod predicate_expr;
 pub mod puct_ablation;
 pub mod puct_teacher_labels;
 pub mod registry;
+pub mod room_renovation_events;
 pub mod round_boundary;
 pub mod rule_invariants;
 pub mod score;
