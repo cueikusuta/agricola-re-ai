@@ -646,6 +646,12 @@ impl CardRegistryBuilder {
                     }
                 },
                 crate::cards::CardEffect::OnPlayGainBySpace { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
+                    EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                    ..
+                } => EventKind::WorkerPlaced,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1087,7 +1093,11 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
+                        | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                            ..
+                        } => 1,
                     };
                     amount == 0 || amount > 30
                 })
