@@ -187,11 +187,17 @@ impl LinearExitStudent {
                 let v_err = pred_v - s.target_value;
 
                 // Policy gradient step on legal actions
-                for a in 0..self.num_actions {
-                    if !s.legal_mask[a] {
+                for (a, (&legal, &teacher_p)) in s
+                    .legal_mask
+                    .iter()
+                    .zip(s.teacher_policy.iter())
+                    .enumerate()
+                    .take(self.num_actions)
+                {
+                    if !legal {
                         continue;
                     }
-                    let grad = probs[a] - s.teacher_policy[a];
+                    let grad = probs[a] - teacher_p;
                     self.policy_bias[a] -= learning_rate * grad;
                     let row = &mut self.policy_weights
                         [a * self.num_features..(a + 1) * self.num_features];
@@ -296,9 +302,14 @@ pub fn evaluate_g1_gate(
         let legal_count = s.legal_mask.iter().filter(|&&m| m).count().max(1) as f64;
         let uniform_p = 1.0 / legal_count;
 
-        for a in 0..student.num_actions {
-            let t = s.teacher_policy[a];
-            if t > eps {
+        for (a, (&t, &legal)) in s
+            .teacher_policy
+            .iter()
+            .zip(s.legal_mask.iter())
+            .enumerate()
+            .take(student.num_actions)
+        {
+            if t > eps && legal {
                 let p = probs[a].max(eps);
                 ce_sum -= t * p.ln();
                 uniform_ce_sum -= t * uniform_p.ln();
