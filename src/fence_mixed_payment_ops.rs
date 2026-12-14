@@ -106,16 +106,7 @@ pub fn enumerate_legal_fence_payments(
     let mut options = Vec::new();
 
     match substitute_good {
-        None => {
-            if avail_wood >= segments_due {
-                options.push(FencePaymentSplit {
-                    wood_amount: segments_due,
-                    substitute_good: None,
-                    substitute_amount: 0,
-                });
-            }
-        }
-        Some(sub) if sub == Good::Wood => {
+        None | Some(Good::Wood) => {
             if avail_wood >= segments_due {
                 options.push(FencePaymentSplit {
                     wood_amount: segments_due,
