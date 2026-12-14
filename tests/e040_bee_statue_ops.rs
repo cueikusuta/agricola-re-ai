@@ -81,15 +81,17 @@ fn e040_isolates_players_and_validates_bounds() {
 #[test]
 fn e040_preserves_state_hash_and_updates_integrity_hash() {
     let mut game = new_test_game();
-    game.card_set.definitions.push(CardDefinition {
-        id: "E040".to_string(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![],
-        points: 0,
-        effects: vec![],
-        post_play: PostPlayDestination::PlayedArea,
-        use_limit: None,
-    });
+    std::sync::Arc::make_mut(&mut game.card_set)
+        .definitions
+        .push(CardDefinition {
+            id: "E040".to_string(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        });
     game.public.players[0].played_cards.push("E040".to_string());
     let v5_before = game.state_hash();
     let int_before = game.integrity_hash();
