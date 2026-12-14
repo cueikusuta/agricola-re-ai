@@ -17,6 +17,7 @@ pub mod episode_data;
 pub mod eval_harness;
 pub mod evaluation;
 pub mod harvest;
+pub mod harvest_window_and_adjacency;
 pub mod hints;
 pub mod interrupt_queue;
 pub mod mcts;
