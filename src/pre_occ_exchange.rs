@@ -187,7 +187,7 @@ pub fn execute_pre_cost_exchanges_and_pay(
     cost_amount: u32,
 ) -> Result<PreCostExecutionReport, String> {
     let snapshot = supply.clone();
-    let mut applied = Vec::new();
+    let mut applied: Vec<String> = Vec::new();
 
     for &card_id in chosen_card_ids {
         let Some(rule) = rules.iter().find(|r| r.card_id == card_id) else {
