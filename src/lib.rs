@@ -22,6 +22,7 @@ pub mod interrupt_queue;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
+pub mod other_player_reactions;
 pub mod pending;
 pub mod policy;
 pub mod registry;
