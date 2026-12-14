@@ -17,6 +17,7 @@ pub mod decision_budget;
 pub mod draft;
 pub mod draft_ai;
 pub mod draft_game;
+pub mod draft_timeout_harness;
 pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
