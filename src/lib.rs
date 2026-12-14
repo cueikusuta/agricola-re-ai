@@ -38,6 +38,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod non_harvest_round_end;
 pub mod other_player_reactions;
+pub mod payment_plan;
 pub mod pending;
 pub mod player_targeting;
 pub mod policy;
