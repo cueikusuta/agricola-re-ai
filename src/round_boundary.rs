@@ -637,6 +637,7 @@ mod tests {
         });
         game.public.start_player = 1;
         game.public.players[1].supply.food = 2;
+        game.public.players[2].supply.food = 0;
         game.public.players[2].supply.grain = 1;
 
         let mut q = RoundBoundaryQueue::new();
