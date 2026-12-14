@@ -61,6 +61,7 @@ pub mod rule_invariants;
 pub mod score;
 pub mod sow_hooks;
 pub mod stock_threshold_ops;
+pub mod synergy_eval;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
 pub mod validation;
