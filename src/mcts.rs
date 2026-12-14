@@ -1943,6 +1943,6 @@ mod tests {
         let encoded = serde_json::to_string(&game.observation(0).unwrap()).unwrap();
         assert!(!encoded.contains("discard_counts"));
         assert!(!encoded.contains("own_discarded"));
-        assert!(!encoded.contains(""discarded""));
+        assert!(!encoded.contains("\"discarded\""));
     }
 }
