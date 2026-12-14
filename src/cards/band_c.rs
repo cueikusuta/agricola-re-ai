@@ -1858,7 +1858,7 @@ mod verified_band_c_tests {
         g.public.active_player = 0;
 
         let tr_play = g
-            .apply_interactive(Action {
+            .apply_with_decisions(Action {
                 space: Space::MeetingPlace,
                 detail: Detail::PlayMinor {
                     card_id: "C020".to_string(),
@@ -1871,7 +1871,7 @@ mod verified_band_c_tests {
         g.public.active_player = 0;
         g.public.workers_placed[0] = 0;
         let tr_forest = g
-            .apply_interactive(Action {
+            .apply_with_decisions(Action {
                 space: Space::Forest,
                 detail: Detail::None,
             })
@@ -1882,7 +1882,7 @@ mod verified_band_c_tests {
         g.public.active_player = 0;
         g.public.workers_placed[0] = 0;
         let tr_farmland = g
-            .apply_interactive(Action {
+            .apply_with_decisions(Action {
                 space: Space::Farmland,
                 detail: Detail::Plow { cell: 1 },
             })
@@ -1904,7 +1904,7 @@ mod verified_band_c_tests {
             other => panic!("expected Paused for C020 on Farmland, got {other:?}"),
         };
         assert!(valid_len >= 1);
-        g.resolve_pending(PendingResolution::PlowFields {
+        g.resolve_pending_and_resume(PendingResolution::PlowFields {
             site_indices: vec![0],
         })
         .expect("resolve C020 plow on Farmland");
@@ -1913,7 +1913,7 @@ mod verified_band_c_tests {
         g.public.active_player = 0;
         g.public.workers_placed[0] = 0;
         let tr_cultivation = g
-            .apply_interactive(Action {
+            .apply_with_decisions(Action {
                 space: Space::Cultivation,
                 detail: Detail::Cultivate {
                     plow: Some(3),
@@ -1922,7 +1922,7 @@ mod verified_band_c_tests {
             })
             .expect("cultivation action");
         assert!(matches!(tr_cultivation, Transition::Paused(_)));
-        g.resolve_pending(PendingResolution::PlowFields {
+        g.resolve_pending_and_resume(PendingResolution::PlowFields {
             site_indices: vec![0],
         })
         .expect("resolve C020 plow on Cultivation");
