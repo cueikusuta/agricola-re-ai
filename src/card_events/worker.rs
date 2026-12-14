@@ -1075,36 +1075,9 @@ pub(super) fn handle_after_worker_space_plow_fields(
     Ok(EffectResult::Pending(decision))
 }
 
-/// All farm indices where `player` may legally plow a field (empty, no stable,
-/// and orthogonally adjacent to an existing field if the player already owns one).
+/// All farm indices where `player` may legally plow a field (delegates to `crate::sow_hooks`).
 pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
-    let mut valid_sites = Vec::new();
-    let has_fields = player
-        .farm
-        .iter()
-        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
-            && !player.farm[i].stable
-            && (!has_fields
-                || crate::model::neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
-        {
-            valid_sites.push(i);
-        }
-    }
-    valid_sites
-}
-
-/// True when `action` performs an unconditional Sow action (Grain Utilization
-/// with at least one planting, or Cultivation with at least one planting).
-pub(super) fn is_unconditional_sow_action(action: &crate::engine::Action) -> bool {
-    match (action.space, &action.detail) {
-        (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
-        (Space::Cultivation, Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
-        _ => false,
-    }
+    crate::sow_hooks::valid_plow_sites_for_player(player)
 }
 
 /// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
@@ -1290,32 +1263,33 @@ pub(super) fn handle_after_worker_space_improvement_action(
         return Ok(EffectResult::Resolved);
     }
 
-    // Available improvements as typed options (stable ID + legal cost), not a
-    // `Debug` string. Candidates are narrowed to improvements the player can
-    // actually pay for right now (engine affordability, discounts included)
-    // and — when the spec requires spending stone — to those whose real cost
-    // contains at least 1 stone. The stone requirement is re-checked at
-    // resolution time against the chosen option's actual cost. With no legal
-    // candidate there is no meaningful decision, so the effect simply
-    // resolves (this also keeps the headless default well-defined: every
-    // offered candidate is payable).
+    // Available improvements as typed options (stable ID + effective payable
+    // cost), not a `Debug` string. Candidates are narrowed to improvements the
+    // player can actually pay for right now (engine affordability, discounts and
+    // substitutions included) and — when the spec requires spending stone — to
+    // those whose effective cost still spends at least 1 stone. With no legal
+    // candidate there is no meaningful decision, so the effect simply resolves
+    // (this also keeps the headless default well-defined: every offered
+    // candidate is payable).
     let player = &*ctx.player;
     let must = must_spend_stone;
     let available: Vec<crate::pending::ImprovementOption> = ctx
         .improvement_market
         .iter()
         .enumerate()
-        .filter(|(_, imp)| crate::engine::affordable(player, **imp))
-        .filter(|(_, imp)| !must || imp.cost().iter().any(|(g, _)| *g == Good::Stone))
-        .map(|(i, imp)| {
-            let cost: BTreeMap<Good, u32> = imp.cost().iter().cloned().collect();
-            let costs_stone = cost.contains_key(&Good::Stone);
-            crate::pending::ImprovementOption {
+        .filter_map(|(i, imp)| {
+            let mut cost = crate::engine::payable_major_cost(player, *imp)?;
+            cost.retain(|_, amt| *amt > 0);
+            let stone_cost = cost.get(&Good::Stone).copied().unwrap_or(0);
+            if must && stone_cost == 0 {
+                return None;
+            }
+            Some(crate::pending::ImprovementOption {
                 index: i,
                 improvement_id: imp.id().to_string(),
                 cost,
-                costs_stone,
-            }
+                costs_stone: stone_cost > 0,
+            })
         })
         .collect();
     if available.is_empty() {
