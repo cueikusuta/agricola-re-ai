@@ -164,5 +164,6 @@ pub mod pass_left_farm_ops;
 pub mod puct_eval_scale_ops;
 pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
+pub mod room_and_renovation_triggers;
 pub mod work_phase_end_triggers;
 pub use model::{Config, Game, Observation};
