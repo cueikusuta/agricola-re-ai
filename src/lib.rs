@@ -1,6 +1,7 @@
 pub mod alt_action_access;
 pub mod api;
 pub mod benchmark;
+pub mod bonus_scoring_ops;
 pub mod breeding;
 pub mod card_animal_hold;
 pub mod card_events;
@@ -26,8 +27,10 @@ pub mod model;
 pub mod pending;
 pub mod policy;
 pub mod registry;
+pub mod round_boundary;
 pub mod rule_invariants;
 pub mod score;
+pub mod turn_flow_ops;
 pub mod validation;
 pub mod verification;
 pub mod web;

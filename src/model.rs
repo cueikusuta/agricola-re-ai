@@ -489,6 +489,12 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Round number (1..=14) in which each played card entered play (e.g. D099
+    /// Earthenware Potter checking `round <= 4`). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when empty so `LOG_VERSION=5`
+    /// `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub played_card_rounds: BTreeMap<String, u8>,
 }
 
 /// What a card places on a future round space.
@@ -622,6 +628,7 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            played_card_rounds: BTreeMap::new(),
         }
     }
 
@@ -2795,6 +2802,15 @@ impl Game {
         }
         let transition = match continuation {
             crate::pending::Continuation::None => Transition::Completed,
+            crate::pending::Continuation::RoundBoundary(cont) => {
+                match crate::round_boundary::resume_round_boundary(self, *cont) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
             crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
                 Ok(t) => t,
                 Err(err) => {
@@ -3728,7 +3744,8 @@ impl Game {
                         completion.placement.as_ref()
                     }
                     crate::pending::Continuation::None
-                    | crate::pending::Continuation::RoundSpace => None,
+                    | crate::pending::Continuation::RoundSpace
+                    | crate::pending::Continuation::RoundBoundary(_) => None,
                 };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
@@ -3899,6 +3916,26 @@ impl Game {
                         confirmed,
                     )
                 } else {
+                    if pending.context.get("type").and_then(|v| v.as_str())
+                        == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
+                    {
+                        let offer: crate::round_boundary::RoundBoundaryOffer = pending
+                            .context
+                            .get("offer")
+                            .cloned()
+                            .and_then(|v| serde_json::from_value(v).ok())
+                            .ok_or("missing offer in round_boundary_offer context")?;
+                        let resolution: crate::round_boundary::RoundBoundaryResolution =
+                            serde_json::from_value(payload.clone())
+                                .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
+                        let beneficiary = pending.player;
+                        let _ = crate::round_boundary::apply_offer_resolution(
+                            &mut self.public.players[beneficiary],
+                            &offer,
+                            &resolution,
+                        )?;
+                        return Ok(());
+                    }
                     // Extensible: other custom effects handle their own payload
                     Ok(())
                 }
