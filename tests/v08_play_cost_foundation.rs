@@ -380,6 +380,7 @@ fn v08_play_cost_respects_passive_wood_discount() {
     g.public.players[0]
         .played_cards
         .push("V08_WOOD_DISC".into());
+    g.public.players[0].improvement_wood_discount = 1;
     g.public.players[0].supply.wood = 1;
     g.public.players[0].supply.clay = 0;
 
