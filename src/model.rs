@@ -674,7 +674,7 @@ impl Player {
             pasture_with_stable_bonus: 0,
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
-            occupation_cost_substitutions: Vec::new(),
+            cost_substitutions: Vec::new(),
             special_ops: crate::card_special_ops::CardSpecialOpsState::default(),
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
@@ -683,7 +683,8 @@ impl Player {
             conditional_housing_rules: Vec::new(),
             temporary_housing_rules: Vec::new(),
             cost_waivers: Vec::new(),
-            future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(),
+            future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
+            ),
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
