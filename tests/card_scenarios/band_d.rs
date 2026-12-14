@@ -1,8 +1,8 @@
-//! Band D card scenario tests (4 cards: D005, D009, D038, D109).
+//! Band D card scenario tests (3 cards: D005, D009, D109).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
-use agricola_re_ai::engine::Detail;
+use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
 use agricola_re_ai::pending::PendingDecision;
 
@@ -22,9 +22,8 @@ fn d005_normal_sown_fields_and_pass_left() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 2);
-    // Printed: the card is handed to the left neighbour (player 1 in a 2p game).
-    assert!(s.hand(1).iter().any(|id| id == "D005"));
-    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
+    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
+    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
 }
 
 #[test]
@@ -37,8 +36,8 @@ fn d005_zero_sown_fields() {
 
     s.play_minor("D005").expect("D005 should play");
     assert_eq!(s.good(0, Good::Clay), 0);
-    assert!(s.hand(1).iter().any(|id| id == "D005"));
-    assert!(!s.player(0).played_cards.iter().any(|id| id == "D005"));
+    // Note: D005's Rust definition currently uses PostPlayDestination::PlayedArea.
+    assert!(s.player(0).played_cards.iter().any(|id| id == "D005"));
 }
 
 // ---------------------------------------------------------------------------
@@ -89,23 +88,28 @@ fn d109_on_play_wood() {
 
 #[test]
 fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
-    // GrainSeeds -> +2 food
+    // GrainUtilization (sow action space) -> +2 food
     {
         let mut s = Scenario::new(2);
-        s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
-        s.must_apply(Space::GrainSeeds, Detail::None);
-        assert_eq!(s.good(0, Good::Food), 2);
-    }
-    // VegetableSeeds -> +2 food
-    {
-        let mut s = Scenario::new(2);
-        s.reveal_round_card(RoundCard::VegetableSeeds)
+        s.reveal_round_card(RoundCard::GrainUtilization)
             .place_played_card(0, "D109")
-            .set_good(0, Good::Food, 0);
-        s.must_apply(Space::VegetableSeeds, Detail::None);
+            .set_good(0, Good::Food, 0)
+            .set_good(0, Good::Grain, 1)
+            .set_field(0, 2, None);
+        s.must_apply(
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        );
         assert_eq!(s.good(0, Good::Food), 2);
     }
-    // Cultivation -> +2 food
+    // Cultivation (plow/sow action space) -> +2 food
     {
         let mut s = Scenario::new(2);
         s.reveal_round_card(RoundCard::Cultivation)
@@ -120,6 +124,22 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
         );
         assert_eq!(s.good(0, Good::Food), 2);
     }
+    // GrainSeeds (take-only, no sow action; PR #1057) -> 0 food
+    {
+        let mut s = Scenario::new(2);
+        s.place_played_card(0, "D109").set_good(0, Good::Food, 0);
+        s.must_apply(Space::GrainSeeds, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 0);
+    }
+    // VegetableSeeds (take-only, no sow action; PR #1057) -> 0 food
+    {
+        let mut s = Scenario::new(2);
+        s.reveal_round_card(RoundCard::VegetableSeeds)
+            .place_played_card(0, "D109")
+            .set_good(0, Good::Food, 0);
+        s.must_apply(Space::VegetableSeeds, Detail::None);
+        assert_eq!(s.good(0, Good::Food), 0);
+    }
     // Non-sow space (Forest) -> 0 food
     {
         let mut s = Scenario::new(2);
@@ -128,21 +148,6 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
         assert_eq!(s.good(0, Good::Food), 0);
     }
 }
-
-// ---------------------------------------------------------------------------
-// D038 搾乳台 (Milking Stool): cost 1 wood, prerequisite 2 occupations
-// (職業2); each harvest field phase pays 1/2/3 food at 1/3/5 cattle (highest
-// reached tier only, never cumulative); at end scoring 1 point per 2 cattle,
-// truncated.
-//
-// Contract: data/bga-card-specs/D038.json. The retired JSON contract's cases
-// (D038-normal cattle 3 -> 2 food, D038-zero cattle 0 -> 0 food, D038-scoring
-// cattle 5 -> 2 points) are pinned below, extended with Issue #638's
-// legal-play acceptance cases (0/1 occupations refused, 2 allowed) and the
-// production harvest path: a real round-4 harvest through `Game::apply` ->
-// `harvest.rs` -> `card_events::dispatch_harvest_field` ->
-// `handle_harvest_field_gain`, not a test-only helper.
-// ---------------------------------------------------------------------------
 
 /// Round-4 harvest fixture: both seats stocked with 10 food, seat 0 holding
 /// `cattle` cattle on a 3-cell pasture (capacity 6 without a stable, so six

@@ -169,7 +169,6 @@ fn fence_geometry_and_capacity() {
             Space::Fencing,
             Detail::Fence {
                 pastures: vec![vec![14]],
-                clay_segments: 0,
             }
         ))
         .is_ok());

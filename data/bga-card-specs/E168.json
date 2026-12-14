@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2585",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,7 +32,7 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
+        "checked_on": "2026-12-14",
         "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
@@ -95,7 +95,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E168-wood-clay",
+      "E168-wood",
+      "E168-clay",
       "E168-stone",
       "E168-none"
     ],

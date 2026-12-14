@@ -54,7 +54,7 @@
         {
           "predicate": "animal_is",
           "params": {
-            "animal": "wild_boar"
+            "animal": "boar"
           }
         },
         {
@@ -69,7 +69,7 @@
           "params": {
             "give": [
               {
-                "good": "wild_boar",
+                "good": "boar",
                 "amount": 1
               }
             ],

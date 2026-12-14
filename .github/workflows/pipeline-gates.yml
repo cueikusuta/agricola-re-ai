@@ -10,6 +10,7 @@ name: Pipeline Gates
 # and therefore never run on src-only PRs.
 on:
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:

@@ -45,7 +45,7 @@
       "expected": {
         "play_allowed": true,
         "stone_renovation_available": true,
-        "brick_house_renovation_cost": {
+        "clay_house_renovation_cost": {
           "stone": 1
         },
         "cost_per_room": true

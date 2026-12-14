@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "is_action_space",
-          "params": { "space_name": "fencing" }
+          "params": {
+            "space": "fencing"
+          }
         }
       ],
       "steps": [
@@ -65,7 +67,7 @@
         }
       ],
       "optional": false,
-      "frequency": "every_use",
+      "frequency": "per_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,

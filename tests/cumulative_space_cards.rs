@@ -13,7 +13,7 @@ fn dispatch(set: &CardSet, players: &mut [Player], actor: usize, space: Space, t
     let mut market: Vec<Improvement> = vec![];
     let mut delayed = BTreeMap::new();
     let mut accumulations = BTreeMap::new();
-    let mut animal_accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
     let mut budget = agricola_re_ai::model::DEFAULT_EVENT_BUDGET;
     let mut uses = BTreeMap::new();
     let mut uses_game = BTreeMap::new();
@@ -109,6 +109,9 @@ fn a160_other_players_theater_use_grants_goods_and_optional_vegetable() {
     let set = card_set();
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     owner(&mut players, 0, "A160");
+    // A160 gains 1 food then may pay 2 food for 1 vegetable (spec exchange
+    // step); start with 1 food so the gained food reaches the 2-food cost.
+    players[0].supply.food = 1;
     dispatch(&set, &mut players, 1, Space::TravelingPlayers, 1);
     assert_eq!(players[0].supply.food, 0);
     assert_eq!(players[0].supply.wood, 1);

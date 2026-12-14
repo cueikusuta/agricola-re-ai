@@ -404,6 +404,7 @@ fn a073_granted_sow_executable_and_state_reproducible() {
             plantings: vec![Plant {
                 cell: 3,
                 crop: Crop::Grain,
+                extra: false,
             }],
         },
     )

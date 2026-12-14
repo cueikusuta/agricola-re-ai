@@ -44,7 +44,10 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": ["fence_build", "build_room"]
+            "spaces": [
+              "fence_build",
+              "build_room"
+            ]
           }
         }
       ],
@@ -73,8 +76,36 @@
                     "operation": "exchange",
                     "target": "owner",
                     "params": {
-                      "give": {"good": "wood", "amount": {"op": "min", "args": [{"op": "resource_count", "args": ["wood"]}, 2]}},
-                      "receive": {"good": "reed", "amount": {"op": "min", "args": [{"op": "resource_count", "args": ["wood"]}, 2]}}
+                      "give": {
+                        "good": "wood",
+                        "amount": {
+                          "op": "min",
+                          "args": [
+                            {
+                              "op": "resource_count",
+                              "args": [
+                                "wood"
+                              ]
+                            },
+                            2
+                          ]
+                        }
+                      },
+                      "receive": {
+                        "good": "reed",
+                        "amount": {
+                          "op": "min",
+                          "args": [
+                            {
+                              "op": "resource_count",
+                              "args": [
+                                "wood"
+                              ]
+                            },
+                            2
+                          ]
+                        }
+                      }
                     }
                   }
                 ]
@@ -98,7 +129,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exchange up to 2 wood for reed 1:1 with variable amount based on available wood not fully expressible; before_worker_space timing with choice"
+      "effects (V01 remaining)"
     ],
     "test_case_ids": [
       "D119-choose-wood",
@@ -109,6 +140,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: before space use / gain or exchange). Uses TR-PHASE. Trigger: before_worker_space on fence_build or build_room action spaces. Choice between gain 2 wood or exchange up to 2 wood for reed 1:1."
+    "notes": "V04 (multi-rate exchange representation) resolved via cost_exchange; remaining gap: V01."
   }
 }

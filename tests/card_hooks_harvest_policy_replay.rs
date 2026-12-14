@@ -409,7 +409,6 @@ fn harvest_feeding_exchange_and_breeding_preview_consistency_replays() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2, 3]],
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -430,6 +429,7 @@ fn harvest_feeding_exchange_and_breeding_preview_consistency_replays() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .unwrap();
@@ -516,7 +516,6 @@ fn a118_wood_buy_reduces_food_and_keeps_breeding_preview_consistent() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2, 3]],
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -530,6 +529,7 @@ fn a118_wood_buy_reduces_food_and_keeps_breeding_preview_consistent() {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .unwrap();
@@ -649,7 +649,6 @@ fn full_natural_sequence_onplay_workphaseend_harvest_convert_bake_breed_replays(
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![3]],
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -663,6 +662,7 @@ fn full_natural_sequence_onplay_workphaseend_harvest_convert_bake_breed_replays(
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .unwrap();
@@ -727,6 +727,7 @@ fn full_natural_sequence_onplay_workphaseend_harvest_convert_bake_breed_replays(
             plantings: vec![Plant {
                 cell: 2,
                 crop: Crop::Grain,
+                extra: false,
             }],
             baking: vec![BakeAllocation {
                 improvement: Improvement::Fireplace2,

@@ -34,8 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [
-      { "good": "wood", "amount": 1 },
-      { "good": "stone", "amount": 1 }
+      {
+        "good": "wood",
+        "amount": 1
+      },
+      {
+        "good": "stone",
+        "amount": 1
+      }
     ],
     "prerequisites": [],
     "printed_points": 1,
@@ -68,15 +74,16 @@
     "notes": "Stays in play area as persistent livestock holding space"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].operation: exact mechanics of livestock placement (same type only) and capacity limit (3) need formalization",
-      "effects[0].steps[0].params: not-a-pasture means no breeding occurs on this card"
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B012-capacity",
+      "B012-same-type",
+      "B012-animals-count-in-animal-total"
     ],
-    "test_case_ids": ["B012-capacity", "B012-same-type"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 wood + 1 stone. 1 printed point. Effect: holds up to 3 animals of same type. Not a pasture. Effect details need formalization."
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
+    "notes": "Cost: 1 wood + 1 stone. 1 printed point. Effect: holds up to 3 animals of same type. Not a pasture. Effect details need formalization. Common card-holding infrastructure implemented in src/card_animal_hold.rs (SlotKind + SlotCapacity); the capacity is recomputed from live state and animals kept here count as accommodated on the farm. Excess-animal rule (settled): when this card's capacity shrinks (a field is sown on, grain is spent, a pasture is removed), the surplus animals are returned to the general supply immediately; the engine's deterministic default removes the most recently placed animal, while the official rule lets the owner choose which surplus animal leaves."
   }
 }

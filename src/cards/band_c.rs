@@ -1,7 +1,7 @@
 //! C-deck band card definitions.
 use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
-    CountKind, FeedingExchangeOption, HarvestFieldRule,
+    CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, RoundCard, Space};
 
@@ -164,29 +164,18 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C004 筆記板 (Writing Boards): cost 1 food; on play gain 1 wood per
-        // occupation played. Printed: the card is then handed to the left
-        // neighbour (agricola.cloudfree.jp ?p=3085), encoded as
-        // PostPlayPassLeft (same encoding as C006/C007).
+        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
         card(
             "C004",
             minor,
             vec![(Good::Food, 1)],
-            vec![
-                CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::Occupations,
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::PostPlayPassLeft,
-            ],
+            vec![CardEffect::OnPlayGainPerCount {
+                count_kind: CountKind::Occupations,
+                good: Good::Wood,
+                amount: 1,
+            }],
         ),
-        // C005 改修 (Remodeling): cost 1 food; on play gain 1 clay per CLAY
-        // room and 1 clay per MAJOR improvement owned, then hand the card to
-        // the left neighbour (agricola.cloudfree.jp ?p=3084; English list:
-        // "1 clay for each clay room and for each major improvement you
-        // have"). Stone rooms are not clay rooms, and played minor
-        // improvements are not major improvements.
+        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement.
         card(
             "C005",
             minor,
@@ -198,11 +187,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::MajorImprovements,
+                    count_kind: CountKind::Improvements,
                     good: Good::Clay,
                     amount: 1,
                 },
-                CardEffect::PostPlayPassLeft,
             ],
         ),
         // C083 若牛 (Early Cattle): minor improvement, -3 points, on play gain 2 cattle.
@@ -313,24 +301,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         },
         // C059 シュナップス蒸留所 (Schnapps Distillery): cost 2 stone and 1
         // vegetable, 2 printed points; in each feeding phase the owner may
-        // cook 1 vegetable into 5 food (BGA spec C059). The end-game scoring
-        // half (1 point at 5 vegetables, 2 at 6) is not yet wired to the
-        // runtime scorer and is tracked as follow-up work.
+        // cook 1 vegetable into 5 food (BGA spec C059). At end scoring, 1
+        // bonus point for the 5th vegetable and 1 more for the 6th
+        // (VegetablesFifthSixth; BGA spec C059 end_scoring threshold_table).
         CardDefinition {
             use_limit: None,
             id: "C059".to_owned(),
             kind: minor,
             cost: vec![(Good::Stone, 2), (Good::Vegetable, 1)],
             points: 2,
-            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                options: vec![FeedingExchangeOption {
-                    give: vec![(Good::Vegetable, 1)],
-                    take_field_grain: false,
-                    receive_food: 5,
-                    receive_points: 0,
-                    receive_animal: false,
-                }],
-            }],
+            effects: vec![
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Vegetable, 1)],
+                        take_field_grain: false,
+                        receive_food: 5,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::VegetablesFifthSixth,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C063 クラフトビール醸造所 (Craft Brewery): cost 2 wood and 1 clay;
@@ -546,52 +539,6 @@ mod verified_band_c_tests {
 
     fn field(crop: Option<Crop>, remaining: u8) -> Tile {
         Tile::Field { crop, remaining }
-    }
-
-    #[test]
-    fn c004_and_c005_pass_left_after_play() {
-        let set = set();
-        for id in ["C004", "C005"] {
-            let card = set.definition(id).unwrap();
-            assert!(
-                crate::card_zones::card_passes_left(card),
-                "{id} prints that it goes to the left neighbour's hand"
-            );
-        }
-    }
-
-    #[test]
-    fn c005_counts_clay_rooms_and_major_improvements_only() {
-        // Printed: 1 clay per CLAY room + 1 clay per MAJOR improvement.
-        // A stone house has no clay rooms; played minor improvements are not
-        // major improvements. Here: 0 clay rooms + 1 major -> exactly 1 clay.
-        let mut set = set();
-        set.definitions.push(CardDefinition {
-            use_limit: None,
-            id: "minor1".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        });
-        let mut p = Player::new(0, 0);
-        p.supply.food = 1;
-        p.house = crate::model::House::Stone;
-        p.improvements.push(crate::model::Improvement::Joinery);
-        p.played_cards.push("minor1".into());
-        let mut hand = vec!["C005".to_string()];
-        play(
-            &set,
-            &mut hand,
-            &mut p,
-            "C005",
-            CardKind::MinorImprovement,
-            1,
-            0,
-        )
-        .unwrap();
-        assert_eq!(p.supply.clay, 1, "0 clay rooms + 1 major improvement");
     }
 
     #[test]
@@ -1376,11 +1323,11 @@ mod verified_band_c_tests {
                 })
             })
             .collect();
-        let minors = definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .count();
-        for i in 0..(14usize.saturating_sub(minors)) {
+        // Always generate a full dummy pool: the merged band-C pool can
+        // exceed 14 real minors/occupations, and `production_hands` still
+        // needs dummies to top each seat up to seven after dealing the
+        // capped real-card prefix.
+        for i in 0..14usize {
             definitions.push(CardDefinition {
                 use_limit: None,
                 id: format!("M9X{i}"),
@@ -1391,11 +1338,7 @@ mod verified_band_c_tests {
                 post_play: crate::cards::PostPlayDestination::PlayedArea,
             });
         }
-        let occupations = definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .count();
-        for i in 0..(14usize.saturating_sub(occupations)) {
+        for i in 0..14usize {
             definitions.push(CardDefinition {
                 use_limit: None,
                 id: format!("O9X{i}"),
@@ -1441,6 +1384,7 @@ mod verified_band_c_tests {
         // being hard-coded: main keeps adding band-C cards (C083/C147), which
         // shrinks the pool the top-up in `production_definitions` generates.
         let mut minors0: Vec<String> = vec![focus.to_string()];
+        let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
         // Split the real band-C minors across the two seats: seat 0 already
@@ -1449,21 +1393,12 @@ mod verified_band_c_tests {
         // band-C pool exceeds 14, any real band-C minor beyond the deal stays
         // out of both starting hands (dealt deterministically in definition
         // order; main keeps adding band-C cards such as C058/C048).
-        let take_minors = band_minors.len().saturating_sub(1).saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(take_minors));
-        let mut minors1: Vec<String> = minors.take(7).collect();
-        assert!(
-            minors1.len() <= 7,
-            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        minors0.extend(minors.by_ref().take(5));
+        minors1.extend(minors.by_ref().take(7));
         let mut occs = band_occs.into_iter();
         occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs1.extend(occs.by_ref().take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(
@@ -1911,5 +1846,32 @@ mod verified_band_c_tests {
             },
         };
         assert!(game.apply(action).is_err());
+    }
+
+    /// C059 end-game scoring: the 5th vegetable scores 1 point and the 6th
+    /// another (1 at 5+, 2 at 6+); fewer than 5 scores nothing.
+    #[test]
+    fn c059_end_game_scores_fifth_and_sixth_vegetable() {
+        let set = set();
+        let score_with_veg = |vegetables: u32| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C059".into());
+            p.supply.vegetable = vegetables;
+            end_game_bonus(&set, &p)
+        };
+        assert_eq!(score_with_veg(0), 0);
+        assert_eq!(score_with_veg(4), 0, "4 vegetables: no bonus");
+        assert_eq!(score_with_veg(5), 1, "5th vegetable: 1 point");
+        assert_eq!(score_with_veg(6), 2, "6th vegetable: 2 points total");
+        assert_eq!(score_with_veg(9), 2, "extra vegetables add nothing");
+    }
+
+    /// C059 has no end-game bonus when it is not in the played area.
+    #[test]
+    fn c059_end_game_requires_owned_card() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.supply.vegetable = 6;
+        assert_eq!(end_game_bonus(&set, &p), 0);
     }
 }

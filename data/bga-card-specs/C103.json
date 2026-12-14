@@ -166,7 +166,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: at each round start the owner may pick exactly one of six exchanges (cattle 1 with vegetable 1 in either direction; 2 sheep with 1 vegetable in either direction; 2 food with 1 grain in either direction). Choice-of-exchanges encoding follows A142. Classification (docs/all-cards-classification-final.md, PR #377 source): stage outside, single site: round start / exchange (six options), TR-SITE. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: at each round start the owner may pick exactly one of six exchanges (cattle 1 with vegetable 1 in either direction; 2 sheep with 1 vegetable in either direction; 2 food with 1 grain in either direction). Choice-of-exchanges encoding follows A142. Classification (docs/all-cards-classification-final.md, PR #377 source): stage outside, single site: round start / exchange (six options), TR-SITE. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification. (Implement: round-start chosen exchange (StartRoundChooseExchange); goods-side options apply with the first-affordable policy, the animal-side half is a recorded limitation. tests/ch07_round_start_phase_cards.rs)"
   }
 }
