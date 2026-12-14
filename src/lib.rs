@@ -1,3 +1,4 @@
+pub mod accum_space_ops;
 pub mod alt_action_access;
 pub mod api;
 pub mod benchmark;
