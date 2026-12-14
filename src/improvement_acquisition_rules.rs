@@ -134,7 +134,7 @@ pub struct PaymentOption {
 fn can_afford(supply: &Supply, goods: &[(Good, u32)]) -> bool {
     let mut scratch = supply.clone();
     for &(good, amount) in goods {
-        if !scratch.pay(good, amount) {
+        if scratch.pay(good, amount).is_err() {
             return false;
         }
     }
