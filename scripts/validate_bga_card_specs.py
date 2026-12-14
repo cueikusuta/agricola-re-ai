@@ -322,6 +322,11 @@ def run() -> int:
             if card_id in test_cases:
                 if not cases.issubset(test_cases[card_id]):
                     raise ValueError("test case references are not present")
+                unreferenced = sorted(test_cases[card_id] - cases)
+                if unreferenced:
+                    raise ValueError(
+                        "unreferenced test cases in test file: " + ", ".join(unreferenced)
+                    )
             elif not has_rust_scenarios:
                 if cases:
                     raise ValueError("test case references are not present")

@@ -96,7 +96,8 @@
     ],
     "test_case_ids": [
       "D122-on-play-gain-clay",
-      "D122-exchange-food-for-clay"
+      "D122-exchange-food-for-clay",
+      "D122-exchange-once-per-round"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",

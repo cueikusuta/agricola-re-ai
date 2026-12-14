@@ -390,7 +390,7 @@ fn payable_major_cost_with_plan(
         plan,
     )
 }
-fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
+pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
     payable_major_cost_with_plan(p, i, None).ok()
 }
 // Discounted affordability, shared with the detail policies so a space the
@@ -1226,7 +1226,7 @@ impl Game {
     /// `next_worker_or_round` after the harvest (if any) resolved and before
     /// the round counter advances; each card's own condition (non-harvest
     /// rounds only) gates whether anything happens.
-    fn dispatch_round_end(&mut self) -> Result<()> {
+    pub(crate) fn dispatch_round_end(&mut self) -> Result<()> {
         crate::card_events::dispatch_round_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
@@ -2867,6 +2867,9 @@ impl Game {
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+            if self.pending.is_some() {
+                return Ok(());
+            }
         }
         // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
         // resolved (workers placed, harvest done). The dispatch fires in
@@ -4261,6 +4264,29 @@ fn major_improvement_allowed_via_minor(
             })
         })
     })
+}
+
+impl Game {
+    pub(crate) fn buy_major_improvement_from_pending(
+        &mut self,
+        player_id: usize,
+        item: Improvement,
+    ) -> Result<()> {
+        let p = &mut self.public.players[player_id];
+        buy_improvement(
+            p,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
+            self.public.round,
+            item,
+            PurchaseArgs {
+                instant_bake: 0,
+                allocation: None,
+                mode: PurchaseMode::Pay,
+            },
+        )
+    }
 }
 
 fn buy_improvement(
