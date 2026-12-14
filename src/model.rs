@@ -4046,17 +4046,16 @@ impl Game {
                 if *must_spend_stone && !imp_option.costs_stone {
                     return Err("chosen improvement must cost at least 1 stone".into());
                 }
-                // Play the improvement
-                let player = &mut self.public.players[pending.player];
-                // Pay the cost
-                let mut paid = player.supply.clone();
-                for (good, amount) in &imp_option.cost {
-                    paid.pay(*good, *amount)?;
+                let improvement = self
+                    .public
+                    .improvement_market
+                    .get(imp_option.index)
+                    .copied()
+                    .ok_or_else(|| "improvement unavailable".to_string())?;
+                if improvement.id() != imp_option.improvement_id {
+                    return Err("improvement market changed".into());
                 }
-                player.supply = paid;
-                // Remove from market and add to player
-                let improvement = self.public.improvement_market.remove(imp_option.index);
-                player.improvements.push(improvement);
+                self.buy_major_improvement_from_pending(pending.player, improvement)?;
                 Ok(())
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
