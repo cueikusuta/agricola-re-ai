@@ -31,7 +31,23 @@
         "reed_delta": -1,
         "food_delta": 2
       },
-      "notes": "Conversion rate itself is certain; the at-any-time window is the flagged part."
+      "notes": "Conversion rate (1 reed -> 2 food) is confirmed; the V10 at-any-time window contract is the remaining blocker."
+    },
+    {
+      "id": "C139-multiple-exchange",
+      "scope": "effect_only",
+      "setup": {
+        "reed": 2,
+        "food": 0
+      },
+      "action": {
+        "convert_reed": 2
+      },
+      "expected": {
+        "reed_delta": -2,
+        "food_delta": 4
+      },
+      "notes": "Repeatable unlimited conversion: unlike Basketmaker's Workshop (once per harvest), C139 can convert multiple reed at any time."
     },
     {
       "id": "C139-timing-pending",
@@ -46,7 +62,7 @@
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Fail-closed: the flagged item has no established vocabulary; blocked until resolved."
+      "notes": "Fail-closed: V10 anytime free-action window contract is not finalized in engine."
     }
   ]
 }

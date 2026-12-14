@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3126",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "Unofficial Compendium v4.1 B131 entry cross-checked; returned to needs_resolution."
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B131 entry; explicitly rules that this effect is NOT a 'Minor Improvement' action"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=73640",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #73640; developer confirms Equipper lets you play a minor improvement but does NOT grant a 'Minor Improvement' action (does not combo with Craftsmanship Promoter)"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Lookout Official Appendix p.4 ('The Card Text') distinguishing named quoted actions from direct card plays"
       }
     ]
   },
@@ -63,7 +75,8 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "minor_improvement"
+            "action": "minor_improvement",
+            "counts_as_minor_improvement_action": false
           }
         }
       ],
@@ -72,7 +85,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Immediately after using a wood accumulation space (Forest, Copse, Grove), owner may play 1 minor improvement from hand (paying normal cost and meeting prerequisites). Per Compendium v4.1 and BGA #73640, this is NOT a 'Minor Improvement' action."
     }
   ],
   "post_play": {
@@ -81,16 +95,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0]: Unofficial Compendium v4.1 では「この効果は『小さい進歩』アクションではない（This effect is not a 'Minor Improvement' action.）」と裁定されているが、現行仕様は grant_action(minor_improvement) としてモデル化されており、アクション扱い・他カード連鎖の扱いが未確定。"
+      "effects.0.steps.0 (vocabulary/engine blocker): rule semantics are fully resolved across Compendium v4.1, Official Appendix p.4, and BGA #73640 (playing a minor improvement here is NOT a 'Minor Improvement' action and does not trigger Minor-Improvement-action hooks such as allow_major_via_minor / Craftsmanship Promoter or after_improvement_declined), but docs/bga-card-effect-vocabulary.md currently lacks a non-action play_minor_improvement operation or counts_as_minor_improvement_action=false contract."
     ],
     "test_case_ids": [
       "B131-forest",
       "B131-declined",
-      "B131-other-space"
+      "B131-other-space",
+      "B131-not-minor-improvement-action"
     ],
-    "checked_by": "BGA wiki cross-check (JA and EN pages)",
-    "checked_on": "2026-12-04",
+    "checked_by": "Lane-C C1-2 primary-source cross-check (Appendix p.4, Compendium v4.1, BGA #73640)",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Grants one Minor Improvement action after using a wood accumulation space (A096 precedent). The wiki notes the timing is debated and this grants the action rather than allowing a free play; modeled as grant_action. Third-party BGA wiki check only; not official Lookout verification."
+    "notes": "Rule semantics fully resolved: Compendium v4.1 and BGA #73640 agree that Equipper lets you play 1 minor improvement from hand (normal cost/prereqs) immediately after using a wood accumulation space, and does NOT grant a 'Minor Improvement' action. Kept needs_resolution strictly because established vocabulary only has grant_action(minor_improvement) without a non-action distinction."
   }
 }

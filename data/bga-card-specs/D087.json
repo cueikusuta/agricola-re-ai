@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2834",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 cross-check: once house has >=5 rooms, at any time once per game add 1 room at no cost"
+      },
+      {
+        "url": "https://sv.boardgamearena.com/bug?id=77890",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #77890 developer fix (titanxxh): adding a room via Master Builder does NOT count as taking a Build Rooms action"
       }
     ]
   },
@@ -40,34 +52,33 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "anytime",
       "conditions": [
         {
-          "predicate": "room_count_in",
+          "predicate": "room_count",
           "params": {
-            "values": [5, 6, 7, 8, 9, 10]
+            "min": 5
           }
         }
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "build_room",
           "target": "owner",
           "params": {
-            "kind": "grant_action",
-            "action": "build_room",
-            "once_per_game": true,
+            "amount": 1,
             "free": true,
-            "without_room": false
+            "counts_as_build_rooms_action": false
           }
         }
       ],
       "optional": true,
       "frequency": "once_per_game",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Once owner's house has >= 5 rooms (excluding non-house residence slots), at any time once per game owner may add 1 room of current house material at 0 cost on an orthogonally adjacent unused farmyard space. Per BGA #77890, this does not count as taking a Build Rooms action."
     }
   ],
   "post_play": {
@@ -77,19 +88,20 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: room_count_in for '家が5部屋以上になったら' - needs >= 5 not exactly 5",
-      "effects[0].steps[0].params.kind: grant_action with once_per_game and free for build_room needs vocabulary confirmation",
-      "effects[0].trigger: passive with condition check for room count >= 5 needs timing clarification"
+      "vocabulary/engine blocker (V10): trigger=anytime free-action window (allowed_windows, once_per_game state, replay hash, undo boundary) is not yet implemented in the Rust engine",
+      "vocabulary/engine blocker (V02): room_count lower-bound comparison (min: 5, i.e., >= 5 rooms) is not yet in core predicate vocabulary",
+      "vocabulary/engine blocker (V05): build_room free non-action-space room addition (free: true, counts_as_build_rooms_action: false per BGA #77890) requires V05 engine support"
     ],
     "test_case_ids": [
       "D087-4-rooms-no-action",
       "D087-5-rooms-grant-free-room",
       "D087-6-rooms-grant-free-room",
-      "D087-used-once-no-second-use"
+      "D087-used-once-no-second-use",
+      "D087-not-a-build-rooms-action"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: When house has 5+ rooms, once per game may build 1 room for free. Stage 3: room (room count + free build). Stays in play area as occupation."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2834), Compendium v4.1, and BGA bug #77890: once owner's house has >=5 rooms, anytime once per game owner may add 1 room of current house material at no cost on an orthogonally adjacent unused space; does NOT count as a Build Rooms action. Remains needs_resolution solely due to V10 anytime window, V02 room_count >= 5 predicate, and V05 free non-action build_room engine blockers."
   }
 }
