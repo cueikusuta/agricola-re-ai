@@ -183,15 +183,17 @@ class ReportHonestyTests(unittest.TestCase):
             hard["D043"], ["points-differ-from-spec"]
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
-        # New hard findings from V05/V10 spec port
+        # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
         self.assertIn("cost-differs-from-spec", hard["B021"])
+        self.assertIn("spec-cost-unrecorded", hard["B048"])
+        self.assertIn("points-differ-from-spec", hard["B048"])
         self.assertIn("cost-differs-from-spec", hard["B055"])
         self.assertIn("cost-differs-from-spec", hard["C075"])
         self.assertIn("cost-differs-from-spec", hard["C120"])
         self.assertIn("cost-differs-from-spec", hard["D020"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
-        self.assertIn("cost-differs-from-spec", hard["E051"])
         self.assertIn("points-differ-from-spec", hard["E038"])
+        self.assertIn("cost-differs-from-spec", hard["E051"])
         self.assertIn("cost-differs-from-spec", hard["E052"])
         self.assertIn("points-differ-from-spec", hard["E052"])
         self.assertIn("cost-differs-from-spec", hard["E056"])
