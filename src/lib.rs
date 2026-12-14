@@ -173,6 +173,7 @@ pub mod return_home_and_round_end_ops;
 pub mod room_and_renovation_triggers;
 pub mod sow_lifecycle_hooks;
 pub mod space_resource_transfer_ops;
+pub mod space_subaction_triggers;
 pub mod v05_v10_turn_flow_guard;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
