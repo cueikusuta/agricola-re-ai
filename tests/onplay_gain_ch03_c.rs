@@ -1,4 +1,4 @@
-//! Freebuff on_play gain chapter: C band (C026, C086).
+//! Freebuff on_play gain chapter: C band (C026).
 //!
 //! Only the printed on-play gain half is wired; the remaining triggers are
 //! follow-ups documented in `PROGRESS.md`.
@@ -34,26 +34,4 @@ fn c026_costs_one_wood_and_gains_two_food() {
     .unwrap();
     assert_eq!(player.supply.food, 2);
     assert_eq!(player.supply.wood, 0);
-}
-
-#[test]
-fn c086_gains_one_grain() {
-    let set = set();
-    let card = set.definition("C086").unwrap();
-    assert_eq!(card.kind, CardKind::Occupation);
-    assert_eq!(card.cost, vec![]);
-    assert_eq!(card.points, 0);
-
-    let mut player = Player::new(0, 0);
-    play(
-        &set,
-        &mut vec!["C086".to_string()],
-        &mut player,
-        "C086",
-        CardKind::Occupation,
-        0,
-        0,
-    )
-    .unwrap();
-    assert_eq!(player.supply.grain, 1);
 }

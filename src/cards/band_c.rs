@@ -416,17 +416,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 amount: 2,
             }],
         ),
-        // C086 家畜の餌係 (Livestock Feeder): no cost; on play gain 1 grain.
-        // Follow-up: each grain in supply may hold 1 animal of any type.
-        card(
-            "C086",
-            occupation,
-            vec![],
-            vec![CardEffect::OnPlayGain {
-                good: Good::Grain,
-                amount: 1,
-            }],
-        ),
     ]
 }
 #[cfg(test)]
