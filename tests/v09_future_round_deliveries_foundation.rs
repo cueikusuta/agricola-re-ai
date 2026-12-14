@@ -26,14 +26,66 @@ fn make_card(
     }
 }
 
-fn game_with_cards(seed: u64, players: usize, defs: Vec<CardDefinition>) -> Game {
+fn game_with_cards(seed: u64, players: usize, mut defs: Vec<CardDefinition>) -> Game {
+    let mut hands: Vec<Vec<String>> = vec![Vec::new(); players];
+    let mut occ_in_hand0 = 0usize;
+    let mut minor_in_hand0 = 0usize;
+    for def in &defs {
+        hands[0].push(def.id.clone());
+        match def.kind {
+            CardKind::Occupation => occ_in_hand0 += 1,
+            CardKind::MinorImprovement => minor_in_hand0 += 1,
+        }
+    }
+    let mut pad_idx = 0usize;
+    for (p, hand) in hands.iter_mut().enumerate() {
+        let occ_needed = 7usize.saturating_sub(if p == 0 { occ_in_hand0 } else { 0 });
+        for _ in 0..occ_needed {
+            let id = format!("PAD_OCC_{pad_idx}");
+            pad_idx += 1;
+            defs.push(make_card(
+                &id,
+                CardKind::Occupation,
+                vec![],
+                PostPlayDestination::PlayedArea,
+            ));
+            hand.push(id);
+        }
+        let minor_needed = 7usize.saturating_sub(if p == 0 { minor_in_hand0 } else { 0 });
+        for _ in 0..minor_needed {
+            let id = format!("PAD_MIN_{pad_idx}");
+            pad_idx += 1;
+            defs.push(make_card(
+                &id,
+                CardKind::MinorImprovement,
+                vec![],
+                PostPlayDestination::PlayedArea,
+            ));
+            hand.push(id);
+        }
+    }
     let card_set = CardSet { definitions: defs };
     let config = Config {
         players,
         seed,
         additional_action_space_enabled: false,
     };
-    Game::with_cards(config, card_set).expect("create game with custom card set")
+    Game::with_cards_and_hands_with_start_player(config, card_set, hands, 0)
+        .expect("create game with custom card set")
+}
+
+fn move_to_played(game: &mut Game, player: usize, card_id: &str) {
+    game.cards.hands[player].retain(|id| id != card_id);
+    game.cards.undealt.retain(|id| id != card_id);
+    if !game.public.players[player]
+        .played_cards
+        .iter()
+        .any(|id| id == card_id)
+    {
+        game.public.players[player]
+            .played_cards
+            .push(card_id.to_owned());
+    }
 }
 
 fn advance_to_next_round(game: &mut Game) {
