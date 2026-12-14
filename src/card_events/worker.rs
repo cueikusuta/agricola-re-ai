@@ -138,7 +138,7 @@ pub(super) fn handle_after_worker_optional_bundle_gain(
         payload: serde_json::json!({ "confirmed": false }),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A052 手投げ斧 (Throwing Axe): after the owner uses `space` (Forest /
@@ -552,7 +552,7 @@ pub(super) fn handle_after_worker_gain_animal(
             String::new(),
             serde_json::json!({ "card": "C147", "space": space, "auto_plan": plan }),
         );
-        return Ok(EffectResult::Pending(decision));
+        return Ok(EffectResult::Pending(Box::new(decision)));
     }
     Ok(EffectResult::Resolved)
 }
@@ -603,7 +603,7 @@ pub(super) fn handle_after_worker_spend_plow_field(
                 String::new(),
                 serde_json::json!({}),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
     }
     Ok(EffectResult::Resolved)
@@ -705,7 +705,7 @@ pub(super) fn handle_after_worker_pay_to_schedule_food(
                 String::new(),
                 serde_json::json!({}),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
     }
     Ok(EffectResult::Resolved)
@@ -763,7 +763,7 @@ pub(super) fn handle_after_worker_optional_exchange(
                 String::new(),
                 serde_json::json!({}),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
     }
     Ok(EffectResult::Resolved)
@@ -943,7 +943,7 @@ pub(super) fn handle_after_worker_space_build_rooms(
             "optional": true
         }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A015 大工の手斧 (Carpenter's Axe): after using Forest/Copse/Grove with 7+ wood,
@@ -995,7 +995,7 @@ pub(super) fn handle_after_worker_space_build_stable(
         String::new(),
         serde_json::json!({ "card": "A015", "space": space, "valid_sites": valid_sites, "wood_cost": wood_cost }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A018 車輪鋤 (Wheel Plow): once per game, when first person of round uses
@@ -1072,7 +1072,7 @@ pub(super) fn handle_after_worker_space_plow_fields(
         String::new(),
         serde_json::json!({ "card": "A018", "space": space, "amount": amount }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 /// All farm indices where `player` may legally plow a field (empty, no stable,
@@ -1194,7 +1194,7 @@ pub(super) fn handle_plow_field(
                 String::new(),
                 serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
             );
-            Ok(EffectResult::Pending(decision))
+            Ok(EffectResult::Pending(Box::new(decision)))
         }
         crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
             if trigger.site != EventKind::WorkerPlaced
@@ -1234,7 +1234,7 @@ pub(super) fn handle_plow_field(
                 String::new(),
                 serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
             );
-            Ok(EffectResult::Pending(decision))
+            Ok(EffectResult::Pending(Box::new(decision)))
         }
         crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
     }
@@ -1335,7 +1335,7 @@ pub(super) fn handle_after_worker_space_improvement_action(
         String::new(),
         serde_json::json!({ "card": "A023", "space": space, "must_spend_stone": must_spend_stone }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A024 脱穀板 (Threshing Board): after using Farmland or Cultivation,
@@ -1394,7 +1394,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
         String::new(),
         serde_json::json!({ "card": "A024", "space": space }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A050 (others half): each time ANY player uses the specified space,
