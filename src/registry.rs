@@ -503,6 +503,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayPlowField { .. } => EventKind::CardPlayed,
                 // A001/C002/E001: free stable builds fire at play time.
                 crate::cards::CardEffect::OnPlayBuildStable { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
                     EventKind::WorkerPlaced
@@ -554,7 +555,8 @@ impl CardRegistryBuilder {
                 }
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
-                crate::cards::CardEffect::HarvestStartGainIfFields { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::HarvestStartGainIfFields { .. }
+                | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -634,6 +636,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
+                crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
+                    crate::cards::PlowFieldTrigger::OnPlay => EventKind::CardPlayed,
+                    crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+                    | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
+                    | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+                        EventKind::WorkerPlaced
+                    }
+                },
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -822,6 +832,7 @@ impl CardRegistryBuilder {
                             base_amount: amount, ..
                         }
                         | crate::cards::CardEffect::HarvestStartGainIfFields { amount, .. }
+                        | crate::cards::CardEffect::HarvestStartGain { amount, .. }
                         | crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms {
                             amount, ..
                         }
@@ -891,6 +902,7 @@ impl CardRegistryBuilder {
                         // A001/C002/E001: the on-play stable build carries its
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
                         crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
@@ -1051,7 +1063,8 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard {
                             amount, ..
-                        } => *amount,
+                        }
+                        | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }

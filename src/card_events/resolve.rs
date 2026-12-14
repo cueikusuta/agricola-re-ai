@@ -117,6 +117,11 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayRenovate {
+            cost,
+            optional,
+            target_house,
+        } => handle_on_play_renovate(ctx, *cost, *optional, *target_house)?,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009)
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?
@@ -645,6 +650,9 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        CardEffect::HarvestStartGain { good, amount } => {
+            handle_harvest_start_gain(ctx, good, *amount)?
+        }
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
         CardEffect::StartRoundPlowFieldIfHouse {
             house,
@@ -1041,5 +1049,21 @@ pub(super) fn resolve_effect(
         CardEffect::FeedingPhaseGainPerCardCounter { from, to } => {
             handle_feeding_phase_gain_per_card_counter(ctx, player, card_id, from, to)?
         }
+        CardEffect::PlowField {
+            trigger,
+            amount,
+            optional,
+            once_per_game,
+            cost,
+        } => handle_plow_field(
+            ctx,
+            card_id,
+            trigger,
+            *amount,
+            *optional,
+            *once_per_game,
+            *cost,
+            trigger_data,
+        )?,
     })
 }

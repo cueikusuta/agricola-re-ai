@@ -1,106 +1,139 @@
 {
- "schema_version": 1,
- "card_id": "B131",
- "cases": [
-  {
-   "id": "B131-forest",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B131"
-    ],
-    "phase": "work_phase"
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "use_space",
-      "space": "forest",
-      "player": "p1"
-     },
-     {
-      "action": "choose",
-      "choice": "accept",
-      "player": "p1"
-     },
-     {
-      "action": "resolve_effects",
-      "player": "p1"
-     }
-    ]
-   },
-   "expected": {
-    "p1": {
-     "actions_granted": [
-      "minor_improvement"
-     ]
+  "schema_version": 1,
+  "card_id": "B131",
+  "cases": [
+    {
+      "id": "B131-forest",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B131"
+        ],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "forest",
+            "player": "p1"
+          },
+          {
+            "action": "choose",
+            "choice": "accept",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "may_play_minor_improvement": true,
+          "counts_as_minor_improvement_action": false
+        }
+      },
+      "notes": "Use Forest -> may play 1 minor improvement from hand (normal cost/prereqs), not a 'Minor Improvement' action"
+    },
+    {
+      "id": "B131-declined",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B131"
+        ],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "forest",
+            "player": "p1"
+          },
+          {
+            "action": "choose",
+            "choice": "decline",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "may_play_minor_improvement": false,
+          "triggers_after_improvement_declined": false
+        }
+      },
+      "notes": "Use Forest and decline -> no minor improvement played and does not trigger Minor-Improvement-action decline hooks"
+    },
+    {
+      "id": "B131-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B131"
+        ],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "clay_pit",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "goods_delta": {
+            "clay": 1
+          },
+          "may_play_minor_improvement": false
+        }
+      },
+      "notes": "Use non-wood space -> no B131 effect"
+    },
+    {
+      "id": "B131-not-minor-improvement-action",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B131",
+          "D131"
+        ],
+        "phase": "work_phase"
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "forest",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "counts_as_minor_improvement_action": false,
+          "allow_major_via_minor_triggered": false
+        }
+      },
+      "notes": "Per Compendium v4.1 and BGA #73640, B131 is not a 'Minor Improvement' action and does not combo with Craftsmanship Promoter (D131) or other Minor-Improvement-action hooks (pending non-action vocabulary)"
     }
-   },
-   "notes": "Use Forest -> grant Minor Improvement action"
-  },
-  {
-   "id": "B131-declined",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B131"
-    ],
-    "phase": "work_phase"
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "use_space",
-      "space": "forest",
-      "player": "p1"
-     },
-     {
-      "action": "choose",
-      "choice": "decline",
-      "player": "p1"
-     }
-    ]
-   },
-   "expected": {
-    "p1": {
-     "actions_granted": []
-    }
-   },
-   "notes": "Use Forest but decline"
-  },
-  {
-   "id": "B131-other-space",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B131"
-    ],
-    "phase": "work_phase"
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "use_space",
-      "space": "clay_pit",
-      "player": "p1"
-     },
-     {
-      "action": "resolve_effects",
-      "player": "p1"
-     }
-    ]
-   },
-   "expected": {
-    "p1": {
-     "goods_delta": {
-      "clay": 1
-     }
-    }
-   },
-   "notes": "Use non-wood space -> no effect"
-  }
- ]
+  ]
 }

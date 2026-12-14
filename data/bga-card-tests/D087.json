@@ -9,60 +9,86 @@
         "rooms": 4
       },
       "action": {
-        "trigger": "passive_check"
+        "trigger": "anytime_check"
       },
       "expected": {
         "free_room_action_granted": false
       },
-      "notes": "4 rooms -> condition not met"
+      "notes": "4 house rooms -> condition (>= 5 rooms) not met"
     },
     {
       "id": "D087-5-rooms-grant-free-room",
       "scope": "effect_only",
       "setup": {
-        "rooms": 5
+        "rooms": 5,
+        "house_material": "wood",
+        "adjacent_unused_spaces": 1
       },
       "action": {
-        "trigger": "passive_check",
+        "trigger": "anytime",
         "choose_action": "build_room_free"
       },
       "expected": {
         "free_room_action_granted": true,
         "room_built": true,
+        "rooms_after": 6,
         "cost_paid": false
       },
-      "notes": "5 rooms -> grant free room build action once per game"
+      "notes": "5 house rooms -> once per game anytime owner may add 1 room of current house material at no cost on an orthogonally adjacent unused space"
     },
     {
       "id": "D087-6-rooms-grant-free-room",
       "scope": "effect_only",
       "setup": {
-        "rooms": 6
+        "rooms": 6,
+        "house_material": "clay",
+        "adjacent_unused_spaces": 1
       },
       "action": {
-        "trigger": "passive_check",
+        "trigger": "anytime",
         "choose_action": "build_room_free"
       },
       "expected": {
-        "free_room_action_granted": true
+        "free_room_action_granted": true,
+        "room_built": true,
+        "rooms_after": 7,
+        "cost_paid": false
       },
-      "notes": "6 rooms (>=5) -> condition met"
+      "notes": "6 house rooms (>= 5) -> condition still met if not yet used"
     },
     {
       "id": "D087-used-once-no-second-use",
       "scope": "effect_only",
       "setup": {
-        "rooms": 5,
+        "rooms": 6,
         "free_room_already_used": true
       },
       "action": {
-        "trigger": "passive_check"
+        "trigger": "anytime_check"
       },
       "expected": {
         "free_room_action_granted": false,
         "reason": "already used once per game"
       },
       "notes": "Once per game limit enforced"
+    },
+    {
+      "id": "D087-not-a-build-rooms-action",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 5,
+        "has_on_build_rooms_action_card": true
+      },
+      "action": {
+        "trigger": "anytime",
+        "choose_action": "build_room_free"
+      },
+      "expected": {
+        "room_built": true,
+        "counts_as_build_rooms_action": false,
+        "build_rooms_action_triggers_fired": false
+      },
+      "notes": "Per BGA bug #77890 (fixed), adding a room via Master Builder is not taking a Build Rooms action and does not trigger cards that require taking a Build Rooms action"
     }
   ]
 }
