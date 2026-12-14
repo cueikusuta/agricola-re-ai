@@ -1584,34 +1584,58 @@ mod verified_band_a_tests {
         assert!(err.is_err(), "A030 must not be playable with a grain field");
     }
 
+    fn a030_test_game(seed: u64) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("basic set");
+        if set.definition("A030").is_none() {
+            if let Some(a030) = verified_band_a_cards().into_iter().find(|c| c.id == "A030") {
+                set.definitions.push(a030);
+            }
+        }
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|d| d.kind == CardKind::MinorImprovement && d.id != "A030")
+            .map(|d| d.id.clone())
+            .collect();
+        let occupations: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|d| d.kind == CardKind::Occupation)
+            .map(|d| d.id.clone())
+            .collect();
+        let mut hands = vec![Vec::new(), Vec::new()];
+        hands[0].extend(minors[0..7].iter().cloned());
+        hands[1].extend(minors[7..14].iter().cloned());
+        hands[0].extend(occupations[0..7].iter().cloned());
+        hands[1].extend(occupations[7..14].iter().cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("game setup");
+        game.public.players[0].played_cards.push("A030".into());
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game
+    }
+
     #[test]
     fn a030_after_bake_bread_optional_exchange_confirm_and_decline() {
         use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game};
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let setup_game = || {
-            let mut set = verified_basic_card_set(2).expect("basic set");
-            if set.definition("A030").is_none() {
-                if let Some(a030) = verified_band_a_cards().into_iter().find(|c| c.id == "A030") {
-                    set.definitions.push(a030);
-                }
-            }
-            let mut game = Game::with_cards_and_hands_with_start_player(
-                Config {
-                    players: 2,
-                    seed: 0xA030,
-                    additional_action_space_enabled: false,
-                },
-                set,
-                vec![vec![], vec![]],
-                0,
-            )
-            .expect("game setup");
-            game.public.players[0].played_cards.push("A030".into());
-            game.public.players[0]
-                .improvements
-                .push(Improvement::Fireplace2);
+            let mut game = a030_test_game(0xA030);
             game.public.players[0].supply.grain = 2;
             game
         };
@@ -1679,30 +1703,9 @@ mod verified_band_a_tests {
     #[test]
     fn a030_not_triggered_when_no_grain_left_after_bake() {
         use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game};
         use crate::pending::Transition;
 
-        let mut set = verified_basic_card_set(2).expect("basic set");
-        if set.definition("A030").is_none() {
-            if let Some(a030) = verified_band_a_cards().into_iter().find(|c| c.id == "A030") {
-                set.definitions.push(a030);
-            }
-        }
-        let mut game = Game::with_cards_and_hands_with_start_player(
-            Config {
-                players: 2,
-                seed: 0xA031,
-                additional_action_space_enabled: false,
-            },
-            set,
-            vec![vec![], vec![]],
-            0,
-        )
-        .expect("game setup");
-        game.public.players[0].played_cards.push("A030".into());
-        game.public.players[0]
-            .improvements
-            .push(Improvement::Fireplace2);
+        let mut game = a030_test_game(0xA031);
         game.public.players[0].supply.grain = 1;
 
         let tr = game
