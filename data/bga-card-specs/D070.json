@@ -107,6 +107,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization. [B1 V02 resolved: field_state_count(vegetable)]"
+    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization. The official appendix restricts passing left to cards 001-009 in each deck (Issue #715); this card remains in played_area. Existing Rust pass-left behavior differs and is outside this spec-only change. [B1 V02 resolved: field_state_count(vegetable)]"
   }
 }

@@ -58,7 +58,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At start of each harvest, may skip the Field and Breeding phases to gain exactly 1 food instead."
+      "notes": "At the start of each harvest, the owner may skip that harvest's field and breeding phases and gain exactly 1 food instead. The feeding phase is not skipped by this card text."
     }
   ],
   "post_play": {

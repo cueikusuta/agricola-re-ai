@@ -173,7 +173,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A005", "A037", "B021", "B048", "B054", "B055", "B117", "B151",
+                "A037", "B021", "B048", "B054", "B055", "B117", "B151",
                 "B160", "C075", "C117", "C120", "D020", "D043", "E031", "E038",
                 "E051", "E052", "E056",
             ],
@@ -236,13 +236,16 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("情報提供", text)
         self.assertIn("D043", text)
 
-    def test_a005_code_cost_and_spec_gap_are_both_recorded(self):
+    def test_a005_code_cost_matches_the_recorded_spec(self):
         row = {card["card_id"]: card for card in self.report["cards"]}["A005"]
         self.assertEqual(row["cost_code"], [{"good": "food", "amount": 1}])
-        # The spec JSON still records the cost as unknown; the diff reports the
-        # gap instead of filling it in.
-        self.assertIn("spec-cost-unrecorded", row["findings"])
-        self.assertIn("spec-points-unrecorded", row["findings"])
+        # The spec JSON now records the cost (1 food, 0 VP; promoted to
+        # bga_checked in #1511), matching the code, so the diff no longer
+        # reports a spec-cost/points gap for A005.
+        self.assertEqual(row["cost_spec"], row["cost_code"])
+        self.assertEqual(row["points_spec"], row["points_code"])
+        self.assertNotIn("spec-cost-unrecorded", row["findings"])
+        self.assertNotIn("spec-points-unrecorded", row["findings"])
 
     def test_a_card_the_preliminary_ledger_misses_is_reported(self):
         undeclared = set(self.report["consistency"]["implemented_but_not_declared"])
