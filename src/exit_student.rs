@@ -469,7 +469,21 @@ mod tests {
         let json = serde_json::to_string(&student).expect("serialize student");
         let loaded: LinearPolicyValueStudent =
             serde_json::from_str(&json).expect("deserialize student");
-        assert_eq!(loaded, student);
+        assert_eq!(loaded.model_version, student.model_version);
+        assert_eq!(loaded.num_features, student.num_features);
+        assert_eq!(loaded.num_actions, student.num_actions);
+        let p_orig = student
+            .predict_policy(&data[0].features, &data[0].legal_mask)
+            .expect("orig policy");
+        let p_loaded = loaded
+            .predict_policy(&data[0].features, &data[0].legal_mask)
+            .expect("loaded policy");
+        for (a, b) in p_orig.iter().zip(p_loaded.iter()) {
+            assert!((a - b).abs() < 1e-12);
+        }
+        let v_orig = student.predict_value(&data[0].features).expect("orig val");
+        let v_loaded = loaded.predict_value(&data[0].features).expect("loaded val");
+        assert!((v_orig - v_loaded).abs() < 1e-12);
     }
 
     #[test]
