@@ -1101,7 +1101,7 @@ pub(super) fn resolve_effect(
                 String::new(),
                 serde_json::json!({ "card": card_id, "auto_plan": plan }),
             );
-            return Ok(EffectResult::Pending(decision));
+            return Ok(EffectResult::Pending(Box::new(decision)));
         }
     })
 }

@@ -1421,37 +1421,37 @@ pub struct PublicState {
     #[serde(default)]
     pub card_uses_game: BTreeMap<String, u32>,
     /// Per-card resource accumulations on played cards. Cards that place
-        /// resources on themselves (e.g., "place 1 wood on this card each round")
-        /// store their accumulations here. Keyed by player index, then card ID,
-        /// then resource type. `serde(default)` keeps pre-aggregation saves loading.
-        /// `skip_serializing_if = "BTreeMap::is_empty"` keeps empty ledger out of
-        /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
-        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-        pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
-        /// Returning-home phase & round-end tracking ledger (Issues #633 & #685).
-        /// Excluded from `PublicStateHashMaterialV5` so `LOG_VERSION=5` `state_hash`
-        /// stays byte-identical while saves and `Observation` carry full fidelity.
-        #[serde(
-            default,
-            skip_serializing_if = "crate::returning_home::ReturningHomeRoundLedger::is_empty"
-        )]
-        pub returning_home: crate::returning_home::ReturningHomeRoundLedger,
-        /// Per-round chronological worker placement history, blocked-after-retrieval
-        /// spaces, and card-hosted workers (Issue #593 foundation). Cleared at each
-        /// round boundary; excluded from `PublicStateHashMaterialV5` so
-        /// `LOG_VERSION=5` `state_hash` values remain invariant.
-        #[serde(
-            default,
-            skip_serializing_if = "crate::worker_relocation::RoundPlacementHistory::is_empty"
-        )]
-        pub round_placement_history: crate::worker_relocation::RoundPlacementHistory,
-        /// Per-card token stacks/multisets on played cards. Cards that place
-        /// ordered stacks (LIFO) or token multisets on themselves store them here.
-        /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
-        /// `skip_serializing_if` keeps empty ledger out of
-        /// JSON so pre-card_stacks saves stay byte-identical.
-        #[serde(default, skip_serializing_if = "CardStackRegistry::is_empty")]
-        pub card_stacks: CardStackRegistry,
+    /// resources on themselves (e.g., "place 1 wood on this card each round")
+    /// store their accumulations here. Keyed by player index, then card ID,
+    /// then resource type. `serde(default)` keeps pre-aggregation saves loading.
+    /// `skip_serializing_if = "BTreeMap::is_empty"` keeps empty ledger out of
+    /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Returning-home phase & round-end tracking ledger (Issues #633 & #685).
+    /// Excluded from `PublicStateHashMaterialV5` so `LOG_VERSION=5` `state_hash`
+    /// stays byte-identical while saves and `Observation` carry full fidelity.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::returning_home::ReturningHomeRoundLedger::is_empty"
+    )]
+    pub returning_home: crate::returning_home::ReturningHomeRoundLedger,
+    /// Per-round chronological worker placement history, blocked-after-retrieval
+    /// spaces, and card-hosted workers (Issue #593 foundation). Cleared at each
+    /// round boundary; excluded from `PublicStateHashMaterialV5` so
+    /// `LOG_VERSION=5` `state_hash` values remain invariant.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::worker_relocation::RoundPlacementHistory::is_empty"
+    )]
+    pub round_placement_history: crate::worker_relocation::RoundPlacementHistory,
+    /// Per-card token stacks/multisets on played cards. Cards that place
+    /// ordered stacks (LIFO) or token multisets on themselves store them here.
+    /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
+    /// `skip_serializing_if` keeps empty ledger out of
+    /// JSON so pre-card_stacks saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "CardStackRegistry::is_empty")]
+    pub card_stacks: CardStackRegistry,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
