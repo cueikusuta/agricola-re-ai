@@ -19,6 +19,7 @@ pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
 pub mod evaluation;
+pub mod field_sow_special_ops;
 pub mod harvest;
 pub mod harvest_window_and_adjacency;
 pub mod hints;
