@@ -1678,6 +1678,7 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
   - BGA wiki: `https://agricola.cloudfree.jp/?p=2799`
   - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
   - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
+- **2026-12-14 追記（語彙正規化）**: `data/bga-card-specs/D122.json` と `data/bga-card-tests/D122.json` に残っていた退役エイリアス `brick`（正: `clay`、Issue #423）を `clay` へ正規化した。対象は `params.good`・`setup` のキー・`brick_delta`（→ `clay_delta`）・`action.gain.good` および `notes` の表記で、意味論・`review.status`・`unresolved_fields`・テストケースID（`D122-on-play-gain-brick` 等）は変更していない（ID は台帳・参照側との互換のため据え置き）。これにより `python3 scripts/run_script_tests.py` の `tests/test_bga_card_vocabulary.py` 2 件の失敗（`main` 由来）が解消し、410 件すべて成功する。Rust 側（`src/`）は本カード未実装のため変更なし。
 
 ### 5. `D147` 罠づくり — `needs_resolution` 維持（意味確定・V09 語彙ブロッカー）
 

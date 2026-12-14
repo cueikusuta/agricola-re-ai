@@ -47,7 +47,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "amount": 2
           }
         }
@@ -72,7 +72,7 @@
               "amount": 2
             },
             "gain": {
-              "good": "brick",
+              "good": "clay",
               "amount": 2
             }
           }
@@ -84,7 +84,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Once per round, at any time, may pay 2 food to gain 2 brick."
+      "notes": "Once per round, at any time, may pay 2 food to gain 2 clay."
     }
   ],
   "post_play": {
@@ -94,7 +94,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V10: 'anytime' trigger and repeatable exchange action (2 food -> 2 brick) once per round need grant_action or other formalization; precise phase/window definition for 'anytime' timing scope unresolved"
+      "V10: 'anytime' trigger and repeatable exchange action (2 food -> 2 clay) once per round need grant_action or other formalization; precise phase/window definition for 'anytime' timing scope unresolved"
     ],
     "test_case_ids": [
       "D122-on-play-gain-brick",
@@ -103,6 +103,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. Immediate gain 2 brick on play. Repeatable once per round: spend 2 food to gain 2 brick. Status: needs_resolution due to repeatable action formalization and 'anytime' timing scope (V10)."
+    "notes": "Occupation. Immediate gain 2 clay on play. Repeatable once per round: spend 2 food to gain 2 clay. Status: needs_resolution due to repeatable action formalization and 'anytime' timing scope (V10)."
   }
 }
