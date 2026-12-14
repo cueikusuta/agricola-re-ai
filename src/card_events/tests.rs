@@ -48,6 +48,8 @@ fn resolution_routes_preserve_special_cases() {
     let (set, mut players, mut cards) = setup_game();
     let mut card_accumulations = BTreeMap::new();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set: &set,
         player: &mut players[0],
         card_accumulations: &mut card_accumulations,
@@ -93,7 +95,7 @@ fn resolution_routes_preserve_special_cases() {
             "TEST_OCC",
             effect,
             &trigger,
-            2,
+            &[before.clone(), before.clone()],
             ResolutionRoute::ChosenOrder,
         )
         .unwrap();
@@ -106,7 +108,7 @@ fn resolution_routes_preserve_special_cases() {
             "TEST_OCC",
             effect,
             &trigger,
-            2,
+            &[before.clone(), before.clone()],
             ResolutionRoute::PhaseScan,
         )
         .unwrap();
@@ -119,7 +121,7 @@ fn resolution_routes_preserve_special_cases() {
         "TEST_OCC",
         &effects[2],
         &trigger,
-        2,
+        &[before.clone(), before.clone()],
         ResolutionRoute::PhaseScan
     )
     .is_err());
@@ -265,6 +267,8 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
     {
         let mut resumed_card_accumulations = BTreeMap::new();
         let mut ctx = DispatchContext {
+            fields_gained_this_event: 0,
+            space_occupant_players: None,
             card_set: &set,
             player: &mut resumed_players[0],
             card_accumulations: &mut resumed_card_accumulations,

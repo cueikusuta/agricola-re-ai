@@ -249,29 +249,6 @@ pub(super) fn handle_on_play_exchange(
 // `remaining_rounds` matches the owner exactly (15 - round), so this handler
 // applies the gain unconditionally for the routed row and the other rows
 // never reach it.
-pub(super) fn handle_on_play_gain_if_remaining_rounds(
-    ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    remaining_rounds: u8,
-    good: &Good,
-    amount: u32,
-) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    // The condition scan already verified that 15 - round == remaining_rounds.
-    // We can assert this in debug builds for safety.
-    debug_assert_eq!(
-        15u8.saturating_sub(ctx.round),
-        remaining_rounds,
-        "handler must only run for the row matching the remaining rounds"
-    );
-    let next = p
-        .supply
-        .get(*good)
-        .checked_add(amount)
-        .ok_or("resource overflow")?;
-    p.supply.set(*good, next);
-    Ok(EffectResult::Resolved)
-}
 
 // B071 収穫小屋 (Harvest House): on play, when the number of completed
 // harvests equals the number of occupations the owner has played, gain
@@ -298,6 +275,35 @@ pub(super) fn handle_on_play_gain_if_harvests_equal_occupations(
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
     }
+    Ok(EffectResult::Resolved)
+}
+
+// A135 家畜官 (Animal Reeve): one table row of the on-play remaining-rounds
+// gain. The generic scan (effect_condition_holds) only routes the row whose
+// `remaining_rounds` matches the owner exactly (15 - round), so this handler
+// applies the gain unconditionally for the routed row and the other rows
+// never reach it.
+pub(super) fn handle_on_play_gain_if_remaining_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    remaining_rounds: u8,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    // The condition scan already verified that 15 - round == remaining_rounds.
+    // We can assert this in debug builds for safety.
+    debug_assert_eq!(
+        15u8.saturating_sub(ctx.round),
+        remaining_rounds,
+        "handler must only run for the row matching the remaining rounds"
+    );
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -341,6 +347,10 @@ pub(super) fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
+        crate::cards::CountKind::RemainingRounds => {
+            u32::from(crate::cards::remaining_rounds(ctx.round))
+        }
     };
     let bonus = count
         .checked_mul(amount)

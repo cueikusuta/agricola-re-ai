@@ -13,7 +13,7 @@ pub(super) fn resolve_effect(
     card_id: &str,
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
-    player_count: usize,
+    all_players: &[crate::model::Player],
     route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
     // Read before the match: the handler arms re-borrow ctx mutably, so a
@@ -77,6 +77,9 @@ pub(super) fn resolve_effect(
             optional,
             cap,
         } => handle_on_play_exchange(ctx, player, give, receive, *give_is_cost, *optional, *cap)?,
+        CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+            handle_on_play_gain_by_remaining_rounds(ctx, player, good, rows)?
+        }
         CardEffect::OnPlayGainIfRemainingRounds {
             remaining_rounds,
             good,
@@ -127,7 +130,7 @@ pub(super) fn resolve_effect(
             handle_on_play_build_pasture(ctx, player, *spaces)?
         }
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
-            handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
+            handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, all_players.len())?
         }
         CardEffect::OnPlayGainByHandOccupationCount { bands } => {
             handle_on_play_gain_by_hand_occupation_count(ctx, player, bands)?
@@ -1065,5 +1068,137 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        #[cfg(test)]
+        CardEffect::FieldGainedProbe { good } => handle_field_gained_probe(ctx, *good)?,
+        // B092 靴下編み
+        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { space, min_round } => {
+            handle_after_worker_space_family_growth_if_room(ctx, space, *min_round, trigger_data)?
+        }
+        // C021 石の心臓
+        CardEffect::StartRoundFamilyGrowthIfRevealed { round_cards } => {
+            handle_start_round_family_growth_if_revealed(ctx, round_cards, trigger_data)?
+        }
+        // B-deck on-play chapter 1 (B002/B003/B005/B008/B009)
+        CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+            handle_on_play_add_good_to_single_good_fields(ctx, *amount)?
+        }
+        // t_8614b22b chapter (A020/A054/B033/E155).
+        CardEffect::OnPlayPlowUpToFields { fields, adjacent } => {
+            handle_on_play_plow_up_to_fields(ctx, *fields, *adjacent)?
+        }
+        CardEffect::RoundEndPayFoodOrBegging { amount } => {
+            handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
+        }
+        CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+            handle_on_play_gain_points_per_remaining_round(ctx, *points_per_round, round_now)?
+        }
+        // E155: the condition scan selected the current round's
+        // window, so grant the row unconditionally (D007 pattern).
+        CardEffect::OnPlayGainIfRoundAtMost { good, amount, .. } => {
+            handle_on_play_gain(ctx, player, good, *amount)?
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
+            handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
+        }
+        // A073 農業用肥料: 未使用→使用済み n 以上なら granted-action ストアに "sow" を追加。
+        CardEffect::AfterWorkerSpaceGrantSow { n } => {
+            handle_after_worker_space_grant_sow(ctx, *n, trigger_data)?
+        }
+        // C048 農園: 未使用農場スペース使用後に food 1。
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
+            handle_after_worker_space_gain_if_unused_used(
+                ctx,
+                player,
+                *good,
+                *amount,
+                trigger_data,
+            )?
+        }
+        CardEffect::PersonOnAccumulationSpaceGain { good, amount } => {
+            handle_person_on_accumulation_space_gain(ctx, good, *amount)?
+        }
+        CardEffect::BeforeBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        }
+        | CardEffect::AfterBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        } => handle_bake_bread_optional_exchange(
+            ctx,
+            card_id,
+            give,
+            *give_amount,
+            receive,
+            *receive_amount,
+            *bonus_points,
+            trigger_data,
+        )?,
+        // C157/C159/D048/E168: round-start gains whose conditions the
+        // handlers judge (see `effect_condition_holds`).
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+            goods,
+            min_distinct_types,
+            good: gain,
+            amount,
+        } => handle_start_round_gain_if_building_resources_exceed_all(
+            ctx,
+            goods,
+            *min_distinct_types,
+            gain,
+            *amount,
+            all_players,
+        )?,
+        CardEffect::StartRoundGainAccumulationDifference {
+            space_a,
+            space_b,
+            good: gain,
+            amount,
+        } => {
+            handle_start_round_gain_accumulation_difference(ctx, *space_a, *space_b, gain, *amount)?
+        }
+        CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { good: gain, amount } => {
+            handle_start_round_gain_if_hand_occupations_exceed_improvements(ctx, gain, *amount)?
+        }
+        CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+            handle_start_round_gain_animal_per_empty_room(ctx)?
+        }
+        CardEffect::AfterRenovationGrantExchange {
+            give, give_amount, ..
+        } => {
+            if ctx.player.supply.get(*give) >= *give_amount {
+                ctx.player
+                    .granted_actions
+                    .push(crate::model::GrantedAction {
+                        kind: "after_renovation_exchange".into(),
+                        source_card: card_id.to_string(),
+                    });
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterRenovationGainPerWorkerPlaced { good, amount } => {
+            let gain = u32::from(ctx.worker_ordinal)
+                .checked_mul(*amount)
+                .ok_or("renovation gain overflow")?;
+            ctx.player.supply.gain(*good, gain);
+            EffectResult::Resolved
+        }
+        CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => {
+            if crate::engine::can_renovate_with_card_discount(ctx.player, *discount) {
+                ctx.player
+                    .granted_actions
+                    .push(crate::model::GrantedAction {
+                        kind: "renovation".into(),
+                        source_card: card_id.to_string(),
+                    });
+            }
+            EffectResult::Resolved
+        }
     })
 }

@@ -44,7 +44,11 @@
         {
           "predicate": "stored_exact_wood",
           "params": {
-            "amounts": [2, 3, 4]
+            "amounts": [
+              2,
+              3,
+              4
+            ]
           }
         }
       ],
@@ -55,9 +59,18 @@
           "params": {
             "kind": "bonus_for_stored_wood",
             "mapping": {
-              "2": { "wood": 1, "food": 1 },
-              "3": { "wood": 1, "food": 0 },
-              "4": { "wood": 1, "food": 1 }
+              "2": {
+                "wood": 1,
+                "food": 1
+              },
+              "3": {
+                "wood": 1,
+                "food": 0
+              },
+              "4": {
+                "wood": 1,
+                "food": 1
+              }
             }
           }
         }
@@ -77,10 +90,14 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B162-store-2", "B162-store-3", "B162-store-4"],
+    "test_case_ids": [
+      "B162-store-2",
+      "B162-store-3",
+      "B162-store-4"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Store wood 2 => wood1+food1; store wood 3 => wood1+food0; store wood 4 => wood1+food1. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

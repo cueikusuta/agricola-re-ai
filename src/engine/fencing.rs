@@ -67,7 +67,7 @@ pub(super) fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
 /// Fence segments implied by the changed regions plus every unchanged pasture,
 /// matching `build_pastures`. Rejects disconnected/out-of-bounds/overlapping
 /// regions and any construction that would demolish fencing.
-fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
+pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
     let mut edges = BTreeSet::new();
     let mut affected = BTreeSet::new();
     let mut covered = BTreeSet::new();
@@ -166,10 +166,29 @@ pub(super) fn connected(cells: &[usize]) -> bool {
 /// A fencing action supplies the *complete new regions* of every affected
 /// pasture, not merely the newly fenced cells. Existing fence segments cannot
 /// be removed. A split with animals requires explicit occupancy decisions.
+#[allow(dead_code)]
 pub(super) fn build_pastures(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
+) -> Result<()> {
+    build_pastures_inner(p, regions, occupancy, None)
+}
+
+pub(super) fn build_pastures_with_clay(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    clay_segments: u32,
+) -> Result<()> {
+    build_pastures_inner(p, regions, occupancy, Some(clay_segments))
+}
+
+fn build_pastures_inner(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    clay_segments: Option<u32>,
 ) -> Result<()> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
@@ -339,10 +358,52 @@ pub(super) fn build_pastures(
     }
 
     let effective_wood = wood.saturating_sub(p.free_fence_wood);
-    p.pay_with_substitutions(
-        crate::model::CostSubstitutionScope::FenceBuilding,
-        &BTreeMap::from([(Good::Wood, effective_wood)]),
-    )?;
+    match clay_segments {
+        Some(clay_segments) if p.fence_material_substitution => {
+            if clay_segments > effective_wood {
+                return Err(format!(
+                    "clay fence payment {clay_segments} exceeds the due {effective_wood}"
+                ));
+            }
+            let clay = if clay_segments == 0 {
+                effective_wood
+                    .saturating_sub(p.supply.wood)
+                    .min(p.supply.clay)
+            } else {
+                clay_segments
+            };
+            let wood_pay = effective_wood - clay;
+            if clay > p.supply.clay {
+                return Err(format!(
+                    "insufficient clay for fence payment: need {clay}, have {}",
+                    p.supply.clay
+                ));
+            }
+            if wood_pay > p.supply.wood {
+                return Err(format!(
+                    "insufficient wood for fence payment: need {wood_pay}, have {}",
+                    p.supply.wood
+                ));
+            }
+            p.supply.pay(Good::Clay, clay)?;
+            p.supply.pay(Good::Wood, wood_pay)?;
+        }
+        Some(clay_segments) => {
+            if clay_segments > 0 {
+                return Err("clay fence payment requires the A016 substitution".into());
+            }
+            p.pay_with_substitutions(
+                crate::model::CostSubstitutionScope::FenceBuilding,
+                &BTreeMap::from([(Good::Wood, effective_wood)]),
+            )?;
+        }
+        None => {
+            p.pay_with_substitutions(
+                crate::model::CostSubstitutionScope::FenceBuilding,
+                &BTreeMap::from([(Good::Wood, effective_wood)]),
+            )?;
+        }
+    }
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();
     let mut updated = Vec::new();

@@ -207,6 +207,13 @@ pub fn apply_on_play_effects_legacy(
                         material_to: *material_to,
                         max_per_action: *max_per_action,
                     }),
+                crate::cards::PassiveRule::FenceMaterialSubstitution => {
+                    player.fence_material_substitution = true
+                }
+                crate::cards::PassiveRule::NoRenovation
+                | crate::cards::PassiveRule::BlockedRounds12to14
+                | crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11
+                | crate::cards::PassiveRule::WorkerFreeClayToStoneRenovation => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}
@@ -488,6 +495,11 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     // accumulation-count rules.
                     crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                     | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    crate::cards::HarvestFieldRule::CattleThresholds => {
+                        crate::cards::cattle_threshold_steps(
+                            player.animal_count(crate::model::Animal::Cattle),
+                        )
+                    }
                 };
                 let gain = multiplier
                     .checked_mul(*amount)

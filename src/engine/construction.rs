@@ -39,6 +39,19 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
                 extra_discount = sh.discount;
             }
         }
+        // A087 Conservator: the direct wood-to-stone renovation is optional
+        // ("you may also renovate directly to stone"). When the player cannot
+        // afford the stone cost, fall back to the normal wood-to-clay
+        // renovation instead of blocking renovation altogether.
+        if target.0 == House::Stone && p.has_conservator {
+            let stone_cost = (p.rooms() as u32)
+                .saturating_sub(p.stone_cost_discount)
+                .saturating_sub(extra_discount);
+            if p.supply.get(Good::Stone) < stone_cost {
+                target = (House::Clay, Good::Clay);
+                extra_discount = 0;
+            }
+        }
     }
     Some((target.0, target.1, extra_discount))
 }
@@ -120,6 +133,40 @@ pub(crate) fn can_renovate_with_cost(
 
 pub(super) fn can_renovate(p: &Player) -> bool {
     can_renovate_with_cost(p, crate::cards::RenovateCost::Normal, None)
+}
+
+pub(crate) fn can_renovate_with_card_discount(p: &Player, material_discount: u32) -> bool {
+    let Some((_, g, extra_discount)) = renovation_target(p) else {
+        return false;
+    };
+    let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
+        p.stone_cost_discount
+    } else {
+        0
+    });
+    cost = cost
+        .saturating_sub(extra_discount)
+        .saturating_sub(material_discount);
+    p.supply.reed >= renovation_reed_cost(p) && p.supply.get(g) >= cost
+}
+
+pub(super) fn renovate_with_material_discount(
+    p: &mut Player,
+    material_discount: u32,
+) -> Result<()> {
+    let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
+    let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
+        p.stone_cost_discount
+    } else {
+        0
+    });
+    cost = cost
+        .saturating_sub(extra_discount)
+        .saturating_sub(material_discount);
+    p.supply.pay(g, cost)?;
+    p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
+    p.house = new;
+    Ok(())
 }
 
 /// Reed due on one house renovation. The base payment is exactly 1 reed;

@@ -34,6 +34,8 @@ fn two_cell_pasture_action() -> (Game, Action) {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2]],
+
+            clay_segments: 0,
         },
     };
     (game, action)
@@ -80,6 +82,8 @@ fn illegal_details_are_rejected_without_changing_state() {
         detail: Detail::Fence {
             // Cell 0 is a starting room and cannot be fenced.
             pastures: vec![vec![0, 1]],
+
+            clay_segments: 0,
         },
     };
     assert!(game.validate_action(&bad).is_err());
@@ -123,6 +127,8 @@ fn human_and_ai_paths_agree_on_the_shared_validator() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![3, 4, 5]],
+
+            clay_segments: 0,
         },
     };
     assert!(game.validate_action(&illegal).is_err());

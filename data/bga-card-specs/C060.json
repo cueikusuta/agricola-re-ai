@@ -39,12 +39,7 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "clay",
-        "amount": 2
-      }
-    ],
+    "cost": null,
     "prerequisites": [
       {
         "predicate": "has_improvement",

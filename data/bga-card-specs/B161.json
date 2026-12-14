@@ -71,10 +71,13 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B161-normal", "B161-not-triggered"],
+    "test_case_ids": [
+      "B161-normal",
+      "B161-not-triggered"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Each own turn in work phase: unused cumulative space with goods >= 5 => gain vegetable 1. Ban status strong (from ledger). bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

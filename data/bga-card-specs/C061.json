@@ -99,7 +99,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Each Bake Bread action: use this card once to turn 1 grain into 2 food and 1 bonus point."
   }
 }

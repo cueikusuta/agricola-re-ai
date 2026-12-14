@@ -72,7 +72,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Each field holding exactly 1 good immediately gets 1 more good of the same type; pass left."
+    "implementation_status": "implemented",
+    "notes": "Each field holding exactly 1 good immediately gets 1 more good of the same type; pass left. Implementation: CardEffect::OnPlayAddGoodToSingleGoodFields (amount 1) in src/cards/band_c.rs; a field holding exactly one good (Tile::Field { crop: Some(_), remaining: 1 }) gains one more good of its own crop; fallow and 2+ goods fields untouched; pass-left via PostPlayPassLeft."
   }
 }

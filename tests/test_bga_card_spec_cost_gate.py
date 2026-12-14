@@ -42,6 +42,12 @@ class CostGateIntegrationTests(unittest.TestCase):
             original = json.load(f)
         modified = json.loads(json.dumps(original))  # deep copy
         modified["play"]["cost"] = new_cost
+        # play.cost and play.cost_expr are mutually exclusive (V08 vocabulary
+        # gate in validate_bga_card_specs.py); a flat-cost fixture must drop
+        # any structured cost_expr or the validator rejects the fixture shape
+        # itself rather than exercising the base-cost comparison.
+        if new_cost is not None:
+            modified["play"].pop("cost_expr", None)
         with spec_path.open("w", encoding="utf-8") as f:
             json.dump(modified, f, ensure_ascii=False, indent=2)
         return original

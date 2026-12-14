@@ -1,8 +1,9 @@
 // Chapter 5: on_play build_stable (A001 雨除け / C002 厩 / E001 簡易納屋)
 // These tests exercise `cards::play` directly: cost payment, on-play effect,
 // deterministic site choice, placement scope, and the E001 fence prerequisite.
-// Post-play "pass left" is not modeled on this base yet; the cards remain in
-// the played area, exactly like every other implemented card here.
+// These helpers call `cards::play` directly, which does not apply the
+// post-play destination; the cards are defined with "pass left" and the
+// scenario tests cover that handoff.
 use agricola_re_ai::cards::{
     verified_build_stable_cards, CardEffect, CardKind, CardSet, StablePlacementScope,
 };

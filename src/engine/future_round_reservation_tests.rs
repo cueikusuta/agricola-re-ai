@@ -198,6 +198,7 @@ fn round_space_recovered_food_precedes_fence_or_sow_action() {
         game.start_round().unwrap();
         let detail = if fence {
             Detail::Fence {
+                clay_segments: 0,
                 pastures: vec![vec![2]],
             }
         } else {

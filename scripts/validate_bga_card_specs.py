@@ -34,6 +34,7 @@ import sys
 
 from check_bga_card_status_consistency import check as check_implementation_status
 from validate_json_schema import validate as validate_schema
+from validate_play_cost_vocabulary import check_spec as check_play_cost_vocabulary
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = ROOT / "docs" / "card-catalog-ae-preliminary.csv"
@@ -306,6 +307,12 @@ def run() -> int:
                     if base_cost != spec_cost:
                         raise ValueError("cost differs from the base ledger")
             # base_row["cost"] == "unknown": skip validation (preserve existing behavior)
+            # V08 play-cost vocabulary (docs/bga-card-effect-vocabulary.md V08):
+            # the flat cost array is an AND list, `cost_expr` is the structured
+            # form, the two are mutually exclusive, and a bga_checked card needs
+            # one of them. Prose in `alternative_cost_notes` is not a cost.
+            for play_cost_error in check_play_cost_vocabulary(item):
+                raise ValueError(f"play cost vocabulary: {play_cost_error}")
             destination = item["post_play"]["destination"]
             if destination == "left_neighbor_hand" and int(card_id[1:]) > TRAVELING_MAX_NUMBER:
                 raise ValueError(

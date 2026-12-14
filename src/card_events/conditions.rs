@@ -63,6 +63,25 @@ pub(super) fn effect_condition_holds(
     round: u8,
     _card_id: &str,
 ) -> bool {
+    // The dedicated bake sites are NOT another play/worker/harvest dispatch:
+    // only their explicit bakery variants may fire here. In particular, an
+    // ordinary `on_play` gain must never be granted a second time just because
+    // its owner baked bread (B054 regression coverage).
+    if matches!(
+        trigger.site,
+        EventKind::BeforeBakeBread | EventKind::AfterBakeBread
+    ) {
+        return match effect {
+            CardEffect::PersonOnAccumulationSpaceGain { .. }
+            | CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                trigger.site == EventKind::BeforeBakeBread && trigger.baked
+            }
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                trigger.site == EventKind::AfterBakeBread && trigger.baked
+            }
+            _ => false,
+        };
+    }
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -309,6 +328,9 @@ pub(super) fn effect_condition_holds(
             let remaining = 15u8.saturating_sub(round);
             remaining == *remaining_rounds
         }
+        // A135 家畜官 and siblings: cumulative tier table evaluated against the
+        // shared `cards::remaining_rounds(ctx.round)` inside the handler.
+        CardEffect::OnPlayGainByRemainingRounds { .. } => trigger.site == EventKind::CardPlayed,
         // A001/C002/E001: the fence/pasture-size restrictions live inside the
         // scope (A001: one-cell pasture only) and the handler simply finds no
         // legal site when the farm cannot take the stable, so the scan always
@@ -592,5 +614,99 @@ pub(super) fn effect_condition_holds(
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
+        #[cfg(test)]
+        CardEffect::FieldGainedProbe { .. } => {
+            trigger.site == EventKind::FieldGained || trigger.site == EventKind::FieldPlowed
+        }
+        // B092 靴下編み: after any use of the Sheep Market from round 5 on.
+        // The growth itself additionally needs a free housing slot; that is
+        // decided inside the handler through `Player::grow_family(true)` so
+        // the scan does not report a trigger that cannot resolve.
+        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { space, min_round } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && round >= *min_round
+                && player.has_room_for_family_growth()
+        }
+        // C021 石の心臓: only the round card newly revealed at THIS round
+        // start counts (`revealed_round_cards.last()`), so a quarry revealed
+        // in an earlier round never fires late.
+        CardEffect::StartRoundFamilyGrowthIfRevealed { round_cards } => {
+            trigger.event_kind == EventKind::RoundStart
+                && trigger
+                    .revealed_round_cards
+                    .last()
+                    .is_some_and(|card| round_cards.contains(card))
+                && player.has_room_for_family_growth()
+        }
+        CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => true,
+        // t_8614b22b chapter: A020's up-to-2 plow is unconditional at
+        // play time; B033/E155 resolve at the CardPlayed site (the
+        // round window and remaining-round count are read in the
+        // handlers, which own the round); A054's payment gates to the
+        // non-harvest round-end (the SpecialBreed condition).
+        CardEffect::OnPlayPlowUpToFields { .. } => true,
+        CardEffect::RoundEndPayFoodOrBegging { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::OnPlayGainIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        // A073 農業用肥料: after any action that made >= n unused farmyard
+        // spaces used. The differential is read from the pre-action player
+        // snapshot threaded through `PhaseTriggerData::previous_player`.
+        CardEffect::AfterWorkerSpaceGrantSow { n } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    let became_used = crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player));
+                    became_used >= *n
+                })
+        }
+        // C048 農園: after any action that made at least one unused farmyard
+        // space used.
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player))
+                        >= 1
+                })
+        }
+        CardEffect::PersonOnAccumulationSpaceGain { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
+        CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterBakeBread && trigger.baked
+        }
+        // C157 資源分析者 / C159 漁師の友人 / D048 市民のはりぼて / E168 見習い
+        // 調教師: the conditions need other players' supplies, the public
+        // accumulation ledger, the owner's private hand or the room/family
+        // split, so the scan only gates the site and each handler judges its
+        // own condition (the E111/C111 pattern).
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+        | CardEffect::StartRoundGainAnimalPerEmptyRoom => trigger.site == EventKind::RoundStart,
+        CardEffect::AfterRenovationGrantExchange { .. } => renovation_qualifies(player, trigger),
+        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| previous.house != player.house)
+        }
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
     }
 }

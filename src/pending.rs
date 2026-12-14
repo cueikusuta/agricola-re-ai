@@ -54,6 +54,12 @@ pub enum ChainStep {
     AfterHarvestBake,
     AfterClayConstruction,
     AfterWorker,
+    /// General after-bake choices (A030/C061), before the harvest-only Bake
+    /// site. Appended at the enum tail for save compatibility.
+    AfterBakeBread,
+    /// Choices that must resolve before the bake conversion itself (D066).
+    /// A resume from this step still owes the core work action.
+    BeforeBakeBread,
     AfterCardPlay,
 }
 
@@ -261,6 +267,25 @@ pub enum PendingKind {
         round: u8,
         entries: Vec<crate::model::RoundSpaceDelivery>,
     },
+    /// D066: before baking, choose whether to make one printed exchange.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    BeforeBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// A030/C061: after baking, choose whether to make one printed exchange.
+    AfterBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// A149 House Artist: choose an ordered sequence of room sites for the
     /// additional Build Rooms action. `valid_sites` includes cells reachable
     /// during one sequential action; the resolver re-checks adjacency and
@@ -378,6 +403,12 @@ pub enum PendingResolution {
         entry: usize,
         detail: Option<crate::engine::Detail>,
     },
+    BeforeBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
+    AfterBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
     /// A149 House Artist: ordered farm-cell indices for rooms built during the
     /// additional action. Empty declines the optional action; sites are
     /// revalidated against the evolving farm and resources at resolution time.
@@ -439,6 +470,13 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            // Optional bakery exchanges decline on the one-shot AI path.
+            Self::BeforeBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
+            }
+            Self::AfterBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false })
+            }
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
@@ -600,6 +638,14 @@ impl PendingDecision {
                     }
                 }
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange { .. },
+                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange { .. },
+                PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites },

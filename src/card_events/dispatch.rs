@@ -60,6 +60,8 @@ pub fn dispatch_after_sow_with_accumulations(
 ) -> Result<Transition, String> {
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -187,6 +189,8 @@ pub fn dispatch_work_phase_start_with_accumulations(
     let actor = all_players[0].id;
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
+            fields_gained_this_event: 0,
+            space_occupant_players: None,
             card_set,
             player: p_ref,
             card_accumulations,
@@ -314,6 +318,8 @@ pub fn dispatch_work_phase_end_with_accumulations(
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {
         let mut ctx = DispatchContext {
+            fields_gained_this_event: 0,
+            space_occupant_players: None,
             card_set,
             player: &mut players[player],
             card_accumulations,
@@ -435,6 +441,8 @@ pub fn dispatch_play_with_accumulations(
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
     let mut _card_uses_game = BTreeMap::new();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -661,11 +669,16 @@ pub fn dispatch_play_with_accumulations(
     // owner takes a "Major or Minor Improvement" action to play an improvement
     // from hand (official 2016 Lookout wording), it grants food. The new card is
     // already last in `played_cards` (the caller ran the zone move), so the scan
-    // covers exactly the cards played "before this one". This scan ONLY runs for
-    // improvement action paths (MeetingPlace+PlayMinor, MajorImprovement+PlayMinor),
-    // not for FamilyGrowthWithRoom/ModestFamilyGrowth+GrowWithMinor (family growth
+    // covers exactly the cards played "before this one". The A109 arm ONLY runs
+    // for improvement action paths (MeetingPlace+PlayMinor,
+    // MajorImprovement+PlayMinor), not for
+    // FamilyGrowthWithRoom/ModestFamilyGrowth+GrowWithMinor (family growth
     // action) or Lessons/ExtraLessons+PlayOccupation (occupation action).
-    if is_improvement_action {
+    // B049 天秤 is placement-based instead: it fires whenever a minor
+    // improvement is placed in front of the owner — including via
+    // GrowWithMinor, which still places the improvement (b049_scales
+    // `b049_engine_fires_on_family_growth_with_minor`).
+    {
         if let Some(new_card) = card_set.definition(new_card_id) {
             if new_card.kind == crate::cards::CardKind::MinorImprovement {
                 let played = ctx.player.played_cards.clone();
@@ -676,7 +689,9 @@ pub fn dispatch_play_with_accumulations(
                     };
                     for effect in &card.effects {
                         match effect {
-                            CardEffect::AfterImprovementPlayedGain { good, amount } => {
+                            CardEffect::AfterImprovementPlayedGain { good, amount }
+                                if is_improvement_action =>
+                            {
                                 consume_budget(ctx.event_budget)?;
                                 let limit = ctx
                                     .card_use_limits
@@ -726,12 +741,13 @@ pub fn dispatch_play_with_accumulations(
     // the left neighbour's hand after play). Runs after every phase so the
     // card leaves the played area only once its own on-play effects resolved.
     if let Some(card) = card_set.definition(new_card_id) {
-        if matches!(
-            card.post_play,
-            crate::cards::PostPlayDestination::LeftNeighborHand
-        ) && players.len() >= 2
-        {
-            let left = (player + 1) % players.len();
+        // Both encodings count: the declarative `post_play` destination and
+        // the legacy `PostPlayPassLeft` effect (C006/C007/C008/D007 in the
+        // merged band definitions use the effect encoding). The direction
+        // must match `card_zones::left_neighbor_seat` ((p + n - 1) % n),
+        // the same seat the draft passes to.
+        if crate::card_zones::card_passes_left(card) && players.len() >= 2 {
+            let left = (player + players.len() - 1) % players.len();
             // Use canonical move_card API for zone transition (Issue #266).
             let mut move_ctx = CardMoveCtx {
                 cards,
@@ -1168,6 +1184,8 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     // (ChooseTriggerOrder, Issue #270) must reach the engine so it can build
     // the PostWork continuation — propagate instead of discarding.
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -1228,6 +1246,8 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -1368,6 +1388,8 @@ pub fn dispatch_start_round_with_accumulations(
     let actor = all_players[0].id;
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
+            fields_gained_this_event: 0,
+            space_occupant_players: None,
             card_set,
             player: p_ref,
             card_accumulations,
@@ -1501,6 +1523,8 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -1637,6 +1661,8 @@ pub fn dispatch_harvest_field_with_accumulations(
     // borrow of the engine's public map.
     let mut harvest_accumulations = accumulations.clone();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -1767,6 +1793,8 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
     let start_player = player;
     let mut _card_uses_game = BTreeMap::new();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -1887,6 +1915,8 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
     // via dispatch_after_worker, not dispatch_after_harvest_bake.
     let mut _card_uses_game = BTreeMap::new();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set,
         player: &mut players[player],
         card_accumulations,
@@ -2021,6 +2051,8 @@ pub fn dispatch_round_end_with_accumulations(
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {
         let mut ctx = DispatchContext {
+            fields_gained_this_event: 0,
+            space_occupant_players: None,
             card_set,
             player: &mut players[player],
             card_accumulations,
@@ -2152,4 +2184,329 @@ pub fn dispatch_before_work_step(
         }
     }
     Ok(None)
+}
+
+// --- Public Dispatcher Entry Points ---
+// Dispatch all phases for a card play action.
+//
+// Returns `Ok(Transition::Completed)` when the play's Replace/Before phases
+// fully resolved. A play-time interrupt (a choice in a card's Before phase)
+// canNOT be represented here — the cost/zone move prerequisites are already
+// mid-flight on the caller's working clone — so it is aborted with a precise
+// `Err` rather than silently dropping a `Transition::Paused` (Issue #268
+// R2-P0-2). Test-only probes pause via `dispatch_after_worker` instead; the
+// resume contract covers the post-work chain.
+// Only the newly played card's Replace/Before effects are resolved (prerequisites gate the play,
+// on-play gains/passives apply once). Already-played cards' effects are NOT re-fired.
+//
+// `is_improvement_action` indicates whether this play originates from a "Major or Minor
+// Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
+// action to play an improvement from your hand, you also get 3 food."). Only when true does
+// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
+// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
+// Lessons/ExtraLessons + PlayOccupation (occupation action).
+///
+/// Dispatch the field-gain event for `player`.
+///
+/// Fires once per field-gaining event after all field tiles in that event
+/// have been placed. `DispatchContext::fields_gained_this_event` is set to
+/// `fields_gained` so listening effects can grant per-tile rewards/costs
+/// (e.g. `custom(["count", "fields_gained_this_event"])`).
+///
+/// - The `FieldGained` site always fires (any field gain: plow or card-placed
+///   field/card field).
+/// - When `is_plow` is true, the `FieldPlowed` site fires too, so
+///   plow-only triggers (`after_field_plowed`, E164) can distinguish plowing
+///   from non-plowing field gains (`after_field_gained`, D104).
+///
+/// Returns `Transition::Paused` if a listening effect requests a player
+/// decision (the generic PendingDecision channel); the engine resumes via
+/// `resolve_pending_and_resume`.
+pub fn dispatch_field_gained(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    fields_gained: u32,
+    is_plow: bool,
+    all_players: &[Player],
+) -> Result<Transition, String> {
+    ctx.fields_gained_this_event = fields_gained;
+    let trigger_data = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: std::collections::BTreeSet::new(),
+        site: EventKind::FieldGained,
+        event_kind: EventKind::FieldGained,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        all_accumulated_animals_accommodated: false,
+    };
+    // All field gains (plow or card-placed) fire `after_field_gained`.
+    let mut result = resolve_phase(
+        ctx,
+        player,
+        TriggerPhase::After,
+        &trigger_data,
+        all_players,
+        false, // field-gain dispatch is not part of the post-work chain
+    )?;
+    if is_plow {
+        // Plowing also fires `after_field_plowed` for plow-only triggers.
+        let plowed_trigger = PhaseTriggerData {
+            site: EventKind::FieldPlowed,
+            event_kind: EventKind::FieldPlowed,
+            ..trigger_data
+        };
+        result = resolve_phase(
+            ctx,
+            player,
+            TriggerPhase::After,
+            &plowed_trigger,
+            all_players,
+            false,
+        )?;
+    }
+    Ok(result)
+}
+
+/// Dispatch after-placement triggers when `player` places a Major Improvement
+/// in front of them (`engine::buy_improvement`).
+///
+/// B049 天秤 (Scales) triggers whenever the owner places any improvement (minor
+/// or major) or occupation in front of them and improvements in front equal
+/// occupations after the placement.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_major_improvement_placed(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<(), String> {
+    let mut _card_uses_game = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut _card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
+    };
+    let played = ctx.player.played_cards.clone();
+    for id in &played {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { good, amount } =
+                effect
+            {
+                handle_after_placement_gain_if_improvements_equal_occupations(
+                    &mut ctx,
+                    id,
+                    EventKind::CardPlayed,
+                    *good,
+                    *amount,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+// Dispatch the automatic Before Bake Bread phase. Optional before-bake
+// choices are appended in later phases of this same dispatch family.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_before_bake_bread(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    space_occupant_players: &std::collections::BTreeMap<Space, Vec<usize>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let mut _card_uses_game = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut _card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+        fields_gained_this_event: 0,
+        space_occupant_players: Some(space_occupant_players),
+    };
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: true,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::BeforeBakeBread,
+        event_kind: EventKind::BeforeBakeBread,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        all_accumulated_animals_accommodated: false,
+    };
+    let before = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Before,
+        &trigger,
+        &all_players,
+        false,
+    )?;
+    if matches!(before, Transition::Paused(_)) {
+        return Ok(before);
+    }
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        false,
+    )
+}
+
+// Dispatch the general After Bake Bread site. Unlike the legacy Bake site,
+// this fires for every actual bake, not only the harvest-round gated rewards.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_bake_bread(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let mut card_uses_game = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
+    };
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: true,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::AfterBakeBread,
+        event_kind: EventKind::AfterBakeBread,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        all_accumulated_animals_accommodated: false,
+    };
+    let after = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )?;
+    if matches!(after, Transition::Paused(_)) {
+        return Ok(after);
+    }
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        false,
+    )
 }

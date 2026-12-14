@@ -64,4 +64,36 @@ assert.equal(
   label({ AfterAnimalAcquisitionBonusPoints: { animal: "sheep", threshold: 7, points: 3, food: 2 } }),
   "家畜取得後：羊7頭以上で3点・食料2個"
 );
-console.log("Japanese card effect labels: all 11 serialization cases passed");
+assert.equal(
+  label({
+    StartRoundGainIfBuildingResourcesExceedAll: {
+      goods: ["wood", "clay", "reed", "stone"],
+      min_distinct_types: 2,
+      good: "food",
+      amount: 1,
+    },
+  }),
+  "ラウンド開始：建築資材2種類以上で他全員より多ければ食料1個"
+);
+assert.equal(
+  label({
+    StartRoundGainAccumulationDifference: {
+      space_a: "traveling_players",
+      space_b: "fishing",
+      good: "food",
+      amount: 1,
+    },
+  }),
+  "ラウンド開始：旅芸人と漁の差だけ食料を得る"
+);
+assert.equal(
+  label({
+    StartRoundGainIfHandOccupationsExceedImprovements: { good: "food", amount: 1 },
+  }),
+  "ラウンド開始：手札の職業が進歩より多ければ食料1個"
+);
+assert.equal(
+  label({ StartRoundGainAnimalPerEmptyRoom: null }),
+  "ラウンド開始：空き部屋1つごとに家の材質の家畜1頭"
+);
+console.log("Japanese card effect labels: all 15 serialization cases passed");

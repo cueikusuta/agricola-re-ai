@@ -460,6 +460,7 @@ fn detail_variants_invariants() {
     let action = Action {
         space: Space::Fencing,
         detail: Detail::Fence {
+            clay_segments: 0,
             pastures: vec![vec![2, 3]],
         }, // Cells 2,3 are Empty
     };
@@ -842,6 +843,15 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
         let mut game =
             Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
         let p = 0;
+        // Move (not duplicate) the card into the hand: the deal may already
+        // place it in the undealt pool or a hand, and pass-left cards
+        // (E007 `post_play == LeftNeighborHand` since the #811 merge) would
+        // otherwise exist twice after play and trip the location-partition
+        // invariant validated on the play path.
+        game.cards.undealt.retain(|x| x != case.card);
+        for hand in &mut game.cards.hands {
+            hand.retain(|x| x != case.card);
+        }
         game.cards.hands[p].push(case.card.to_string());
         game.public.players[p].supply.food = 20;
         game.public.players[p].supply.wood = 20;

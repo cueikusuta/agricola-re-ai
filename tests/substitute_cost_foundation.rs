@@ -108,6 +108,7 @@ fn a016_on_play_gains_clay_and_substitutes_clay_for_all_fences() {
     game.apply(Action {
         space: Space::Fencing,
         detail: Detail::Fence {
+            clay_segments: 0,
             pastures: vec![vec![2]],
         },
     })
@@ -148,6 +149,7 @@ fn a016_allows_mixed_wood_and_clay_and_respects_free_fence_wood() {
     game.apply(Action {
         space: Space::Fencing,
         detail: Detail::Fence {
+            clay_segments: 0,
             pastures: vec![vec![2]],
         },
     })
@@ -167,6 +169,7 @@ fn a016_allows_mixed_wood_and_clay_and_respects_free_fence_wood() {
     game.apply(Action {
         space: Space::Fencing,
         detail: Detail::Fence {
+            clay_segments: 0,
             pastures: vec![vec![3]],
         },
     })
@@ -206,6 +209,7 @@ fn a016_rejects_fencing_when_combined_wood_and_clay_are_insufficient() {
         .apply(Action {
             space: Space::Fencing,
             detail: Detail::Fence {
+                clay_segments: 0,
                 pastures: vec![vec![2]],
             },
         })

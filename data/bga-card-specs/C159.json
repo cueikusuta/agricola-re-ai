@@ -113,7 +113,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Confirmed via Compendium v4.1: at round start, if Traveling Players has more food than Fishing, gain the difference in food from general supply. Kept needs_resolution due to missing cross-space diff expression. [2026-12-06 verify] Collated against ledger card_text (text is the norm): trigger, condition (小劇場 food > 漁 food) and effect (gain the difference) are all confirmed and now encoded (condition via the registered raw_text escape; amount transcribes the documented max(0, food_on(a) - food_on(b)) reading with a custom food_on leaf). Status stays needs_resolution: the amount op is still unregistered vocabulary and there is no engine implementation. Not implemented per instruction."
   }
 }

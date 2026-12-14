@@ -39,16 +39,7 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "clay",
-        "amount": 3
-      },
-      {
-        "good": "reed",
-        "amount": 1
-      }
-    ],
+    "cost": null,
     "prerequisites": [
       {
         "predicate": "house_is",

@@ -459,6 +459,8 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
     let all_players = players.clone();
     let mut card_accumulations = BTreeMap::new();
     let mut ctx = DispatchContext {
+        fields_gained_this_event: 0,
+        space_occupant_players: None,
         card_set: &set,
         player: &mut players[0],
         card_accumulations: &mut card_accumulations,

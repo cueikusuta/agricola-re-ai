@@ -325,7 +325,7 @@ async function submitOrCancel(page, purpose) {
 async function readSupply(page) {
   const text = await page.locator("#stats").innerText();
   const count = label => Number((text.match(new RegExp(label + " (\\d+)")) || [])[1] || 0);
-  return { wood: count("木"), clay: count("粘土"), reed: count("葦"), grain: count("麦") };
+  return { wood: count("木"), clay: count("粘土"), reed: count("葦"), grain: count("麦"), stone: count("石") };
 }
 
 // Issue #92: actually *submit* the detail operations that the dialog-only
@@ -476,7 +476,11 @@ async function attemptManualOperations(page, coverage) {
     // human's affordable market changes every round.
     const offered = await page.locator("#buy option").evaluateAll(options =>
       options.map(option => option.value).filter(Boolean));
-    for (const choice of offered.slice(0, 8)) {
+    // Try every offered improvement, not a prefix: the affordable market
+    // entry can be pottery/basketry (the tail of the dialog's option list),
+    // and seed 45 (4 players, no cards, extra OFF) only becomes affordable
+    // once stone is gathered for exactly those tail options.
+    for (const choice of offered) {
       // A rejected purchase keeps the dialog open, so the next candidate can be
       // tried without reopening it (submitOrCancel would close it).
       if (!await page.locator("#buy").isVisible()) {
@@ -499,10 +503,16 @@ async function attemptManualOperations(page, coverage) {
       // The remaining market may simply be unaffordable. Gather the missing
       // resource with a real placement and retry on the next human turn,
       // instead of silently skipping the manual improvement operation.
-      const need = /Stone/.test(hint) ? ["採石場", "採石場2"]
-        : /Clay/.test(hint) ? "粘土坑"
-          : /Wood/.test(hint) ? "森林"
-            : /Reed/.test(hint) ? "葦" : null;
+      // The engine's generic cost hint names no missing good, so derive the
+      // gather target from the live supply: every major improvement still
+      // in the market needs stone (the clay-only fireplaces/hearths are
+      // bought by CPU seats or too expensive), so top up stone first.
+      const live = await readSupply(page);
+      const need = live.stone < 2 ? ["採石場", "採石場2"]
+        : /Stone/.test(hint) ? ["採石場", "採石場2"]
+          : /Clay/.test(hint) ? "粘土坑"
+            : /Wood/.test(hint) ? "森林"
+              : /Reed/.test(hint) ? "葦" : null;
       if (need && await gather(need, "gather for improvement")) return true;
       note("improvement:rejected " + hint);
     } else {

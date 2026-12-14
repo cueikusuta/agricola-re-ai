@@ -747,7 +747,8 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain.
+        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain;
+        // the printed card is then handed to the left neighbour.
         CardDefinition {
             use_limit: None,
             id: "E007".into(),
@@ -758,9 +759,10 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 4,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2 food.
+        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2
+        // food; the printed card is then handed to the left neighbour.
         CardDefinition {
             use_limit: None,
             id: "E008".into(),
@@ -771,7 +773,7 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Vegetable,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone in supply, cost 1 food.
         CardDefinition {
@@ -1465,21 +1467,22 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A037 大枠のこぎり (Bucksaw): the printed effect is an OPTIONAL
-        // exchange after each renovation (pay 1 wood to gain 1 grain and 1
-        // point). That combination has no slot in the current effect
-        // vocabulary (no "pay X to gain Y + points" effect exists), so the
-        // effect part is recorded as needs_resolution in the PR body and the
-        // card is registered with its printed cost and no effects. Nothing is
-        // silently dropped from the spec: data/bga-card-specs/A037.json stays
-        // the source of record until the vocabulary gains the exchange.
+        // A037 大枠のこぎり (Bucksaw): after every renovation the owner may
+        // pay 1 wood for 1 grain and 1 bonus point. The typed effect opens an
+        // immediate granted-action window; leaving it unused declines it.
         CardDefinition {
             use_limit: None,
             id: "A037".into(),
             kind: minor,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![],
+            effects: vec![CardEffect::AfterRenovationGrantExchange {
+                give: Good::Wood,
+                give_amount: 1,
+                receive: Good::Grain,
+                receive_amount: 1,
+                points: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -2785,10 +2788,9 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::AnySite,
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed: build 1 free stable, then hand the card to the left
+            // neighbour (spec C002 post_play = left_neighbor_hand).
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // E001 簡易納屋 (Pole Barns): cost 2 wood and requires 15 fence
         // segments; on play build up to 3 free stables (the printed "up to"
@@ -2810,10 +2812,9 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                     scope: StablePlacementScope::AnySite,
                 },
             ],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            // Printed: build up to 3 free stables, then hand the card to the
+            // left neighbour (spec E001 post_play = left_neighbor_hand).
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }
@@ -3580,5 +3581,25 @@ mod verified_exchange_card_tests {
         assert!(preset.definition("A036").is_none());
         assert!(preset.definition("D009").is_none());
         assert!(verified_basic_card_set(3).is_err());
+    }
+}
+
+#[cfg(test)]
+mod pass_left_regression_tests {
+    //! 2026-12-06 C/D/E audit: cards whose printed text hands the card to the
+    //! left neighbour after play must set the pass-left destination.
+
+    #[test]
+    fn printed_pass_left_cards_are_marked() {
+        let mut definitions = super::verified_build_stable_cards();
+        definitions.extend(super::verified_immediate_resource_cards());
+        let set = crate::cards::CardSet { definitions };
+        for id in ["C002", "E001", "E007", "E008"] {
+            let card = set.definition(id).unwrap();
+            assert!(
+                crate::card_zones::card_passes_left(card),
+                "{id} prints that it goes to the left neighbour's hand"
+            );
+        }
     }
 }

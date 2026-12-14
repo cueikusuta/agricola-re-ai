@@ -88,7 +88,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. Kept needs_resolution due to missing trigger/predicate. [2026-12-06 verify] Collated against ledger card_text (text is the norm): the 「strictly more than ALL other players」 reading is settled by the printed wording itself; trigger reads 「開始前に」 and is judged at the round-start dispatch (B070-parallel). Condition encoded with the registered raw_text escape (C117 precedent); status stays needs_resolution per the 2026-11-16 rule (no engine implementation yet). Not implemented per instruction."
   }
 }

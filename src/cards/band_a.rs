@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
     ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
@@ -17,6 +17,81 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A030 パン焼き天板 (Baking Sheet): cost 0, prerequisite grain
+        // fields 0, 0 printed points. After every Bake Bread action, the owner
+        // may exchange exactly 1 remaining grain for 2 food and 1 bonus point.
+        // Spec: data/bga-card-specs/A030.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A030".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: crate::model::Crop::Grain,
+                        number: 0,
+                    },
+                },
+                CardEffect::AfterBakeBreadOptionalExchange {
+                    give: Good::Grain,
+                    give_amount: 1,
+                    receive: Good::Food,
+                    receive_amount: 2,
+                    bonus_points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A033 新しい土地 (Big Country): minor improvement, cost none, 0 printed
+        // points, prerequisite every farmyard space used. On play, immediately
+        // gain 1 bonus point (`bonus_points`) and 2 food for each complete
+        // round not yet started (`remaining_rounds(round) = 14 - round`; round
+        // 12 -> 2 rounds -> 2 points / 4 food, round 14 -> 0). Reuses the
+        // existing `OnPlayGainPointsPerRemainingRound` (shared with B033) and
+        // `OnPlayGainPerCount` (`CountKind::RemainingRounds`) variants.
+        // Spec: data/bga-card-specs/A033.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::FarmyardAllUsed,
+                },
+                CardEffect::OnPlayGainPointsPerRemainingRound {
+                    points_per_round: 1,
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::RemainingRounds,
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A073 農業用肥料 (Agricultural Fertilizers): cost 0, minor improvement,
+        // 0 points. Prerequisite: 1+ pasture. After any action that makes >= 2
+        // unused farmyard spaces used in the same action, grant an extra "sow"
+        // action to the owner's granted-action store (executed later as a free
+        // action, not a PendingDecision). Grant only when can_sow holds.
+        CardDefinition {
+            use_limit: None,
+            id: "A073".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCount(1),
+                },
+                CardEffect::AfterWorkerSpaceGrantSow { n: 2 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A031 担保 (Debt Security), data/bga-card-specs/A031.json.
         CardDefinition {
             use_limit: None,
@@ -62,6 +137,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         // A016 踏み粘土 (Rammed Clay): no cost, 0 points; on play gain 1 clay,
         // and when building fences clay may be paid instead of wood (1-for-1,
         // mixed wood+clay permitted). Spec: data/bga-card-specs/A016.json.
+        // Both substitution mechanisms are registered: the generic
+        // CostSubstitutionRule (main) and the legacy FenceMaterialSubstitution
+        // passive consumed by engine::build_pastures' clay_segments detail.
         CardDefinition {
             use_limit: None,
             id: "A016".to_owned(),
@@ -80,6 +158,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                         material_to: Good::Clay,
                         max_per_action: None,
                     },
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::FenceMaterialSubstitution,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -343,10 +424,16 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A135 家畜官 (Animal Reeve): on play, gain wood based on remaining
-        // rounds (1->1, 3->2, 6->3, 9->4); at scoring, 1/3/5 points for
-        // 2+/3+/4+ of EACH animal type (sheep, boar, cattle). Only available
-        // at 3+ players (MinimumPlayers(3) guard).
+        // A135 家畜官 (Animal Reeve): occupation (3+ players via MinimumPlayers(3)),
+        // cost none, 0 printed points. On play, gain wood via the printed
+        // cumulative tier table for complete rounds not yet started
+        // (`remaining_rounds(round) = 14 - round`: 1+/3+/6+/9+ -> 1/2/3/4 wood,
+        // i.e. rounds 12-13 -> 1, 9-11 -> 2, 6-8 -> 3, 1-5 -> 4, round 14 -> 0;
+        // non-stacking highest reached tier). At scoring, 1/3/5 bonus points
+        // for 2+/3+/4+ of EACH animal type (sheep, boar, cattle). Note: printed
+        // text awards every qualifying player ("each player"); `AllAnimalThresholds`
+        // currently evaluates the owner only pending cross-player scoring support
+        // (PR #726 / Issue #576).
         CardDefinition {
             use_limit: None,
             id: "A135".to_owned(),
@@ -357,25 +444,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 1,
+                CardEffect::OnPlayGainByRemainingRounds {
                     good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 3,
-                    good: Good::Wood,
-                    amount: 2,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 6,
-                    good: Good::Wood,
-                    amount: 3,
-                },
-                CardEffect::OnPlayGainIfRemainingRounds {
-                    remaining_rounds: 9,
-                    good: Good::Wood,
-                    amount: 4,
+                    rows: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::AllAnimalThresholds,

@@ -266,12 +266,14 @@ fn fencing_accepts_two_separate_new_pastures_in_one_action() {
     reveal(&mut game, RoundCard::Fencing);
     game.public.players[owner].supply.wood = 15;
     let proposed = proposal(&game, Space::Fencing).unwrap();
-    let Detail::Fence { pastures } = &proposed.detail else {
+    let Detail::Fence { pastures, .. } = &proposed.detail else {
         panic!("expected a fence detail, got {:?}", proposed.detail);
     };
     assert_eq!(pastures.len(), 1, "default policy builds one pasture");
     let human = Detail::Fence {
         pastures: vec![vec![1, 2], vec![7, 8]],
+
+        clay_segments: 0,
     };
     assert_ne!(proposed.detail, human);
     game.apply(Action {
@@ -301,6 +303,8 @@ fn fencing_rejects_overlapping_or_unaffordable_regions_atomically() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2], vec![2, 3]],
+
+            clay_segments: 0,
         },
     };
     assert!(game.apply(overlapping).is_err());
@@ -308,6 +312,8 @@ fn fencing_rejects_overlapping_or_unaffordable_regions_atomically() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![1, 2]],
+
+            clay_segments: 0,
         },
     };
     assert!(
@@ -388,6 +394,8 @@ fn farm_with_pasture_and_stable() -> (Game, usize) {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![13]],
+
+            clay_segments: 0,
         },
     })
     .unwrap();
@@ -863,6 +871,8 @@ fn non_default_details_survive_save_load_and_action_only_replay() {
                 space: Space::Fencing,
                 detail: Detail::Fence {
                     pastures: vec![vec![1], vec![6]],
+
+                    clay_segments: 0,
                 },
             };
             game.apply(action).unwrap();

@@ -763,6 +763,7 @@ fn a047_engine_play_schedules_by_the_fences_built_before_the_play() {
                 Space::Fencing,
                 Detail::Fence {
                     pastures: vec![vec![14]],
+                    clay_segments: 0,
                 },
             ),
             (Space::Forest, none()),
