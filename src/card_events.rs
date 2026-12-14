@@ -7561,7 +7561,7 @@ pub fn dispatch_after_worker(
         // The sow-filtered set this wrapper dispatches can never carry an
         // AfterAnyTakeGainFromCardStack effect, so an empty registry is
         // semantically exact here.
-        &mut BTreeMap::new(),
+        &mut crate::card_stack::CardStackRegistry::new(),
         None,
         None,
         None,

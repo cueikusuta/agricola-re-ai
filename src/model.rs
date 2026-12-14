@@ -515,6 +515,12 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Round number (1..=14) in which each played card entered play (e.g. D099
+    /// Earthenware Potter checking `round <= 4`). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when empty so `LOG_VERSION=5`
+    /// `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub played_card_rounds: BTreeMap<String, u8>,
 }
 
 /// What a card places on a future round space.
@@ -661,6 +667,7 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            played_card_rounds: BTreeMap::new(),
         }
     }
 
@@ -1472,10 +1479,10 @@ pub struct PublicState {
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
-    /// Keyed by (player, card_id). `serde(default)` keeps pre-card_stacks
-    /// saves loading. `skip_serializing_if = "BTreeMap::is_empty"` keeps the
-    /// empty ledger out of JSON so legacy saves stay byte-identical.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
+    /// `skip_serializing_if` keeps empty ledger out of
+    /// JSON so pre-card_stacks saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "CardStackRegistry::is_empty")]
     pub card_stacks: CardStackRegistry,
 }
 
@@ -1877,7 +1884,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
-            card_stacks: BTreeMap::new(),
+            card_stacks: CardStackRegistry::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2079,8 +2086,8 @@ impl Game {
                 self.event_budget,
                 &self.public.card_uses,
                 &self.public.card_uses_game,
-                &self.round_space_delivery_material(),
                 &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
@@ -2763,23 +2770,20 @@ impl Game {
                     key.player, key.card_id
                 ));
             }
-            match stack.mode() {
-                CardStackMode::Stack => {}
-                CardStackMode::Multiset => {
-                    let total_count: u32 = stack.counts.values().sum();
-                    if total_count as usize != stack.items.len() {
+            if let CardStackMode::Multiset = stack.mode() {
+                let total_count: u32 = stack.counts.values().sum();
+                if total_count as usize != stack.items.len() {
+                    return Err(format!(
+                        "card_stacks: player {} card {} multiset counts mismatch",
+                        key.player, key.card_id
+                    ));
+                }
+                for &count in stack.counts.values() {
+                    if count == 0 {
                         return Err(format!(
-                            "card_stacks: player {} card {} multiset counts mismatch",
+                            "card_stacks: player {} card {} has zero count in multiset",
                             key.player, key.card_id
                         ));
-                    }
-                    for &count in stack.counts.values() {
-                        if count == 0 {
-                            return Err(format!(
-                                "card_stacks: player {} card {} has zero count in multiset",
-                                key.player, key.card_id
-                            ));
-                        }
                     }
                 }
             }
@@ -3009,6 +3013,15 @@ impl Game {
         }
         let (transition, harvest_plans, breeding_plans) = match continuation {
             crate::pending::Continuation::None => (Transition::Completed, None, None),
+            crate::pending::Continuation::RoundBoundary(cont) => {
+                match crate::round_boundary::resume_round_boundary(self, *cont) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => (t, None, None),
+                }
+            }
             crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
                 Ok(t) => (t, None, None),
                 Err(err) => {
@@ -4110,7 +4123,8 @@ impl Game {
                         completion.placement.as_ref()
                     }
                     crate::pending::Continuation::None
-                    | crate::pending::Continuation::RoundSpace => None,
+                    | crate::pending::Continuation::RoundSpace
+                    | crate::pending::Continuation::RoundBoundary(_) => None,
                 };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
@@ -4283,6 +4297,26 @@ impl Game {
                         confirmed,
                     )
                 } else {
+                    if pending.context.get("type").and_then(|v| v.as_str())
+                        == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
+                    {
+                        let offer: crate::round_boundary::RoundBoundaryOffer = pending
+                            .context
+                            .get("offer")
+                            .cloned()
+                            .and_then(|v| serde_json::from_value(v).ok())
+                            .ok_or("missing offer in round_boundary_offer context")?;
+                        let resolution: crate::round_boundary::RoundBoundaryResolution =
+                            serde_json::from_value(payload.clone())
+                                .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
+                        let beneficiary = pending.player;
+                        let _ = crate::round_boundary::apply_offer_resolution(
+                            &mut self.public.players[beneficiary],
+                            &offer,
+                            &resolution,
+                        )?;
+                        return Ok(());
+                    }
                     // Extensible: other custom effects handle their own payload
                     Ok(())
                 }

@@ -2692,6 +2692,7 @@ pub enum ScoreBonusRule {
     /// improvement in front of the player (the engine's cooking
     /// improvements are the fireplace/hearth set, see `Improvement::is_cooking`).
     CookingImprovements,
+    MajorImprovementsCappedByUnusedSpaces,
     /// B100 散らかし屋 (Clutterer): 1 bonus point per card played after this
     /// one whose card text contains 「累積スペース」 (see
     /// [`CUMULATIVE_SPACE_CARDS`]).
@@ -3864,6 +3865,16 @@ pub fn future_site_locked(p: &Player, i: usize) -> bool {
         .any(|(j, cell)| j != i && matches!(cell.tile, Tile::Empty) && !cell.stable)
 }
 
+pub(crate) fn unused_scoring_spaces(p: &Player) -> usize {
+    p.farm
+        .iter()
+        .enumerate()
+        .filter(|(i, cell)| {
+            matches!(cell.tile, Tile::Empty) && !cell.stable && !future_site_score_exempt(p, *i)
+        })
+        .count()
+}
+
 /// B038 scoring helper: an unused space adjacent to the house counts as used
 /// (so it is not penalised in the scoring `unused` category) once every OTHER
 /// farm space is used.
@@ -4726,6 +4737,9 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     .filter(|pasture| pasture.cells.len() >= 3)
                     .count() as i32)
                     .saturating_mul(2),
+                ScoreBonusRule::MajorImprovementsCappedByUnusedSpaces => {
+                    player.improvements.len().min(unused_scoring_spaces(player)) as i32
+                }
                 ScoreBonusRule::CookingImprovements => player
                     .improvements
                     .iter()

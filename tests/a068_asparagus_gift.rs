@@ -87,7 +87,7 @@ fn dispatch(
         &mut pending,
         false,
         &mut well_mirror,
-        &mut std::collections::BTreeMap::new(),
+        &mut agricola_re_ai::card_stack::CardStackRegistry::new(),
         previous,
         None,
         None,
