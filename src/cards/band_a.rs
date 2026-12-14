@@ -1592,7 +1592,10 @@ mod verified_band_a_tests {
 
         let setup_game = || {
             let set = CardSet {
-                definitions: verified_band_a_cards(),
+                definitions: verified_band_a_cards()
+                    .into_iter()
+                    .filter(|c| c.id == "A030")
+                    .collect(),
             };
             let mut game = Game::with_cards_and_hands_with_start_player(
                 Config {
@@ -1680,7 +1683,10 @@ mod verified_band_a_tests {
         use crate::pending::Transition;
 
         let set = CardSet {
-            definitions: verified_band_a_cards(),
+            definitions: verified_band_a_cards()
+                .into_iter()
+                .filter(|c| c.id == "A030")
+                .collect(),
         };
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
