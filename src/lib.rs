@@ -151,6 +151,7 @@ pub mod draft_persistence_ops;
 pub mod exit_teacher_dataset;
 pub mod fence_and_stable_triggers;
 pub mod field_and_unused_space_triggers;
+pub mod field_gain_and_occupation_cost_ops;
 pub mod future_round_reservation_ops;
 pub mod game_clock_ops;
 pub mod harvest_breeding_and_extra_actions;
