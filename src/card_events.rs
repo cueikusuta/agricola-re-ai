@@ -315,6 +315,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::AfterFenceBuildStable { .. } => TriggerPhase::After,
     }
 }
 
