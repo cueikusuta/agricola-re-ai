@@ -33,6 +33,12 @@ pub enum ReservationTargetSpec {
     FixedRound(u8),
     /// Relative offsets from play round (e.g. A089 -> `[3, 6, 9]`).
     RelativeOffsets(Vec<u8>),
+    /// One placement per building resource owned (e.g. B018 offset
+    /// `"per_building_resource"`; the concrete round count depends on game
+    /// state and is not a fixed offset list).
+    PerBuildingResource,
+    /// The next `count` odd-numbered rounds (e.g. B096 `"next_2_odd"`).
+    NextNOddRounds(u8),
     /// Consecutive next `count` rounds (`current + 1 ..= current + count`).
     NextConsecutiveRounds(u8),
 }
@@ -245,7 +251,7 @@ pub fn audited_seven_card_matrix() -> Vec<AuditedFutureRoundCard> {
         },
         AuditedFutureRoundCard {
             card_id: "B018".to_string(),
-            target_spec: ReservationTargetSpec::RelativeOffsets(vec![2, 4]),
+            target_spec: ReservationTargetSpec::PerBuildingResource,
             arrival_rule: FutureRoundArrivalRule::OptionalAcceptOrDecline(
                 ArrivalCondition::RequiresAvailableFarmSpace,
             ),
@@ -253,19 +259,19 @@ pub fn audited_seven_card_matrix() -> Vec<AuditedFutureRoundCard> {
         },
         AuditedFutureRoundCard {
             card_id: "B093".to_string(),
-            target_spec: ReservationTargetSpec::NextConsecutiveRounds(3),
+            target_spec: ReservationTargetSpec::RelativeOffsets(vec![2, 3, 4]),
             arrival_rule: FutureRoundArrivalRule::UnconditionalGrant,
             requires_policy_parameter: false,
         },
         AuditedFutureRoundCard {
             card_id: "B096".to_string(),
-            target_spec: ReservationTargetSpec::NextConsecutiveRounds(4),
+            target_spec: ReservationTargetSpec::NextNOddRounds(2),
             arrival_rule: FutureRoundArrivalRule::UnconditionalGrant,
             requires_policy_parameter: false,
         },
         AuditedFutureRoundCard {
             card_id: "D091".to_string(),
-            target_spec: ReservationTargetSpec::NextConsecutiveRounds(2),
+            target_spec: ReservationTargetSpec::RelativeOffsets(vec![4, 7, 10]),
             arrival_rule: FutureRoundArrivalRule::OptionalAcceptOrDecline(
                 ArrivalCondition::RequiresAvailableFarmSpace,
             ),
@@ -273,7 +279,7 @@ pub fn audited_seven_card_matrix() -> Vec<AuditedFutureRoundCard> {
         },
         AuditedFutureRoundCard {
             card_id: "E028".to_string(),
-            target_spec: ReservationTargetSpec::NextConsecutiveRounds(2),
+            target_spec: ReservationTargetSpec::RelativeOffsets(vec![3]),
             arrival_rule: FutureRoundArrivalRule::UnconditionalGrant,
             requires_policy_parameter: false,
         },
@@ -396,6 +402,20 @@ mod tests {
         assert_eq!(
             ids,
             vec!["A089", "B014", "B018", "B093", "B096", "D091", "E028"]
+        );
+        // target_spec mirrors data/bga-card-specs for all 7 cards (Issue #635 / PR #1497 review).
+        let specs: Vec<&ReservationTargetSpec> = matrix.iter().map(|c| &c.target_spec).collect();
+        assert_eq!(
+            specs,
+            vec![
+                &ReservationTargetSpec::RelativeOffsets(vec![3, 6, 9]),
+                &ReservationTargetSpec::FixedRound(12),
+                &ReservationTargetSpec::PerBuildingResource,
+                &ReservationTargetSpec::RelativeOffsets(vec![2, 3, 4]),
+                &ReservationTargetSpec::NextNOddRounds(2),
+                &ReservationTargetSpec::RelativeOffsets(vec![4, 7, 10]),
+                &ReservationTargetSpec::RelativeOffsets(vec![3]),
+            ]
         );
         assert!(matrix[0].requires_policy_parameter);
         assert!(matrix[1..].iter().all(|c| !c.requires_policy_parameter));
