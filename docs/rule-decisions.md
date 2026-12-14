@@ -1852,14 +1852,7 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
   - 未来ラウンドのスペースへ資源を予約配置し、ラウンド開始時に自動獲得する操作（`schedule_future_round_resources` 相当、`overflow: discard`、`stackable: true`）が中核語彙・エンジンに未整備。
 - **出典**:
   - BGA wiki: `https://agricola.cloudfree.jp/?p=2774`
-<<<<<<< ours
-    - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
-    - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
-||||||| base
   - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
-  - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
-=======
-  - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
   - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
 
 ## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）一次出典照合と語彙・基盤ブロッカー整理
