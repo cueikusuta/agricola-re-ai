@@ -1806,7 +1806,7 @@ mod verified_band_d_tests {
             ),
             (Space::EasternQuarry, Detail::None),
         ] {
-            game.public.players[0].people_home = 2;
+            game.public.workers_placed[0] = 0;
             game.public.active_player = 0;
             let before = game.public.players[0].supply.food;
             game.apply(Action { space, detail })
@@ -1846,7 +1846,7 @@ mod verified_band_d_tests {
             ),
             (Space::WesternQuarry, Detail::None),
         ] {
-            game.public.players[0].people_home = 2;
+            game.public.workers_placed[0] = 0;
             game.public.active_player = 0;
             let before = game.public.players[0].supply.food;
             game.apply(Action { space, detail })
@@ -1860,7 +1860,7 @@ mod verified_band_d_tests {
         // Opponent using a round 8-11 space must not grant food to either player.
         let owner_before = game.public.players[0].supply.food;
         let opp_before = game.public.players[1].supply.food;
-        game.public.players[1].people_home = 2;
+        game.public.workers_placed[1] = 0;
         game.public.active_player = 1;
         game.apply(Action {
             space: Space::VegetableSeeds,
