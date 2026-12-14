@@ -21,8 +21,8 @@ python3 scripts/card_impl_diff.py \
 | `src/cards/*.rs` が定義するカードID | 267 |
 | 同・定義の総数（人数別バリアントを含む） | 273 |
 | 一次台帳が「実装済み」と主張するID | 34 |
-| 差分が1件以上あるカード | 241 |
-| うち**重い差分**（下記3節） | 19 |
+| 差分が1件以上あるカード | 240 |
+| うち**重い差分**（下記3節） | 18 |
 | 情報提供の差分だけのカード | 221 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
@@ -72,14 +72,12 @@ Issue #115 が名指しした高リスクカードの在処:
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
 | `preliminary-says-unimplemented` | 情報提供 | 233 |
-| `spec-cost-unrecorded` | **重い** | 2 |
-| `spec-points-unrecorded` | **重い** | 1 |
+| `spec-cost-unrecorded` | **重い** | 1 |
 
 ### 3.1 重い差分の全件
 
 | ID | 日本語名 | 差分 | コード側の根拠 |
 |---|---|---|---|
-| A005 | 粘土積み場 | `spec-cost-unrecorded`, `spec-points-unrecorded` | presets.rs / pool=verified_immediate_resource_cards |
 | A037 | 大枠のこぎり | `effect-hook-unresolved-in-code` | presets.rs / pool=verified_round_and_harvest_cards |
 | B021 | 干し草小屋 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | B048 | 森の石 | `spec-cost-unrecorded`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
@@ -114,7 +112,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---|---|---|---|---|---|---|---|---|
 | A001 | 雨除け | Shelter | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_build_stable_cards | `preliminary-says-unimplemented` |
 | A002 | 移動耕作 | Shifting Cultivation | minor_improvement/minor_improvement/minor_improvement | food2/food2 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
-| A005 | 粘土積み場 | Clay Embankment | minor_improvement/minor_improvement/minor_improvement | food1/未記録 | 0/未記録 | on_play/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_immediate_resource_cards | `spec-cost-unrecorded`, `spec-points-unrecorded` |
+| A005 | 粘土積み場 | Clay Embankment | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_immediate_resource_cards | — |
 | A006 | 納屋 | Storage Barn | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A008 | 食材かご | Food Basket | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A011 | ぬかるんだ畑 | Mud Patch | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, other/on_play, passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -383,13 +381,13 @@ Issue #115 が名指しした高リスクカードの在処:
 ## 5. 層化サンプルの整合性
 
 - 対象: 16 件（deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids）
-- 差分あり: 14 件 → A001, A005, A011, B002, B011, B021, B121, C002, C016, C075, D004, D012, D020, E031
-- 差分なし: 2 件 → A012, B010
+- 差分あり: 14 件 → A001, A011, A037, B002, B011, B021, B121, C002, C016, C075, D004, D012, D020, E031
+- 差分なし: 2 件 → A005, B010
 
 | ID | 種別 | 重い差分 | 情報提供の差分 |
 |---|---|---|---|
-| A012 | clean | — | — |
-| A005 | hard | `spec-cost-unrecorded`, `spec-points-unrecorded` | — |
+| A005 | clean | — | — |
+| A037 | hard | `effect-hook-unresolved-in-code` | `preliminary-says-unimplemented` |
 | A011 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A001 | informational | — | `preliminary-says-unimplemented` |
 | B010 | clean | — | — |
