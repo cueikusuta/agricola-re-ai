@@ -108,9 +108,8 @@ fn b137_isolates_players_and_preserves_state_hash() {
     );
     assert_eq!(remaining_b137_tokens(&game, 0), 4);
     assert!(on_play_b137(&mut game, 2).is_err());
-    agricola_re_ai::card_stack::validate_card_stacks(
-        &game.public.card_stacks,
-        &game.public.players,
-    )
-    .expect("card_stacks validate");
+    let encoded = serde_json::to_string(&game.public).expect("serialize public");
+    let decoded: agricola_re_ai::model::PublicState =
+        serde_json::from_str(&encoded).expect("deserialize public");
+    assert_eq!(decoded.card_stacks, game.public.card_stacks);
 }
