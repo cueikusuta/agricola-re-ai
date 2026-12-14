@@ -107,14 +107,20 @@ fn b165_registered_in_band_b_and_requires_four_players() {
             tiers: vec![(1, 1), (3, 2), (4, 3)],
         }));
 
-    // Absent from the 2-player basic preset and filtered out by 2p/3p projection.
+    // Absent from the 2-player basic preset and 2p/3p experimental pools;
+    // projecting B165 alone for 2 or 3 players is rejected because it is 4p-only.
     let preset_2p = verified_basic_card_set(2).expect("2p preset");
     assert!(preset_2p.definition("B165").is_none());
-    let projected_2p = band_b.projected_for_players(2).expect("2p projection");
-    assert!(projected_2p.definition("B165").is_none());
-    let projected_3p = band_b.projected_for_players(3).expect("3p projection");
-    assert!(projected_3p.definition("B165").is_none());
-    let projected_4p = band_b.projected_for_players(4).expect("4p projection");
+    assert!(card_set_for_game(2, true).definition("B165").is_none());
+    assert!(card_set_for_game(3, true).definition("B165").is_none());
+    assert!(card_set_for_game(4, true).definition("B165").is_some());
+
+    let b165_only = CardSet {
+        definitions: vec![card.clone()],
+    };
+    assert!(b165_only.projected_for_players(2).is_err());
+    assert!(b165_only.projected_for_players(3).is_err());
+    let projected_4p = b165_only.projected_for_players(4).expect("4p projection");
     assert!(projected_4p.definition("B165").is_some());
 }
 
