@@ -2839,6 +2839,9 @@ impl Game {
                 feeding.ok_or("missing feeding decisions")?,
                 breeding.ok_or("missing breeding decisions")?,
             )?;
+            if self.pending.is_some() {
+                return Ok(());
+            }
         }
         // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
         // resolved (workers placed, harvest done). The dispatch fires in
