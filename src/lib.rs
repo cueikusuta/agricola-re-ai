@@ -203,6 +203,7 @@ pub mod space_transfer_group_a_ops;
 pub mod special_field_unified_ops;
 pub mod stock_threshold_ops;
 pub mod stone_house_bonus_ops;
+pub mod v05_v10_turn_flow_guard;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub use model::{Config, Game, Observation};
