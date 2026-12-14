@@ -405,7 +405,7 @@ fn v08_play_cost_expr_serde_matches_bga_schema() {
                 "cost": {
                     "type": "one_of",
                     "options": [
-                        { "type": "item", "item": { "kind": "good", "good": "Grain", "amount": 1 } },
+                        { "type": "item", "item": { "kind": "good", "good": "grain", "amount": 1 } },
                         { "type": "item", "item": { "kind": "return_stable", "amount": 1 } }
                     ]
                 }
