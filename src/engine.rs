@@ -333,15 +333,20 @@ fn can_sow(p: &Player) -> bool {
         .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
         && (p.supply.grain > 0 || p.supply.vegetable > 0)
 }
-fn can_buy(p: &Player, market: &[Improvement]) -> bool {
-    market.iter().any(|&i| {
-        affordable(p, i)
-            || i.is_cooking()
-                && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
+pub(crate) fn can_bake_bread(p: &Player) -> bool {
+    can_bake(p)
+}
+pub(crate) fn can_buy_major_item(p: &Player, item: Improvement, market: &[Improvement]) -> bool {
+    market.contains(&item)
+        && (affordable(p, item)
+            || item.is_cooking()
+                && matches!(item, Improvement::Hearth4 | Improvement::Hearth5)
                 && p.improvements
                     .iter()
-                    .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3))
-    })
+                    .any(|c| matches!(c, Improvement::Fireplace2 | Improvement::Fireplace3)))
+}
+fn can_buy(p: &Player, market: &[Improvement]) -> bool {
+    market.iter().any(|&i| can_buy_major_item(p, i, market))
 }
 fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
     i.cost()
@@ -376,6 +381,192 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
 }
 
 impl Game {
+    /// List currently executable alternative-action options for `player_id` when
+    /// gaining `trigger` (e.g. C140 Minor Improvement -> Bake Bread).
+    pub fn legal_alternative_actions(
+        &self,
+        player_id: usize,
+        trigger: crate::alt_action_access::ActionSourceKind,
+    ) -> Vec<crate::alt_action_access::AlternativeActionOption> {
+        self.public
+            .players
+            .get(player_id)
+            .map(|p| crate::alt_action_access::legal_alternative_actions(p, trigger))
+            .unwrap_or_default()
+    }
+
+    /// Execute (or decline) an alternative action for `player_id` on `trigger`.
+    pub fn execute_alternative_action(
+        &mut self,
+        player_id: usize,
+        trigger: crate::alt_action_access::ActionSourceKind,
+        chosen_rule_index: Option<usize>,
+    ) -> Result<crate::alt_action_access::AlternativeActionOutcome> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::alt_action_access::execute_alternative_action(player, trigger, chosen_rule_index)
+    }
+
+    /// Check whether `player_id` can build `improvement` via `source` under active
+    /// `MajorAccessRule`s, respecting supply availability and normal cost checks.
+    pub fn can_build_major_with_minor_action(
+        &self,
+        player_id: usize,
+        improvement: Improvement,
+        source: crate::alt_action_access::ActionSourceKind,
+    ) -> bool {
+        self.public.players.get(player_id).is_some_and(|p| {
+            crate::alt_action_access::can_build_major_with_minor_action(
+                p,
+                improvement,
+                &self.public.improvement_market,
+                source,
+            )
+        })
+    }
+
+    /// Enumerate legal occupation cost payment plans (including building-resource
+    /// substitutions such as E060) for `player_id`.
+    pub fn occupation_cost_substitution_plans(
+        &self,
+        player_id: usize,
+        food_cost: u32,
+    ) -> Vec<crate::alt_action_access::BuildingResourceSubstitutionPlan> {
+        self.public
+            .players
+            .get(player_id)
+            .map(|p| {
+                crate::alt_action_access::enumerate_occupation_substitution_plans(p, food_cost)
+            })
+            .unwrap_or_default()
+    }
+
+    /// Validate and apply a [`crate::alt_action_access::BuildingResourceSubstitutionPlan`]
+    /// to `player_id`'s supply.
+    pub fn apply_occupation_cost_substitution(
+        &mut self,
+        player_id: usize,
+        food_cost: u32,
+        plan: &crate::alt_action_access::BuildingResourceSubstitutionPlan,
+    ) -> Result<()> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::alt_action_access::apply_occupation_substitution_plan(player, food_cost, plan)
+    }
+
+    /// Plow up to `max_fields` legal farmyard tiles for `player_id` and dispatch
+    /// `after_field_gained` rewards (Issue #1015: A020/A105).
+    pub fn plow_up_to_fields_with_rewards(
+        &mut self,
+        player_id: usize,
+        max_fields: u32,
+        source: crate::field_sow_special_ops::FieldGainSource,
+    ) -> Result<crate::field_sow_special_ops::FieldGainRewardOutcome> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        Ok(
+            crate::field_sow_special_ops::plow_up_to_fields_with_rewards(
+                player, max_fields, source,
+            ),
+        )
+    }
+
+    /// Resolve an active worker-space bonus plow rule (e.g. C020 Mole Plow on
+    /// Farmland / Cultivation) for `player_id`.
+    pub fn apply_worker_space_bonus_plow(
+        &mut self,
+        player_id: usize,
+        space: Space,
+        card_id: &str,
+        accept: bool,
+    ) -> Result<crate::field_sow_special_ops::FieldGainRewardOutcome> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::field_sow_special_ops::apply_worker_space_bonus_plow(player, space, card_id, accept)
+    }
+
+    /// Apply active worker-space resource bonus rules (e.g. D141 Seed Seller on
+    /// `Space::GrainSeeds`) for `player_id`.
+    pub fn apply_worker_space_resource_bonuses(
+        &mut self,
+        player_id: usize,
+        space: Space,
+    ) -> Result<BTreeMap<Good, u32>> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        Ok(crate::field_sow_special_ops::apply_worker_space_resource_bonuses(player, space))
+    }
+
+    /// Resolve an eligible animal-accommodation plow rule (e.g. A017 Reclamation Plow)
+    /// for `player_id`.
+    pub fn resolve_animal_accommodation_plow(
+        &mut self,
+        player_id: usize,
+        ctx: crate::field_sow_special_ops::AnimalAccommodationContext,
+        card_id: &str,
+        accept: bool,
+    ) -> Result<crate::field_sow_special_ops::FieldGainRewardOutcome> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::field_sow_special_ops::resolve_animal_accommodation_plow(
+            player, ctx, card_id, accept,
+        )
+    }
+
+    /// Enqueue legal post-minor-improvement paid-plow offers (e.g. E018 Seed Almanac)
+    /// on `player_id` after playing `played_minor_card_id`.
+    pub fn enqueue_post_minor_paid_plow_offers(
+        &mut self,
+        player_id: usize,
+        played_minor_card_id: &str,
+        from_hand: bool,
+    ) -> Result<usize> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        Ok(
+            crate::field_sow_special_ops::enqueue_post_minor_paid_plow_offers(
+                player,
+                played_minor_card_id,
+                from_hand,
+            ),
+        )
+    }
+
+    /// Resolve the next queued post-minor-improvement paid-plow offer on `player_id`.
+    pub fn resolve_next_paid_plow_offer(
+        &mut self,
+        player_id: usize,
+        decision: crate::field_sow_special_ops::PaidPlowDecision,
+    ) -> Result<crate::field_sow_special_ops::PaidPlowOutcome> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::field_sow_special_ops::resolve_next_paid_plow_offer(player, decision)
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -2920,6 +3111,10 @@ impl Game {
                             &self.card_set,
                             &p.played_cards,
                             *improvement,
+                        ) && !crate::alt_action_access::major_access_rule_allows(
+                            p,
+                            *improvement,
+                            crate::alt_action_access::ActionSourceKind::MinorImprovement,
                         ) {
                             return Err(format!(
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
