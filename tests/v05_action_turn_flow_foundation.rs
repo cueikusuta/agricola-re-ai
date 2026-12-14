@@ -1,5 +1,5 @@
-use agricola::model::{Config, Game, Good, House, Space};
-use agricola::turn_flow_ops::{
+use agricola_re_ai::model::{Config, Game, Good, House, Space};
+use agricola_re_ai::turn_flow_ops::{
     apply_skip_next_placement, can_ignore_occupation, can_place_multiple_persons,
     effective_harvest_phases, is_action_forbidden, left_neighbor, return_placed_person_home,
     right_neighbor, ActionReplacementRule, CardActionSource, DeferredGrantQueue, ForbidActionRule,
