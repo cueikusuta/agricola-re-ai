@@ -532,11 +532,20 @@ mod tests {
                     effects: vec![],
                     post_play: crate::cards::PostPlayDestination::PlayedArea,
                 },
+                CardDefinition {
+                    use_limit: None,
+                    id: "A003".into(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                },
             ],
         };
         let cards = CardState {
             hands: vec![vec!["A001".into()], vec!["A002".into()]],
-            undealt: vec![],
+            undealt: vec!["A003".into()],
             discarded: Default::default(),
         };
         let players = vec![Player::new(0, 0), Player::new(1, 0)];
