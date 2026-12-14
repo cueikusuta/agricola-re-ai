@@ -1410,6 +1410,15 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Per-round chronological worker placement history, blocked-after-retrieval
+    /// spaces, and card-hosted workers (Issue #593 foundation). Cleared at each
+    /// round boundary; excluded from `PublicStateHashMaterialV5` so
+    /// `LOG_VERSION=5` `state_hash` values remain invariant.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::worker_relocation::RoundPlacementHistory::is_empty"
+    )]
+    pub round_placement_history: crate::worker_relocation::RoundPlacementHistory,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
     /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
@@ -1821,6 +1830,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
         };
         let log = GameLog {
@@ -2310,6 +2320,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.round_placement_history.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;

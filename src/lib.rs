@@ -58,6 +58,7 @@ pub mod validation;
 pub mod verification;
 pub mod web;
 pub mod worker_placement_ops;
+pub mod worker_relocation;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {
