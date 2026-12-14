@@ -509,6 +509,15 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active multi-room / house-material room-construction cost rules (Issue #834).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_construction_cost_rules: Vec<crate::room_renovation_events::RoomConstructionCostRule>,
+    /// Active post-room-construction and post-renovation trigger rules supporting actor and
+    /// cross-player dispatch (Issue #834). Excluded from `PlayerHashMaterialV5` and skipped
+    /// when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_renovation_triggers: Vec<crate::room_renovation_events::RoomRenovationTriggerRule>,
     /// Active `before_pay_occupation_cost` food-gain rules (e.g. D049 Bookshelf, D152 Patron).
     /// Skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -530,6 +539,23 @@ pub struct Player {
     /// Skipped when zero for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
     pub sow_yield_delta: i32,
+    /// Active round-gated resource-choice rules (e.g. A114 Seasonal Worker: grain or
+    /// vegetable from round 6+ on Day Laborer). Excluded from `PlayerHashMaterialV5`
+    /// and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub round_gated_gain_rules: Vec<crate::vocab_ext_ops::RoundGatedGainRule>,
+    /// Active same-good prior-accumulation rules (e.g. A161 Patch Caretaker). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub same_good_accumulation_rules: Vec<crate::vocab_ext_ops::SameGoodAccumulationRule>,
+    /// Active per-animal-gained event-payload rules (e.g. C052 Huntsman's Hat). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub per_animal_gained_rules: Vec<crate::vocab_ext_ops::PerAnimalGainedRule>,
+    /// Active cross-space accumulation threshold rules (e.g. D110 Fish Farmer). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accumulation_threshold_rules: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
     /// Persistent action prohibitions (e.g. A010 Wooden Shed: forbid renovation). Excluded
     /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -713,11 +739,17 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            room_construction_cost_rules: Vec::new(),
+            room_renovation_triggers: Vec::new(),
             before_pay_occupation_rules: Vec::new(),
             board_space_occ_payment_rules: Vec::new(),
             space_scoped_discounts: Vec::new(),
             flexible_cost_substitutions: Vec::new(),
             sow_yield_delta: 0,
+            round_gated_gain_rules: Vec::new(),
+            same_good_accumulation_rules: Vec::new(),
+            per_animal_gained_rules: Vec::new(),
+            accumulation_threshold_rules: Vec::new(),
             action_prohibitions: Vec::new(),
             conditional_housing_rules: Vec::new(),
             temporary_housing_rules: Vec::new(),
