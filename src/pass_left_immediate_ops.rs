@@ -475,6 +475,11 @@ mod tests {
         tracker.release_occupancy(0, 12); // floored at 0
         assert_eq!(tracker.count_for_player(0, 12), 0);
 
+        // Re-record occupancies for the requirements check (tracker was emptied above).
+        tracker.record_occupancy(0, 12);
+        tracker.record_occupancy(0, 12);
+        tracker.record_occupancy(1, 12);
+
         let farm = FarmPreconditionSnapshot {
             total_rooms: 3,
             planted_fields: 2,
