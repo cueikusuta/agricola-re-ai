@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn c098_pays_atomically_and_allows_decline() {
         let mut s = Supply::default();
-        s.add(Good::Wood, 1);
+        s.set(Good::Wood, 1);
         // Missing food -> fails without consuming wood
         let err = resolve_c098_field_phase_payment(&mut s, true).unwrap_err();
         assert_eq!(
@@ -351,7 +351,7 @@ mod tests {
         );
         assert_eq!(s.get(Good::Wood), 1);
 
-        s.add(Good::Food, 1);
+        s.set(Good::Food, 1);
         assert_eq!(resolve_c098_field_phase_payment(&mut s, false).unwrap(), 0);
         assert_eq!(s.get(Good::Wood), 1);
         assert_eq!(s.get(Good::Food), 1);
@@ -390,14 +390,14 @@ mod tests {
         ledger.record_play(1, "D099", 5);
 
         let mut s0 = Supply::default();
-        s0.add(Good::Clay, 4);
+        s0.set(Good::Clay, 4);
         let pts = resolve_d099_post_final_harvest(ledger.played_round(0, "D099"), 3, 3, &mut s0)
             .expect("eligible in round 4");
         assert_eq!(pts, 3);
         assert_eq!(s0.get(Good::Clay), 1);
 
         let mut s1 = Supply::default();
-        s1.add(Good::Clay, 4);
+        s1.set(Good::Clay, 4);
         let err = resolve_d099_post_final_harvest(ledger.played_round(1, "D099"), 3, 1, &mut s1)
             .unwrap_err();
         assert_eq!(
@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn a100_enforces_three_accumulation_workers_and_once_per_round() {
         let mut s = Supply::default();
-        s.add(Good::Food, 2);
+        s.set(Good::Food, 2);
 
         let too_few = resolve_a100_return_home_payment(2, false, true, &mut s).unwrap_err();
         assert_eq!(
