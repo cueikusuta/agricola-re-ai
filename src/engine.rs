@@ -372,7 +372,7 @@ fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
         })
         .collect()
 }
-fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
+pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
     let base: BTreeMap<Good, u32> = major_cost(p, i).into_iter().collect();
     p.resolve_cost_with_substitutions(crate::model::CostSubstitutionScope::ImprovementCost, &base)
 }
@@ -4159,6 +4159,29 @@ fn major_improvement_allowed_via_minor(
             })
         })
     })
+}
+
+impl Game {
+    pub(crate) fn buy_major_improvement_from_pending(
+        &mut self,
+        player_id: usize,
+        item: Improvement,
+    ) -> Result<()> {
+        let p = &mut self.public.players[player_id];
+        buy_improvement(
+            p,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
+            self.public.round,
+            item,
+            PurchaseArgs {
+                instant_bake: 0,
+                allocation: None,
+                mode: PurchaseMode::Pay,
+            },
+        )
+    }
 }
 
 fn buy_improvement(
