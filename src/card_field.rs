@@ -254,14 +254,12 @@ impl CardField {
         if self.slots.len() != usize::from(self.spec.plants_as_fields) {
             return Err("card field slot count does not match plants_as_fields".into());
         }
-        for slot in &self.slots {
-            if let Some(planting) = slot {
-                if planting.remaining == 0 {
-                    return Err("card field planting must have remaining > 0".into());
-                }
-                if !self.allows_crop(planting.crop) {
-                    return Err("card field contains disallowed crop".into());
-                }
+        for planting in self.slots.iter().flatten() {
+            if planting.remaining == 0 {
+                return Err("card field planting must have remaining > 0".into());
+            }
+            if !self.allows_crop(planting.crop) {
+                return Err("card field contains disallowed crop".into());
             }
         }
         Ok(())

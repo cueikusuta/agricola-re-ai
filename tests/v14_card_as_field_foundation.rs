@@ -8,7 +8,7 @@ use agricola_re_ai::score::score;
 
 #[test]
 fn vegetable_only_card_field_sows_harvests_and_triggers_hooks() {
-    let mut p = Player::new(0);
+    let mut p = Player::new(0, 2);
     p.supply.grain = 2;
     p.supply.vegetable = 2;
     register_card_field(&mut p, CardFieldSpec::vegetable_only("C070")).unwrap();
@@ -45,7 +45,7 @@ fn vegetable_only_card_field_sows_harvests_and_triggers_hooks() {
 
 #[test]
 fn wood_field_counts_as_two_fields_without_blocking_first_farmyard_plow() {
-    let mut p = Player::new(0);
+    let mut p = Player::new(0, 2);
     p.supply.wood = 2;
     let base_unused = score(&p).categories["unused"];
 
@@ -79,7 +79,7 @@ fn wood_field_counts_as_two_fields_without_blocking_first_farmyard_plow() {
 
 #[test]
 fn rock_garden_counts_as_one_field_but_plants_as_three_stone_slots() {
-    let mut p = Player::new(0);
+    let mut p = Player::new(0, 2);
     p.supply.stone = 3;
 
     // E080 石の庭: counts_as_fields = 1, plants_as_fields = 3, stone sown like vegetable (2 placed).
@@ -106,7 +106,7 @@ fn rock_garden_counts_as_one_field_but_plants_as_three_stone_slots() {
 
 #[test]
 fn crop_rotation_non_harvest_last_removal_and_free_resow() {
-    let mut p = Player::new(0);
+    let mut p = Player::new(0, 2);
     p.supply.grain = 1;
     register_card_field(&mut p, CardFieldSpec::standard("E070")).unwrap();
     sow_card_field(&mut p, "E070", 0, CardFieldCrop::Grain, false).unwrap();
@@ -145,7 +145,7 @@ fn empty_card_fields_preserve_v5_state_hash_and_validation_catches_tampering() {
     game.validate().unwrap();
 
     // Duplicate registration is rejected.
-    let mut p = Player::new(0);
+    let mut p = Player::new(0, 2);
     register_card_field(&mut p, CardFieldSpec::standard("E072")).unwrap();
     assert!(register_card_field(&mut p, CardFieldSpec::standard("E072")).is_err());
 
