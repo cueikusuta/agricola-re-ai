@@ -65,6 +65,7 @@ pub mod turn_flow_ops;
 pub mod turn_flow_windows;
 pub mod validation;
 pub mod verification;
+pub mod vocab_ext_ops;
 pub mod web;
 pub mod worker_placement_ops;
 pub mod worker_relocation;
