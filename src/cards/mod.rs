@@ -5845,7 +5845,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 20] = [
+        let count_independent: [Vec<CardDefinition>; 21] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -5860,6 +5860,7 @@ mod p1_2_repro_tests {
             verified_band_b_cards(),
             verified_band_c_cards(),
             verified_band_d_cards(),
+            verified_band_d_three_plus_player_cards(),
             verified_band_e_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
             // (B017/B047/B051/B060/B063) — mirrors build_default_registry's
