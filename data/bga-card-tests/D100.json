@@ -14,10 +14,10 @@
           "sheep": 0,
           "boar": 0,
           "cattle": 0,
+          "fenced_stables": 0,
           "unused_spaces": 0,
-          "fences": 0,
           "rooms": 2,
-          "people": 3,
+          "people": 6,
           "cards": 5
         }
       },
@@ -25,10 +25,9 @@
         "trigger": "end_scoring"
       },
       "expected": {
-        "bonus_points": 1,
-        "notes": "Only fields category at 4 points -> +1 bonus"
+        "bonus_points": 1
       },
-      "notes": "One category (fields) at max 4 points. Gain 1 bonus point."
+      "notes": "Only fields category at max 4 points -> +1 bonus point"
     },
     {
       "id": "D100-scoring-multiple-categories-at-4",
@@ -42,10 +41,10 @@
           "sheep": 1,
           "boar": 0,
           "cattle": 0,
+          "fenced_stables": 4,
           "unused_spaces": 0,
-          "fences": 0,
           "rooms": 4,
-          "people": 3,
+          "people": 9,
           "cards": 5
         }
       },
@@ -53,38 +52,63 @@
         "trigger": "end_scoring"
       },
       "expected": {
-        "bonus_points": 4,
-        "notes": "Fields, pastures, grain, rooms all at 4 -> +4 bonus"
+        "bonus_points": 4
       },
-      "notes": "Four categories at 4 points. Gain 4 bonus points (1 per category)."
+      "notes": "Fields, pastures, grain, and fenced_stables at max 4 points -> +4 bonus points (rooms=4 is uncapped and NOT counted)"
     },
     {
-      "id": "D100-scoring-category-at-5",
+      "id": "D100-scoring-3-point-boundary",
       "scope": "effect_only",
       "setup": {
         "scoring_categories": {
-          "fields": 5,
+          "fields": 3,
           "pastures": 3,
-          "grain": 2,
-          "vegetables": 1,
-          "sheep": 0,
-          "boar": 0,
-          "cattle": 0,
+          "grain": 3,
+          "vegetables": 3,
+          "sheep": 3,
+          "boar": 3,
+          "cattle": 3,
+          "fenced_stables": 3,
           "unused_spaces": 0,
-          "fences": 0,
-          "rooms": 2,
-          "people": 3,
-          "cards": 5
+          "rooms": 4,
+          "people": 9,
+          "cards": 4
         }
       },
       "action": {
         "trigger": "end_scoring"
       },
       "expected": {
-        "bonus_points": 0,
-        "notes": "Fields at 5 (>4), not exactly 4. Unresolved: whether >=4 or ==4 counts"
+        "bonus_points": 0
       },
-      "notes": "Category at 5 points. Ambiguity: does '最大の4点に達している' mean exactly 4 or at least 4?"
+      "notes": "All 8 max-4 categories at 3 points (below max 4) -> 0 bonus points"
+    },
+    {
+      "id": "D100-scoring-excludes-uncapped-categories",
+      "scope": "effect_only",
+      "setup": {
+        "scoring_categories": {
+          "fields": 2,
+          "pastures": 2,
+          "grain": 2,
+          "vegetables": 2,
+          "sheep": 2,
+          "boar": 2,
+          "cattle": 2,
+          "fenced_stables": 2,
+          "unused_spaces": 0,
+          "rooms": 6,
+          "people": 12,
+          "cards": 4
+        }
+      },
+      "action": {
+        "trigger": "end_scoring"
+      },
+      "expected": {
+        "bonus_points": 0
+      },
+      "notes": "Uncapped categories (rooms, people, cards) scoring 4+ points do not count for D100"
     }
   ]
 }

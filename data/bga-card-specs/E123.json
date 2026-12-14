@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2630",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; stack order bottom-to-top and top-down multi-item consumption"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=110169",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #110169: confirms top-of-stack resource combines with improvement cost discounts (e.g., Bricklayer)"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=48901",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA developer post confirming Resource Hoarder (E123) is implemented on BGA"
       }
     ]
   },
@@ -45,7 +57,35 @@
   },
   "effects": [
     {
-      "trigger": "on_build_room_or_play_improvement_or_renovate",
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "stack_goods_on_card",
+            "goods": [
+              "stone",
+              "clay",
+              "stone",
+              "reed",
+              "wood",
+              "clay"
+            ]
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "On play, pile 6 building resources from the general supply onto this card from bottom to top: stone, clay, stone, reed, wood, clay."
+    },
+    {
+      "trigger": "when_buying",
       "conditions": [],
       "steps": [
         {
@@ -53,13 +93,11 @@
           "target": "owner",
           "params": {
             "kind": "use_resource_from_card",
-            "resources": [
-              "stone",
-              "clay",
-              "stone",
-              "reed",
-              "wood",
-              "clay"
+            "scope": [
+              "build_room",
+              "play_improvement",
+              "build_improvement",
+              "renovate"
             ],
             "order": "top_down",
             "multiple_allowed": true
@@ -67,12 +105,12 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_event",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
       "decision_owner": "owner",
-      "notes": "Resources stacked on card (bottom to top: stone, brick, stone, reed, wood, brick). When building room, playing/building improvement, or renovating, may use topmost resources in order, multiple at once."
+      "notes": "When building a room, playing or building an improvement, or renovating, the owner may use one or more consecutive topmost resources from this card in top-down order (combinable with cost discounts; goods remaining on card are not in personal supply)."
     }
   ],
   "post_play": {
@@ -81,14 +119,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — カード上への順序付き資材スタック保管（下から石・レンガ・石・葦・木・レンガ）と部屋/進歩/改築時の最上位1個消費機構（card_resource_stack）が語彙・エンジンに未定義"
+      "effects (V07 + V04 vocabulary/engine blockers): 規則意味論は確定済み（プレイ時に下から石・レンガ・石・葦・木・レンガの順で6個を積み、部屋建設・大小進歩・改築の支払い時に上から順に1個または複数個を連続消費可、割引カードと併用可）。未解決はカード上順序付きスタック保管と支払い計画への連続ポップ統合（V07: take_from_card_storage / V04 支払い選択API）のエンジン未実装のみ。"
     ],
     "test_case_ids": [
-      "E123-normal"
+      "E123-on-play-stack",
+      "E123-normal",
+      "E123-cannot-skip-top"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に下から石・レンガ・石・葦・木・レンガの順でスタックを積み、部屋建設・進歩・改築の支払い時に最上位1個を使用できる。残課題は順序付きスタック基盤不足のみ。"
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA #110169 / BGA forum t=48901）: プレイ時に一般供給から下から石・レンガ・石・葦・木・レンガの順でカード上に積む。部屋建設・進歩のプレイ/建設・改築の支払い時に、上から順であれば1回で複数個を連続して使用できる（旧メモの「最上位1個」表記は誤記のため修正）。カード上の資材は個人ストック扱いではない。残課題は V07・V04 の基盤不足のみ。"
   }
 }
