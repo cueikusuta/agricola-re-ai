@@ -387,10 +387,7 @@ pub fn can_use_optional_payment_window(
         .offsets
         .iter()
         .any(|offset| current_round.saturating_add(*offset) <= MAX_ROUND);
-    if rule.require_at_least_one_valid_round && !has_valid_target {
-        return false;
-    }
-    true
+    !rule.require_at_least_one_valid_round || has_valid_target
 }
 
 /// Atomically pay `rule.cost_good` / `rule.cost_amount`, schedule all in-range
