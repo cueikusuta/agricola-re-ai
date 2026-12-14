@@ -99,6 +99,7 @@ fn game_with_hand(custom_cards: Vec<CardDefinition>, p0_target_ids: Vec<&str>) -
     let cfg = Config {
         players: 2,
         seed: 42,
+        additional_action_space_enabled: false,
     };
     Game::with_cards_and_hands(cfg, set, vec![h0, h1]).expect("with_cards_and_hands")
 }
