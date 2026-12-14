@@ -1623,18 +1623,21 @@ mod verified_band_a_tests {
                 bonus_points: 1
             }
         )));
-        let single = CardSet {
-            definitions: vec![a033],
-        };
-        for players in 2..=4 {
-            assert!(
-                single.validate(players).is_ok(),
-                "A033 must validate for {players} players"
-            );
-        }
+        assert!(!a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(_) | CardRequirement::MaximumPlayers(_)
+            }
+        )));
         // Keep A033 out of verified_basic_card_set(2) so baseline preset hashes stay stable.
-        let preset = verified_basic_card_set(2).expect("verified basic preset");
+        let mut preset = verified_basic_card_set(2).expect("verified basic preset");
         assert!(preset.definition("A033").is_none());
+        // Adding A033 to a full 2-player set must pass CardSet::validate.
+        preset.definitions.push(a033);
+        assert!(
+            preset.validate(2).is_ok(),
+            "A033 must pass CardSet::validate inside a full card pool"
+        );
     }
 
     #[test]
