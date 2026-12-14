@@ -683,41 +683,56 @@ pub fn dispatch_play_with_accumulations(
                         continue;
                     };
                     for effect in &card.effects {
-                        match effect {
-                            CardEffect::AfterImprovementPlayedGain { good, amount } => {
-                                consume_budget(ctx.event_budget)?;
-                                let limit = ctx
-                                    .card_use_limits
-                                    .get(id.as_str())
-                                    .copied()
-                                    .unwrap_or(u32::MAX);
-                                check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
-                                let p = &mut ctx.player;
-                                let next = p
-                                    .supply
-                                    .get(*good)
-                                    .checked_add(*amount)
-                                    .ok_or("resource overflow")?;
-                                p.supply.set(*good, next);
-                            }
-                            // B049 天秤: after this improvement's zone move, if
-                            // the improvements in front and the occupations are
-                            // equal (both counts include the new improvement),
-                            // gain food.
-                            CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
-                                good,
-                                amount,
-                            } => {
-                                handle_after_placement_gain_if_improvements_equal_occupations(
-                                    &mut ctx,
-                                    id,
-                                    trigger.event_kind,
-                                    *good,
-                                    *amount,
-                                )?;
-                            }
-                            _ => {}
+                        if let CardEffect::AfterImprovementPlayedGain { good, amount } = effect {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            let p = &mut ctx.player;
+                            let next = p
+                                .supply
+                                .get(*good)
+                                .checked_add(*amount)
+                                .ok_or("resource overflow")?;
+                            p.supply.set(*good, next);
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Phase 4c: After — B049 天秤 placement triggers. Unlike A109 its printed
+    // timing is placement-based ("each time an occupation or improvement is
+    // placed", snapshot after_event), so the minor-improvement scan runs on
+    // every minor placement path, including FamilyGrowthWithRoom /
+    // ModestFamilyGrowth + GrowWithMinor, which are family-growth actions
+    // (`is_improvement_action == false`) but still place the minor in front
+    // of the owner. The earlier-played-card scan mirrors phase 4b.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        if new_card.kind == crate::cards::CardKind::MinorImprovement {
+            let played = ctx.player.played_cards.clone();
+            let owned = played.len().saturating_sub(1); // exclude the new card
+            for id in &played[..owned] {
+                let Some(card) = card_set.definition(id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    if let CardEffect::AfterPlacementGainIfImprovementsEqualOccupations {
+                        good,
+                        amount,
+                    } = effect
+                    {
+                        handle_after_placement_gain_if_improvements_equal_occupations(
+                            &mut ctx,
+                            id,
+                            trigger.event_kind,
+                            *good,
+                            *amount,
+                        )?;
                     }
                 }
             }
