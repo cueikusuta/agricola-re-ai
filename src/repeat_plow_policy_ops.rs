@@ -95,10 +95,10 @@ pub enum OptionalPlowOutcome {
 /// Per-player, per-card counter state for repeat-use plow effects.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepeatPlowTracker {
-    /// `(player, card_id) -> qualifying_space_uses`
-    qualifying_uses: BTreeMap<(u8, String), u16>,
-    /// `(player, card_id) -> plows_actually_taken`
-    plows_taken: BTreeMap<(u8, String), u8>,
+    /// `player -> card_id -> qualifying_space_uses`
+    qualifying_uses: BTreeMap<u8, BTreeMap<String, u16>>,
+    /// `player -> card_id -> plows_actually_taken`
+    plows_taken: BTreeMap<u8, BTreeMap<String, u8>>,
 }
 
 impl RepeatPlowTracker {
@@ -108,14 +108,16 @@ impl RepeatPlowTracker {
 
     pub fn uses_for(&self, player: u8, card_id: &str) -> u16 {
         self.qualifying_uses
-            .get(&(player, card_id.to_string()))
+            .get(&player)
+            .and_then(|m| m.get(card_id))
             .copied()
             .unwrap_or(0)
     }
 
     pub fn plows_taken_for(&self, player: u8, card_id: &str) -> u8 {
         self.plows_taken
-            .get(&(player, card_id.to_string()))
+            .get(&player)
+            .and_then(|m| m.get(card_id))
             .copied()
             .unwrap_or(0)
     }
@@ -129,8 +131,12 @@ impl RepeatPlowTracker {
         has_legal_field_cell: bool,
         player_accepts: bool,
     ) -> OptionalPlowOutcome {
-        let key = (player, rule.card_id.clone());
-        let uses = self.qualifying_uses.entry(key.clone()).or_insert(0);
+        let uses = self
+            .qualifying_uses
+            .entry(player)
+            .or_default()
+            .entry(rule.card_id.clone())
+            .or_insert(0);
         *uses = uses.saturating_add(1);
         let current_uses = *uses;
 
@@ -139,7 +145,12 @@ impl RepeatPlowTracker {
             return OptionalPlowOutcome::NotTriggeredCadence;
         }
 
-        let taken = self.plows_taken.entry(key).or_insert(0);
+        let taken = self
+            .plows_taken
+            .entry(player)
+            .or_default()
+            .entry(rule.card_id.clone())
+            .or_insert(0);
         if let Some(cap) = rule.max_total_plows {
             if *taken >= cap {
                 return OptionalPlowOutcome::NotTriggeredCapReached;
