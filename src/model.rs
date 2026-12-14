@@ -891,6 +891,18 @@ impl Player {
             .filter(|c| matches!(c.tile, Tile::Room))
             .count()
     }
+    /// Empty housing slots usable by family growth: built rooms plus
+    /// housing-capacity bonuses, minus the current family size.
+    pub fn empty_rooms(&self) -> usize {
+        (self.rooms()
+            + usize::from(self.extra_housing)
+            + usize::from(self.homekeeper_extra_capacity()))
+        .saturating_sub(self.family as usize)
+    }
+    /// Whether a required family growth fits the current housing.
+    pub fn has_room_for_family_growth(&self) -> bool {
+        self.family < 5 && self.empty_rooms() > 0
+    }
     pub fn fields(&self) -> usize {
         self.farm
             .iter()

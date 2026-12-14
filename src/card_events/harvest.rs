@@ -157,6 +157,9 @@ pub(super) fn handle_harvest_field_gain(
                 })
                 .count() as u32
         }
+        crate::cards::HarvestFieldRule::CattleThresholds => {
+            crate::cards::cattle_threshold_steps(p.animal_count(Animal::Cattle))
+        }
         crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.farm.iter().any(|cell| {
             matches!(
                 cell.tile,

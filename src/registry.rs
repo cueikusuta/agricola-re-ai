@@ -358,6 +358,41 @@ impl CardRegistryBuilder {
         for effect in &self.cards[index].effects {
             let kind = match effect {
                 crate::cards::CardEffect::AfterWorkerGain { .. } => EventKind::WorkerPlaced,
+                #[cfg(test)]
+                crate::cards::CardEffect::FieldGainedProbe { .. } => EventKind::CardPlayed,
+                // PR #823 branch chapter indexing: play-time gains under
+                // CardPlayed, the round-start family under RoundStart, the
+                // after-worker chapter under WorkerPlaced, the bake-site
+                // choices under Bake (main keeps no finer split), and the
+                // round-end payment under RoundEnd.
+                crate::cards::CardEffect::OnPlayGainByRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
+                | crate::cards::CardEffect::OnPlayPlowUpToFields { .. }
+                | crate::cards::CardEffect::OnPlayGainPointsPerRemainingRound { .. }
+                | crate::cards::CardEffect::OnPlayGainIfRoundAtMost { .. }
+                | crate::cards::CardEffect::OnPlayGainAnimalIfRoundAtMost { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+                | crate::cards::CardEffect::StartRoundGainAccumulationDifference { .. }
+                | crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    ..
+                }
+                | crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom
+                | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => {
+                    EventKind::RoundStart
+                }
+                crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::PersonOnAccumulationSpaceGain { .. }
+                | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. }
+                | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                    EventKind::Bake
+                }
+                crate::cards::CardEffect::RoundEndPayFoodOrBegging { .. } => EventKind::RoundEnd,
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -744,6 +779,42 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
+                                                #[cfg(test)]
+                                                crate::cards::CardEffect::FieldGainedProbe { .. } => 0,
+                        crate::cards::CardEffect::PersonOnAccumulationSpaceGain { amount, .. } => *amount,
+                        crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
+                        | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => {
+                            *receive_amount
+                        }
+                        crate::cards::CardEffect::OnPlayGainByRemainingRounds { rows, .. } => {
+                            if rows.is_empty() || rows.iter().any(|(_, amount)| *amount == 0) {
+                                0
+                            } else {
+                                rows.iter().map(|(_, amount)| *amount).max().unwrap_or(0)
+                            }
+                        }
+                        crate::cards::CardEffect::OnPlayPlowUpToFields { fields, .. } => *fields,
+                        crate::cards::CardEffect::RoundEndPayFoodOrBegging { .. }
+                        | crate::cards::CardEffect::OnPlayGainPointsPerRemainingRound { .. }
+                        | crate::cards::CardEffect::StartRoundGainAnimalPerEmptyRoom => 1,
+                        crate::cards::CardEffect::OnPlayGainIfRoundAtMost { amount, .. }
+                        | crate::cards::CardEffect::OnPlayGainAnimalIfRoundAtMost { amount, .. }
+                        | crate::cards::CardEffect::OnPlayAddGoodToSingleGoodFields { amount }
+                        | crate::cards::CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainAccumulationDifference {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerSpaceGainIfUnusedUsed {
+                            amount, ..
+                        } => *amount,
+                        crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
+                        | crate::cards::CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerSpaceGrantSow { n } => *n as u32,
                         | crate::cards::CardEffect::AnimalHolding { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerStored { amount, .. }
 | crate::cards::CardEffect::OnPlayGainIfHouse { amount, .. }

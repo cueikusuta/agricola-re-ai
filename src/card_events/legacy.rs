@@ -207,6 +207,14 @@ pub fn apply_on_play_effects_legacy(
                         material_to: *material_to,
                         max_per_action: *max_per_action,
                     }),
+                // PR #823 branch markers mirrored as no-ops here, matching
+                // the dispatcher registration (cost substitution lives in
+                // the main `SubstituteCost` list; the rest have no live
+                // enforcement point yet).
+                crate::cards::PassiveRule::FenceMaterialSubstitution
+                | crate::cards::PassiveRule::NoRenovation
+                | crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11
+                | crate::cards::PassiveRule::BlockedRounds12to14 => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}
@@ -386,6 +394,11 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                                 )
                             })
                             .count() as u32
+                    }
+                    crate::cards::HarvestFieldRule::CattleThresholds => {
+                        crate::cards::cattle_threshold_steps(
+                            player.animal_count(crate::model::Animal::Cattle),
+                        )
                     }
                     crate::cards::HarvestFieldRule::HasWheatField => {
                         u32::from(player.farm.iter().any(|cell| {

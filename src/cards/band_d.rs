@@ -482,6 +482,68 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // D038 搾乳台 (Milking Stool): cost 1 wood, 0 printed points,
+        // prerequisite 2 occupations (職業2 — read from the base ledger
+        // `prerequisite` column and the referenced BGA wiki page ?p=2883; the
+        // spec JSON's empty prerequisite list is a known spec-side gap tracked
+        // alongside the open cross-audit PR #395). At each harvest's field
+        // phase 1/2/3 food for at least 1/3/5 own cattle (the highest reached
+        // tier only, never cumulative); at end scoring 1 point per 2 cattle,
+        // truncated. No new saved state: both arms read the live
+        // `animal_count(Cattle)` at their existing trigger.
+        CardDefinition {
+            use_limit: None,
+            id: "D038".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFieldGain {
+                    rule: HarvestFieldRule::CattleThresholds,
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::CattlePairs,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // D048 市民のはりぼて (Civic Facade): minor improvement, cost 1 clay,
+        // printed prerequisite 「3部屋」 (3 rooms), 0 printed points.
+        // 「各ラウンドの開始前に、手札の進歩よりも職業のほうが多ければ、
+        // 食料1を得る。」 — before each round starts, gain 1 food when the HAND
+        // holds more occupations than minor improvements. The base ledger's
+        // `card_text` (and BGA wiki ?p=2873) prints no pass-left clause, and
+        // the Compendium v4.1 English text agrees, so the card stays with its
+        // owner: `post_play` is PlayedArea, and the spec's earlier
+        // `left_neighbor_hand` destination is corrected together with this
+        // implementation. Hands are private, so the effect resolves from the
+        // round-start dispatcher's `CardState` (B005 precedent).
+        CardDefinition {
+            use_limit: None,
+            id: "D048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumRooms(3),
+                },
+                CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1212,6 +1274,22 @@ mod verified_band_d_tests {
             definitions.extend(verified_band_c_cards());
             definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
+            // Cards printed for more seats than this game (C157/C159 carry a
+            // whole-card MinimumPlayers(4) guard) lose every effect in the
+            // projection, which `projected_for_players` reports as an error
+            // rather than keeping a dead card. The registry pool never deals
+            // them below their seat count either, so drop them here the same
+            // way the engine's exhaustive registry tests do.
+            definitions.retain(|card| {
+                !card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if usize::from(*min) > players
+                    )
+                })
+            });
         }
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);

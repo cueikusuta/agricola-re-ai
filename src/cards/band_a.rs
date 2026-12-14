@@ -1,7 +1,7 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
     ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
@@ -884,6 +884,37 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 once_per_game: true,
                 cost: None,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // A033 新しい土地 (Big Country): minor improvement, cost none, 0 printed
+        // points, prerequisite every farmyard space used. On play, immediately
+        // gain 1 bonus point (`bonus_points`) and 2 food for each complete
+        // round not yet started (`remaining_rounds(round) = 14 - round`; round
+        // 12 -> 2 rounds -> 2 points / 4 food, round 14 -> 0). Reuses the
+        // existing `OnPlayGainPointsPerRemainingRound` (shared with B033) and
+        // `OnPlayGainPerCount` (`CountKind::RemainingRounds`) variants.
+        // Spec: data/bga-card-specs/A033.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::FarmyardAllUsed,
+                },
+                CardEffect::OnPlayGainPointsPerRemainingRound {
+                    points_per_round: 1,
+                },
+                CardEffect::OnPlayGainPerCount {
+                    count_kind: CountKind::RemainingRounds,
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

@@ -745,6 +745,14 @@ fn card_priority(
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                // PR #823 branch chapter: round-window rows,
+                                // the round-end payment, and the unused-space
+                                // gains are not valued by the projection.
+                                | CardEffect::OnPlayGainIfRoundAtMost { .. }
+                                | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
+                                | CardEffect::RoundEndPayFoodOrBegging { .. }
+                                | CardEffect::AfterWorkerSpaceGrantSow { .. }
+                                | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
                 | CardEffect::AfterWorkerBonusPoints { .. }
@@ -752,6 +760,44 @@ fn card_priority(
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
+                #[cfg(test)]
+                CardEffect::FieldGainedProbe { .. } => 0,
+                // PR #823 branch chapter valuations: automatic growths at
+                // half weight, remaining-round tables via the shared
+                // helpers, and the conditional round-start family at the
+                // sibling horizon discount.
+                CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. } => 6,
+                CardEffect::StartRoundFamilyGrowthIfRevealed { .. } => 6,
+                CardEffect::OnPlayPlowUpToFields { fields, .. } => {
+                    card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
+                }
+                CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+                    i64::from(*points_per_round)
+                        * i64::from(crate::cards::remaining_rounds(round))
+                        * 6
+                }
+                CardEffect::PersonOnAccumulationSpaceGain { .. }
+                | CardEffect::BeforeBakeBreadOptionalExchange { .. }
+                | CardEffect::AfterBakeBreadOptionalExchange { .. }
+                | CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
+                CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+                    let amount = crate::cards::remaining_rounds_gain(
+                        rows,
+                        crate::cards::remaining_rounds(round),
+                    );
+                    card_good_value(*good) * i64::from(amount)
+                }
+                CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                    good,
+                    amount,
+                    ..
+                }
+                | CardEffect::StartRoundGainAccumulationDifference { good, amount, .. }
+                | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements {
+                    good,
+                    amount,
+                } => card_good_value(*good) * i64::from(*amount) * horizon,
+                CardEffect::StartRoundGainAnimalPerEmptyRoom => card_good_value(Good::Food) * horizon,
                 CardEffect::AnimalHolding { .. } => {
                     // Bounded heuristic: one animal worth ~4 points per
                     // remaining round (scoring + breeding value).
@@ -924,6 +970,10 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
+                        crate::cards::CountKind::MajorImprovements => 2, // ~2 major improvements
+                        crate::cards::CountKind::RemainingRounds => {
+                            i64::from(crate::cards::remaining_rounds(round))
+                        }
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
                 }

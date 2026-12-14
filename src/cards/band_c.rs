@@ -3,7 +3,7 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, RoundCard, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -404,6 +404,119 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // C008 植物性肥料 (Plant Fertilizer): free, 0 points; on play every
+        // field holding exactly one good immediately gets one more good of the
+        // same type, then the card is passed to the left neighbor's hand
+        // (PostPlayPassLeft, same encoding as C006/C007).
+        card(
+            "C008",
+            minor,
+            vec![],
+            vec![
+                CardEffect::OnPlayAddGoodToSingleGoodFields { amount: 1 },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // C021 石の心臓 (Heart of Stone): minor improvement, cost 4 food,
+        // 0 points. Printed text (data/bga-card-base-ledger.csv card_text,
+        // sourced from agricola.cloudfree.jp ?p=3068): 「累積スペース
+        // 「石切り場」が公開されるたび、あなたの家に空き部屋がある場合
+        // すぐに、人物を配置せずに「家族を増やす」アクションを行うことが
+        // できる。」 — each time a stone-quarry accumulation space is
+        // revealed, a free-room owner immediately grows the family WITHOUT
+        // placing a person. The two printed stone-quarry spaces are the
+        // West and East Quarry round cards. The spec marks the effect
+        // `optional: false`, so it is applied automatically; a quarry
+        // revealed before the card was played never fires retroactively
+        // because only the card revealed at this round start is inspected.
+        card(
+            "C021",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 4)],
+            vec![CardEffect::StartRoundFamilyGrowthIfRevealed {
+                round_cards: vec![RoundCard::WesternQuarry, RoundCard::EasternQuarry],
+            }],
+        ),
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // C048 農園 (Farmstead): cost 0, minor improvement, 0 points.
+        // Prerequisite: 1+ occupation played. After each action that uses at
+        // least one unused farmyard space, gain 1 food.
+        card(
+            "C048",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerSpaceGainIfUnusedUsed {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // C157 資源分析者 (Resource Analyzer): occupation, no cost, 0 printed
+        // points. 「各ラウンドの開始前、あなたの所有する建築資材2種類以上が
+        // 他の全てのプレイヤーより多ければ、食料1を得る。」 — before each round
+        // starts, gain 1 food when the owner holds strictly more than every
+        // other player in at least 2 of the 4 building resources
+        // (wood/clay/reed/stone). BGA wiki ?p=2932 and the Compendium v4.1
+        // both read "building resources" as the four-resource class, so all
+        // four classes are compared. The card is printed for 4 players only
+        // (Consul Dirigens card-number rule: 148-168 -> 4p), so the band-C
+        // definition carries the same MinimumPlayers(4) guard as A155/C142: the
+        // player-count projection strips the guarded effect below four seats,
+        // which leaves the card inert there instead of silently playable.
+        card(
+            "C157",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+                    goods: vec![Good::Wood, Good::Clay, Good::Reed, Good::Stone],
+                    min_distinct_types: 2,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // C159 漁師の友人 (Fisherman's Friend): occupation, no cost, 0 printed
+        // points. 「各ラウンドの開始時、置いてある食料が累積スペース「漁」より
+        // も「小劇場」のほうが多い場合、その差分の食料を共通のストックから
+        // 得る。」 — at each round start, when 小劇場 (Small Theater) holds more
+        // food than 漁 (Fishing), gain the difference. 小劇場 is the engine's
+        // `Space::TravelingPlayers` (docs/rule-decisions.md 2026-12-04 ruling,
+        // also the vocabulary's canonical `small_theater` id), a 4-player board
+        // space. Same 4-player guard as C157 (the space itself only exists on
+        // the 4-player board).
+        card(
+            "C159",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::StartRoundGainAccumulationDifference {
+                    space_a: Space::TravelingPlayers,
+                    space_b: Space::Fishing,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+        ),
     ]
 }
 #[cfg(test)]
@@ -1136,12 +1249,18 @@ mod verified_band_c_tests {
         // being hard-coded: main keeps adding band-C cards (C083/C147), which
         // shrinks the pool the top-up in `production_definitions` generates.
         let mut minors0: Vec<String> = vec![focus.to_string()];
-        let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
+        // Split the real band-C minors across the two seats: seat 0 already
+        // holds the focus card, so it takes up to six more and seat 1 takes
+        // up to seven. Each seat holds at most seven cards, so now that the
+        // band-C pool exceeds 14, any real band-C minor beyond the deal stays
+        // out of both starting hands (dealt deterministically in definition
+        // order; PR #823 restored C008/C021/C048 to the pool).
+        let take_minors = band_minors.len().saturating_sub(1).saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(5));
-        minors1.extend(minors);
+        minors0.extend(minors.by_ref().take(take_minors));
+        let mut minors1: Vec<String> = minors.take(7).collect();
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"

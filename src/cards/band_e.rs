@@ -395,6 +395,55 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // E077 根掘り鍬 (Mattock): cost 1 wood; each time the owner gets reed
+        // or stone from an action space, gain 1 additional clay
+        // (agricola.cloudfree.jp ?p=2676). The engine's core-action Space->Good
+        // entries that supply reed or stone are exactly these four: ReedBank
+        // (reed) and WesternQuarry/EasternQuarry (stone) via
+        // `Space::accumulation`, plus ResourceMarket (stone at 2 players, a
+        // reed-or-stone choice at 3, reed+stone at 4) via
+        // `engine::execute_work` — every other space's core action supplies
+        // wood, clay, food, grain, vegetables, animals or nothing. Card-granted
+        // spaces and gains from other players stay out of scope, so the
+        // existing `AfterWorkerGain` variant fires exactly once per use of
+        // each listed space and no new variant/save field is needed.
+        // Ported from PR #482 with `post_play: PlayedArea` required by main.
+        CardDefinition {
+            use_limit: None,
+            id: "E077".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                gain(Space::ReedBank, Good::Clay, 1),
+                gain(Space::WesternQuarry, Good::Clay, 1),
+                gain(Space::EasternQuarry, Good::Clay, 1),
+                gain(Space::ResourceMarket, Good::Clay, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // PR #823 branch card restored by the main merge: the handler
+        // lives in `card_events::branch_hooks` (or the merged dispatcher).
+        // E168 見習い調教師 (Animal Tamer's Apprentice): occupation, no cost,
+        // 0 printed points. 「各ラウンドのはじめに、家族のいない木/レンガ/石の
+        // 部屋1つごとに、羊/猪 /牛1を得る。」 — at each round start, gain 1
+        // sheep per empty wooden room, 1 wild boar per empty clay room and
+        // 1 cattle per empty stone room (the doubled space before 牛 is in the
+        // source text and is transcribed as-is, docs/card-text-transcription.md).
+        // An empty room is a room with no family member in it, so the count is
+        // `rooms - family` and only the current house material's animal is
+        // granted. BGA wiki ?p=2585; Compendium v4.1 agrees.
+        CardDefinition {
+            use_limit: None,
+            id: "E168".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundGainAnimalPerEmptyRoom],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

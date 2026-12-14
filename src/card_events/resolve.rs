@@ -7,6 +7,7 @@ pub(super) enum ResolutionRoute {
     ChosenOrder,
 }
 
+#[allow(clippy::too_many_arguments)] // `all_players` joins the threaded dispatch state; see the parameter note below
 pub(super) fn resolve_effect(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -14,6 +15,9 @@ pub(super) fn resolve_effect(
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
     player_count: usize,
+    // Every seat's pre-resolution snapshot, for the cross-player
+    // round-start comparison (C157). Empty on paths that cannot fire it.
+    all_players: &[Player],
     route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
     // Read before the match: the handler arms re-borrow ctx mutably, so a
@@ -109,6 +113,27 @@ pub(super) fn resolve_effect(
         // single exact-match row, so grant that row unconditionally.
         CardEffect::OnPlayGainIfRound { good, amount, .. } => {
             handle_on_play_gain(ctx, player, good, *amount)?
+        }
+        // PR #823 branch on-play chapter: the round-window condition is
+        // gated by `effect_condition_holds`, so the handlers grant the
+        // printed amount unconditionally here.
+        CardEffect::OnPlayGainIfRoundAtMost { good, amount, .. } => {
+            handle_on_play_gain(ctx, player, good, *amount)?
+        }
+        CardEffect::OnPlayGainAnimalIfRoundAtMost { animal, amount, .. } => {
+            handle_on_play_gain_animal(ctx, card_id, animal, *amount)?
+        }
+        CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
+            handle_on_play_gain_by_remaining_rounds(ctx, player, good, rows)?
+        }
+        CardEffect::OnPlayGainPointsPerRemainingRound { points_per_round } => {
+            handle_on_play_gain_points_per_remaining_round(ctx, *points_per_round, round_now)?
+        }
+        CardEffect::OnPlayPlowUpToFields { fields, adjacent } => {
+            handle_on_play_plow_up_to_fields(ctx, *fields, *adjacent)?
+        }
+        CardEffect::OnPlayAddGoodToSingleGoodFields { amount } => {
+            handle_on_play_add_good_to_single_good_fields(ctx, *amount)?
         }
         // A001/C002/E001: free stable builds (A001: one-cell pasture
         // only); sites picked deterministically inside the handler.
@@ -275,6 +300,31 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
             handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
         }
+        // PR #823 branch worker-space chapter (automatic growth / gains).
+        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { space, min_round } => {
+            handle_after_worker_space_family_growth_if_room(ctx, space, *min_round, trigger_data)?
+        }
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { good, amount } => {
+            handle_after_worker_space_gain_if_unused_used(
+                ctx,
+                player,
+                *good,
+                *amount,
+                trigger_data,
+            )?
+        }
+        // A073's granted sow needs a player granted-action store main does
+        // not have; the card is not registered, so this arm stays inert.
+        CardEffect::AfterWorkerSpaceGrantSow { .. } => EffectResult::Resolved,
+        // B067 needs the accumulation-space occupant threaded through the
+        // dispatcher context; the card is being dropped, so inert.
+        CardEffect::PersonOnAccumulationSpaceGain { .. } => EffectResult::Resolved,
+        // The dedicated bake-site owner choices (A030/C061/D066) need a
+        // main bake-dispatch hook; those cards are not registered here.
+        CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::AfterBakeBreadOptionalExchange { .. } => EffectResult::Resolved,
+        #[cfg(test)]
+        CardEffect::FieldGainedProbe { .. } => EffectResult::Resolved,
         // A023 採石事業所
         CardEffect::AfterWorkerSpaceImprovementAction {
             spaces,
@@ -691,6 +741,40 @@ pub(super) fn resolve_effect(
             *occupation_food_cost,
             trigger_data,
         )?,
+        // PR #823 branch round-start / round-end chapter.
+        CardEffect::StartRoundFamilyGrowthIfRevealed { round_cards } => {
+            handle_start_round_family_growth_if_revealed(ctx, round_cards, trigger_data)?
+        }
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll {
+            goods,
+            min_distinct_types,
+            good,
+            amount,
+        } => handle_start_round_gain_if_building_resources_exceed_all(
+            ctx,
+            goods,
+            *min_distinct_types,
+            good,
+            *amount,
+            all_players,
+        )?,
+        CardEffect::StartRoundGainAccumulationDifference {
+            space_a,
+            space_b,
+            good,
+            amount,
+        } => {
+            handle_start_round_gain_accumulation_difference(ctx, *space_a, *space_b, good, *amount)?
+        }
+        CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { good, amount } => {
+            handle_start_round_gain_if_hand_occupations_exceed_improvements(ctx, good, *amount)?
+        }
+        CardEffect::StartRoundGainAnimalPerEmptyRoom => {
+            handle_start_round_gain_animal_per_empty_room(ctx)?
+        }
+        CardEffect::RoundEndPayFoodOrBegging { amount } => {
+            handle_round_end_pay_food_or_begging(ctx, *amount, trigger_data)?
+        }
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { good, amount } => {
             handle_start_round_gain_if_goods_on_round_spaces(
                 ctx,

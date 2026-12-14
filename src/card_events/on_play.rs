@@ -341,6 +341,13 @@ pub(super) fn handle_on_play_gain_per_count(
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
         }
         crate::cards::CountKind::SownFields => crate::cards::sown_field_count(ctx.player) as u32,
+        // PR #823 branch count kinds: played major improvements in front
+        // of the owner, and the rounds still to play (current round
+        // included, per the shared `remaining_rounds` helper).
+        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
+        crate::cards::CountKind::RemainingRounds => {
+            u32::from(crate::cards::remaining_rounds(ctx.round))
+        }
     };
     let bonus = count
         .checked_mul(amount)

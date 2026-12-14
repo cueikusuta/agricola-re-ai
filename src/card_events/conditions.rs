@@ -103,6 +103,62 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
+        // PR #823 branch chapter conditions (ported onto main's trigger
+        // fields): play-time gains gate on the CardPlayed site and their
+        // round window; counter rounding is read inside the handlers.
+        CardEffect::OnPlayGainByRemainingRounds { .. }
+        | CardEffect::OnPlayGainPointsPerRemainingRound { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
+        | CardEffect::OnPlayPlowUpToFields { .. } => true,
+        CardEffect::OnPlayGainIfRoundAtMost { max_round, .. }
+        | CardEffect::OnPlayGainAnimalIfRoundAtMost { max_round, .. } => {
+            trigger.site == EventKind::CardPlayed && round <= *max_round
+        }
+        // Automatic-growth chapter: the room gate is part of the scan so a
+        // trigger with nowhere to grow is never reported.
+        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { space, min_round } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && round >= *min_round
+                && player.has_room_for_family_growth()
+        }
+        CardEffect::StartRoundFamilyGrowthIfRevealed { round_cards } => {
+            trigger.site == EventKind::RoundStart
+                && trigger
+                    .revealed_round_cards
+                    .last()
+                    .is_some_and(|card| round_cards.contains(card))
+                && player.has_room_for_family_growth()
+        }
+        CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    crate::cards::unused_farm_space_count(prev)
+                        .saturating_sub(crate::cards::unused_farm_space_count(player))
+                        >= 1
+                })
+        }
+        // The granted-sow and bake-site choices need dispatcher state main
+        // does not thread (their cards are not registered here), so the
+        // scan never reports them.
+        CardEffect::AfterWorkerSpaceGrantSow { .. }
+        | CardEffect::PersonOnAccumulationSpaceGain { .. }
+        | CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::AfterBakeBreadOptionalExchange { .. } => false,
+        #[cfg(test)]
+        CardEffect::FieldGainedProbe { .. } => false,
+        // C157/C159/D048/E168: the comparisons need other players, the
+        // accumulation ledger, the owner's hand, or the room split, so the
+        // scan gates only the site and each handler judges its condition.
+        CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+        | CardEffect::StartRoundGainAnimalPerEmptyRoom => trigger.site == EventKind::RoundStart,
+        CardEffect::RoundEndPayFoodOrBegging { .. } => {
+            trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
             trigger.site == EventKind::Harvest

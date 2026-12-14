@@ -10,6 +10,8 @@
 //! Each resolution site carries a comment citing the 2016 Lookout rulebook.
 //! Source: docs/bga-card-specification.md and existing repo citations.
 
+mod branch_hooks;
+use branch_hooks::*;
 mod resolve;
 use resolve::{resolve_effect, ResolutionRoute};
 mod conditions;
@@ -99,6 +101,33 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
+        // PR #823 branch chapter: on-play remaining-round gains, single-good
+        // fertilising, and the round-window gains are instantaneous at play
+        // time — Before phase, like the other on-play gains.
+        CardEffect::OnPlayGainByRemainingRounds { .. }
+        | CardEffect::OnPlayAddGoodToSingleGoodFields { .. }
+        | CardEffect::OnPlayGainPointsPerRemainingRound { .. }
+        | CardEffect::OnPlayPlowUpToFields { .. }
+        | CardEffect::OnPlayGainIfRoundAtMost { .. }
+        | CardEffect::OnPlayGainAnimalIfRoundAtMost { .. }
+        | CardEffect::PersonOnAccumulationSpaceGain { .. } => TriggerPhase::Before,
+        // The dedicated bake-site choices pause for the owner (Interrupt);
+        // the automatic bake-adjacent gains after worker placement, the
+        // automatic family growths, and the round-start/round-end chapter
+        // fire in the After scans of their sites.
+        CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
+        CardEffect::AfterWorkerSpaceFamilyGrowthIfRoom { .. }
+        | CardEffect::AfterWorkerSpaceGainIfUnusedUsed { .. }
+        | CardEffect::AfterWorkerSpaceGrantSow { .. }
+        | CardEffect::StartRoundFamilyGrowthIfRevealed { .. }
+        | CardEffect::StartRoundGainIfBuildingResourcesExceedAll { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedImprovements { .. }
+        | CardEffect::StartRoundGainAnimalPerEmptyRoom
+        | CardEffect::RoundEndPayFoodOrBegging { .. } => TriggerPhase::After,
+        #[cfg(test)]
+        CardEffect::FieldGainedProbe { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
@@ -817,6 +846,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 all_players.len(),
+                all_players,
                 ResolutionRoute::PhaseScan,
             )?;
 
@@ -1106,6 +1136,7 @@ pub fn execute_chosen_triggers(
             effect,
             trigger_data,
             all_players.len(),
+            all_players,
             ResolutionRoute::ChosenOrder,
         )?;
 
@@ -1260,6 +1291,19 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        // PR #823 branch prerequisites: no unused farmyard space left,
+        // a house at least as advanced as the printed rank, a minimum
+        // built-room count, and more unplayed rounds than unused farm
+        // spaces (the remaining-rounds helpers live in `cards`).
+        crate::cards::CardRequirement::FarmyardAllUsed => crate::cards::farmyard_all_used(p),
+        crate::cards::CardRequirement::HouseAtLeast(min) => {
+            crate::cards::house_rank(p.house) >= crate::cards::house_rank(*min)
+        }
+        crate::cards::CardRequirement::MinimumRooms(n) => p.rooms() >= usize::from(*n),
+        crate::cards::CardRequirement::UnplayedRoundsMoreThanUnusedFarmSpaces => {
+            usize::from(crate::cards::remaining_rounds(ctx.round))
+                > crate::cards::unused_farm_space_count(p)
+        }
     };
 
     if !ok {
@@ -1365,6 +1409,17 @@ fn handle_passive(
                 material_to: *material_to,
                 max_per_action: *max_per_action,
             }),
+        // PR #823 branch passives with a live player flag here: the
+        // fence-material substitution is carried by the cost-substitution
+        // list (A016 uses the main `SubstituteCost` variant), so the
+        // branch marker itself registers nothing further.
+        crate::cards::PassiveRule::FenceMaterialSubstitution => {}
+        crate::cards::PassiveRule::NoRenovation => {}
+        // Round-window play blocks with no live enforcement point on main
+        // (the sibling blockers of the merged cards are recorded in their
+        // spec files as unresolved); registering them is a no-op.
+        crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11
+        | crate::cards::PassiveRule::BlockedRounds12to14 => {}
     }
     Ok(EffectResult::Resolved)
 }
