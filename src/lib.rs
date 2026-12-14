@@ -27,6 +27,7 @@ pub mod evaluation;
 pub mod exit_student;
 pub mod farm_geometry;
 pub mod field_sow_special_ops;
+pub mod future_delivery_ops;
 pub mod game_clock;
 pub mod harvest;
 pub mod harvest_window_and_adjacency;
@@ -52,12 +53,14 @@ pub mod registry;
 pub mod round_boundary;
 pub mod rule_invariants;
 pub mod score;
+pub mod stock_threshold_ops;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
 pub mod validation;
 pub mod verification;
 pub mod web;
 pub mod worker_placement_ops;
+pub mod worker_relocation;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {

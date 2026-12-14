@@ -1122,6 +1122,9 @@ impl Game {
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+        self.public
+            .round_placement_history
+            .record_placement(player, space);
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -2836,6 +2839,8 @@ impl Game {
         if self.card_set.enabled() {
             self.dispatch_work_phase_end()?;
         }
+        // Returning Home phase: return any workers hosted on cards (e.g. D103).
+        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,

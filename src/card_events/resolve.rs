@@ -1081,5 +1081,27 @@ pub(super) fn resolve_effect(
             };
             handle_on_play_gain(ctx, player, good, amount)?
         }
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
+            let animal = match ctx.player.house {
+                House::Wood => Animal::Sheep,
+                House::Clay => Animal::Boar,
+                House::Stone => Animal::Cattle,
+            };
+            let plan = auto_animal_plan(ctx.player, animal, 1);
+            let kind = crate::pending::PendingKind::ChooseAnimalPlacement {
+                source_card: card_id.to_string(),
+                animal,
+                amount: 1,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "auto_plan": plan }),
+            );
+            return Ok(EffectResult::Pending(decision));
+        }
     })
 }
