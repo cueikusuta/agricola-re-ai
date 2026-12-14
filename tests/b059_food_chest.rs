@@ -184,6 +184,7 @@ fn b059_not_triggered_by_other_spaces() {
     game.start_round().unwrap();
     relocate_b059(&mut game, true);
     game.public.active_player = 0;
+    game.public.players[0].supply.wood = 0;
     game.public.players[0].supply.food = 0;
 
     game.apply(Action {
