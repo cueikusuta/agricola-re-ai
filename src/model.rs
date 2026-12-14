@@ -674,7 +674,8 @@ impl Player {
             occupation_cost_substitutions: Vec::new(),
             room_construction_cost_rules: Vec::new(),
             room_renovation_triggers: Vec::new(),
-            future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(),
+            future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
+            ),
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
