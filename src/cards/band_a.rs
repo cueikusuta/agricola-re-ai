@@ -1631,6 +1631,7 @@ mod verified_band_a_tests {
         assert_eq!(game.public.round, 2);
 
         // 3) Seat 0 builds a MajorImprovement (Fireplace2, cost 2 clay): +1 food from A055.
+        // Clay trace: 4 start - 1 (A055) + 1 (A016 OnPlayGain) - 2 (Fireplace2) = 2.
         game.apply(Action {
             space: Space::MajorImprovement,
             detail: Detail::Buy {
@@ -1639,7 +1640,7 @@ mod verified_band_a_tests {
             },
         })
         .unwrap();
-        assert_eq!(game.public.players[0].supply.clay, 1);
+        assert_eq!(game.public.players[0].supply.clay, 2);
         assert_eq!(game.public.players[0].supply.food, 3);
     }
 
@@ -1649,7 +1650,7 @@ mod verified_band_a_tests {
         use crate::model::Game;
         let mut game = a055_test_game();
         game.public.players[0].supply.wood = 1;
-        game.public.players[0].supply.clay = 3;
+        game.public.players[0].supply.clay = 4; // 1 for A055 + 3 for Fireplace3
         game.public.players[0].supply.food = 0;
         game.public.players[1].supply.clay = 2;
 
