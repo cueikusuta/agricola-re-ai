@@ -982,7 +982,9 @@ mod tests {
 
     fn new_player() -> Player {
         let game = Game::new(Config::default());
-        game.public.players[0].clone()
+        let mut player = game.public.players[0].clone();
+        player.supply = crate::model::Supply::default();
+        player
     }
 
     #[test]
