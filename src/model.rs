@@ -1823,7 +1823,11 @@ impl Game {
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
             card_definitions: self.card_set.definitions.clone(),
             discarded: self.cards.discarded_for(player_id).to_vec(),
-            discard_counts: self.cards.discard_counts(self.public.players.len()),
+            discard_counts: if self.cards.discarded_is_empty() {
+                Vec::new()
+            } else {
+                self.cards.discard_counts(self.public.players.len())
+            },
         })
     }
     pub fn state_hash(&self) -> String {
