@@ -315,6 +315,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::AfterBuildRoomGain { .. } => TriggerPhase::After,
     }
 }
 
@@ -1823,6 +1824,53 @@ fn handle_after_fireplace_upgrade_gain(
             .ok_or("resource overflow")?;
         p.supply.set(good, next);
     }
+    Ok(EffectResult::Resolved)
+}
+
+// Number of newly built rooms of `house` material during this action.
+// Compares the pre-action snapshot (`previous_player.rooms()`) against the
+// post-action player (`player.rooms()`), requiring `player.house == house` and
+// `prev.house == player.house` so a renovation never counts as room construction
+// and stone rooms never match wood/clay. Shared by `effect_condition_holds` and
+// `handle_after_build_room_gain` so the gate can never disagree with execution.
+fn rooms_built_of_house(
+    player: &crate::model::Player,
+    house: House,
+    trigger: &PhaseTriggerData,
+) -> u32 {
+    if trigger.site != EventKind::ClayConstruction || player.house != house {
+        return 0;
+    }
+    let Some(prev) = trigger.previous_player.as_ref() else {
+        return 0;
+    };
+    if prev.house != player.house {
+        return 0;
+    }
+    u32::try_from(player.rooms().saturating_sub(prev.rooms())).unwrap_or(u32::MAX)
+}
+
+fn handle_after_build_room_gain(
+    ctx: &mut DispatchContext<'_>,
+    house: House,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let built = rooms_built_of_house(ctx.player, house, trigger);
+    if built == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let total = built
+        .checked_mul(amount)
+        .ok_or("room-build resource gain overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(total)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 

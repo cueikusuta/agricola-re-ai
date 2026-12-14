@@ -644,6 +644,7 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterBuildRoomGain { .. } => EventKind::ClayConstruction,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1064,7 +1065,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard {
                             amount, ..
                         }
-                        | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        | crate::cards::CardEffect::PlowField { amount, .. }
+                        | crate::cards::CardEffect::AfterBuildRoomGain { amount, .. } => *amount,
                         crate::cards::CardEffect::CardEmptyTrigger { .. }
                         | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                         | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }

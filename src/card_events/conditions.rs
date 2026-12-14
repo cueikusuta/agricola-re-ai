@@ -590,6 +590,9 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        CardEffect::AfterBuildRoomGain { house, .. } => {
+            rooms_built_of_house(player, *house, trigger) > 0
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

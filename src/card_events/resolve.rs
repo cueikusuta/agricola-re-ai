@@ -1065,5 +1065,10 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterBuildRoomGain {
+            house,
+            good,
+            amount,
+        } => handle_after_build_room_gain(ctx, *house, good, *amount, trigger_data)?,
     })
 }

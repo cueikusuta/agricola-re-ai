@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
     ScoreBonusRule,
 };
-use crate::model::{Animal, CostSubstitutionScope, Good, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -482,6 +482,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D123 改築準備 (Renovation Preparer): occupation, no cost, 0 VP, no prerequisite.
+        // Whenever you build a wood room, gain 2 clay per room; whenever you build a clay room,
+        // gain 2 stone per room. (BGA Wiki https://agricola.cloudfree.jp/?p=2798)
+        card(
+            "D123",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterBuildRoomGain {
+                    house: House::Wood,
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AfterBuildRoomGain {
+                    house: House::Clay,
+                    good: Good::Stone,
+                    amount: 2,
+                },
+            ],
+        ),
     ]
 }
 
@@ -1622,5 +1642,105 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    #[test]
+    fn d123_definition_and_dispatcher_room_material_gains() {
+        use std::collections::BTreeMap;
+
+        let set = set();
+        let def = set
+            .definitions
+            .iter()
+            .find(|c| c.id == "D123")
+            .expect("D123 must be in verified_band_d_cards");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(
+            def.effects,
+            vec![
+                CardEffect::AfterBuildRoomGain {
+                    house: House::Wood,
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AfterBuildRoomGain {
+                    house: House::Clay,
+                    good: Good::Stone,
+                    amount: 2,
+                },
+            ]
+        );
+
+        let run_dispatch = |prev: &Player, after: Player| -> Player {
+            let mut players = vec![after];
+            let mut cards = vec![vec![]];
+            let mut market = vec![];
+            let mut delayed_well = vec![];
+            let used_spaces = vec![];
+            let mut event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            let mut card_uses = BTreeMap::new();
+            let mut card_uses_game = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending = None;
+            crate::card_events::dispatch_after_clay_construction(
+                &set,
+                0,
+                prev,
+                None,
+                &mut cards,
+                &mut players,
+                &mut market,
+                &mut delayed_well,
+                1,
+                &used_spaces,
+                &mut event_budget,
+                &mut card_uses,
+                &mut card_uses_game,
+                &card_use_limits,
+                &mut pending,
+                false,
+            )
+            .unwrap();
+            players.remove(0)
+        };
+
+        // 1 wood room built -> +2 clay, 0 stone.
+        let mut prev_wood = Player::new(0, 0);
+        prev_wood.played_cards.push("D123".into());
+        let mut after_wood = prev_wood.clone();
+        after_wood.farm[1].tile = Tile::Room;
+        let out_wood = run_dispatch(&prev_wood, after_wood);
+        assert_eq!(out_wood.supply.clay, 2);
+        assert_eq!(out_wood.supply.stone, 0);
+
+        // 2 clay rooms built -> 0 clay, +4 stone.
+        let mut prev_clay = Player::new(0, 0);
+        prev_clay.house = House::Clay;
+        prev_clay.played_cards.push("D123".into());
+        let mut after_clay = prev_clay.clone();
+        after_clay.farm[1].tile = Tile::Room;
+        after_clay.farm[2].tile = Tile::Room;
+        let out_clay = run_dispatch(&prev_clay, after_clay);
+        assert_eq!(out_clay.supply.clay, 0);
+        assert_eq!(out_clay.supply.stone, 4);
+
+        // 1 stone room built -> no gain.
+        let mut prev_stone = Player::new(0, 0);
+        prev_stone.house = House::Stone;
+        prev_stone.played_cards.push("D123".into());
+        let mut after_stone = prev_stone.clone();
+        after_stone.farm[1].tile = Tile::Room;
+        let out_stone = run_dispatch(&prev_stone, after_stone);
+        assert_eq!(out_stone.supply.clay, 0);
+        assert_eq!(out_stone.supply.stone, 0);
+
+        // Renovation Wood -> Clay with no new rooms -> no gain.
+        let mut after_reno = prev_wood.clone();
+        after_reno.house = House::Clay;
+        let out_reno = run_dispatch(&prev_wood, after_reno);
+        assert_eq!(out_reno.supply.clay, 0);
+        assert_eq!(out_reno.supply.stone, 0);
     }
 }

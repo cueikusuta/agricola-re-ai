@@ -1500,6 +1500,21 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// After building one or more rooms of `house` material, gain `amount` of
+    /// `good` per room built (e.g. D123 改築準備 / Renovation Preparer: +2 clay
+    /// per wood room built, +2 stone per clay room built).
+    ///
+    /// Triggered on `EventKind::ClayConstruction` by comparing the pre-action
+    /// room count (`previous_player.rooms()`) against the post-action room count
+    /// while checking `player.house == house` and `previous_player.house == player.house`
+    /// so renovations never fire it. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes, `LOG_VERSION=5` `state_hash`, and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterBuildRoomGain {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -1988,6 +2003,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterBuildRoomGain { .. } => "after_build_room_gain",
         }
     }
 }
@@ -2835,7 +2851,8 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
-                        | CardEffect::PlowField { amount, .. } => *amount,
+                        | CardEffect::PlowField { amount, .. }
+                        | CardEffect::AfterBuildRoomGain { amount, .. } => *amount,
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
