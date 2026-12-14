@@ -498,6 +498,12 @@ pub struct Player {
     /// when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub room_renovation_triggers: Vec<crate::room_renovation_events::RoomRenovationTriggerRule>,
+    /// Active action-timing rules granted by played cards (Issue #833:
+    /// before-worker-space, on-action-space-use, and positional triggers).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for
+    /// `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_timing_rules: Vec<crate::action_timing_ops::ActionTimingRule>,
     /// Round number (1..=14) in which each played card entered play (e.g. D099
     /// Earthenware Potter checking `round <= 4`). Excluded from
     /// `PlayerHashMaterialV5` and skipped when empty so `LOG_VERSION=5`
@@ -648,6 +654,7 @@ impl Player {
             occupation_cost_substitutions: Vec::new(),
             room_construction_cost_rules: Vec::new(),
             room_renovation_triggers: Vec::new(),
+            action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
         }
