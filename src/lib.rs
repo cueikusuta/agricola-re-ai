@@ -172,6 +172,7 @@ pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
 pub mod room_and_renovation_triggers;
 pub mod sow_lifecycle_hooks;
+pub mod space_resource_transfer_ops;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub use model::{Config, Game, Observation};
