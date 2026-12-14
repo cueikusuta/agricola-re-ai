@@ -734,6 +734,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
+                                | CardEffect::OnPlayGainByEmptyFields { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
@@ -1397,6 +1398,13 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::OnPlayGainBySpace {
+                                    good, other_amount, ..
+                                } => card_good_value(*good) * i64::from(*other_amount),
+                                CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
+                                CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                                    ..
+                                } => 2,
                             };
     }
     Some(value)
@@ -1429,64 +1437,23 @@ fn preferred_card(
         .map(|(id, priority)| (id.clone(), priority))
 }
 
-/// D026 / E024 passive scope: which major improvements may be built with a
-/// Minor Improvement (MeetingPlace) action via a played AllowMajorViaMinor
-/// card. Queried from played card definitions — no persistent Player state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MajorViaMinorScope {
-    /// E024 野心: any major improvement in the market.
-    Any,
-    /// D026 大工の敷地: Joinery and Well only.
-    JoineryAndWell,
-}
-
-fn allow_major_via_minor_scope(obs: &Observation) -> Option<MajorViaMinorScope> {
-    let p = &obs.public.players[obs.player_id];
-    let mut any_major = false;
-    let mut joinery_and_well_only = false;
-    for card_id in &p.played_cards {
-        let Some(card) = obs.card_definitions.iter().find(|c| c.id == *card_id) else {
-            continue;
-        };
-        for e in &card.effects {
-            if let crate::cards::CardEffect::Passive {
-                rule:
-                    crate::cards::PassiveRule::AllowMajorViaMinor {
-                        joinery_and_well_only: only,
-                    },
-            } = e
-            {
-                if *only {
-                    joinery_and_well_only = true;
-                } else {
-                    any_major = true;
-                }
-            }
-        }
-    }
-    match (any_major, joinery_and_well_only) {
-        (true, _) => Some(MajorViaMinorScope::Any),
-        (false, true) => Some(MajorViaMinorScope::JoineryAndWell),
-        _ => None,
-    }
-}
-
-/// Deterministic major-improvement buy on MeetingPlace via the passive,
-/// reusing the same ranking as `improvement_choice`.
+/// Deterministic major-improvement buy on MeetingPlace via played
+/// `AllowMajorViaMinor` / `AllowMajorViaMinorScoped` passives, reusing the
+/// same ranking as `improvement_choice` and consulting resolved prices
+/// (overrides + scoped/global discounts).
 fn major_via_minor_buy(obs: &Observation, p: &Player) -> Option<Action> {
-    let scope = allow_major_via_minor_scope(obs)?;
     let market = &obs.public.improvement_market;
-    let improvement = match scope {
-        MajorViaMinorScope::Any => market
-            .iter()
-            .copied()
-            .filter(|&i| crate::engine::affordable(p, i))
-            .max_by_key(|&i| improvement_buy_value(i))?,
-        MajorViaMinorScope::JoineryAndWell => [Improvement::Joinery, Improvement::Well]
-            .into_iter()
-            .filter(|&i| market.contains(&i) && crate::engine::affordable(p, i))
-            .max_by_key(|&i| improvement_buy_value(i))?,
-    };
+    let improvement = market
+        .iter()
+        .copied()
+        .filter(|&i| {
+            crate::cards::major_via_minor_allowed_for_defs(
+                &obs.card_definitions,
+                &p.played_cards,
+                i,
+            ) && crate::engine::affordable_with_cards(&obs.card_definitions, p, i, true)
+        })
+        .max_by_key(|&i| improvement_buy_value(i))?;
     Some(Action {
         space: Space::MeetingPlace,
         detail: Detail::Buy {
