@@ -145,7 +145,7 @@ pub fn apply_a137_riverside_shepherd(
             let collected = registry.collect_all_on_space(sheep_market_space_id);
             for (g, amt) in collected.goods {
                 if amt > 0 {
-                    registry.place_good_from_common_supply(sheep_market_space_id, g, amt);
+                    registry.place_from_common_supply(sheep_market_space_id, g, amt);
                 }
             }
             for (a, amt) in collected.animals {
@@ -216,11 +216,11 @@ mod tests {
     #[test]
     fn a082_requires_at_least_four_building_resources() {
         let mut reg = ActionSpaceItemRegistry::default();
-        reg.place_good_from_common_supply(10, Good::Wood, 3);
+        reg.place_from_common_supply(10, Good::Wood, 3);
         let mut supply = Supply::default();
 
         assert!(apply_a082_work_certificate(&mut reg, 10, true, Good::Wood, &mut supply).is_err());
-        reg.place_good_from_common_supply(10, Good::Clay, 1);
+        reg.place_from_common_supply(10, Good::Clay, 1);
         assert_eq!(
             apply_a082_work_certificate(&mut reg, 10, true, Good::Clay, &mut supply).unwrap(),
             Good::Clay
@@ -233,9 +233,9 @@ mod tests {
     #[test]
     fn a137_takes_from_opposite_space_preserving_other_items() {
         let mut reg = ActionSpaceItemRegistry::default();
-        reg.place_good_from_common_supply(20, Good::Reed, 2);
+        reg.place_from_common_supply(20, Good::Reed, 2);
         reg.place_animal_from_common_supply(21, Animal::Sheep, 2);
-        reg.place_good_from_common_supply(21, Good::Food, 1);
+        reg.place_from_common_supply(21, Good::Food, 1);
         let mut supply = Supply::default();
 
         let out1 = apply_a137_riverside_shepherd(
