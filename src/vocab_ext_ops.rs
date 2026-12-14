@@ -77,7 +77,7 @@ pub fn rebuild_fences(
         .filter(|&(_, c)| c > 0)
         .collect();
     // Place largest herds first so greedy pasture assignment finds valid packings.
-    animal_counts.sort_by(|a, b| b.1.cmp(&a.1));
+    animal_counts.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
 
     // Clear old fences, pastures, and animal placements before building the new layout.
     next.fences.clear();
@@ -148,11 +148,7 @@ pub fn rebuild_fences(
         for (animal, mut remaining) in animal_counts {
             // 1. Assign to empty pastures with largest capacity first.
             let mut order: Vec<usize> = (0..next.pastures.len()).collect();
-            order.sort_by(|&a, &b| {
-                let cap_a = next.pasture_capacity(&next.pastures[a]);
-                let cap_b = next.pasture_capacity(&next.pastures[b]);
-                cap_b.cmp(&cap_a)
-            });
+            order.sort_by_key(|&idx| std::cmp::Reverse(next.pasture_capacity(&next.pastures[idx])));
             for idx in order {
                 if remaining == 0 {
                     break;
