@@ -1224,6 +1224,58 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
      - 対象スペースの境界（未確認選択肢）：(A) 盤面印刷の資材市場等のみ対象、(B) カード由来のアクションスペース（例: `E081` 錬金術師の研究室のように条件次第で石材＋別建築資材を与え得るスペース）も対象に含めるか。一次出典未確認のため fail-closed 維持。
    - **出典**：Compendium v4.1、BGA wiki (`?p=2603`)、公式付録 PDF (§5–§6)、BGA バグ報告 (`#122906`)。
 
+## 2026-12-14 Lane-C Batch C4-1 一次出典調査・仕様確定記録（B007 / B069 / C060 / C111 / C139）
+
+対象5枚（`B007`・`B069`・`C060`・`C111`・`C139`）について、2016年改訂版 Lookout 公式ルールブック PDF・公式付録 PDF・Unofficial Compendium v4.1・BGA アグリコラカード情報 wiki を一次出典優先順で照合し、仕様JSON・テスト契約を更新した（Rust `.rs` および `docs/card-catalog-ae-audit.csv` は本 PR で変更しない）。
+
+### 1. `bga_checked` へ昇格（1枚）
+
+- **B007 賃金（Wage）**（`partial` → `bga_checked`、`unresolved_fields: []`）
+  - **確定したルール意味論**：コストなし・前提なし・印刷0点。プレイ時に即座に食料2を得て、さらに「大きい進歩ボードの下段にあった大きい進歩」を所有している1枚につき食料1を得る。プレイ後は自分の前に置かず左隣のプレイヤーの手札へ渡す（`post_play.destination: "left_neighbor_hand"`）。
+  - **下段5種の確定根拠（一次出典）**：2016年改訂版 Lookout 公式ルールブック PDF（`https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf`）p.2「Components → 1 supply board for the major improvements」のボード図版により、大きい進歩ボード（2段×5列＝全10枚）の構成は以下のとおり確定した。
+    - **上段（5枚）**：かまど（レンガ2）、かまど（レンガ3）、調理場（レンガ4）、調理場（レンガ5）、井戸（Well）
+    - **下段（5枚）**：**レンガ窯（Clay Oven）、石窯（Stone Oven）、家具製作所（Joinery）、製陶所（Pottery）、カゴ製作所（Basketmaker's Workshop）**
+  - 傍証として `D030 職人地区` のボーナス閾値が「下段の大進歩 3/4/5 枚以上で 2/5/8 点」であり、基本ゲームで下段が5枚存在することとも整合する。
+  - **語彙適合**：`on_play`・`gain_resource`・`per`・`count`・`major_improvement_bottom_row`・`left_neighbor_hand` はいずれも `docs/bga-card-effect-vocabulary.md` の既存語彙で近似なく表現可能であるため `bga_checked` へ昇格した（`scripts/build_bga_card_specs.py` と `data/bga-card-specs/B007.json` を同期済み）。
+  - **後続の Rust 実装修正メモ（本 PR 範囲外）**：現行 Rust の `major_improvements_bottom_row`（`src/cards/mod.rs:3308`）は `Joinery | Pottery | Basketry` の3種しか数えておらず `ClayOven` / `StoneOven` が欠落している（`B007` および `D030` に影響）。また `src/cards/band_b.rs:185` の `B007` は `post_play: PlayedArea` になっており `LeftNeighborHand` と不一致。別 PR で Rust 実装・テストを修正する。
+
+### 2. ルール意味論確定・語彙／基盤未整備のため `needs_resolution` 維持（4枚・fail-closed）
+
+1. **B069 陶工市（Potters Market）**（`needs_resolution` 維持）
+   - **確定したルール意味論**：コスト木2・前提なし・印刷1点・`played_area` 残留。いつでも（回数制限なし）レンガ3と食料2を支払って、次の2つのラウンドスペース（ラウンド14上限、R13発動時はR14のみ1個）に野菜1ずつを置き、各ラウンド開始時にカードが置いた全野菜を得る（複数回発動時は同一ラウンドスペースへ重複積載）。出典：Compendium v4.1・BGA wiki（`?p=3188`）・公式ルールブック PDF p.9–10。
+   - **残存ブロッカー（V10）**：`anytime` フリーアクション受付窓・連続実行・取消境界・決定論的リプレイの V10 エンジン契約が未確定。
+   - **選択肢**：(A) V10 共通フリーアクション基盤（`allowed_windows`・取消境界・状態ハッシュ契約）導入後に `bga_checked` 昇格・実装（推奨・fail-closed 維持）／(B) 特定フェイズ限定へ近似する案は不可（ルール逸脱）。
+
+2. **C060 陶工の小窯（Small Potter's Oven）**（`needs_resolution` 維持）
+   - **確定・解消した事項**：
+     - 従来の `unresolved_fields` にあった「2レンガ＋1石／4レンガ」のコスト食い違い記載は誤りであり、Compendium v4.1・BGA wiki（`?p=3029`）・台帳の3出典すべてが **「レンガ2＋大きい進歩『レンガ窯』または『石窯』をボードへ返却」**、印刷5点で一致することを確認した。これを V08 構造化コスト `play.cost_expr`（`all_of(clay:2, one_of(return_improvement(clay_oven), return_improvement(stone_oven)))`）として記録した。
+     - `effects[1]` の誤った仮表現 `after_worker_space(bake_bread)` を、既存語彙 `before_bake_bread`（`snapshot: "before_event"`）へ修正した。プレイ時即時食料5、以後は「パンを焼く」アクションの直前に通常コストでレンガ窯または石窯を建設可能。
+     - Compendium v4.1 脚注25（Hanno on BGG）および BGA wiki（`?p=3029`）により、本カード自体は「窯（oven）」扱い（例：`C075 薪` の誘発対象）であり、アップグレードではなく、自身ではパン焼きできないことを確認した。
+   - **残存ブロッカー（V08・エッジケース・カードタグ）**：
+     - (1) V08 `return_improvement` 返却コストのエンジン実装契約が未確定。
+     - (2) `before_bake_bread` + `build_improvement` のエッジケース：(a) レンガ窯/石窯を返却済みで他にパン焼き進歩を持たない状態でも、「穀物活用」等で「パンを焼く」アクションを宣言して直前に本カードで窯を建設できるか（候補A: 建設後にパン焼き可能となるため宣言可／候補B: 宣言時点で既存のパン焼き進歩が必要）、(b) 本カードで建設したレンガ窯/石窯の「建設時即座にパンを焼く」アクションが誘発して元のパン焼きと二重になるか、さらにその即座のパン焼き直前にもう一方の窯を建設できるか。
+     - (3) カード種別タグ `"oven"`（`C075 薪` 等が参照）を表す語彙フィールドが未定義。
+
+3. **C111 小動物飼育員（Small Animal Breeder）**（`needs_resolution` 維持）
+   - **確定したルール意味論**：コストなし・前提なし・印刷0点。各ラウンドの開始前（井戸等のラウンド開始時予約食料が配られる前）に、現在ラウンド数以上の食料（例：R8で8以上）を持っていれば食料1を得る。出典：Compendium v4.1・BGA wiki（`?p=2978`）。`snapshot` を `"after_event"` → `"before_event"` に修正し、`C111-pre-well-boundary`（R8開始直前7飯＋井戸1飯→不発、既存の `tests/c111_well_food_timing.rs` と一致）をテスト契約へ追加した。
+   - **残存ブロッカー（V02 正式登録）**：Rust 実装・回帰テスト（`implementation_status: "tested"`）は完了済みだが、`docs/bga-card-effect-vocabulary.md` において `resource_at_least_expr` と `current_round` が未だ V02 追加案（2026-12-04 追補）に留まり正規の述語表へ未登録のため、語彙規則に従い `raw_text` と `needs_resolution` を維持する。正規述語表への登録完了後に `bga_checked` へ昇格可能。
+
+4. **C139 籠造りの妻（Basketmaker's Wife）**（`needs_resolution` 維持）
+   - **確定したルール意味論**：3〜4人用職業（`[3+]`）・コストなし・前提なし・印刷0点。プレイ時に即座に葦1と食料1を得る。さらに、いつでも（回数制限なし・カゴ製作所のような収穫1回制限なし）葦1を食料2に変換できる。出典：Compendium v4.1・BGA wiki（`?p=2950`）・公式ルールブック PDF p.9–10。
+   - **残存ブロッカー（V10）**：`B069` と同じく、V10 `anytime` フリーアクション受付窓・連続実行・取消境界・決定論的リプレイのエンジン契約が未確定。
+
+### 3. 出典一覧
+
+- Lookout Games 公式ルールブック（2016年改訂版・英語）: `https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf`（p.2 大きい進歩ボード図版、pp.9–10 いつでも変換・未来ラウンドスペース配置）
+- Lookout Games 公式付録（2016年改訂版・英語）: `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`（p.2 大きい進歩のコスト・レンガ窯／石窯の即時パン焼き）
+- Agricola Revised Edition Unofficial Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`（`B007` / `B069` / `C060` / `C111` / `C139`）
+- BGA アグリコラカード情報 wiki:
+  - `B007`: `https://agricola.cloudfree.jp/?p=3250`
+  - `B069`: `https://agricola.cloudfree.jp/?p=3188`
+  - `C060`: `https://agricola.cloudfree.jp/?p=3029`
+  - `C111`: `https://agricola.cloudfree.jp/?p=2978`
+  - `C139`: `https://agricola.cloudfree.jp/?p=2950`
+
 ## 2026-12-14 Lane-C Batch C2-3：`D008` / `D085` / `D087` / `D100` / `D101` の一次出典照合・仕様確定記録
 
 `needs_resolution` 5件（`D008` シダの胞子・`D085` 読書家・`D087` 建築士・`D100` 君主・`D101` 菓子職人）について、Lookout 2016年改訂版公式付録・Unofficial Compendium v4.1・BGA wiki・BGA ヘルプおよび BGA 開発者バグ回答を照合した。全5件で**ルール上の意味論は確定**し、既存語彙と Rust 実装・テストが揃っている `D100` のみ `bga_checked` へ昇格、残り4件（`D008`・`D085`・`D087`・`D101`）は語彙／エンジン基盤（V02/V03/V05/V10/V11）の未実装を理由に fail-closed で `needs_resolution` を維持した（Rust コードおよび `docs/card-catalog-ae-audit.csv` は変更なし）。
