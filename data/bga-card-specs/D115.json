@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2806",
         "language": "ja",
-        "checked_on": "2026-11-20",
-        "note": "BGA wiki card page; effect: during breeding phase, per baby animal gained, may sow 1 crop on exactly 1 field"
+        "checked_on": "2026-12-14",
+        "note": "BGA wiki card page; effect: during breeding phase of each harvest, per newborn animal gained, may sow crops in exactly 1 field"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 D115 entry: in the breeding phase of each harvest, for each newborn animal you get, you can sow crops in exactly 1 field; must accommodate each newborn to get it"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=56462",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #56462 (Confirmed by Tisaac, Fixed by Acerbic 2023-09-26): Fodder Planter must NOT trigger for unaccommodated/discarded newborns (per Official Rules p.9)"
       }
     ]
   },
@@ -37,66 +49,26 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "harvest_start",
-      "conditions": [
-        {
-          "predicate": "round_has_no_harvest",
-          "params": {},
-          "negate": true
-        }
-      ],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "choice",
-            "options": [
-              {
-                "repeat_per": "baby_animals_gained",
-                "steps": [
-                  {
-                    "operation": "grant_action",
-                    "target": "owner",
-                    "params": {
-                      "action": "sow",
-                      "must_pay_cost": false,
-                      "field_constraint": "exactly_one_empty_field"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_game",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "During harvest breeding phase, per baby animal gained, may sow 1 crop on exactly 1 empty field. Uses harvest_start trigger with breeding phase context. baby_animals_gained is not a standard count source - marked needs_resolution."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: baby_animals_gained count source not in vocabulary; breeding phase trigger timing (part of harvest_start); field_constraint 'exactly_one_empty_field' not standard"
+      "vocabulary/V01: harvest_breeding_phase trigger (each harvest's breeding phase, once_per_harvest) is a V01 proposal not yet finalized in core vocabulary/engine",
+      "vocabulary/V02: baby_animals_gained count source (counting only accommodated newborns actually obtained per Official Rules p.9 and BGA #56462) is a V02 proposal",
+      "vocabulary/grant_action: bounded sow action (up to 1 empty field per accommodated newborn, optional per newborn, consuming 1 seed from personal supply under normal sow rules) is not yet expressible in core vocabulary"
     ],
     "test_case_ids": [
       "D115-baby-animals-sow",
       "D115-no-baby-animals",
-      "D115-no-empty-fields"
+      "D115-no-empty-fields",
+      "D115-unaccommodated-newborn-excluded"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: harvest/breeding / sow). Uses TR-SITE. During harvest breeding phase, per baby animal gained, may sow 1 crop on exactly 1 empty field."
+    "notes": "Rule semantics confirmed via Official Rules 2016 p.9, Compendium v4.1, BGA wiki (?p=2806), and BGA bug #56462: in the breeding phase of each harvest (not once_per_game), for each accommodated newborn animal actually obtained, owner may optionally sow 1 empty field using normal sowing rules (consuming 1 grain or 1 vegetable from personal supply). Unaccommodated/discarded newborns do not count. Removed inaccurate placeholder effects (harvest_start / once_per_game / must_pay_cost:false) and kept effects:null fail-closed pending V01/V02 vocabulary. See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }

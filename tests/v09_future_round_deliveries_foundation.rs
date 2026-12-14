@@ -861,7 +861,11 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
     // 1st renovation: Wood -> Clay in r1.
     game.apply(Action {
         space: Space::HouseRedevelopment,
-        detail: Detail::None,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
     })
     .expect("1st renovation");
     assert_eq!(game.public.players[0].house, House::Clay);
@@ -886,7 +890,11 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
     game.public.active_player = 0;
     game.apply(Action {
         space: Space::HouseRedevelopment,
-        detail: Detail::None,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
     })
     .expect("2nd renovation");
     assert_eq!(game.public.players[0].house, House::Stone);
