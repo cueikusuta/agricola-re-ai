@@ -1124,11 +1124,12 @@ fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
     let set = crate::cards::CardSet { definitions };
 
     // `CardState::from_hands` requires exactly seven occupations and seven
-    // minor improvements per seat, so the two seats split the fillers evenly.
+    // minor improvements per seat; A030 occupies one of seat 0's minor slots,
+    // and the unused fillers simply stay undealt.
     let mut hand0 = vec!["A030".to_string()];
-    hand0.extend((1..=7).map(|i| format!("A030_FILLER_MINOR_{i}")));
+    hand0.extend((1..=6).map(|i| format!("A030_FILLER_MINOR_{i}")));
     hand0.extend((1..=7).map(|i| format!("A030_FILLER_OCC_{i}")));
-    let mut hand1: Vec<String> = (8..=14).map(|i| format!("A030_FILLER_MINOR_{i}")).collect();
+    let mut hand1: Vec<String> = (7..=13).map(|i| format!("A030_FILLER_MINOR_{i}")).collect();
     hand1.extend((8..=14).map(|i| format!("A030_FILLER_OCC_{i}")));
     let mut game = Game::with_cards_and_hands(
         Config {
