@@ -164,6 +164,7 @@ pub mod fence_mixed_payment_ops;
 pub mod field_and_unused_space_triggers;
 pub mod field_crop_batch2_ops;
 pub mod field_crop_batch3_ops;
+pub mod field_crop_batch4_ops;
 pub mod field_crop_ops;
 pub mod field_gain_and_occupation_cost_ops;
 pub mod future_round_policy_ops;
