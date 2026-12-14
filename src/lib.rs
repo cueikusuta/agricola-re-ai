@@ -152,6 +152,7 @@ pub mod draft_pool_gate_ops;
 pub mod exit_teacher_dataset;
 pub mod fence_and_stable_triggers;
 pub mod field_and_unused_space_triggers;
+pub mod field_crop_batch3_ops;
 pub mod field_gain_and_occupation_cost_ops;
 pub mod future_round_policy_ops;
 pub mod future_round_reservation_ops;
