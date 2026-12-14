@@ -60,10 +60,13 @@ pub mod round_boundary;
 pub mod rule_invariants;
 pub mod score;
 pub mod sow_hooks;
+pub mod stock_threshold_ops;
+pub mod synergy_eval;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
 pub mod validation;
 pub mod verification;
+pub mod vocab_ext_ops;
 pub mod web;
 pub mod worker_placement_ops;
 pub mod worker_relocation;
@@ -111,7 +114,7 @@ pub mod counting {
             ALLOCATIONS.with(|c| c.set(c.get() + 1));
             ALLOCATED_BYTES.with(|c| c.set(c.get() + new_size as u64));
             TOTAL_ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-            TOTAL_ALLOCATED_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
+            TOTAL_ALLOCATED_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
             unsafe { System.realloc(ptr, layout, new_size) }
         }
     }
@@ -205,7 +208,6 @@ pub mod space_transfer_group_a_ops;
 pub mod space_transfer_group_bc1_ops;
 pub mod space_transfer_group_d_ops;
 pub mod special_field_unified_ops;
-pub mod stock_threshold_ops;
 pub mod stone_house_bonus_ops;
 pub mod v05_v10_turn_flow_guard;
 pub mod work_phase_end_triggers;
