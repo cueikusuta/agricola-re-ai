@@ -309,7 +309,7 @@ impl CountSource {
                     .map(|h| h.card_id.as_str())
                     .collect();
                 player
-                    .played
+                    .played_cards
                     .iter()
                     .filter(|cid| {
                         ctx.card_set
@@ -617,7 +617,7 @@ fn count_played_by_kind(
     exclude_id: Option<&str>,
 ) -> u32 {
     player
-        .played
+        .played_cards
         .iter()
         .filter(|cid| {
             exclude_id.is_none_or(|ex| cid.as_str() != ex)

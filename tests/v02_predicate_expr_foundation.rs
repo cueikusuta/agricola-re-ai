@@ -149,8 +149,8 @@ fn field_states_improvements_occupations_and_event_history_predicates() {
     let card_set = CardSet { definitions: defs };
 
     let mut game = Game::new(Config::default());
-    game.public.players[0].played = vec!["OCC1".into()];
-    game.public.players[1].played = vec!["OCC2".into()];
+    game.public.players[0].played_cards = vec!["OCC1".into()];
+    game.public.players[1].played_cards = vec!["OCC2".into()];
     game.public.players[0].improvements = vec![Improvement::ClayOven, Improvement::Well];
     game.public.players[0].farm[2].tile = Tile::Field {
         crop: None,
