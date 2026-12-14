@@ -1823,7 +1823,7 @@ impl Game {
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
             card_definitions: self.card_set.definitions.clone(),
             discarded: self.cards.discarded_for(player_id).to_vec(),
-            discard_counts: if self.cards.discarded_is_empty() {
+            discard_counts: if CardState::discarded_is_empty(&self.cards.discarded) {
                 Vec::new()
             } else {
                 self.cards.discard_counts(self.public.players.len())
