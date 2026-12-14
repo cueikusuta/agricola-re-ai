@@ -482,20 +482,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // ---- Freebuff on_play gain chapter (2026-11-25) ----
-        // D062 ビールタップ is already defined above with both its on-play gain
-        // and harvest feeding exchange.
-        // D117 木の専門家 (Wood Expert): no cost; on play gain 2 wood.
-        // Follow-up: a buying-time wood discount remains unwired.
-        card(
-            "D117",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::OnPlayGain {
-                good: Good::Wood,
-                amount: 2,
-            }],
-        ),
     ]
 }
 
