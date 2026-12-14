@@ -495,6 +495,21 @@ pub struct Player {
     /// `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub action_timing_rules: Vec<crate::action_timing_ops::ActionTimingRule>,
+    /// Round number (1..=14) in which each played card entered play (e.g. D099
+    /// Earthenware Potter checking `round <= 4`). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when empty so `LOG_VERSION=5`
+    /// `state_hash`, saves, and MCTS digests stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub played_card_rounds: BTreeMap<String, u8>,
+    /// Shared state for Issue #1015 sowing & field-related special operations
+    /// (A017/A020/A105/C020/D141/E018). Excluded from `PlayerHashMaterialV5`
+    /// and skipped when empty so `LOG_VERSION=5` `state_hash`, legacy saves,
+    /// and MCTS digests stay byte-identical when no rule is active.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
+    )]
+    pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
 }
 
 /// What a card places on a future round space.
@@ -629,6 +644,8 @@ impl Player {
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
             action_timing_rules: Vec::new(),
+            played_card_rounds: BTreeMap::new(),
+            field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
         }
     }
 
@@ -1593,6 +1610,11 @@ pub struct Game {
     /// Next decision ID for PendingDecision.
     #[serde(default)]
     pub next_decision_id: u64,
+    /// Optional harvest-phase decision offers queued for the next matching
+    /// `HarvestSubStage` (Issue #871). Skipped when empty so v5 saves stay
+    /// byte-identical and `PublicStateHashMaterialV5` is unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
 }
 
 /// Maximum effect resolutions inside one action's effect chain (loop guard).
@@ -1821,6 +1843,7 @@ impl Game {
             event_budget: default_event_budget(),
             card_use_limits: Default::default(),
             next_decision_id: 0,
+            queued_harvest_offers: Vec::new(),
         };
         // Per-card use limits are card data (`CardDefinition::use_limit`), so
         // the engine reads them from the set instead of a hard-coded table.
@@ -2069,6 +2092,7 @@ impl Game {
             event_budget: self.event_budget,
             card_use_limits: self.card_use_limits.clone(),
             next_decision_id: self.next_decision_id,
+            queued_harvest_offers: self.queued_harvest_offers.clone(),
         }
     }
     /// Create a search-only position from pre-sampled components.
@@ -2122,7 +2146,16 @@ impl Game {
             event_budget,
             card_use_limits,
             next_decision_id,
+            queued_harvest_offers: Vec::new(),
         }
+    }
+    /// Queues a harvest-phase decision offer for the next matching `HarvestSubStage`
+    /// (Issue #871).
+    pub fn enqueue_harvest_offer(
+        &mut self,
+        offer: crate::harvest_window_and_adjacency::QueuedHarvestOffer,
+    ) {
+        self.queued_harvest_offers.push(offer);
     }
     pub fn save_json(&self) -> Result<String, String> {
         // Stamp the Step 3 bookkeeping integrity into the log before writing,
@@ -2802,6 +2835,24 @@ impl Game {
         }
         let transition = match continuation {
             crate::pending::Continuation::None => Transition::Completed,
+            crate::pending::Continuation::RoundBoundary(cont) => {
+                match crate::round_boundary::resume_round_boundary(self, *cont) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::HarvestWindow(cont) => {
+                match self.resume_harvest_window(*cont) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
             crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
                 Ok(t) => t,
                 Err(err) => {
@@ -3735,7 +3786,9 @@ impl Game {
                         completion.placement.as_ref()
                     }
                     crate::pending::Continuation::None
-                    | crate::pending::Continuation::RoundSpace => None,
+                    | crate::pending::Continuation::RoundSpace
+                    | crate::pending::Continuation::RoundBoundary(_)
+                    | crate::pending::Continuation::HarvestWindow(_) => None,
                 };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
@@ -3906,6 +3959,26 @@ impl Game {
                         confirmed,
                     )
                 } else {
+                    if pending.context.get("type").and_then(|v| v.as_str())
+                        == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
+                    {
+                        let offer: crate::round_boundary::RoundBoundaryOffer = pending
+                            .context
+                            .get("offer")
+                            .cloned()
+                            .and_then(|v| serde_json::from_value(v).ok())
+                            .ok_or("missing offer in round_boundary_offer context")?;
+                        let resolution: crate::round_boundary::RoundBoundaryResolution =
+                            serde_json::from_value(payload.clone())
+                                .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
+                        let beneficiary = pending.player;
+                        let _ = crate::round_boundary::apply_offer_resolution(
+                            &mut self.public.players[beneficiary],
+                            &offer,
+                            &resolution,
+                        )?;
+                        return Ok(());
+                    }
                     // Extensible: other custom effects handle their own payload
                     Ok(())
                 }
@@ -3980,17 +4053,16 @@ impl Game {
                 if *must_spend_stone && !imp_option.costs_stone {
                     return Err("chosen improvement must cost at least 1 stone".into());
                 }
-                // Play the improvement
-                let player = &mut self.public.players[pending.player];
-                // Pay the cost
-                let mut paid = player.supply.clone();
-                for (good, amount) in &imp_option.cost {
-                    paid.pay(*good, *amount)?;
+                let improvement = self
+                    .public
+                    .improvement_market
+                    .get(imp_option.index)
+                    .copied()
+                    .ok_or_else(|| "improvement unavailable".to_string())?;
+                if improvement.id() != imp_option.improvement_id {
+                    return Err("improvement market changed".into());
                 }
-                player.supply = paid;
-                // Remove from market and add to player
-                let improvement = self.public.improvement_market.remove(imp_option.index);
-                player.improvements.push(improvement);
+                self.buy_major_improvement_from_pending(pending.player, improvement)?;
                 Ok(())
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
@@ -4082,6 +4154,29 @@ impl Game {
                         .map_err(|e| format!("card renovation failed: {e}"))?;
                 }
                 Ok(())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up,
+                    sites,
+                },
+            ) => {
+                let player_count = self.public.players.len();
+                let round = self.public.round;
+                let player = &mut self.public.players[pending.player];
+                crate::harvest_window_and_adjacency::apply_harvest_window_resolution(
+                    player,
+                    &payload.offer,
+                    &payload.follow_up_choices,
+                    *choice,
+                    chosen_follow_up.as_ref(),
+                    sites,
+                    round,
+                    player_count,
+                )
+                .map(|_| ())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
