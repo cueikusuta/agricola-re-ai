@@ -167,7 +167,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Confirmed via Compendium v4.1: single-tier wood 2/3/4 for 3/6/9 complete rounds left; at scoring each player tied for a pasture of highest capacity gets 3 pts. Kept needs_resolution due to global comparison vocabulary gap."
   }
 }
