@@ -32,6 +32,7 @@ pub mod post_play_destination;
 pub mod registry;
 pub mod round_boundary;
 pub mod score;
+pub mod strict_budget_guard;
 pub mod turn_flow_ops;
 pub mod validation;
 pub mod verification;
