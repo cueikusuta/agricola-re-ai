@@ -1253,7 +1253,7 @@ mod tests {
 
         let draft_event = DraftHistoryEvent::OwnPick {
             round: 1,
-            kind: CardKind::Occupation,
+            kind: crate::draft::CardKind::Occupation,
             id: obs.hand[0].clone(),
         };
         let key_with_draft =
@@ -1313,7 +1313,7 @@ mod tests {
 
         belief.record_draft_history(&[DraftHistoryEvent::PassedPacket {
             round: 1,
-            kind: CardKind::Occupation,
+            kind: crate::draft::CardKind::Occupation,
             ids: vec![passed_occ.clone()],
             to_seat: opponent,
         }]);
