@@ -7,8 +7,8 @@
 //! - Implements the provisional timeout rule ("continue with a deterministic
 //!   legal pick and record the timeout event") per Issue #676. Formal timeout
 //!   penalties (forfeit / forced pass) remain explicitly out of scope here.
-//! - Produces a `DraftHarnessBlock` carrying `draft_mode`, `draft_state_hash`,
-//!   shared `final_hands`, and `timeout_events` so paired-eval arms share one
+//! - Produces a `DraftHarnessBlock` carrying `draft`, `draft_state_hash`,
+//!   shared `final_hands`, and `timeout_log` so paired-eval arms share one
 //!   completed 10-7 draft per block.
 
 use serde::{Deserialize, Serialize};
