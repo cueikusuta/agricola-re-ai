@@ -156,6 +156,6 @@ pub mod on_play_immediate_ops;
 pub mod pass_left_farm_ops;
 pub mod puct_eval_scale_ops;
 pub mod return_home_and_round_end_ops;
-pub mod worker_movement_ops;
 pub mod work_phase_end_triggers;
+pub mod worker_movement_ops;
 pub use model::{Config, Game, Observation};
