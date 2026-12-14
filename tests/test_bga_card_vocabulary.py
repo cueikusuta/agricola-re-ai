@@ -83,6 +83,7 @@ GOOD_POSITIONS = GOODS | ANIMALS | {
     "planted_type",
     "points",
     "same_animal_as_space",
+    "same_good_as_taken",
     "same_resource_taken",
 }
 ANIMAL_POSITIONS = ANIMALS | {"any_one_type"}
