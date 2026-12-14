@@ -70,7 +70,7 @@ impl OnPlayMajorGrant {
         Self {
             source_card_id: "A139".to_string(),
             filter: MajorImprovementFilter::FireplaceOnly,
-            optional: true,
+            optional: false,
             allow_hearth_exchange: false,
         }
     }
@@ -94,7 +94,7 @@ impl OnPlayRenovationGrant {
             source_card_id: "D002".to_string(),
             cost: RenovateCost::Normal,
             target_house: None,
-            optional: true,
+            optional: false,
         }
     }
 }
@@ -116,7 +116,7 @@ impl OnPlaySowGrant {
         Self {
             source_card_id: "D003".to_string(),
             max_fields: Some(1),
-            optional: true,
+            optional: false,
         }
     }
 }
@@ -547,12 +547,10 @@ mod tests {
         let grant = OnPlayRealActionGrant::for_card("A139").expect("A139 grant");
         assert!(game.can_execute_on_play_real_action(0, &grant));
 
-        // Optional decline leaves state unchanged.
-        let declined = game
+        // Mandatory while executable: Decline is rejected and state is unchanged.
+        assert!(game
             .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Decline)
-            .expect("decline should succeed");
-        assert!(!declined.executed);
-        assert!(declined.triggers.is_empty());
+            .is_err());
         assert_eq!(game.public.players[0].supply.clay, 1);
         assert_eq!(game.public.players[0].supply.food, 2);
 
@@ -570,6 +568,13 @@ mod tests {
         assert!(outcome.executed);
         assert_eq!(game.public.players[0].supply.clay, 0);
         assert_eq!(game.public.players[0].supply.food, 1);
+
+        // No legal execution remains (no clay): Mandatory grant may be declined.
+        let declined = game
+            .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Decline)
+            .expect("decline succeeds when no legal execution remains");
+        assert!(!declined.executed);
+        assert!(declined.triggers.is_empty());
     }
 
     #[test]
