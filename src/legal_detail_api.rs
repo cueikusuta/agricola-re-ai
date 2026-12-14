@@ -47,7 +47,7 @@ pub enum DetailStage {
 pub struct StagedDetailPrompt {
     pub category: DetailCategory,
     pub stage: DetailStage,
-    pub required_fields: Vec<&'static str>,
+    pub required_fields: Vec<String>,
     pub allow_non_simple_details: bool,
 }
 
@@ -234,7 +234,7 @@ pub fn query_staged_prompt(category: DetailCategory) -> StagedDetailPrompt {
     StagedDetailPrompt {
         category,
         stage: DetailStage::QueryParameters,
-        required_fields,
+        required_fields: required_fields.into_iter().map(str::to_string).collect(),
         allow_non_simple_details: true,
     }
 }
