@@ -23,6 +23,7 @@ pub mod episode_data;
 pub mod eval_harness;
 pub mod evaluation;
 pub mod exit_student;
+pub mod farm_geometry;
 pub mod field_sow_special_ops;
 pub mod game_clock;
 pub mod harvest;
