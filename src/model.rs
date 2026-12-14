@@ -489,6 +489,12 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active action-timing rules granted by played cards (Issue #833:
+    /// before-worker-space, on-action-space-use, and positional triggers).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for
+    /// `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_timing_rules: Vec<crate::action_timing_ops::ActionTimingRule>,
 }
 
 /// What a card places on a future round space.
@@ -622,6 +628,7 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            action_timing_rules: Vec::new(),
         }
     }
 
