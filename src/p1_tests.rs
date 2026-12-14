@@ -1079,7 +1079,24 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
 /// that window.
 #[test]
 fn a030_engine_pauses_and_resumes_the_printed_bake_exchange() {
-    let mut definitions = crate::cards::verified_band_a_cards();
+    // Three or four player cards carry a `MinimumPlayers` guard that makes
+    // `projected_for_players` drop them at two players, which would invalidate
+    // the index-based hands below. This test only needs A030, so the pool is
+    // filtered the way band C's production helper filters its own deck.
+    let mut definitions: Vec<crate::cards::CardDefinition> =
+        crate::cards::verified_band_a_cards()
+            .into_iter()
+            .filter(|card| {
+                !card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Prerequisite {
+                            rule: crate::cards::CardRequirement::MinimumPlayers(min)
+                        } if *min > 2
+                    )
+                })
+            })
+            .collect();
     // The deck needs enough cards to deal 7+7 per player; filler minors carry
     // no effects so they cannot interfere with the bake chain.
     for i in 1..=14 {

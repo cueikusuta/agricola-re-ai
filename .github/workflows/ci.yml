@@ -194,7 +194,9 @@ jobs:
             echo "summary:"
             grep -E "Summary .*[0-9]+ test" "$log" | tail -3
             echo "failures:"
-            grep -E "^ *FAIL|panicked at|assertion" "$log" | head -60
+            grep -nE "^ *FAIL|panicked at|assertion|^   *[0-9]+: " "$log" | head -80
+            echo "context:"
+            grep -A 12 "panicked at" "$log" | head -60
           } > "$RUNNER_TEMP/nextest/summary.txt" 2>&1 || true
           python3 -c "import pathlib,sys; t=pathlib.Path(sys.argv[1]).read_text(errors='replace')[-12000:]; print('::error title=nextest failures::' + t.replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'))" "$RUNNER_TEMP/nextest/summary.txt"
       # When only data/bga-card-specs/** changed (no Rust code touched), run only
