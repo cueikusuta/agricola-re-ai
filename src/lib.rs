@@ -24,6 +24,7 @@ pub mod pending;
 pub mod policy;
 pub mod registry;
 pub mod score;
+pub mod trigger_phase;
 pub mod validation;
 pub mod verification;
 pub mod web;
