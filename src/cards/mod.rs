@@ -2382,6 +2382,15 @@ pub enum PassiveRule {
         material_to: Good,
         max_per_action: Option<u32>,
     },
+    /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): forbids
+    /// all further house renovations (`forbid_renovation`, e.g. A010 Wooden Shed,
+    /// B033 Mantlepiece). Does not forbid building new rooms. Appended at the
+    /// enum tail to preserve existing serde variants and saved-game bytes.
+    ForbidRenovation,
+    /// D-4 (`docs/vocab-design/housing-and-renovation-exceptions.md`): latches
+    /// this card's ID into `Player::card_housing_latches`, granting +1 person
+    /// housing capacity without changing `Player::rooms()` or room scoring.
+    CardHousingLatch,
     /// Generalized major-improvement remapping on Minor Improvement actions
     /// (`docs/vocab-design/improvement-action-remapping.md` §4.2 Option B).
     /// Legacy `AllowMajorViaMinor { joinery_and_well_only }` is translated into
@@ -4421,6 +4430,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::ConservatorWoodToStone => {
                     player.has_conservator = true;
+                }
+                PassiveRule::ForbidRenovation => {
+                    player.renovation_forbidden = true;
+                }
+                PassiveRule::CardHousingLatch => {
+                    player.grant_card_housing(id);
                 }
             },
             CardEffect::OnPlayPlowField {
