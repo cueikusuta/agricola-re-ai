@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C135 entry; effect semantics confirmed"
       }
     ]
   },
@@ -40,7 +46,14 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [],
+      "conditions": [
+        {
+          "predicate": "rounds_remaining",
+          "params": {
+            "min": 1
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "gain_resource",
@@ -52,12 +65,12 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "once",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play: if 1+ rounds remaining, gain 1 wood"
+      "notes": "1+ unstarted rounds remaining -> 1 wood"
     },
     {
       "trigger": "on_play",
@@ -80,12 +93,12 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "once",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "On play: if 3+ rounds remaining, gain additional 1 wood (total 2)"
+      "notes": "3+ unstarted rounds remaining -> +1 wood (total 2)"
     },
     {
       "trigger": "on_play",
@@ -108,12 +121,12 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "once",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 2,
       "decision_owner": "none",
-      "notes": "On play: if 6+ rounds remaining, gain additional 1 wood (total 3)"
+      "notes": "6+ unstarted rounds remaining -> +1 wood (total 3)"
     },
     {
       "trigger": "on_play",
@@ -136,33 +149,34 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "once",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 3,
       "decision_owner": "none",
-      "notes": "On play: if 9+ rounds remaining, gain additional 1 wood (total 4)"
+      "notes": "9+ unstarted rounds remaining -> +1 wood (total 4)"
     },
     {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "other",
           "params": {
-            "source": "no_negative_points",
-            "points_per_player": 1
+            "target_scope": "all_players",
+            "condition": "no_negative_points",
+            "points_per_player": 3
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 4,
       "decision_owner": "none",
-      "notes": "At scoring, all players with no negative points gain 1 bonus point"
+      "notes": "At end-of-game scoring, every player with no negative points gains 3 bonus points"
     }
   ],
   "post_play": {
@@ -171,19 +185,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: exact calculation of 'rounds remaining' at time of play",
-      "effects: whether wood gains are cumulative (1/2/3/4) or separate thresholds",
-      "effects: whether 'no negative points' includes begging cards or just category negatives"
+      "effects[4]: global end-scoring award (+3 pts to each player with zero negative points including begging cards, negative printed VP, category negatives, unused spaces) lacks per-player all-players zero-negative predicate (rule semantics confirmed in docs/rule-decisions.md)",
+      "effects[0..3]: rounds_remaining condition predicate needs formalization"
     ],
     "test_case_ids": [
       "C135-normal",
       "C135-early-play",
       "C135-late-play",
+      "C135-zero-rounds",
       "C135-scoring-no-negatives"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison + Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "On play: gain wood based on rounds remaining (1/2/3/4 for 1+/3+/6+/9+ rounds). At scoring: all players with no negative points gain 1 bonus point. Not available in 2-player games."
+    "notes": "Confirmed via BGA wiki (?p=2954) and Compendium v4.1: cumulative wood 1/2/3/4 for 1/3/6/9+ unstarted rounds remaining (0 wood in round 14); at scoring each player with no negative points (including begging markers and -VP cards) gets 3 pts. Kept needs_resolution due to global scoring predicate gap."
   }
 }

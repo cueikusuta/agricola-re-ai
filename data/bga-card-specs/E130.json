@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2623",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and 'Each time you use' timing rule"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix PDF (section 5 Goods/Resources definition; section 6 Wish for Children action spaces)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=188362",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #188362 developer/publisher ruling (alexwjb, 2026-07-31): Overachiever triggers when placing the worker, before Family Growth and before Basic Wish for Children's minor improvement"
       }
     ]
   },
@@ -39,12 +57,15 @@
   },
   "effects": [
     {
-      "trigger": "on_action_space_used",
+      "trigger": "before_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_name",
+          "predicate": "worker_space_used",
           "params": {
-            "name": "子供がほしい"
+            "spaces": [
+              "basic_wish_for_children",
+              "urgent_wish_for_children"
+            ]
           }
         }
       ],
@@ -60,12 +81,12 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_use",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When using '子供がほしい' (Want Child) space, may additionally play/build 1 improvement with cost reduced by 1 in chosen resource"
+      "notes": "Triggers before taking the Wish for Children space's own actions (BGA #188362 publisher ruling): may play/build 1 additional major or minor improvement with cost reduced by 1 resource of choice"
     }
   ],
   "post_play": {
@@ -74,16 +95,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: which resource cost is reduced by 1 (player chooses?)",
-      "effects: whether this applies to both minor and major improvements",
-      "effects: exact mechanics of 'cost reduced by 1 in chosen resource'"
+      "effects.0: 語彙・基盤不足 — 「子供がほしい」系スペース使用直前（before_worker_space）に追加の大小進歩アクションを任意資材1軽減（V04 discount_cost 拡張＋付与アクション結合）で実行する複合操作が語彙・エンジンに未定義",
+      "effects.0.steps.0.params: 軽減対象「resource of your choice / 選んだ資材」の厳密範囲（公式付録 §5 の resources＝建築資材＋農作物〔食料・家畜除外〕か、BGA日本語訳の建築資材のみか）の BGA 実機挙動が未確認"
     ],
     "test_case_ids": [
-      "E130-normal"
+      "E130-normal",
+      "E130-urgent-wish",
+      "E130-timing-before-grow"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "When using 'Want Child' space, may additionally play/build 1 improvement with cost reduced by 1 in chosen resource. Occupations stay in play area."
+    "notes": "主要解釈確定（Compendium v4.1 / BGA wiki ?p=2623 / BGA開発者裁定 #188362）: 「基本の子供がほしい（Basic Wish for Children）」「急ぎの子供がほしい（Urgent Wish for Children）」使用時、人物配置直後・家族増員およびスペース自身の小進歩アクションより前に発動し、追加で大小進歩1つを任意の資源1軽減で建設/プレイできる。日本語スペース名と after_event 誤記を正規ID・before_worker_space へ修正。残課題は V04 複合割引アクション語彙・エンジン不足および軽減対象資源範囲の BGA 実機確認。"
   }
 }

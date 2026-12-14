@@ -8,7 +8,7 @@
       "setup": {},
       "action": {
         "play": "B158",
-        "event": "end_of_work_phase",
+        "event": "after_work_phase",
         "spaces_used": ["forest", "small_forest"]
       },
       "expected": {
@@ -22,7 +22,7 @@
       "setup": {},
       "action": {
         "play": "B158",
-        "event": "end_of_work_phase",
+        "event": "after_work_phase",
         "spaces_used": ["forest"]
       },
       "expected": {

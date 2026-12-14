@@ -102,6 +102,28 @@ pub(super) fn handle_on_play_gain_if_room_count(
     Ok(EffectResult::Resolved)
 }
 
+// C161 芋掘り (Potato Digger): on play, grant the single highest matching
+// `(min_empty_fields, amount)` tier of `good` based on the owner's empty
+// (unplanted, stone-free) field tiles.
+pub(super) fn handle_on_play_gain_by_empty_fields(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    tiers: &[(u8, u32)],
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let amount = crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(p), tiers);
+    if amount > 0 {
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // Completed harvests before `round`: the number of `HARVEST_ROUNDS`
 // ([4, 7, 9, 11, 13, 14]) harvests whose round is strictly below `round`.
 fn completed_harvests(round: u8) -> u32 {
@@ -229,7 +251,7 @@ pub(super) fn handle_on_play_exchange(
                 // never manufacture a pasture with no farm cells (capacity 0),
                 // which would violate the pasture invariant (Round 1 review P2).
                 let plan = crate::card_events::auto_animal_plan(p, *a, total_receive);
-                crate::engine::place_animals(p, &plan, total_receive)
+                crate::engine::place_animals(p, &plan, total_receive, &ctx.card_set.definitions)
                     .map_err(|e| format!("on-play exchange animal placement failed: {e}"))?;
             }
             crate::cards::ExchangeResource::Points => {
@@ -362,12 +384,24 @@ pub(super) fn handle_on_play_gain_per_count(
 // plan is derived from the board: free capacity first, overflow discarded.
 pub(super) fn handle_on_play_gain_animal(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     animal: &Animal,
     amount: u32,
 ) -> Result<EffectResult, String> {
-    let plan = auto_animal_plan(ctx.player, *animal, amount);
-    crate::engine::place_animals(ctx.player, &plan, amount)
-        .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    // The granting card's own holding space first (A011, B148), then the
+    // derived plan for the remainder.
+    let mut remaining = amount;
+    while remaining > 0
+        && crate::card_animal_hold::place(ctx.player, card_id, *animal, &ctx.card_set.definitions)
+            .is_ok()
+    {
+        remaining -= 1;
+    }
+    if remaining > 0 {
+        let plan = auto_animal_plan(ctx.player, *animal, remaining);
+        crate::engine::place_animals(ctx.player, &plan, remaining, &ctx.card_set.definitions)
+            .map_err(|e| format!("on-play animal placement failed: {e}"))?;
+    }
     // A153/B154: an on-play animal acquisition is an acquisition too — the
     // spec trigger evaluates after every `place_animals` completion.
     crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
@@ -399,6 +433,23 @@ pub(super) fn handle_on_play_plow_field(
 // legal cell in farm order, stopping when no legal site remains (E001's
 // printed "up to 3" therefore degrades to the number of legal sites). No
 // legal site: the effect does nothing (the play itself still succeeds).
+// Card-triggered `operation: renovate` on play. Mandatory (`optional: false`)
+// renovations execute immediately here; optional (`optional: true`)
+// renovations defer to `ChainStep::AfterCardPlay` in the post-work chain so
+// the owner gets an interactive `PendingKind::Renovate` choice (and confirming
+// triggers `AfterClayConstruction` / `AfterRenovation*` hooks).
+pub(super) fn handle_on_play_renovate(
+    ctx: &mut DispatchContext<'_>,
+    cost: crate::cards::RenovateCost,
+    optional: bool,
+    target_house: Option<House>,
+) -> Result<EffectResult, String> {
+    if !optional {
+        crate::engine::renovate_with_cost(ctx.player, cost, target_house)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_build_stable(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -636,7 +687,7 @@ pub(super) fn handle_on_play_gain_or_exchange_animal(
     if p.supply.get(*pay_good) >= pay_amount {
         p.supply.pay(*pay_good, pay_amount)?;
         let plan = auto_animal_plan(p, *animal, 1);
-        crate::engine::place_animals(p, &plan, 1)
+        crate::engine::place_animals(p, &plan, 1, &ctx.card_set.definitions)
             .map_err(|e| format!("on-play animal placement failed: {e}"))?;
     } else {
         let next = p

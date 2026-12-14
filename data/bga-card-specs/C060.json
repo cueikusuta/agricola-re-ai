@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3029",
         "language": "ja",
-        "checked_on": "2026-11-13",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost (2 clay + return Clay Oven or Stone Oven), points (5) and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix PDF p.2 (Clay Oven / Stone Oven costs and immediate Bake Bread on build)"
       }
     ]
   },
@@ -53,36 +59,38 @@
     "printed_points": 5,
     "alternative_cost_notes": null,
     "cost_expr": {
-      "type": "one_of",
-      "options": [
-        {
-          "type": "all_of",
-          "items": [
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "clay",
-                "amount": 2
-              }
-            },
-            {
-              "type": "item",
-              "item": {
-                "kind": "good",
-                "good": "stone",
-                "amount": 1
-              }
-            }
-          ]
-        },
+      "type": "all_of",
+      "items": [
         {
           "type": "item",
           "item": {
             "kind": "good",
             "good": "clay",
-            "amount": 4
+            "amount": 2
           }
+        },
+        {
+          "type": "one_of",
+          "options": [
+            {
+              "type": "item",
+              "item": {
+                "kind": "return_improvement",
+                "options": [
+                  "clay_oven"
+                ]
+              }
+            },
+            {
+              "type": "item",
+              "item": {
+                "kind": "return_improvement",
+                "options": [
+                  "stone_oven"
+                ]
+              }
+            }
+          ]
         }
       ]
     }
@@ -107,18 +115,11 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, gain 5 food."
+      "notes": "On play, immediately gain 5 food."
     },
     {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "worker_space_used",
-          "params": {
-            "space": "bake_bread"
-          }
-        }
-      ],
+      "trigger": "before_bake_bread",
+      "conditions": [],
       "steps": [
         {
           "operation": "other",
@@ -135,10 +136,10 @@
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each time before you take a Bake Bread action you may build the Clay Oven or Stone Oven major improvement (build window flagged in unresolved)."
+      "notes": "Each time before you get a Bake Bread action, you may build the Clay Oven or Stone Oven major improvement from the supply board by paying its normal cost."
     }
   ],
   "post_play": {
@@ -147,7 +148,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V01/V02 remaining)"
+      "play.cost_expr (V08): confirmed cost is 2 clay + return Clay Oven or Stone Oven (Compendium v4.1 / BGA wiki ?p=3029 / ledger all agree; prior false '2 clay + 1 stone / 4 clay' discrepancy resolved), but V08 return_improvement execution contract is not yet finalized in engine.",
+      "effects.1 (before_bake_bread + build_improvement): edge-case semantics remain open — (a) whether a player without any baking improvement can initiate a Bake Bread action (e.g. on Grain Utilization) specifically to trigger C060 and build Clay/Stone Oven before baking, and (b) whether building Clay/Stone Oven via C060 grants that oven's own immediate Bake Bread action (and whether that nested Bake Bread can re-trigger C060).",
+      "card_tags: Compendium v4.1 footnote 25 (Hanno on BGG) and BGA wiki (?p=3029) note C060 counts as an 'oven' (e.g. for C075 Firewood), is not an upgrade, and cannot bake; no vocabulary field currently encodes card-type tags such as 'oven'."
     ],
     "test_case_ids": [
       "C060-normal",
@@ -156,8 +159,8 @@
       "C060-timing-pending"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "V08 (OR cost 2 clay+1 stone / 4 clay) resolved via play.cost_expr; remaining gaps: V01/V02."
+    "notes": "Confirmed by Compendium v4.1 and BGA wiki (?p=3029): 5 VP; cost is 2 clay plus returning Clay Oven or Stone Oven to the major improvements supply board (recorded in play.cost_expr). On play, immediately gain 5 food. Each time before you get a Bake Bread action, you may build Clay Oven or Stone Oven (paying its normal cost). Counts as an oven, is not an upgrade, and cannot bake. Held at needs_resolution for V08 return_improvement engine contract, before_bake_bread edge cases, and oven card tag."
   }
 }

@@ -695,15 +695,18 @@ pub(super) fn handle_start_round_collect_own_round_space(
             }
             crate::model::RoundSpacePayload::Animal { animal, amount } => {
                 let plan = auto_animal_plan(ctx.player, animal, amount);
-                crate::engine::place_animals(ctx.player, &plan, amount)?;
+                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
             crate::model::RoundSpacePayload::FieldTile => {
                 // Result is deliberately ignored: the printed cards are
                 // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch.
-                let _ = ctx.player.plow_field();
+                // the round-start dispatch. The action-less A019/B020
+                // field deliveries share the up-to helper with A020
+                // (PR #813) so placement follows the same legal-cell and
+                // adjacency rules as the other plow placements.
+                let _ = crate::engine::auto_plow_up_to_fields(ctx.player, 1, true);
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.

@@ -321,7 +321,7 @@ pub(super) fn handle_after_worker_gain_animal_if_home_empty(
         return Ok(EffectResult::Resolved);
     }
     let plan = auto_animal_plan(ctx.player, animal, amount);
-    crate::engine::place_animals(ctx.player, &plan, amount)
+    crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)
         .map_err(|e| format!("pet grower placement failed: {e}"))?;
     // A153/B154: an animal acquisition is an acquisition on every route.
     crate::card_events::award_animal_acquisition_bonuses(ctx.card_set, ctx.player)?;
@@ -1063,6 +1063,7 @@ pub(super) fn handle_after_worker_space_plow_fields(
         amount,
         trigger_space: space,
         once_per_game: true,
+        cost: None,
     };
     let decision = PendingDecision::new(
         0,
@@ -1072,6 +1073,144 @@ pub(super) fn handle_after_worker_space_plow_fields(
         serde_json::json!({ "card": "A018", "space": space, "amount": amount }),
     );
     Ok(EffectResult::Pending(decision))
+}
+
+/// All farm indices where `player` may legally plow a field (delegates to `crate::sow_hooks`).
+pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
+    crate::sow_hooks::valid_plow_sites_for_player(player)
+}
+
+/// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
+/// Supports `OnPlay` (deterministic auto-plow at play time), `AfterWorkerSpaces`,
+/// and `AfterAccumulatedAnimalsAccommodated` (interactive `PendingKind::PlowFields`
+/// decision with optional cost and `once_per_game` tracking). `BeforeUnconditionalSow`
+/// is dispatched pre-work via `dispatch_before_work_step`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_plow_field(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    plow_trigger: &crate::cards::PlowFieldTrigger,
+    amount: u32,
+    optional: bool,
+    once_per_game: bool,
+    cost: Option<(Good, u32)>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    if once_per_game && ctx.card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some((good, cost_amt)) = cost {
+        if ctx.player.supply.get(good) < cost_amt {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    match plow_trigger {
+        crate::cards::PlowFieldTrigger::OnPlay => {
+            if trigger.site != EventKind::CardPlayed {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if let Some((good, cost_amt)) = cost {
+                if optional && ctx.player.supply.get(good) < cost_amt {
+                    return Ok(EffectResult::Resolved);
+                }
+                ctx.player.supply.pay(good, cost_amt)?;
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let _placed = crate::engine::auto_plow_fields(ctx.player, amount, true, false)?;
+            Ok(EffectResult::Resolved)
+        }
+        crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
+            if trigger.site != EventKind::WorkerPlaced {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if !spaces.contains(&space) {
+                return Ok(EffectResult::Resolved);
+            }
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let kind = crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_string(),
+                valid_sites,
+                amount,
+                trigger_space: space,
+                once_per_game,
+                cost,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
+            );
+            Ok(EffectResult::Pending(decision))
+        }
+        crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+            if trigger.site != EventKind::WorkerPlaced
+                || !trigger.all_accumulated_animals_accommodated
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(space) = trigger.space else {
+                return Ok(EffectResult::Resolved);
+            };
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let kind = crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_string(),
+                valid_sites,
+                amount,
+                trigger_space: space,
+                once_per_game,
+                cost,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
+            );
+            Ok(EffectResult::Pending(decision))
+        }
+        crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
+    }
 }
 
 // A021 家族向け住宅 (Family Friendly Home): after using Build Rooms while rooms > people,
@@ -1124,32 +1263,33 @@ pub(super) fn handle_after_worker_space_improvement_action(
         return Ok(EffectResult::Resolved);
     }
 
-    // Available improvements as typed options (stable ID + legal cost), not a
-    // `Debug` string. Candidates are narrowed to improvements the player can
-    // actually pay for right now (engine affordability, discounts included)
-    // and — when the spec requires spending stone — to those whose real cost
-    // contains at least 1 stone. The stone requirement is re-checked at
-    // resolution time against the chosen option's actual cost. With no legal
-    // candidate there is no meaningful decision, so the effect simply
-    // resolves (this also keeps the headless default well-defined: every
-    // offered candidate is payable).
+    // Available improvements as typed options (stable ID + effective payable
+    // cost), not a `Debug` string. Candidates are narrowed to improvements the
+    // player can actually pay for right now (engine affordability, discounts and
+    // substitutions included) and — when the spec requires spending stone — to
+    // those whose effective cost still spends at least 1 stone. With no legal
+    // candidate there is no meaningful decision, so the effect simply resolves
+    // (this also keeps the headless default well-defined: every offered
+    // candidate is payable).
     let player = &*ctx.player;
     let must = must_spend_stone;
     let available: Vec<crate::pending::ImprovementOption> = ctx
         .improvement_market
         .iter()
         .enumerate()
-        .filter(|(_, imp)| crate::engine::affordable(player, **imp))
-        .filter(|(_, imp)| !must || imp.cost().iter().any(|(g, _)| *g == Good::Stone))
-        .map(|(i, imp)| {
-            let cost: BTreeMap<Good, u32> = imp.cost().iter().cloned().collect();
-            let costs_stone = cost.contains_key(&Good::Stone);
-            crate::pending::ImprovementOption {
+        .filter_map(|(i, imp)| {
+            let mut cost = crate::engine::payable_major_cost(player, *imp)?;
+            cost.retain(|_, amt| *amt > 0);
+            let stone_cost = cost.get(&Good::Stone).copied().unwrap_or(0);
+            if must && stone_cost == 0 {
+                return None;
+            }
+            Some(crate::pending::ImprovementOption {
                 index: i,
                 improvement_id: imp.id().to_string(),
                 cost,
-                costs_stone,
-            }
+                costs_stone: stone_cost > 0,
+            })
         })
         .collect();
     if available.is_empty() {
