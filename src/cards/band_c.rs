@@ -1197,6 +1197,8 @@ mod verified_band_c_tests {
         // Deal up to 7 band-C cards of each kind per seat (keeping `focus` in
         // seat 0; any excess beyond 14 stays undealt in the CardSet), then top
         // every seat up to seven of each kind from the generated dummy pool.
+        // Limit band-C minors to 14 total (7 per seat) per the two-seat deal design.
+        let band_minors: Vec<String> = band_minors.into_iter().take(14).collect();
         let mut minors0: Vec<String> = vec![focus.to_string()];
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
