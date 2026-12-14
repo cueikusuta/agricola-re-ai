@@ -253,8 +253,8 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     let observer_discard_needed = discard_count(obs.player_id);
     if observer_discard_needed > 0 && obs.own_discarded.is_empty() {
         let mut remaining_pool = Vec::with_capacity(pool_occ.len() + pool_minor.len());
-        remaining_pool.extend(pool_occ.drain(..));
-        remaining_pool.extend(pool_minor.drain(..));
+        remaining_pool.append(&mut pool_occ);
+        remaining_pool.append(&mut pool_minor);
         if remaining_pool.len() < observer_discard_needed {
             return None;
         }
