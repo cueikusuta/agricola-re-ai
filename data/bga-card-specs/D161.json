@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 語彙・基盤不足 — いずれかのプレイヤーの「改築＋同時進歩建設（なし/小進歩/大進歩）」種別に応じた野菜購入価格変動（3/2/1食料）トリガーが語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D161-renovate-then-build",
@@ -53,6 +59,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Complex trigger: renovate + build combination. Vegetable purchase cost varies by build type. Multi-player trigger and timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "解釈確定（Compendium v4.1）: いずれかのプレイヤーが改築を行った際、同時に進歩を出さなければ食料3、小進歩なら食料2、大進歩なら食料1で野菜1を購入できる。残課題は語彙・基盤不足のみ。"
   }
 }

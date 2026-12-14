@@ -380,12 +380,14 @@ impl Scenario {
         self
     }
 
-    // NOTE: the pre-rollback harness also exposed `apply_with_decisions`
-    // (Game::apply_with_decisions). The PR #548 rollback removed that engine
-    // entry point from main, so scenario tests reach pauses through the
-    // current public surface instead: `card_events::dispatch_after_worker`
-    // against the scenario's own game state, then `resolve_pending` after
-    // stamping `state_hash_before` (the ch03 / C142 idiom).
+    /// Apply a worker action exposing any `PendingDecision` pause.
+    pub fn apply_with_decisions(
+        &mut self,
+        space: Space,
+        detail: Detail,
+    ) -> Result<Transition, String> {
+        self.game.apply_with_decisions(Action { space, detail })
+    }
 
     /// Resolve a paused `PendingDecision` and resume execution.
     pub fn resolve_pending(&mut self, resolution: PendingResolution) -> Result<Transition, String> {

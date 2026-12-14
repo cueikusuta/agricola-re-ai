@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "card_id": "E107",
+  "cases": [
+    {
+      "id": "E107-two-fields-one-food",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "field_count": 2
+      },
+      "action": {
+        "trigger": "harvest_field_phase"
+      },
+      "expected": {
+        "gains": {
+          "food": 1
+        }
+      },
+      "notes": "With 2 fields, gain 1 food in the field phase."
+    },
+    {
+      "id": "E107-four-fields-two-food",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "field_count": 4
+      },
+      "action": {
+        "trigger": "harvest_field_phase"
+      },
+      "expected": {
+        "gains": {
+          "food": 2
+        }
+      },
+      "notes": "With 4 fields, gain 2 food in the field phase."
+    },
+    {
+      "id": "E107-seven-fields-four-food",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "field_count": 7
+      },
+      "action": {
+        "trigger": "harvest_field_phase"
+      },
+      "expected": {
+        "gains": {
+          "food": 4
+        }
+      },
+      "notes": "With 7 or more fields, gain 4 food in the field phase (the table's top tier)."
+    },
+    {
+      "id": "E107-one-field-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "field_count": 1
+      },
+      "action": {
+        "trigger": "harvest_field_phase"
+      },
+      "expected": {
+        "gains": {}
+      },
+      "notes": "With fewer than 2 fields, no food is gained."
+    }
+  ]
+}

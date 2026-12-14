@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,13 +50,13 @@
   },
   "effects": null,
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "which improvements count",
-      "whether it applies to all conversion effects"
+      "effects: 語彙・基盤不足 — 調理進歩（ボウルアイコンを持つ大小進歩）による羊・猪の食料変換イベントトリガー（on_cooking_conversion）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D056-cost-prereq"
@@ -58,6 +64,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Each time you convert a sheep or boar to food via an improvement (e.g., Fireplace, Cooking Hearth), gain 1 additional food."
+    "notes": "解釈確定（Compendium v4.1）: 調理能力（ボウルアイコン）を持つ大進歩・小進歩で羊または猪を食料に変換するたび、追加で食料1を得る。残課題は調理変換トリガーの基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }
