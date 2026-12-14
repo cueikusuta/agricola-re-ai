@@ -1122,6 +1122,9 @@ impl Game {
             .or_insert(player);
         *self.public.space_occupants.entry(space).or_default() += 1;
         self.public.workers_placed[player] += 1;
+        self.public
+            .round_placement_history
+            .record_placement(player, space);
     }
 
     /// Whether `player` may place on an already-used `space` via A025 Bassinet
@@ -2836,6 +2839,8 @@ impl Game {
         if self.card_set.enabled() {
             self.dispatch_work_phase_end()?;
         }
+        // Returning Home phase: return any workers hosted on cards (e.g. D103).
+        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
         if HARVEST_ROUNDS.contains(&self.public.round) {
             self.harvest(
                 feeding.ok_or("missing feeding decisions")?,
@@ -4266,6 +4271,100 @@ fn buy_improvement(
 
 #[cfg(test)]
 mod advanced_fencing_and_baking_tests;
+
+impl Game {
+    /// Resolve species-specific round-end extra breeding rules (A165 pattern).
+    pub fn resolve_round_end_extra_breeds(
+        &mut self,
+        player_id: usize,
+        is_harvest_round: bool,
+    ) -> Result<Vec<crate::card_special_ops::ExtraBreedOutcome>> {
+        let round = self.public.round;
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::card_special_ops::resolve_round_end_extra_breeds(
+            player,
+            round,
+            is_harvest_round,
+            &BTreeMap::new(),
+        )
+    }
+
+    /// Resolve tiered decline-improvement grants (B103 pattern).
+    pub fn apply_decline_improvement_grants(
+        &mut self,
+        player_id: usize,
+        choice: &crate::card_special_ops::DeclineImprovementChoice,
+    ) -> Result<crate::card_special_ops::DeclineImprovementOutcome> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::card_special_ops::apply_decline_improvement_grants(player, choice)
+    }
+
+    /// Pay an occupation food fee using accumulated space food + supply (B155 pattern).
+    pub fn pay_occupation_cost_with_accumulated_space(
+        &mut self,
+        player_id: usize,
+        fee: u32,
+        preferred_from_space: Option<u32>,
+    ) -> Result<crate::card_special_ops::OccupationSpacePaymentPlan> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::card_special_ops::pay_occupation_cost_with_space(
+            player,
+            &mut self.public.accumulations,
+            fee,
+            preferred_from_space,
+        )
+    }
+
+    /// Pay an improvement cost using fixed-ratio substitutions (D117 pattern).
+    pub fn pay_improvement_cost_with_fixed_ratio(
+        &mut self,
+        player_id: usize,
+        target: crate::card_special_ops::ImprovementCostTarget,
+        base_costs: &BTreeMap<Good, u32>,
+        requested_substitutions: Option<&[(String, u32)]>,
+    ) -> Result<crate::card_special_ops::FixedRatioSubstitutionPlan> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::card_special_ops::pay_fixed_ratio_improvement_cost(
+            player,
+            target,
+            base_costs,
+            requested_substitutions,
+        )
+    }
+
+    /// Apply post-space distinct building-resource exchanges (E082 pattern).
+    pub fn apply_post_space_building_exchanges(
+        &mut self,
+        player_id: usize,
+        space: Space,
+        choices: &[crate::card_special_ops::BuildingResourceExchangeChoice],
+    ) -> Result<Vec<crate::card_special_ops::BuildingResourceExchangeChoice>> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::card_special_ops::apply_post_space_building_resource_exchanges(
+            player, space, choices,
+        )
+    }
+}
 
 #[cfg(test)]
 mod stable_building_rule_tests;
