@@ -4381,7 +4381,7 @@ pub fn end_game_bonus_for_definitions(
 /// the comparison entirely (their vegetable count cannot deny a holder the
 /// bonus, and they never receive it).
 pub fn compute_cross_player_end_game_bonuses(
-    players: &[Player],
+    players: &[&Player],
     definitions: &[CardDefinition],
 ) -> Vec<i32> {
     let mut bonuses = vec![0; players.len()];

@@ -1139,7 +1139,14 @@ mod verified_band_e_tests {
             remaining: 1,
         };
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // p1 should have +3 cross_player_card_bonus
         assert_eq!(
             standings.scores[0]
@@ -1193,7 +1200,15 @@ mod verified_band_e_tests {
         };
         p3.supply.vegetable = 1;
 
-        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+                crate::score::ScoringInput::new(&p3, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // p1 and p2 should both have +3 cross_player_card_bonus
         assert_eq!(
             standings.scores[0]
@@ -1227,7 +1242,14 @@ mod verified_band_e_tests {
         p2.played_cards.push("E135".into());
         // No vegetables for either player
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // Both should have +3 cross_player_card_bonus (tied at 0)
         assert_eq!(
             standings.scores[0]
@@ -1288,7 +1310,15 @@ mod verified_band_e_tests {
         }
         p3.supply.vegetable = 5;
 
-        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        let standings = crate::score::standings_with_cards(
+            &[
+                crate::score::ScoringInput::new(&p1, 0),
+                crate::score::ScoringInput::new(&p2, 0),
+                crate::score::ScoringInput::new(&p3, 0),
+            ],
+            &set,
+        )
+        .unwrap();
         // Only p1 (among E135 holders) has most vegetables -> p1 gets 3, p2 gets 0, p3 gets 0
         assert_eq!(
             standings.scores[0]
