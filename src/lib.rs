@@ -42,6 +42,7 @@ pub mod non_harvest_round_end;
 pub mod other_player_reactions;
 pub mod payment_plan;
 pub mod pending;
+pub mod persistent_effects;
 pub mod player_targeting;
 pub mod policy;
 pub mod post_play_destination;
