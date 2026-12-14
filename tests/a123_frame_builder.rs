@@ -5,7 +5,7 @@ use agricola_re_ai::cards::{
     verified_band_a_cards, verified_basic_card_set, CardDefinition, CardKind, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Good, House, RoundCard, Space, Tile};
+use agricola_re_ai::model::{Config, Game, House, RoundCard, Space, Tile};
 
 fn find_a123() -> CardDefinition {
     verified_band_a_cards()
