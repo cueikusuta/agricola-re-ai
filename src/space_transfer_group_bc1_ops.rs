@@ -144,8 +144,10 @@ mod tests {
     #[test]
     fn b028_returns_two_wood_to_forest_for_free_occupation() {
         let mut reg = ActionSpaceItemRegistry::default();
-        let mut supply = Supply::default();
-        supply.wood = 3;
+        let mut supply = Supply {
+            wood: 3,
+            ..Supply::default()
+        };
 
         let out = apply_b028_forestry_studies(&mut reg, 1, true, &mut supply).unwrap();
         assert_eq!(
@@ -190,8 +192,10 @@ mod tests {
     #[test]
     fn c036_returns_one_clay_for_one_bonus_point() {
         let mut reg = ActionSpaceItemRegistry::default();
-        let mut supply = Supply::default();
-        supply.clay = 2;
+        let mut supply = Supply {
+            clay: 2,
+            ..Supply::default()
+        };
         let mut bonus_points = 0;
 
         let gained =
