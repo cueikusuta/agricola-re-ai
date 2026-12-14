@@ -133,6 +133,7 @@ pub mod counting {
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
 pub mod bonus_point_decision_ops;
+pub mod card_play_order_ops;
 pub mod field_and_unused_space_triggers;
 pub mod mass_eval_harness;
 pub use model::{Config, Game, Observation};
