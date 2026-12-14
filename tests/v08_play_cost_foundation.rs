@@ -299,6 +299,7 @@ fn v08_animal_cost_pays_from_pasture_without_deleting_empty_pasture() {
     for edge in agricola_re_ai::model::cell_edges(2) {
         g.public.players[0].fences.insert(edge);
     }
+    g.public.players[0].farm[2].tile = agricola_re_ai::model::Tile::Pasture { id: 0 };
     g.public.players[0].pastures.push(Pasture {
         id: 0,
         cells: vec![2],
