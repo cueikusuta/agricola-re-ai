@@ -42,6 +42,9 @@ pub enum WorkPhaseEndPredicate {
     MeetingPlaceUnusedThisRound,
     /// Player occupies the specified action space.
     SpaceOccupied(Space),
+    /// プレイヤーの占有・農場・集会所利用に依存せず常に成立。ラウンド窓のみで発効を
+    /// 制限するカード等で使用（例：E087 はラウンド 7 と 9 のみ、占有スペース不問）。
+    Always,
 }
 
 /// Evaluates a work-phase-end predicate against a player snapshot.
@@ -61,26 +64,27 @@ pub fn evaluate_predicate(
             !snapshot.meeting_place_used_this_round
         }
         WorkPhaseEndPredicate::SpaceOccupied(space) => snapshot.occupies(space),
+        WorkPhaseEndPredicate::Always => true,
     }
 }
 
-/// Inclusive round window during which a work-phase-end trigger or free action is eligible.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// 発効対象のラウンド番号の集合。不連続な指定（E026/E087 のラウンド7と9など）も可。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoundWindow {
-    pub min_round: u8,
-    pub max_round: u8,
+    /// 発効対象のラウンド番号（昇順・重複なしに正規化される）。
+    pub rounds: Vec<u8>,
 }
 
 impl RoundWindow {
-    pub const fn new(min_round: u8, max_round: u8) -> Self {
-        Self {
-            min_round,
-            max_round,
-        }
+    pub fn new(rounds: impl IntoIterator<Item = u8>) -> Self {
+        let mut collected: Vec<u8> = rounds.into_iter().collect();
+        collected.sort_unstable();
+        collected.dedup();
+        Self { rounds: collected }
     }
 
-    pub const fn is_active(self, round: u8) -> bool {
-        round >= self.min_round && round <= self.max_round
+    pub fn is_active(&self, round: u8) -> bool {
+        self.rounds.contains(&round)
     }
 }
 
@@ -148,7 +152,7 @@ pub fn evaluate_player_rules(
 ) -> Vec<WorkPhaseEndResolution> {
     let mut out = Vec::new();
     for rule in rules {
-        if let Some(window) = rule.round_window {
+        if let Some(window) = rule.round_window.as_ref() {
             if !window.is_active(snapshot.round) {
                 continue;
             }
@@ -338,8 +342,8 @@ mod tests {
 
         let rule = WorkPhaseEndRule {
             card_id: "E087".to_string(),
-            predicate: WorkPhaseEndPredicate::SpaceOccupied(Space::DayLaborer),
-            round_window: Some(RoundWindow::new(5, 9)),
+            predicate: WorkPhaseEndPredicate::Always,
+            round_window: Some(RoundWindow::new([7u8, 9])),
             effect: WorkPhaseEndEffect::FreeAction {
                 action: FreeWorkPhaseEndAction::Renovate {
                     discount: Some(discount),
@@ -348,11 +352,28 @@ mod tests {
             },
         };
 
+        // E087 は労働フェイズ終了時にラウンド 7 と 9 のみ発効（不連続。8 は発火しない）。
+        // 人物配置（Space::DayLaborer 等の占有）は発効条件に含まれない。
         let mut snap = base_snapshot(4, 0);
-        snap.occupied_spaces = vec![Space::DayLaborer];
         assert!(evaluate_player_rules(&snap, std::slice::from_ref(&rule)).is_empty());
 
         snap.round = 5;
+        assert!(evaluate_player_rules(&snap, std::slice::from_ref(&rule)).is_empty());
+
+        snap.round = 6;
+        assert!(evaluate_player_rules(&snap, std::slice::from_ref(&rule)).is_empty());
+
+        snap.round = 7;
+        assert_eq!(
+            evaluate_player_rules(&snap, std::slice::from_ref(&rule)).len(),
+            1
+        );
+
+        // 不連続：ラウンド 8 は発効しない
+        snap.round = 8;
+        assert!(evaluate_player_rules(&snap, std::slice::from_ref(&rule)).is_empty());
+
+        snap.round = 9;
         assert_eq!(
             evaluate_player_rules(&snap, std::slice::from_ref(&rule)).len(),
             1
