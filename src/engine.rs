@@ -4284,6 +4284,7 @@ impl Game {
                 instant_bake: 0,
                 allocation: None,
                 mode: PurchaseMode::Pay,
+                substitution_plan: None,
             },
         )
     }
