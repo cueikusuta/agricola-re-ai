@@ -143,6 +143,7 @@ pub mod counting {
 // the two PRs merge without a conflict.
 pub mod accumulation_mixed_pile;
 pub mod action_space_condition_triggers;
+pub mod bonus_category_ops;
 pub mod bonus_ledger_replay_ops;
 pub mod bonus_point_decision_ops;
 pub mod bureaucrat_scoring_ops;
@@ -160,11 +161,13 @@ pub mod field_and_unused_space_triggers;
 pub mod field_crop_batch3_ops;
 pub mod field_crop_ops;
 pub mod field_gain_and_occupation_cost_ops;
+pub mod future_round_policy_ops;
 pub mod future_round_reservation_ops;
 pub mod game_clock_ops;
 pub mod gumbel_sequential_halving;
 pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
+pub mod improvement_acquisition_rules;
 pub mod infoset_card_tracker;
 pub mod interrupt_decision_queue;
 pub mod legal_detail_api;
