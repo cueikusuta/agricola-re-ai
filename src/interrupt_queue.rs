@@ -115,38 +115,30 @@ pub struct InterruptSession {
 }
 
 fn good_amount(player: &Player, good: Good) -> u32 {
-    match good {
-        Good::Wood => player.wood,
-        Good::Clay => player.clay,
-        Good::Reed => player.reed,
-        Good::Stone => player.stone,
-        Good::Food => player.food,
-        Good::Grain => player.grain,
-        Good::Vegetable => player.vegetable,
-    }
+    player.supply.get(good)
 }
 
 fn add_good(player: &mut Player, good: Good, delta: u32) {
     match good {
-        Good::Wood => player.wood += delta,
-        Good::Clay => player.clay += delta,
-        Good::Reed => player.reed += delta,
-        Good::Stone => player.stone += delta,
-        Good::Food => player.food += delta,
-        Good::Grain => player.grain += delta,
-        Good::Vegetable => player.vegetable += delta,
+        Good::Wood => player.supply.wood += delta,
+        Good::Clay => player.supply.clay += delta,
+        Good::Reed => player.supply.reed += delta,
+        Good::Stone => player.supply.stone += delta,
+        Good::Food => player.supply.food += delta,
+        Good::Grain => player.supply.grain += delta,
+        Good::Vegetable => player.supply.vegetable += delta,
     }
 }
 
 fn sub_good(player: &mut Player, good: Good, delta: u32) {
     match good {
-        Good::Wood => player.wood = player.wood.saturating_sub(delta),
-        Good::Clay => player.clay = player.clay.saturating_sub(delta),
-        Good::Reed => player.reed = player.reed.saturating_sub(delta),
-        Good::Stone => player.stone = player.stone.saturating_sub(delta),
-        Good::Food => player.food = player.food.saturating_sub(delta),
-        Good::Grain => player.grain = player.grain.saturating_sub(delta),
-        Good::Vegetable => player.vegetable = player.vegetable.saturating_sub(delta),
+        Good::Wood => player.supply.wood = player.supply.wood.saturating_sub(delta),
+        Good::Clay => player.supply.clay = player.supply.clay.saturating_sub(delta),
+        Good::Reed => player.supply.reed = player.supply.reed.saturating_sub(delta),
+        Good::Stone => player.supply.stone = player.supply.stone.saturating_sub(delta),
+        Good::Food => player.supply.food = player.supply.food.saturating_sub(delta),
+        Good::Grain => player.supply.grain = player.supply.grain.saturating_sub(delta),
+        Good::Vegetable => player.supply.vegetable = player.supply.vegetable.saturating_sub(delta),
     }
 }
 

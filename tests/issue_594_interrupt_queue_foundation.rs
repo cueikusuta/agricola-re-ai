@@ -16,9 +16,9 @@ fn issue_594_clockwise_order_suspend_and_restore_active_player() {
     let mut game = four_player_game();
     // Player 1 is taking their turn; players 0 and 3 hold interrupt cards.
     game.public.active_player = 1;
-    game.public.players[1].reed = 3;
-    game.public.players[3].food = 4;
-    game.public.players[0].food = 4;
+    game.public.players[1].supply.reed = 3;
+    game.public.players[3].supply.food = 4;
+    game.public.players[0].supply.food = 4;
 
     let mut session = InterruptSession::default();
     let queued = session.enqueue_clockwise(
@@ -80,9 +80,9 @@ fn issue_594_clockwise_order_suspend_and_restore_active_player() {
         )
         .expect("seat 3 buys reed");
     assert!(out1.accepted);
-    assert_eq!(game.public.players[3].reed, 1);
-    assert_eq!(game.public.players[3].food, 2);
-    assert_eq!(game.public.players[1].reed, 2);
+    assert_eq!(game.public.players[3].supply.reed, 1);
+    assert_eq!(game.public.players[3].supply.food, 2);
+    assert_eq!(game.public.players[1].supply.reed, 2);
     assert_eq!(session.current_decider(), Some(0));
     assert_eq!(game.public.active_player, 0);
 
@@ -100,9 +100,9 @@ fn issue_594_clockwise_order_suspend_and_restore_active_player() {
 fn issue_594_trade_steal_grant_and_serde_roundtrip() {
     let mut game = four_player_game();
     game.public.active_player = 0;
-    game.public.players[0].vegetable = 2;
-    game.public.players[2].food = 3;
-    game.public.players[2].wood = 2;
+    game.public.players[0].supply.vegetable = 2;
+    game.public.players[2].supply.food = 3;
+    game.public.players[2].supply.wood = 2;
 
     let mut session = InterruptSession::default();
     session.enqueue_clockwise(
@@ -145,15 +145,15 @@ fn issue_594_trade_steal_grant_and_serde_roundtrip() {
     restored
         .resolve_current(&mut game.public, InterruptDecision::Accept)
         .expect("accept trade");
-    assert_eq!(game.public.players[2].vegetable, 1);
-    assert_eq!(game.public.players[2].food, 1);
-    assert_eq!(game.public.players[0].vegetable, 1);
+    assert_eq!(game.public.players[2].supply.vegetable, 1);
+    assert_eq!(game.public.players[2].supply.food, 1);
+    assert_eq!(game.public.players[0].supply.vegetable, 1);
 
     // Resolve granted fence action (E149).
     restored
         .resolve_current(&mut game.public, InterruptDecision::Accept)
         .expect("accept fence grant");
-    assert_eq!(game.public.players[2].wood, 0);
+    assert_eq!(game.public.players[2].supply.wood, 0);
     assert_eq!(game.public.active_player, 0);
     assert!(!restored.is_active());
 }
