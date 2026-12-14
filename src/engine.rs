@@ -428,6 +428,86 @@ impl Game {
         })
     }
 
+    /// Check whether `player_id` has at least one legal execution for an immediate
+    /// `on_play` real action grant (A139 / D002 / D003).
+    pub fn can_execute_on_play_real_action(
+        &self,
+        player_id: usize,
+        grant: &crate::on_play_real_actions::OnPlayRealActionGrant,
+    ) -> bool {
+        crate::on_play_real_actions::can_execute_on_play_grant(self, player_id, grant)
+    }
+
+    /// Validate and execute (or decline) an immediate `on_play` real game action
+    /// (A139 Major Improvement / D002 Renovation / D003 Sow).
+    pub fn execute_on_play_real_action(
+        &mut self,
+        player_id: usize,
+        grant: &crate::on_play_real_actions::OnPlayRealActionGrant,
+        choice: crate::on_play_real_actions::OnPlayRealActionChoice,
+    ) -> Result<crate::on_play_real_actions::OnPlayRealActionOutcome> {
+        crate::on_play_real_actions::execute_on_play_real_action(self, player_id, grant, choice)
+    }
+}
+
+pub(crate) fn can_renovate_player_with_cost(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+) -> bool {
+    construction::can_renovate_with_cost(p, cost_mode, target_house)
+}
+
+pub(crate) fn renovate_player_with_cost(
+    p: &mut Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+) -> Result<()> {
+    construction::renovate_with_cost(p, cost_mode, target_house)
+}
+
+pub(crate) fn buy_major_for_on_play(
+    game: &mut Game,
+    player_id: usize,
+    item: Improvement,
+    mode: PurchaseMode,
+) -> Result<Option<Improvement>> {
+    let round = game.public.round;
+    let player = game
+        .public
+        .players
+        .get_mut(player_id)
+        .ok_or_else(|| format!("invalid player id {player_id}"))?;
+    let before_fireplaces: Vec<Improvement> = player
+        .improvements
+        .iter()
+        .copied()
+        .filter(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
+        .collect();
+    buy_improvement(
+        player,
+        &mut game.public.improvement_market,
+        &mut game.delayed_well,
+        &mut game.public.well_food_schedule,
+        round,
+        item,
+        PurchaseArgs {
+            instant_bake: 0,
+            allocation: None,
+            mode,
+        },
+    )?;
+    let exchanged = if matches!(item, Improvement::Hearth4 | Improvement::Hearth5) {
+        before_fireplaces
+            .into_iter()
+            .find(|fp| !player.improvements.contains(fp))
+    } else {
+        None
+    };
+    Ok(exchanged)
+}
+
+impl Game {
     /// Enumerate legal occupation cost payment plans (including building-resource
     /// substitutions such as E060) for `player_id`.
     pub fn occupation_cost_substitution_plans(
