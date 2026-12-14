@@ -22,6 +22,7 @@ pub mod draft;
 pub mod draft_ai;
 pub mod draft_game;
 pub mod draft_timeout_harness;
+pub mod e040_bee_statue_ops;
 pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
