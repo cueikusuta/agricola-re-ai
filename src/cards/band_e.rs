@@ -1478,7 +1478,7 @@ mod verified_band_e_tests {
 
         // Even with 4 stables on board, returning 4 exceeds the card's max of 3.
         let mut game_four = e076_game();
-        for idx in [2, 3, 4, 5] {
+        for idx in [1, 2, 3, 4] {
             game_four.public.players[0].farm[idx].stable = true;
         }
         assert!(game_four
