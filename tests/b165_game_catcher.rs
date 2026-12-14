@@ -44,8 +44,8 @@ fn b165_harvest_fixture(with_b165: bool) -> Game {
     for p in &mut game.public.players {
         p.supply.food = 10;
     }
-    for cell in 11..=14 {
-        game.public.players[0].farm[cell].stable = true;
+    for cell in &mut game.public.players[0].farm[11..=14] {
+        cell.stable = true;
     }
     if with_b165 {
         for hand in game.cards.hands.iter_mut() {
