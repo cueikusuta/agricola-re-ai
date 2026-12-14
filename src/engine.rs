@@ -2254,19 +2254,12 @@ impl Game {
                     == 0
             }
             crate::cards::AnytimeFrequency::OncePerRound => {
-                self.public
-                    .card_uses
-                    .get(player)
-                    .and_then(|m| m.get(card_id))
-                    .copied()
-                    .unwrap_or(0)
-                    == 0
+                self.public.card_uses.get(card_id).copied().unwrap_or(0) == 0
             }
             crate::cards::AnytimeFrequency::OncePerGame => {
                 self.public
                     .card_uses_game
-                    .get(player)
-                    .and_then(|m| m.get(card_id))
+                    .get(card_id)
                     .copied()
                     .unwrap_or(0)
                     == 0
@@ -4296,14 +4289,14 @@ impl Game {
                     .or_insert(0) += 1;
             }
             crate::cards::AnytimeFrequency::OncePerRound => {
-                if let Some(uses) = self.public.card_uses.get_mut(id) {
-                    *uses.entry(card_id.to_owned()).or_insert(0) += 1;
-                }
+                *self.public.card_uses.entry(card_id.to_owned()).or_insert(0) += 1;
             }
             crate::cards::AnytimeFrequency::OncePerGame => {
-                if let Some(uses) = self.public.card_uses_game.get_mut(id) {
-                    *uses.entry(card_id.to_owned()).or_insert(0) += 1;
-                }
+                *self
+                    .public
+                    .card_uses_game
+                    .entry(card_id.to_owned())
+                    .or_insert(0) += 1;
             }
         }
         Ok(())
