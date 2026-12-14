@@ -53,8 +53,25 @@ fn four_player_game_with_c161() -> Game {
             post_play: PostPlayDestination::PlayedArea,
         });
     }
+    let minor_ids: Vec<String> = definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::MinorImprovement)
+        .map(|c| c.id.clone())
+        .take(28)
+        .collect();
+    let mut occ_ids: Vec<String> = vec!["C161".to_owned()];
+    occ_ids.extend(
+        definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C161")
+            .map(|c| c.id.clone())
+            .take(27),
+    );
     let mut hands = vec![Vec::new(); 4];
-    hands[0].push("C161".to_owned());
+    for (seat, hand) in hands.iter_mut().enumerate() {
+        hand.extend(occ_ids[seat * 7..(seat + 1) * 7].iter().cloned());
+        hand.extend(minor_ids[seat * 7..(seat + 1) * 7].iter().cloned());
+    }
     let mut game = Game::with_cards_and_hands(
         Config {
             players: 4,
