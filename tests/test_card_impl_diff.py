@@ -237,11 +237,13 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("情報提供", text)
         self.assertIn("D043", text)
 
-    def test_a005_code_cost_and_spec_gap_are_both_recorded(self):
+    def test_a005_spec_cost_is_now_recorded(self):
+        # After the BGA spec update (Lane-C Batch C0), A005 now has its cost
+        # recorded in the spec JSON. The diff should no longer report a gap.
+        # Also verified by PR #1222 which added the V04 cost/points for A005.
         row = {card["card_id"]: card for card in self.report["cards"]}["A005"]
         self.assertEqual(row["cost_code"], [{"good": "food", "amount": 1}])
-        # The spec JSON now records the cost and points (PR #1222), so no
-        # "spec-cost-unrecorded" or "spec-points-unrecorded" findings remain.
+        self.assertEqual(row["cost_spec"], [{"good": "food", "amount": 1}])
         self.assertNotIn("spec-cost-unrecorded", row["findings"])
         self.assertNotIn("spec-points-unrecorded", row["findings"])
         self.assertEqual(row["findings"], [])
