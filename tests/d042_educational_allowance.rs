@@ -59,14 +59,14 @@ fn d042_test_game() -> Game {
     for i in 1..=7 {
         definitions.push(dummy_occupation(&format!("D042_OCC_{i}")));
     }
-    definitions.push(dummy_minor("D042_IMP_1"));
-    definitions.push(dummy_minor("D042_IMP_2"));
+    for i in 1..=6 {
+        definitions.push(dummy_minor(&format!("D042_IMP_{i}")));
+    }
 
-    let mut hand0 = vec![
-        "D042".to_owned(),
-        "D042_IMP_1".to_owned(),
-        "D042_IMP_2".to_owned(),
-    ];
+    let mut hand0 = vec!["D042".to_owned()];
+    for i in 1..=6 {
+        hand0.push(format!("D042_IMP_{i}"));
+    }
     for i in 1..=7 {
         hand0.push(format!("D042_OCC_{i}"));
     }
