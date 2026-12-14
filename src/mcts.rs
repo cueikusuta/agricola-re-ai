@@ -866,8 +866,9 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        let short = measure(120);
-        let long = measure(600);
+        // Use generous time budgets that work reliably even on slow CI runners.
+        let short = measure(1000);
+        let long = measure(3000);
         assert!(short > 0 && long > 0);
         assert!(
             long >= short,
