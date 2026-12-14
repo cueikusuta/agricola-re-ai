@@ -162,7 +162,7 @@ fn field_states_improvements_occupations_and_event_history_predicates() {
     };
     game.public.players[0].farm[4].stable = true;
     game.public.players[0].house = House::Clay;
-    game.public.players[0].farm[5].tile = Tile::Room; // 3 clay rooms, family=2 -> 1 empty clay room
+    game.public.players[0].farm[1].tile = Tile::Room; // 3 clay rooms, family=2 -> 1 empty clay room
     game.public.used_by_player = vec![
         BTreeSet::from([Space::Forest, Space::DayLaborer]),
         BTreeSet::new(),
