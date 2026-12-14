@@ -675,9 +675,11 @@ mod tests {
     use crate::model::{Config, Game};
 
     fn test_game(players: usize) -> Game {
-        let mut config = Config::default();
-        config.players = players;
-        config.seed = 42;
+        let config = Config {
+            players,
+            seed: 42,
+            ..Config::default()
+        };
         let mut game = Game::new(config);
         if game.public.round == 0 {
             game.start_round().expect("start round 1");
@@ -994,9 +996,11 @@ mod tests {
 
     #[test]
     fn log_version_5_state_hash_is_invariant_to_round_placement_history() {
-        let mut config = Config::default();
-        config.players = 2;
-        config.seed = 7;
+        let config = Config {
+            players: 2,
+            seed: 7,
+            ..Config::default()
+        };
         let card_set = verified_basic_card_set(2).expect("verified basic card set");
         let mut game = Game::with_cards(config, card_set).expect("game with cards");
         if game.public.round == 0 {
