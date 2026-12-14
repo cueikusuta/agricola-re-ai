@@ -488,6 +488,14 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     // accumulation-count rules.
                     crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                     | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    crate::cards::HarvestFieldRule::CattleThresholds => {
+                        match player.animal_count(crate::model::Animal::Cattle) {
+                            0 => 0,
+                            1..=2 => 1,
+                            3..=4 => 2,
+                            _ => 3,
+                        }
+                    }
                 };
                 let gain = multiplier
                     .checked_mul(*amount)
