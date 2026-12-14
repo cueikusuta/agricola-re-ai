@@ -1,11 +1,11 @@
 //! Integration tests for C001 / D001 / E004 / E005 vocabulary extensions (Kanban `t_356091d1`).
 
-use agricola_re_ai::model::{
-    pasture_border, Animal, Config, Crop, Game, Good, Pasture, Space, Tile,
-};
-use agricola_re_ai::vocab_ext_ops::{
+use agricola_re_ai::farm_accum_vocab_ops::{
     discard_field_grain, is_valid_plow_shape, plow_field_shape, rebuild_fences,
     take_from_accumulations, PlowShape,
+};
+use agricola_re_ai::model::{
+    pasture_border, Animal, Config, Crop, Game, Good, Pasture, Space, Tile,
 };
 
 fn new_test_game() -> Game {
