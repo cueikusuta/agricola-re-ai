@@ -24,7 +24,9 @@ pub(crate) use animals::rearrange_animals;
 use animals::*;
 
 use crate::breeding::BreedingPlan;
-use crate::card_events::dispatch_play_with_accumulations;
+use crate::card_events::{
+    dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
+};
 use crate::card_zones::{play_from_hand, CardMoveCtx};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -2874,7 +2876,7 @@ impl Game {
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
                         // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
-                        dispatch_play_with_accumulations(
+                        dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
                             card_id,
@@ -2891,6 +2893,7 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             true, // is_improvement_action
+                            Some(space),
                         )?;
                         // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
                         // the card to the left neighbor's hand.
@@ -2948,7 +2951,7 @@ impl Game {
                             improvement_market: &mut self.public.improvement_market,
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
-                        dispatch_play_with_accumulations(
+                        dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
                             card_id,
@@ -2965,6 +2968,7 @@ impl Game {
                             &self.card_use_limits,
                             &mut self.pending,
                             false,
+                            Some(space),
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -3075,7 +3079,7 @@ impl Game {
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play_with_accumulations(
+                dispatch_play_with_accumulations_and_space(
                     &self.card_set,
                     id,
                     card_id,
@@ -3092,6 +3096,7 @@ impl Game {
                     &self.card_use_limits,
                     &mut self.pending,
                     false, // is_improvement_action
+                    Some(space),
                 )?;
             }
             Space::DayLaborer => {
@@ -3185,7 +3190,7 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
-                    dispatch_play_with_accumulations(
+                    dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
                         card_id,
@@ -3202,6 +3207,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         false, // is_improvement_action
+                        Some(space),
                     )?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
                     // destination rule applies when the minor is played via
@@ -3328,7 +3334,7 @@ impl Game {
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
                     // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
-                    dispatch_play_with_accumulations(
+                    dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
                         card_id,
@@ -3345,6 +3351,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         true, // is_improvement_action
+                        Some(space),
                     )?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
                     // card to the left neighbor's hand after the play resolves.
@@ -3406,7 +3413,7 @@ impl Game {
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
-                    dispatch_play_with_accumulations(
+                    dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
                         card_id,
@@ -3423,6 +3430,7 @@ impl Game {
                         &self.card_use_limits,
                         &mut self.pending,
                         false,
+                        Some(space),
                     )?;
                     // Apply the chosen on-play gain option (C007).
                     crate::cards::apply_choice_gain(

@@ -1065,5 +1065,18 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::OnPlayGainBySpace {
+            space,
+            good,
+            on_space_amount,
+            other_amount,
+        } => {
+            let amount = if trigger_data.space == Some(*space) {
+                *on_space_amount
+            } else {
+                *other_amount
+            };
+            handle_on_play_gain(ctx, player, good, amount)?
+        }
     })
 }
