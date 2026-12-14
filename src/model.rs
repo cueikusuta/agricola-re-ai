@@ -1465,6 +1465,16 @@ pub struct PublicState {
     /// JSON so pre-card_stacks saves stay byte-identical.
     #[serde(default, skip_serializing_if = "CardStackRegistry::is_empty")]
     pub card_stacks: CardStackRegistry,
+    /// Extra (heterogeneous or bonus) goods placed on any action space
+    /// (accumulating or non-accumulating) by card effects (Issue #794:
+    /// e.g. C093, C114, C130, D101, E015). Collected alongside the space's
+    /// native goods when the next worker uses that space.
+    /// Excluded from `PublicStateHashMaterialV5` with `serde(default)` and
+    /// `skip_serializing_if = "BTreeMap::is_empty"` so `LOG_VERSION=5`
+    /// `state_hash`, legacy saves, and MCTS digests remain byte-identical
+    /// when empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1871,6 +1881,7 @@ impl Game {
             card_accumulations: BTreeMap::new(),
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
+            space_extra_goods: BTreeMap::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -1986,13 +1997,15 @@ impl Game {
         // from before any delivery scheduling keeps its exact hash.
         // card_stacks follows the same non-empty-tuple pattern as
         // card_accumulations and round-space deliveries.
+        // space_extra_goods follows the same non-empty-tuple pattern.
         let data = match (
             self.public.card_accumulations.is_empty(),
             self.any_deliveries_scheduled(),
             self.public.card_stacks.is_empty(),
+            self.public.space_extra_goods.is_empty(),
         ) {
             // Nothing scheduled anywhere: the historical 8-element tuple.
-            (true, false, true) => serde_json::to_vec(&(
+            (true, false, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2004,7 +2017,7 @@ impl Game {
             )),
             // Round-space deliveries only: the ledger gains the per-seat
             // schedule material.
-            (true, true, true) => serde_json::to_vec(&(
+            (true, true, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2016,7 +2029,7 @@ impl Game {
                 self.next_decision_id,
             )),
             // card_accumulations only: the PR #371 tuple, unchanged.
-            (false, false, true) => serde_json::to_vec(&(
+            (false, false, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2028,7 +2041,7 @@ impl Game {
                 self.next_decision_id,
             )),
             // card_stacks only: new tuple with card_stacks.
-            (true, false, false) => serde_json::to_vec(&(
+            (true, false, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2039,8 +2052,20 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Both accumulations and stacks (no deliveries): both ledgers.
-            (false, false, false) => serde_json::to_vec(&(
+            // space_extra_goods only: new tuple with space_extra_goods.
+            (true, false, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Both accumulations and stacks (no deliveries, no space_extra_goods): both ledgers.
+            (false, false, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2052,8 +2077,34 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Deliveries and stacks (no accumulations).
-            (true, true, false) => serde_json::to_vec(&(
+            // Accumulations and space_extra_goods (no deliveries, no stacks).
+            (false, false, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Stacks and space_extra_goods (no accumulations, no deliveries).
+            (true, false, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Deliveries and stacks (no accumulations, no space_extra_goods).
+            (true, true, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2065,8 +2116,8 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // Accumulations and deliveries (no stacks).
-            (false, true, true) => serde_json::to_vec(&(
+            // Accumulations and deliveries (no stacks, no space_extra_goods).
+            (false, true, true, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2078,8 +2129,21 @@ impl Game {
                 &self.card_use_limits,
                 self.next_decision_id,
             )),
-            // All three ledgers in use: accumulations, deliveries, stacks.
-            (false, true, false) => serde_json::to_vec(&(
+            // Deliveries and space_extra_goods (no accumulations, no stacks).
+            (true, true, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // All three ledgers (accumulations, deliveries, stacks) but no space_extra_goods.
+            (false, true, false, true) => serde_json::to_vec(&(
                 self.state_hash(),
                 &self.public.well_food_schedule,
                 &self.pending,
@@ -2089,6 +2153,63 @@ impl Game {
                 &self.public.card_accumulations,
                 &self.round_space_delivery_material(),
                 &self.public.card_stacks,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Accumulations, deliveries, space_extra_goods (no stacks).
+            (false, true, true, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Accumulations, stacks, space_extra_goods (no deliveries).
+            (false, false, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // Deliveries, stacks, space_extra_goods (no accumulations).
+            (true, true, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.round_space_delivery_material(),
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
+                &self.card_use_limits,
+                self.next_decision_id,
+            )),
+            // All four ledgers in use: accumulations, deliveries, stacks, space_extra_goods.
+            (false, true, false, false) => serde_json::to_vec(&(
+                self.state_hash(),
+                &self.public.well_food_schedule,
+                &self.pending,
+                self.event_budget,
+                &self.public.card_uses,
+                &self.public.card_uses_game,
+                &self.public.card_accumulations,
+                &self.round_space_delivery_material(),
+                &self.public.card_stacks,
+                &self.public.space_extra_goods,
                 &self.card_use_limits,
                 self.next_decision_id,
             )),

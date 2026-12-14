@@ -1,3 +1,4 @@
+pub mod accum_hetero_ops;
 pub mod accum_space_ops;
 pub mod action_timing_ops;
 pub mod alt_action_access;
