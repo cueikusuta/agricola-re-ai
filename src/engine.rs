@@ -3335,11 +3335,13 @@ impl Game {
                 }
             }
             Space::Fencing => match detail {
-                Detail::Fence { pastures } => build_pastures(p, pastures, None, substitution_plan)?,
+                Detail::Fence { pastures } => {
+                    build_pastures_with_plan(p, pastures, None, substitution_plan)?
+                }
                 Detail::FenceDetailed {
                     pastures,
                     occupancy,
-                } => build_pastures(p, pastures, Some(occupancy), substitution_plan)?,
+                } => build_pastures_with_plan(p, pastures, Some(occupancy), substitution_plan)?,
                 _ => return Err("pasture details required".into()),
             },
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
@@ -3781,7 +3783,7 @@ impl Game {
                     }
                     renovate(p)?;
                     if !pastures.is_empty() {
-                        build_pastures(p, pastures, None, substitution_plan)?;
+                        build_pastures_with_plan(p, pastures, None, substitution_plan)?;
                     }
                 }
                 Detail::RenovateDetailed {
@@ -3800,7 +3802,12 @@ impl Game {
                     }
                     renovate(p)?;
                     if !pastures.is_empty() {
-                        build_pastures(p, pastures, occupancy.as_deref(), substitution_plan)?;
+                        build_pastures_with_plan(
+                            p,
+                            pastures,
+                            occupancy.as_deref(),
+                            substitution_plan,
+                        )?;
                     }
                 }
                 _ => return Err("renovation details required".into()),

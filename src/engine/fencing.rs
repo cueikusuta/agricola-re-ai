@@ -166,7 +166,16 @@ pub(super) fn connected(cells: &[usize]) -> bool {
 /// A fencing action supplies the *complete new regions* of every affected
 /// pasture, not merely the newly fenced cells. Existing fence segments cannot
 /// be removed. A split with animals requires explicit occupancy decisions.
+#[cfg(test)]
 pub(super) fn build_pastures(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+) -> Result<()> {
+    build_pastures_with_plan(p, regions, occupancy, None)
+}
+
+pub(super) fn build_pastures_with_plan(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
