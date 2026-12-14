@@ -83,9 +83,8 @@
                 "lessons_animal",
                 {
                   "sheep": "sheep",
-                  "wild_boar": "wild_boar",
-                  "cattle": "cattle",
-                  "boar": "boar"
+                  "boar": "boar",
+                  "cattle": "cattle"
                 }
               ]
             },

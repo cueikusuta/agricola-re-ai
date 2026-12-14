@@ -725,6 +725,7 @@ fn available_room(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
         matches!(c.tile, Tile::Empty)
             && !c.stable
+            && !crate::cards::future_site_locked(p, i)
             && neighbors(i)
                 .iter()
                 .any(|&j| matches!(p.farm[j].tile, Tile::Room))
@@ -734,6 +735,7 @@ fn available_field(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
         matches!(c.tile, Tile::Empty)
             && !c.stable
+            && !crate::cards::future_site_locked(p, i)
             && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
                 || neighbors(i)
                     .iter()
@@ -4749,8 +4751,24 @@ fn buy_improvement(
         p.improvements.remove(index);
         market.push(old);
     } else {
-        let costs = payable_major_cost(p, item)
-            .ok_or_else(|| "cannot pay major improvement cost".to_string())?;
+        let costs = payable_major_cost(p, item).ok_or_else(|| {
+            // Name the short goods so callers (including the browser driver,
+            // which keys its gathering fallback off the hint text) can act on
+            // the rejection instead of retrying the same unaffordable market.
+            let missing: Vec<String> = major_cost(p, item)
+                .into_iter()
+                .filter(|(good, amount)| p.supply.get(*good) < *amount)
+                .map(|(good, _)| format!("{good:?}"))
+                .collect();
+            if missing.is_empty() {
+                "cannot pay major improvement cost".to_string()
+            } else {
+                format!(
+                    "cannot pay major improvement cost (missing {})",
+                    missing.join(", ")
+                )
+            }
+        })?;
         for (good, n) in costs {
             p.supply.pay(good, n)?;
         }

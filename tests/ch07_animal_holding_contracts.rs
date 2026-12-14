@@ -1213,6 +1213,8 @@ fn implemented_holding_set_is_eighteen_cards_without_c089() {
 /// Content-hash pin of the implemented holding definitions slice: any change
 /// to the 18 serialized definitions (cost, points, effect payload — and
 /// therefore replays and manifests) must update this constant deliberately.
+/// PR #815 merge: deliberate re-pin after A148/B148/D148 gained the
+/// MinimumPlayers(4) prerequisite their specs declare (4-player only).
 #[test]
 fn holding_definitions_content_hash_is_pinned() {
     let set = CardSet {
@@ -1220,7 +1222,7 @@ fn holding_definitions_content_hash_is_pinned() {
     };
     assert_eq!(
         set.content_hash(),
-        "6da6e2d3f2d509fc9abcbcce828c3792dc2a0fe642291b1a9927b25a0498c306",
+        "58f8d4a50a599682970de2ac390d6496d8240cc79b407a4d764d3435cab06e5d",
         "update the pinned hash deliberately when the definitions change"
     );
 }

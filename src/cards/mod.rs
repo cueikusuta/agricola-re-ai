@@ -5532,7 +5532,10 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             effects,
         }
     }
-    let no_2p = |id: &str| players == 2 && matches!(id, "B149" | "C132");
+    // Spec eligibility: B149 is 4-player only, C132 is 3/4-player. The
+    // MinimumPlayers prerequisites on their entries below additionally pin
+    // the registry eligibility derived by merge_card_variants.
+    let ineligible = |id: &str| (id == "B149" && players < 4) || (id == "C132" && players < 3);
     [
         ("A040", vec![CardEffect::PlaceClayOnUnusedFarmyard]),
         (
@@ -5558,7 +5561,15 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
                 rule: ScoreBonusRule::CumulativeSpaceCards,
             }],
         ),
-        ("B149", vec![CardEffect::OpenAirFarmer]),
+        (
+            "B149",
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OpenAirFarmer,
+            ],
+        ),
         (
             "C016",
             vec![CardEffect::Passive {
@@ -5580,6 +5591,9 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         (
             "C132",
             vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
                 CardEffect::Passive {
                     rule: PassiveRule::TimberShingleMaker,
                 },
@@ -5621,11 +5635,12 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ("E096", vec![CardEffect::FreePlayRoundOneLaborStart]),
     ]
     .into_iter()
-    .filter(|(id, _)| !no_2p(id))
+    .filter(|(id, _)| !ineligible(id))
     .map(|(id, effects)| {
+        // C117 is an Occupation per spec/ledger (not a minor improvement).
         let kind = if matches!(
             id,
-            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "D036" | "E016" | "E033" | "E036"
+            "A040" | "B030" | "B038" | "C016" | "C035" | "D036" | "E016" | "E033" | "E036"
         ) {
             CardKind::MinorImprovement
         } else {
@@ -6232,6 +6247,16 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            // New-mechanism batch — mirrors build_default_registry's
+            // per-player collection (A040/E016/E033/E036 excluded there
+            // because the band lists already register them).
+            insert_cards(
+                players,
+                &new_mechanism_card_definitions(players)
+                    .into_iter()
+                    .filter(|card| !matches!(card.id.as_str(), "A040" | "E016" | "E033" | "E036"))
+                    .collect::<Vec<_>>(),
+            );
         }
         let count_independent: [Vec<CardDefinition>; 21] = [
             verified_immediate_resource_cards(),

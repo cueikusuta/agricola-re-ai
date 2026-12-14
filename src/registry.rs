@@ -1560,6 +1560,19 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
         );
+        // New-mechanism batch (t_5d2f85c5): implemented cards whose spec
+        // status is implemented/tested but which no verified_* list above
+        // collects, so they must be registered here to satisfy spec (b).
+        // A040/E016/E033/E036 are already registered via the band lists and
+        // are filtered out so their band definitions are not shadowed.
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::new_mechanism_card_definitions(players)
+                .into_iter()
+                .filter(|card| !matches!(card.id.as_str(), "A040" | "E016" | "E033" | "E036"))
+                .collect(),
+        );
     }
 
     // Collect player-count-independent cards (add for all player counts)

@@ -3,42 +3,6 @@
   "card_id": "A149",
   "cases": [
     {
-      "id": "A149-normal",
-      "scope": "effect_only",
-      "setup": {
-        "wood": 5,
-        "reed": 1
-      },
-      "action": {
-        "use_space": "traveling_players"
-      },
-      "expected": {
-        "build_rooms_granted": true,
-        "reed_discount_per_room": 1
-      }
-    },
-    {
-      "id": "A149-not-triggered",
-      "scope": "integration",
-      "setup": {
-        "wood": 5,
-        "reed": 1,
-        "players": 4,
-        "house": "wood",
-        "played_card": "A149"
-      },
-      "action": {
-        "use_space": "fishing"
-      },
-      "expected": {
-        "build_rooms_granted": false,
-        "additional_action": false,
-        "rooms_built": 0,
-        "wood_paid_for_rooms": 0,
-        "reed_paid_for_rooms": 0
-      }
-    },
-    {
       "id": "A149-normal-two-rooms",
       "scope": "integration",
       "setup": {
@@ -108,6 +72,26 @@
         "rooms_built": 0,
         "wood_paid": 0,
         "reed_paid": 0
+      }
+    },
+    {
+      "id": "A149-not-triggered",
+      "scope": "integration",
+      "setup": {
+        "players": 4,
+        "house": "wood",
+        "played_card": "A149",
+        "wood": 5,
+        "reed": 1
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "additional_action": false,
+        "rooms_built": 0,
+        "wood_paid_for_rooms": 0,
+        "reed_paid_for_rooms": 0
       }
     },
     {

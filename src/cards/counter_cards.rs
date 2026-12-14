@@ -1,4 +1,7 @@
-use super::{CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundStartCardCondition};
+use super::{
+    CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination,
+    RoundStartCardCondition,
+};
 use crate::model::{Good, Space};
 
 /// B-deck counter cards (B019, B021, B048, B055)
@@ -30,7 +33,8 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "B021".to_owned(),
             kind: minor,
-            cost: vec![(Good::Wood, 2), (Good::Reed, 1)],
+            // Spec/ledger printed cost (data/bga-card-specs/B021.json): 3 wood.
+            cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
@@ -100,7 +104,8 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "B055".to_owned(),
             kind: minor,
-            cost: vec![(Good::Wood, 1), (Good::Stone, 1)],
+            // Spec/ledger printed cost: free.
+            cost: vec![],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
@@ -164,7 +169,8 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "C075".to_owned(),
             kind: minor,
-            cost: vec![],
+            // Spec/ledger printed cost: 2 food.
+            cost: vec![(Good::Food, 2)],
             points: 0,
             effects: vec![
                 CardEffect::StartRoundGainFromCard {
@@ -200,7 +206,8 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "C120".to_owned(),
             kind: CardKind::Occupation,
-            cost: vec![(Good::Food, 1)],
+            // Spec/ledger printed cost: free.
+            cost: vec![],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
@@ -225,6 +232,10 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
+                // Spec eligibility is 4 players only (bga.eligibility 2/3=no).
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
                 CardEffect::AfterWorkerPlaceOnCard {
                     space: Space::ClayPit,
                     good: Good::Clay,
@@ -296,7 +307,8 @@ pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "D020".to_owned(),
             kind: minor,
-            cost: vec![(Good::Wood, 2), (Good::Stone, 1)],
+            // Spec/ledger printed cost: 3 wood.
+            cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
@@ -340,6 +352,10 @@ pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
+                // Spec eligibility is 4 players only (bga.eligibility 2/3=no).
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
                 CardEffect::AfterAnyWorkerPlaceOnCard {
                     good: Good::Food,
                     amount: 1,
@@ -389,7 +405,8 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E031".to_owned(),
             kind: minor,
-            cost: vec![(Good::Reed, 1)],
+            // Spec/ledger printed cost: free.
+            cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterAnyImprovementPlaceOnCard {
                 good: Good::Reed,
@@ -426,7 +443,8 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E051".to_owned(),
             kind: minor,
-            cost: vec![],
+            // Spec/ledger printed cost: 1 wood.
+            cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![
                 CardEffect::AfterWorkerPlaceOnCard {
@@ -444,7 +462,8 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E052".to_owned(),
             kind: minor,
-            cost: vec![],
+            // Spec/ledger printed cost: 1 wood + 1 reed.
+            cost: vec![(Good::Wood, 1), (Good::Reed, 1)],
             points: 0,
             effects: vec![
                 CardEffect::AfterRoomBuildPlaceOnCard {
@@ -461,7 +480,8 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E056".to_owned(),
             kind: minor,
-            cost: vec![],
+            // Spec/ledger printed cost: 1 clay.
+            cost: vec![(Good::Clay, 1)],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {

@@ -82,15 +82,27 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             ],
         },
         // A148 綿羊飼い (Woolgrower): sheep up to the number of completed
-        // feeding phases.
-        holding(
-            "A148",
-            CardKind::Occupation,
-            vec![],
-            0,
-            SlotKind::Specific(crate::model::Animal::Sheep),
-            SlotCapacity::PerFeedingPhase,
-        ),
+        // feeding phases. Spec eligibility is 4 players only, so this is an
+        // explicit definition carrying the MinimumPlayers(4) prerequisite
+        // (the `holding` closure cannot express it).
+        CardDefinition {
+            use_limit: None,
+            id: "A148".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Specific(crate::model::Animal::Sheep),
+                    capacity: SlotCapacity::PerFeedingPhase,
+                    unused_food_yield: false,
+                },
+            ],
+        },
         // B011 畝 (Feedyard): 1 animal per pasture, mixed; after each breeding
         // phase 1 food per unused spot.
         CardDefinition {
@@ -153,6 +165,10 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             points: 0,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
             effects: vec![
+                // Spec eligibility is 4 players only (bga.eligibility 2/3=no).
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
                 CardEffect::OnPlayGainAnimal {
                     animal: Animal::Sheep,
                     amount: 1,
@@ -227,15 +243,26 @@ pub fn verified_animal_holding_cards() -> Vec<CardDefinition> {
             SlotCapacity::PerOccupationWithoutHolding,
         ),
         // D148 屋内飼育の専門家 (Domestician Expert): 2 sheep per fence space
-        // between two orthogonally adjacent rooms.
-        holding(
-            "D148",
-            CardKind::Occupation,
-            vec![],
-            0,
-            SlotKind::Specific(crate::model::Animal::Sheep),
-            SlotCapacity::TwoSheepPerRoomGap,
-        ),
+        // between two orthogonally adjacent rooms. Spec eligibility is
+        // 4 players only (see A148).
+        CardDefinition {
+            use_limit: None,
+            id: "D148".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AnimalHolding {
+                    kind: SlotKind::Specific(crate::model::Animal::Sheep),
+                    capacity: SlotCapacity::TwoSheepPerRoomGap,
+                    unused_food_yield: false,
+                },
+            ],
+        },
         // E011 ふれあい動物園 (Petting Zoo): animals of any type up to the
         // room count, while a pasture is adjacent to the house.
         holding(

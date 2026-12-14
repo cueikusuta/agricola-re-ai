@@ -65,7 +65,7 @@
                 "empty_room_animal",
                 {
                   "wood": "sheep",
-                  "clay": "wild_boar",
+                  "clay": "boar",
                   "stone": "cattle"
                 }
               ]

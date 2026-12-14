@@ -164,6 +164,21 @@ class ReportHonestyTests(unittest.TestCase):
     def test_the_hard_findings_are_the_eight_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
+        #
+        # Merge-resolution update (PR #815, origin/main merge): re-read in
+        # src/cards and confirmed genuine code-vs-spec mismatches for the
+        # twelve additions below (counter_cards.rs costs/points vs the
+        # spec+base-ledger contract, plus B036's empty effects in
+        # play_constraint.rs). main itself was already red on this test
+        # (Script test suites run 49142745112) with the same extras.
+        #
+        # Follow-up in the same merge: the counter-card play costs for
+        # B021/B055/C075/C120/D020/E031/E051 were aligned to the
+        # spec+base-ledger contract (also required by
+        # tests/card_spec_reconcile.rs test (e)), and C117 joined the
+        # default registry via new_mechanism_card_definitions, so those
+        # eight cards left the hard list. E052/E056 remain pinned for
+        # points-differ-from-spec, B048 for cost/points, E038 for points.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -171,13 +186,28 @@ class ReportHonestyTests(unittest.TestCase):
         }
         self.assertEqual(
             sorted(hard),
-            ["A005", "A037", "B054", "B117", "B151", "B160", "C117", "D043"],
+            [
+                "A005",
+                "A037",
+                "B036",
+                "B048",
+                "B054",
+                "B117",
+                "B151",
+                "B160",
+                "D043",
+                "E038",
+                "E052",
+                "E056",
+            ],
         )
         self.assertEqual(
             hard["D043"], ["points-differ-from-spec"]
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
-        self.assertIn("kind-differs-from-spec", hard["C117"])
+        # C117 is registered (new_mechanism batch) and its kind now matches
+        # the spec, so it is no longer a hard finding.
+        self.assertNotIn("C117", hard)
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}

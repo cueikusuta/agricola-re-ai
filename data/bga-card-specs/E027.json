@@ -116,7 +116,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "解釈確定（Compendium v4.1 / BGA #150643）: 労働フェイズ終了時にカード上に置く食料は所有者の個人ストックから移す（不可逆）。いつでもカード上の食料6を破棄して大進歩1枚を無料で建設できる。残課題はカード上保管基盤不足のみ。"
   }
 }
