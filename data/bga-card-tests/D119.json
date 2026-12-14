@@ -11,13 +11,13 @@
       },
       "action": {
         "trigger": "before_worker_space",
-        "space": "fence_build",
+        "space": "fencing",
         "choose": "gain_wood"
       },
       "expected": {
         "wood_delta": 2,
         "reed_delta": 0,
-        "notes": "Choose gain 2 wood before using fence build space"
+        "notes": "Choose gain 2 wood before using fencing space"
       }
     },
     {
@@ -29,33 +29,33 @@
       },
       "action": {
         "trigger": "before_worker_space",
-        "space": "build_room",
+        "space": "farm_expansion",
         "choose": "exchange",
         "exchange_wood": 2
       },
       "expected": {
         "wood_delta": -2,
         "reed_delta": 2,
-        "notes": "Have 4 wood, exchange 2 wood for 2 reed (1:1)"
+        "notes": "Have 4 wood, exchange 2 wood for 2 reed (1:1) before using farm_expansion"
       }
     },
     {
-      "id": "D119-choose-exchange-1-wood",
+      "id": "D119-choose-exchange-1-wood-of-4",
       "scope": "effect_only",
       "setup": {
-        "wood": 1,
+        "wood": 4,
         "reed": 0
       },
       "action": {
         "trigger": "before_worker_space",
-        "space": "fence_build",
+        "space": "farm_redevelopment",
         "choose": "exchange",
         "exchange_wood": 1
       },
       "expected": {
         "wood_delta": -1,
         "reed_delta": 1,
-        "notes": "Have only 1 wood, exchange 1 wood for 1 reed"
+        "notes": "Before using farm_redevelopment (which includes Build Fences), player may choose to exchange only 1 of 4 wood for 1 reed (up to 2)."
       }
     },
     {
@@ -67,13 +67,33 @@
       },
       "action": {
         "trigger": "before_worker_space",
-        "space": "build_room",
-        "choose": "exchange"
+        "space": "farm_expansion",
+        "choose": "exchange",
+        "exchange_wood": 0
       },
       "expected": {
         "wood_delta": 0,
         "reed_delta": 0,
-        "notes": "No wood to exchange, exchange option does nothing"
+        "notes": "No wood to exchange, exchange option exchanges 0 wood"
+      }
+    },
+    {
+      "id": "D119-not-triggered-by-card-granted-action",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 2,
+        "reed": 0
+      },
+      "action": {
+        "trigger": "card_granted_action",
+        "action": "build_fences",
+        "source_card": "B093"
+      },
+      "expected": {
+        "triggered": false,
+        "wood_delta": 0,
+        "reed_delta": 0,
+        "notes": "Per Compendium v4.1 and BGA forum t=46343, card-granted Build Fences/Build Rooms actions (not action spaces) do not trigger Wood Barterer."
       }
     }
   ]

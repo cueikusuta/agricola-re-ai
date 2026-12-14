@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2820",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 cross-check: after using Grain Utilization, may pay 1 food for 1 bonus point and place that food on Grain Utilization for the next visitor; does not self-trigger if played via Grain Utilization"
+      },
+      {
+        "url": "https://en.doc.boardgamearena.com/Gamehelpagricola",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA Help cross-check: listed on Weak cards banlist (ban_status: weak)"
       }
     ]
   },
@@ -51,18 +63,30 @@
       ],
       "steps": [
         {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 1
+          }
+        },
+        {
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "choice",
-            "options": [
-              {
-                "action": "buy_point_with_food",
-                "cost_food": 1,
-                "place_food_on_space": true,
-                "notes": "穀物活用を使った後、食料1で1点を買える。払った食料はそのスペースに置く"
-              }
-            ]
+            "kind": "add_good_to_accumulation",
+            "space": "grain_utilization",
+            "good": "food",
+            "amount": 1,
+            "source": "paid_cost",
+            "claimed_by": "next_visitor"
           }
         }
       ],
@@ -71,28 +95,28 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Only triggers when owner uses the Grain Utilization action space while D101 is already in play (does not self-trigger if D101 itself is played during Grain Utilization, e.g., via A097 Freshman). Paid 1 food is placed on Grain Utilization and is taken by the next visitor who uses that space."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "継続効果: 穀物活用アクション後、食料1で1点購入可（食料はスペースに置く）。Ban: weak"
+    "notes": "継続効果: 穀物活用アクション後、食料1で1点購入可（支払った食料は穀物活用スペースに置き、次の使用者が得る）。Ban: weak"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: worker_space_used で 'grain_utilization'（穀物活用）スペースをどう特定するか",
-      "effects[0].steps[0].params.kind=other: buy_point_with_food で『食料はそのスペースに置く』という挙動（累積スペースのように食料がスペースに残る仕様）の実装詳細",
-      "classification: 段階外（単一サイト: スペース使用/点数購入）だが、穀物活用スペースの識別と食料配置のメカニクスが語彙外"
+      "vocabulary/engine blocker (V03): effects[0].steps[2] add_good_to_accumulation placing loose food onto non-accumulation action space grain_utilization (with pickup by the next visitor who uses grain_utilization) is proposed in V03 but not yet implemented in the Rust engine"
     ],
     "test_case_ids": [
       "D101-after-grain-util-buy-point",
       "D101-after-other-space-no-effect",
-      "D101-multiple-uses-accumulate-food-on-space"
+      "D101-next-visitor-takes-food",
+      "D101-played-during-grain-util-no-self-trigger"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Ban: weak. Effect: After using Grain Utilization space, may pay 1 food to gain 1 point. Paid food is placed on that space. Trigger: after_worker_space with condition on Grain Utilization. Unresolved: space identification, food placement mechanics (accumulates on space?)."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2820), Compendium v4.1, and BGA Help: after owner uses Grain Utilization (while D101 is already in play), may pay 1 food to gain 1 bonus point; the paid food is placed on Grain Utilization for the next visitor who uses that space. Remains needs_resolution solely due to V03 add_good_to_accumulation / loose-goods-on-non-accumulation-space engine blocker."
   }
 }
