@@ -815,8 +815,8 @@ mod tests {
             Space::Fishing,
         ];
         loop {
-            let placed: u32 = game.public.workers_placed.iter().sum();
-            let quota: u32 = game.public.work_quota.iter().sum();
+            let placed: u8 = game.public.workers_placed.iter().sum();
+            let quota: u8 = game.public.work_quota.iter().sum();
             if game.public.round == target_round && placed + 1 == quota {
                 break;
             }
@@ -832,7 +832,7 @@ mod tests {
                 .find(|s| available.contains(s))
                 .expect("at least one simple space available");
             let transition = game
-                .apply(Action {
+                .apply_with_decisions(Action {
                     space,
                     detail: Detail::None,
                 })
@@ -857,7 +857,7 @@ mod tests {
             .copied()
             .find(|s| available.contains(s))
             .expect("simple space for final worker");
-        game.apply(Action {
+        game.apply_with_decisions(Action {
             space,
             detail: Detail::None,
         })
