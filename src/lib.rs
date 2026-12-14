@@ -154,6 +154,7 @@ pub mod legal_detail_api;
 pub mod mass_eval_harness;
 pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
+pub mod other_player_space_reaction_ops;
 pub mod pass_left_farm_ops;
 pub mod puct_eval_scale_ops;
 pub mod return_home_and_round_end_ops;
