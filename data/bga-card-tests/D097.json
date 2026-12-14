@@ -3,10 +3,11 @@
   "card_id": "D097",
   "cases": [
     {
-      "id": "D097-on-play-gain-food",
+      "id": "D097-on-play-gain-begging-marker",
       "scope": "effect_only",
       "setup": {
-        "food": 0
+        "food": 0,
+        "begging_markers": 0
       },
       "action": {
         "trigger": "on_play",
@@ -14,29 +15,32 @@
       },
       "expected": {
         "play_allowed": true,
-        "food_delta": 1
+        "begging_markers_delta": 1,
+        "food_delta": 0
       },
-      "notes": "On play, gain 1 food (begging)."
+      "notes": "On play, immediately take 1 begging marker (-3 VP at scoring), not 1 food."
     },
     {
       "id": "D097-harvest-start-play-occupation-free",
       "scope": "effect_only",
       "setup": {
-        "hand_occupations": ["D001", "D002"],
-        "food": 0,
-        "wood": 0
+        "occupations_in_play": 2,
+        "hand_occupations": [
+          "D001",
+          "D002"
+        ],
+        "food": 0
       },
       "action": {
         "trigger": "harvest_start",
         "play_occupation_from_hand": "D001",
-        "pay_cost": false
+        "pay_occupation_cost": false
       },
       "expected": {
         "occupation_played": true,
-        "food_delta": 0,
-        "wood_delta": 0
+        "food_delta": 0
       },
-      "notes": "At harvest start, play occupation from hand without paying its cost (food/resources)."
+      "notes": "At harvest start (before field phase), play 1 occupation from hand without paying the Lesson occupation food cost."
     },
     {
       "id": "D097-harvest-start-no-occupation-in-hand",
@@ -53,7 +57,7 @@
         "occupation_played": false,
         "reason": "no occupation in hand"
       },
-      "notes": "No occupation in hand to play for free."
+      "notes": "No occupation in hand to play at harvest start."
     }
   ]
 }

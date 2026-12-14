@@ -22,39 +22,77 @@
       "id": "D096-build-room-discount-minor-improvement",
       "scope": "effect_only",
       "setup": {
-        "wood": 1,
+        "wood": 0,
         "rooms": 2
       },
       "action": {
         "trigger": "after_room_construction",
-        "build_room": true,
-        "play_minor_improvement": "cooking_hearth",
+        "rooms_built": 1,
+        "play_minor_improvement_wood_cost": 1,
         "apply_wood_discount": 1
       },
       "expected": {
         "improvement_played": true,
         "wood_delta": 0
       },
-      "notes": "After building a room, play minor improvement (Cooking Hearth costs 3 clay, 1 reed, 1 wood). With wood=1, apply 1 wood discount -> pay 0 wood."
+      "notes": "After building 1 new room, play a minor improvement costing 1 wood for 0 wood via the 1-wood discount."
     },
     {
       "id": "D096-build-room-discount-major-improvement",
       "scope": "effect_only",
       "setup": {
         "wood": 1,
+        "stone": 2,
         "rooms": 2
       },
       "action": {
         "trigger": "after_room_construction",
-        "build_room": true,
-        "play_major_improvement": "fireplace",
+        "rooms_built": 1,
+        "build_major_improvement": "joinery",
         "apply_wood_discount": 1
       },
       "expected": {
-        "improvement_played": null,
-        "notes": "Unresolved: whether major improvements are eligible for the discount. Test documents ambiguity."
+        "improvement_played": true,
+        "wood_delta": -1,
+        "stone_delta": -2
       },
-      "notes": "After building a room, try to play major improvement (Fireplace costs 3 wood, 2 clay). Ambiguity: does '進歩' include major improvements?"
+      "notes": "Major improvements are eligible ('build or play 1 improvement'). Joinery costs 2 wood, 2 stone; with 1 wood discount, pay 1 wood and 2 stone."
+    },
+    {
+      "id": "D096-build-room-improvement-without-wood-cost",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 0,
+        "clay": 2,
+        "rooms": 2
+      },
+      "action": {
+        "trigger": "after_room_construction",
+        "rooms_built": 1,
+        "build_major_improvement": "fireplace_2"
+      },
+      "expected": {
+        "improvement_played": true,
+        "clay_delta": -2,
+        "wood_delta": 0
+      },
+      "notes": "Per Compendium v4.1 ruling, the improvement does not need to cost any wood (e.g., 2-clay Fireplace is eligible)."
+    },
+    {
+      "id": "D096-build-multiple-rooms-triggers-per-room",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 2
+      },
+      "action": {
+        "trigger": "after_room_construction",
+        "rooms_built": 2
+      },
+      "expected": {
+        "granted_improvement_actions": 2,
+        "wood_discount_per_action": 1
+      },
+      "notes": "Per BGA bug #51078 (fixed) and PlayAgricola id=6705, building 2 rooms in one action triggers Furnisher twice (once per new room)."
     }
   ]
 }

@@ -6,27 +6,63 @@
       "id": "E062-use",
       "scope": "effect_only",
       "setup": {
-        "others_have_people": true
+        "owner_unplaced_people": 2,
+        "all_other_players_unplaced_people_min": 1,
+        "used_this_round": false
       },
       "action": {
-        "skip_placement": true
+        "activate_E062_skip_placement": true
       },
       "expected": {
-        "bake_bread_granted": true
+        "bake_bread_granted": true,
+        "owner_unplaced_people_after": 2,
+        "turn_advances_to_next_player": true
       }
     },
     {
       "id": "E062-not-all",
       "scope": "effect_only",
       "setup": {
-        "others_have_people": false
+        "owner_unplaced_people": 1,
+        "all_other_players_unplaced_people_min": 0,
+        "used_this_round": false
       },
       "action": {
-        "skip_placement": true
+        "activate_E062_skip_placement": true
       },
       "expected": {
         "bake_bread_granted": false
       }
+    },
+    {
+      "id": "E062-once-per-round",
+      "scope": "effect_only",
+      "setup": {
+        "owner_unplaced_people": 2,
+        "all_other_players_unplaced_people_min": 1,
+        "used_this_round": true
+      },
+      "action": {
+        "activate_E062_skip_placement": true
+      },
+      "expected": {
+        "bake_bread_granted": false
+      }
+    },
+    {
+      "id": "E062-prereq",
+      "scope": "legal_play",
+      "setup": {
+        "occupations_in_play": 3,
+        "baking_improvements_in_play": 0
+      },
+      "action": {
+        "play": "E062"
+      },
+      "expected": {
+        "legal": false
+      },
+      "notes": "Requires both at least 3 occupations and at least 1 baking improvement."
     }
   ]
 }

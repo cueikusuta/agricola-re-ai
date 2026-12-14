@@ -45,7 +45,7 @@
   },
   "effects": [
     {
-      "trigger": "after_play_occupation",
+      "trigger": "after_occupation",
       "conditions": [
         {
           "predicate": "occupation_count_is",
@@ -65,14 +65,14 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_trigger",
+      "frequency": "once_per_event",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner"
     },
     {
-      "trigger": "after_play_occupation",
+      "trigger": "after_occupation",
       "conditions": [
         {
           "predicate": "occupation_count_is",
@@ -92,14 +92,14 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_trigger",
+      "frequency": "once_per_event",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner"
     },
     {
-      "trigger": "after_play_occupation",
+      "trigger": "after_occupation",
       "conditions": [
         {
           "predicate": "occupation_count_is",
@@ -119,14 +119,14 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_trigger",
+      "frequency": "once_per_event",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 2,
       "decision_owner": "owner"
     },
     {
-      "trigger": "after_play_occupation",
+      "trigger": "after_occupation",
       "conditions": [
         {
           "predicate": "occupation_count_is",
@@ -146,7 +146,7 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_trigger",
+      "frequency": "once_per_event",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 3,

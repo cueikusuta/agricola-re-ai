@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2686",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 cross-check: 1 VP, Cost 1R, each time you use Grain Seeds gain 1 additional grain per baking improvement"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Lookout 2016 Official Appendix p.2 definition of baking improvements (improvements with Bake Bread conversion)"
       }
     ]
   },
@@ -45,10 +57,10 @@
   },
   "effects": [
     {
-      "trigger": "on_use_grain_utilization",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "space_is",
+          "predicate": "worker_space_used",
           "params": {
             "space": "grain_seeds"
           }
@@ -63,7 +75,7 @@
             "amount": {
               "op": "custom",
               "args": [
-                "bake_bread_improvements_count"
+                "baking_improvements"
               ]
             }
           }
@@ -72,10 +84,10 @@
       "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use the Grain Seeds action space, gain 1 additional grain per bake bread improvement you own."
+      "notes": "Each time you use the Grain Seeds action space, gain 1 additional grain for each baking improvement (major or minor improvement with a Bake Bread ability) you own."
     }
   ],
   "post_play": {
@@ -84,17 +96,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'on_use_grain_utilization' / 'space_is' with grain_seeds needs formal definition",
-      "custom operation 'bake_bread_improvements_count' needs engine support to count bake bread improvements",
-      "wiki: '「小麦の種」のアクションスペースを使うたびに、あなたの持つパン焼き進歩1つにつき追加で小麦1を得る' - extra grain per bake bread improvement"
+      "effects[0].steps[0].params.amount: count source 'baking_improvements' (major and minor improvements with a Bake Bread symbol/ability) is only a V02 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and engine support (trigger/space condition is now canonical after_worker_space + worker_space_used grain_seeds)"
     ],
     "test_case_ids": [
       "E067-0-oven",
-      "E067-2-ovens"
+      "E067-2-ovens",
+      "E067-minor-baking-improvement",
+      "E067-other-space-no-trigger"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "checked_by": "Lane-C Batch C2-8 primary source check",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "Rule semantics settled against BGA wiki (?p=2686), Compendium v4.1, and Lookout 2016 Appendix p.2: 1 reed cost, 1 VP, no prerequisites; each time owner uses Grain Seeds, gain 1 additional grain per owned baking improvement (major or minor with Bake Bread conversion). Normalized trigger/predicate from non-standard on_use_grain_utilization/space_is to canonical after_worker_space/worker_space_used. Kept needs_resolution fail-closed due to V02 'baking_improvements' count source blocker."
   }
 }

@@ -35,8 +35,6 @@ fn livestock_in_an_unfenced_stable_moves_into_the_pasture() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![14]],
-
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -62,6 +60,7 @@ fn animal_market_sheep_and_food_can_be_held_as_pet() {
             pet: true,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .unwrap();
@@ -81,7 +80,9 @@ fn rearranging_livestock_cannot_create_new_animals() {
             FreeAction::RearrangeAnimals {
                 pasture: vec![],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: None,
+                cards: vec![],
             }
         )
         .is_err());
@@ -100,8 +101,6 @@ fn fencing_rejects_a_no_op_without_spending_a_worker() {
             space: Space::Fencing,
             detail: Detail::Fence {
                 pastures: pasture.clone(),
-
-                clay_segments: 0,
             },
         })
         .unwrap();
@@ -122,10 +121,7 @@ fn fencing_rejects_a_no_op_without_spending_a_worker() {
         let err = g
             .apply(Action {
                 space: Space::Fencing,
-                detail: Detail::Fence {
-                    pastures: pasture,
-                    clay_segments: 0,
-                },
+                detail: Detail::Fence { pastures: pasture },
             })
             .unwrap_err();
         assert!(err.contains("at least one new fence"), "{err}");

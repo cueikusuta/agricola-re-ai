@@ -10,7 +10,7 @@
         "cards_played_after_with_cumulative_space": 3
       },
       "action": {
-        "game_end_scoring": true
+        "end_scoring": true
       },
       "expected": {
         "bonus_points": 3
