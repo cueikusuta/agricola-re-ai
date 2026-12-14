@@ -149,6 +149,7 @@ pub mod construction_cost_pipeline;
 pub mod draft_convention_ops;
 pub mod exit_teacher_dataset;
 pub mod field_and_unused_space_triggers;
+pub mod field_crop_ops;
 pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
 pub mod interrupt_decision_queue;
