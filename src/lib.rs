@@ -27,6 +27,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod pending;
 pub mod policy;
+pub mod puct_ablation;
 pub mod registry;
 pub mod round_boundary;
 pub mod score;
