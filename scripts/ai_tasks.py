@@ -92,8 +92,15 @@ def list_tasks(args):
     })
 
 
+def _git_exe():
+    # Use the real git, not the broken shim in /c/Users/cue/bin/git
+    import sys
+    if sys.platform == "win32":
+        return r"C:/Program Files/Git/cmd/git.exe"
+    return "git"
+
 def git(*args, cwd=None):
-    return subprocess.check_output(["git", *args], cwd=cwd).decode("utf-8")
+    return subprocess.check_output([_git_exe(), *args], cwd=cwd).decode("utf-8")
 
 
 def inspect(base, head, cwd=None):
@@ -101,7 +108,7 @@ def inspect(base, head, cwd=None):
         if not re.fullmatch("[0-9a-f]{40}", sha):
             raise ValueError("full commit SHA required")
     paths = git("diff", "--name-only", "-z", base + "..." + head, cwd=cwd)
-    result = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "-z",
+    result = subprocess.run([_git_exe(), "merge-tree", "--write-tree", "--name-only", "-z",
                              base, head], cwd=cwd, stdout=subprocess.PIPE)
     tree, _, rest = result.stdout.decode("utf-8").partition("\0")
     conflicts = rest.partition("\0\0")[0].split("\0") if result.returncode == 1 else []
