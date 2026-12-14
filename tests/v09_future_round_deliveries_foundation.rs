@@ -290,7 +290,9 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
         PostPlayDestination::PlayedArea,
     );
     let mut game = game_with_cards(102, 2, vec![per_round_card, alternating_card]);
-    game.public.round = 11;
+    while game.public.round < 11 {
+        game.start_round().unwrap();
+    }
 
     game.apply(Action {
         space: Space::MeetingPlace,
@@ -349,7 +351,9 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
     );
 
     // Zero-delivery play in R14 must remain legal and leave the ledger empty.
-    game.public.round = 14;
+    while game.public.round < 14 {
+        game.start_round().unwrap();
+    }
     game.public.players[0].round_space_deliveries.clear();
     game.public.players[0]
         .played_cards
@@ -845,12 +849,16 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
     game.public.players[0].supply.clay = 5;
     game.public.players[0].supply.stone = 5;
     game.public.players[0].supply.reed = 5;
-    game.public.round = 5;
-    game.public
+    while !game
+        .public
         .revealed
-        .push(agricola_re_ai::model::RoundCard::HouseRedevelopment);
+        .contains(&agricola_re_ai::model::RoundCard::HouseRedevelopment)
+    {
+        game.start_round().unwrap();
+    }
+    let r1 = game.public.round;
 
-    // 1st renovation: Wood -> Clay in R5.
+    // 1st renovation: Wood -> Clay in r1.
     game.apply(Action {
         space: Space::HouseRedevelopment,
         detail: Detail::None,
@@ -860,20 +868,20 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
     assert_eq!(
         game.public.players[0]
             .round_space_deliveries
-            .get(&6)
+            .get(&(r1 + 1))
             .map(Vec::len),
         Some(2)
     );
     assert_eq!(
         game.public.players[0]
             .round_space_deliveries
-            .get(&7)
+            .get(&(r1 + 2))
             .map(Vec::len),
         Some(2)
     );
 
-    // 2nd renovation: Clay -> Stone in R6.
-    game.public.round = 6;
+    // 2nd renovation: Clay -> Stone in r1 + 1.
+    game.start_round().unwrap();
     game.public.used.clear();
     game.public.active_player = 0;
     game.apply(Action {
@@ -882,16 +890,16 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
     })
     .expect("2nd renovation");
     assert_eq!(game.public.players[0].house, House::Stone);
-    // R7 had 1 T_RENO_STACK + 1 T_RENO_ONCE from R5, and now gets a 2nd T_RENO_STACK from R6
+    // r1 + 2 had 1 T_RENO_STACK + 1 T_RENO_ONCE from r1, and now gets a 2nd T_RENO_STACK from r1 + 1
     // (T_RENO_ONCE does NOT refire because once_per_game == true).
     let r7_stack_count = game.public.players[0]
         .round_space_deliveries
-        .get(&7)
+        .get(&(r1 + 2))
         .map(|v| v.iter().filter(|d| d.card_id == "T_RENO_STACK").count())
         .unwrap_or(0);
     let r7_once_count = game.public.players[0]
         .round_space_deliveries
-        .get(&7)
+        .get(&(r1 + 2))
         .map(|v| v.iter().filter(|d| d.card_id == "T_RENO_ONCE").count())
         .unwrap_or(0);
     assert_eq!(r7_stack_count, 2);
@@ -919,10 +927,16 @@ fn after_build_major_improvement_places_on_round_spaces() {
         PostPlayDestination::PlayedArea,
     );
     let mut game = game_with_cards(109, 2, vec![card]);
-    game.public.players[0]
-        .played_cards
-        .push("T_AFTER_MAJOR".to_owned());
+    move_to_played(&mut game, 0, "T_AFTER_MAJOR");
     game.public.players[0].supply.clay = 5;
+    while !game
+        .public
+        .revealed
+        .contains(&agricola_re_ai::model::RoundCard::MajorImprovement)
+    {
+        game.start_round().unwrap();
+    }
+    let r = game.public.round;
 
     game.apply(Action {
         space: Space::MajorImprovement,
@@ -935,14 +949,14 @@ fn after_build_major_improvement_places_on_round_spaces() {
     assert_eq!(
         game.public.players[0]
             .round_space_deliveries
-            .get(&2)
+            .get(&(r + 1))
             .map(Vec::len),
         Some(1)
     );
     assert_eq!(
         game.public.players[0]
             .round_space_deliveries
-            .get(&3)
+            .get(&(r + 2))
             .map(Vec::len),
         Some(1)
     );
