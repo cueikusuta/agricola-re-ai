@@ -404,6 +404,28 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C161 芋掘り (Potato Digger): 4-player-only occupation, no cost,
+        // 0 points. On play, if the owner has at least 2/4/5 empty (unplanted,
+        // stone-free) field tiles, immediately gain 1/2/3 vegetables (single
+        // highest matching tier, non-cumulative). Spec:
+        // data/bga-card-specs/C161.json; BGA wiki ?p=2928.
+        CardDefinition {
+            use_limit: None,
+            id: "C161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGainByEmptyFields {
+                    good: Good::Vegetable,
+                    tiers: vec![(2, 1), (4, 2), (5, 3)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -1627,5 +1649,79 @@ mod verified_band_c_tests {
         let mut p = Player::new(0, 0);
         p.supply.vegetable = 6;
         assert_eq!(end_game_bonus(&set, &p), 0);
+    }
+
+    #[test]
+    fn c161_definition_has_no_cost_zero_points_and_four_player_guard() {
+        let set = set();
+        let card = set.definition("C161").expect("C161 missing from band_c");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+    }
+
+    #[test]
+    fn c161_empty_field_threshold_boundaries() {
+        let set = set();
+        let cases = [
+            (0usize, 0u32),
+            (1, 0),
+            (2, 1),
+            (3, 1),
+            (4, 2),
+            (5, 3),
+            (6, 3),
+        ];
+        for (empty_count, expected_veg) in cases {
+            let mut p = Player::new(0, 0);
+            let mut hand = vec!["C161".to_string()];
+            // Cells 0 and 5 are starting wood rooms; place fields on empty cells.
+            let mut placed = 0usize;
+            for cell in &mut p.farm {
+                if placed == empty_count {
+                    break;
+                }
+                if matches!(cell.tile, Tile::Empty) {
+                    cell.tile = field(None, 0);
+                    placed += 1;
+                }
+            }
+            assert_eq!(placed, empty_count);
+            play(&set, &mut hand, &mut p, "C161", CardKind::Occupation, 1, 0)
+                .expect("C161 should be playable");
+            assert_eq!(
+                p.supply.vegetable, expected_veg,
+                "C161 with {empty_count} empty fields should grant {expected_veg} vegetable(s)"
+            );
+        }
+    }
+
+    #[test]
+    fn c161_sown_and_stone_fields_do_not_count_as_empty() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        let mut hand = vec!["C161".to_string()];
+        // 2 empty fields + 1 grain field + 1 vegetable field + 1 C006 stone field
+        // = 5 total fields, but only 2 truly empty fields -> tier 1 (1 vegetable).
+        p.farm[1].tile = field(None, 0);
+        p.farm[2].tile = field(None, 0);
+        p.farm[3].tile = field(Some(Crop::Grain), 3);
+        p.farm[4].tile = field(Some(Crop::Vegetable), 2);
+        p.farm[6].tile = field(None, 0);
+        p.farm[6].field_stones = 1;
+
+        play(&set, &mut hand, &mut p, "C161", CardKind::Occupation, 1, 0)
+            .expect("C161 should be playable");
+        assert_eq!(
+            p.supply.vegetable, 1,
+            "sown and stone-occupied fields must not count toward C161 empty-field tiers"
+        );
     }
 }
