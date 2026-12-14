@@ -488,6 +488,15 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Shared state for Issue #1015 sowing & field-related special operations
+    /// (A017/A020/A105/C020/D141/E018). Excluded from `PlayerHashMaterialV5`
+    /// and skipped when empty so `LOG_VERSION=5` `state_hash`, legacy saves,
+    /// and MCTS digests stay byte-identical when no rule is active.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
+    )]
+    pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
 }
 
 /// What a card places on a future round space.
@@ -621,6 +630,7 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
         }
     }
 
