@@ -130,5 +130,6 @@ pub mod counting {
 // Declared at the end of the list on purpose: #168 adds `decision_budget` in the
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
+pub mod fence_mixed_payment_ops;
 pub mod field_and_unused_space_triggers;
 pub use model::{Config, Game, Observation};
