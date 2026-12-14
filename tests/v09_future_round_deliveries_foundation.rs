@@ -152,7 +152,6 @@ fn ledger_driven_auto_collection_works_after_pass_left_and_isolates_owners() {
         PostPlayDestination::LeftNeighborHand,
     );
     let mut game = game_with_cards(101, 2, vec![card]);
-    game.cards.hands[0].push("T_PASS_LEFT".to_owned());
     let food_before = game.public.players[0].supply.food;
 
     // Player 0 plays T_PASS_LEFT in round 1; card moves to player 1's hand.
@@ -292,8 +291,6 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
     );
     let mut game = game_with_cards(102, 2, vec![per_round_card, alternating_card]);
     game.public.round = 11;
-    game.cards.hands[0].push("T_PER_ROUND".to_owned());
-    game.cards.hands[0].push("T_ALTERNATING".to_owned());
 
     game.apply(Action {
         space: Space::MeetingPlace,
@@ -354,7 +351,9 @@ fn round_14_overflow_preserves_per_round_positions_and_alternating_phase() {
     // Zero-delivery play in R14 must remain legal and leave the ledger empty.
     game.public.round = 14;
     game.public.players[0].round_space_deliveries.clear();
-    game.public.players[0].played_cards.clear();
+    game.public.players[0]
+        .played_cards
+        .retain(|id| id != "T_PER_ROUND");
     game.cards.hands[0].push("T_PER_ROUND".to_owned());
     game.public.used.clear();
     game.public.active_player = 0;
@@ -421,7 +420,6 @@ fn bundle_pattern_places_multiple_goods_on_same_round_and_collects_all() {
         PostPlayDestination::PlayedArea,
     );
     let mut game = game_with_cards(103, 2, vec![bundle_card]);
-    game.cards.hands[0].push("T_BUNDLE".to_owned());
     let wood_before = game.public.players[0].supply.wood;
     let clay_before = game.public.players[0].supply.clay;
 
@@ -517,9 +515,7 @@ fn after_worker_multi_use_stacking_mixes_goods_and_animals_across_rounds() {
         PostPlayDestination::PlayedArea,
     );
     let mut game = game_with_cards(104, 2, vec![trapper]);
-    game.public.players[0]
-        .played_cards
-        .push("T_TRAPPER".to_owned());
+    move_to_played(&mut game, 0, "T_TRAPPER");
 
     // Round 1: player 0 uses DayLaborer -> R2 food 1, R3 food 1, R4 boar 1.
     game.apply(Action {
@@ -613,7 +609,7 @@ fn after_good_gain_same_round_multi_fire_stacks_on_next_round() {
         PostPlayDestination::PlayedArea,
     );
     let mut game = game_with_cards(105, 3, vec![sap_collector]);
-    game.public.players[0].played_cards.push("T_SAP".to_owned());
+    move_to_played(&mut game, 0, "T_SAP");
 
     // Round 1: player 0 visits Forest (wood) -> 1st stack entry on R2.
     game.apply(Action {
@@ -675,7 +671,6 @@ fn buy_payload_action_accept_reject_insufficient_and_decline() {
         PostPlayDestination::LeftNeighborHand,
     );
     let mut game = game_with_cards(106, 2, vec![greenhouse]);
-    game.cards.hands[0].push("T_GREENHOUSE".to_owned());
     game.public.players[0].supply.food = 1;
     game.public.players[0].supply.vegetable = 0;
 
@@ -779,7 +774,6 @@ fn save_load_replay_verifies_automatic_round_space_deliveries() {
         PostPlayDestination::PlayedArea,
     );
     let mut game = game_with_cards(107, 2, vec![card]);
-    game.cards.hands[0].push("T_AUTO_REPLAY".to_owned());
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -846,12 +840,8 @@ fn after_renovation_multi_use_stacking_vs_once_per_game() {
         PostPlayDestination::PlayedArea,
     );
     let mut game = game_with_cards(108, 2, vec![stacking, once]);
-    game.public.players[0]
-        .played_cards
-        .push("T_RENO_STACK".to_owned());
-    game.public.players[0]
-        .played_cards
-        .push("T_RENO_ONCE".to_owned());
+    move_to_played(&mut game, 0, "T_RENO_STACK");
+    move_to_played(&mut game, 0, "T_RENO_ONCE");
     game.public.players[0].supply.clay = 5;
     game.public.players[0].supply.stone = 5;
     game.public.players[0].supply.reed = 5;
