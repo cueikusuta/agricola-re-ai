@@ -17,6 +17,7 @@ pub mod decision_budget;
 pub mod draft;
 pub mod draft_ai;
 pub mod draft_game;
+pub mod draft_timeout_harness;
 pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
@@ -33,6 +34,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod other_player_reactions;
 pub mod pending;
+pub mod player_targeting;
 pub mod policy;
 pub mod post_play_destination;
 pub mod puct_ablation;
@@ -44,6 +46,7 @@ pub mod turn_flow_ops;
 pub mod validation;
 pub mod verification;
 pub mod web;
+pub mod worker_placement_ops;
 
 #[cfg(feature = "perf-count-alloc")]
 pub mod counting {
@@ -130,4 +133,5 @@ pub mod counting {
 // alphabetical position above, and keeping this line in a different hunk lets
 // the two PRs merge without a conflict.
 pub mod field_and_unused_space_triggers;
+pub mod mass_eval_harness;
 pub use model::{Config, Game, Observation};
