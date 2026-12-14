@@ -12,7 +12,7 @@ use agricola_re_ai::card_events::{
     dispatch_after_worker_with_accumulations, dispatch_start_round_with_accumulations,
 };
 use agricola_re_ai::card_storage::{CardStorageItem, CardStorageState, CardTokenKind, FlushMode};
-use agricola_re_ai::cards::{verified_basic_card_set, CardState};
+use agricola_re_ai::cards::{card_set_for_game, CardState};
 use agricola_re_ai::model::{Animal, Config, Game, Good, Player, Space};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -266,8 +266,8 @@ fn v5_state_hash_preserved_and_integrity_hash_detects_card_storage_tampering() {
 
 #[test]
 fn regression_f4_d158_flushes_on_second_and_third_cycles() {
-    let card_set = verified_basic_card_set(2).unwrap();
-    let mut cards = CardState::deal(&card_set, 1, 2);
+    let card_set = card_set_for_game(4, true);
+    let mut cards = CardState::deal(&card_set, 1, 4);
     let mut players: Vec<Player> = (0..4).map(|i| Player::new(i, 0)).collect();
     players[0].played_cards.push("D158".into());
     let mut card_accumulations = BTreeMap::new();
@@ -318,8 +318,8 @@ fn regression_f4_d158_flushes_on_second_and_third_cycles() {
 
 #[test]
 fn regression_f9_e056_last_in_turn_order_works_for_four_players() {
-    let card_set = verified_basic_card_set(2).unwrap();
-    let mut cards = CardState::deal(&card_set, 1, 2);
+    let card_set = card_set_for_game(4, true);
+    let mut cards = CardState::deal(&card_set, 1, 4);
     let mut players: Vec<Player> = (0..4).map(|i| Player::new(i, 0)).collect();
     // Seat 3 is last in turn order when start_player = 0 in a 4-player game.
     players[3].played_cards.push("E056".into());
