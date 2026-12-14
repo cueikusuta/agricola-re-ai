@@ -345,6 +345,7 @@ CARDS = {
         ],
     },
     "A021": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -362,6 +363,7 @@ CARDS = {
         ],
     },
     "A024": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("bake_bread")],
@@ -1824,6 +1826,7 @@ CARDS = {
         ],
     },
     "D004": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("wood", per(count("stone_in_supply"), 1))])],
         "notes": "Gain 1 wood per stone in supply; pass left.",
@@ -1861,6 +1864,7 @@ CARDS = {
         ],
     },
     "D007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play",
@@ -2257,6 +2261,7 @@ CARDS = {
         ],
     },
     "E007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("food", 4)])],
         "notes": "Gain 4 food; pass left.",
@@ -2265,6 +2270,7 @@ CARDS = {
         ],
     },
     "E008": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("vegetable", 1)])],
         "notes": "Gain 1 vegetable; pass left.",
@@ -2466,6 +2472,7 @@ CARDS = {
         ],
     },
     "E031": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_improvement", [special("place_reed_for_point", max="room_count")],
@@ -2596,6 +2603,7 @@ CARDS = {
         ],
     },
     "E038": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -3349,6 +3357,7 @@ CARDS = {
         ],
     },
     "A015": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [stable(1, wood_cost=1)],
@@ -3365,6 +3374,7 @@ CARDS = {
         ],
     },
     "A018": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [plow(2)],
@@ -3437,6 +3447,7 @@ CARDS = {
         ],
     },
     "A023": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("improvement", must_spend_stone=True)],
@@ -4852,6 +4863,7 @@ CARDS = {
         ],
     },
     "B019": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [special("place_field_tiles_on_card", amount=2)]),
@@ -4894,6 +4906,7 @@ CARDS = {
         ],
     },
     "B021": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("on_play", [special("place_food_on_card", amount=4)]),

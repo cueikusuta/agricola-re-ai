@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. [B1 V01 resolved: harvest_feeding_start]"
   }
 }
