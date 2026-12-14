@@ -149,6 +149,7 @@ pub mod exit_teacher_dataset;
 pub mod field_and_unused_space_triggers;
 pub mod harvest_breeding_and_extra_actions;
 pub mod interrupt_decision_queue;
+pub mod legal_detail_api;
 pub mod mass_eval_harness;
 pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
