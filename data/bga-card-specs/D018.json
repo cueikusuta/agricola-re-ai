@@ -47,7 +47,32 @@
     "printed_points": 1,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_return_home",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "plow_field",
+          "target": "owner",
+          "params": {
+            "cost": {
+              "wood": 2,
+              "food": 1
+            },
+            "without_person": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "After the returning home phase, may pay 2 wood and 1 food to plow 1 field without placing a person. Once per round."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent after-return-home plow-without-person ability"
@@ -55,16 +80,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"帰宅フェイズの直後に、木材2と食料1を払って、人物を配置せずにアクションスペース農地を使用できる\" - trigger timing (after return-home phase) and grant of plow-field without person need definition",
-      "effects: cost wood2 food1 per use and whether repeatable each round need confirmation"
+      "V01/V05: trigger 'after_return_home' and operation 'plow_field' with cost and without_person params not in confirmed vocabulary; engine hook for returning-home-phase timing unresolved"
     ],
     "test_case_ids": [
       "D018-normal",
       "D018-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost wood1 food1. Effect: after the return-home phase, pay wood2 food1 to use the plow-field action space without placing a person. Timing and repeatability need resolution."
+    "notes": "Cost: wood1 food1. Effect: after the returning home phase, may pay wood2 food1 to use the plow-field action space without placing a person. Once per round. Meaning resolved per Compendium v4.1 and BGA wiki; vocabulary/engine gaps (V01/V05) keep it at needs_resolution."
   }
 }

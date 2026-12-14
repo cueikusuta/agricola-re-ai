@@ -478,6 +478,21 @@ pub struct Player {
     /// `LOG_VERSION=5` `state_hash` values stay byte-identical.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_play_rounds: BTreeMap<String, u8>,
+    /// Active alternative-action substitution rules (e.g. C140 Packaging Artist:
+    /// Minor Improvement action -> Bake Bread). Excluded from `PlayerHashMaterialV5`
+    /// and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternative_action_rules: Vec<crate::alt_action_access::AlternativeActionRule>,
+    /// Active Major Improvement access-expansion rules (e.g. D131 Craftsmanship Promoter:
+    /// lower-row Major Improvements buildable via Minor Improvement action). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub major_access_rules: Vec<crate::alt_action_access::MajorAccessRule>,
+    /// Active ratio-based occupation food-cost substitution rules (e.g. E060 Working Gloves:
+    /// 1 building resource for up to 2 food per occupation play). Excluded from
+    /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
 }
 
 /// What a card places on a future round space.
@@ -609,6 +624,9 @@ impl Player {
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
             card_play_rounds: BTreeMap::new(),
+            alternative_action_rules: Vec::new(),
+            major_access_rules: Vec::new(),
+            occupation_cost_substitutions: Vec::new(),
         }
     }
 
