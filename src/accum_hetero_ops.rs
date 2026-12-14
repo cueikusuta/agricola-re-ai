@@ -1005,6 +1005,7 @@ mod tests {
     #[test]
     fn animal_place_and_direct_take_validate_species_and_bounds() {
         let mut game = two_player_game();
+        game.public.animal_accumulations.remove(&Space::SheepMarket);
 
         // Wrong species rejected.
         assert!(
