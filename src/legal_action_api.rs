@@ -162,10 +162,10 @@ mod tests {
         game.start_round().expect("round 1 starts");
         let hash_before = game.state_hash();
 
-        // Legal: Farmland with Detail::None (engine picks valid empty spot).
+        // Legal: Farmland with explicit Detail::Plow on an empty cell (cell 2).
         let legal_work = Action {
             space: Space::Farmland,
-            detail: Detail::None,
+            detail: Detail::Plow { cell: 2 },
         };
         let ok_report = dry_run_work_action(&game, &legal_work);
         assert!(ok_report.legal, "expected legal Farmland: {ok_report:?}");
