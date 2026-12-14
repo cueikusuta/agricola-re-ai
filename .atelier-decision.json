@@ -1,0 +1,6 @@
+{
+  "kind": "structural_conflict",
+  "reason": "Merging origin/main into atelier/pr-825 (PR #825, D126 card stacking tests) cannot be completed without modifying protected paths: tests/card_accumulation_state.rs and tests/card_stack_state.rs are in conflict, and AGENTS.md rule 3 forbids modifying tests/. Nine additional core src files are also conflicted (src/card_events.rs, src/card_events/resolve.rs, src/card_stack.rs, src/cards/mod.rs, src/engine.rs, src/lib.rs, src/model.rs, src/policy.rs, src/registry.rs), plus docs/card-implementation-diff.json/.md. Per the card's abort criteria, the merge was aborted and this branch is left untouched.",
+  "evidence": "git merge --no-commit origin/main stopped with 13 conflicted files (9 core src, 2 protected tests/, 2 docs); `git merge --abort` ran successfully; working tree clean; HEAD remains 7990c1a8 on atelier/pr-825; origin/main is ed9d54ffd. D126 work is NOT superseded in origin/main (commits cbd12f24/ba0e1e9b/a310947a are absent from origin/main).",
+  "requested_action": "Create a fresh branch from origin/main (no rebase of this branch, so a fast-forward push succeeds), re-port the D126 implementation/tests (cbd12f24, ba0e1e9b, a310947a) onto it, retry merging origin/main, and resolve conflicts without touching tests/, .github/workflows/, or Cargo.toml. Do not close PR #825."
+}
