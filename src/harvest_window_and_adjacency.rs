@@ -1004,6 +1004,11 @@ mod tests {
         let transition = finish_final_worker_of_round(&mut game);
         assert!(matches!(transition, Transition::Paused(_)));
 
+        let wood_at_pause = game.public.players[0].supply.get(Good::Wood);
+        let reed_at_pause = game.public.players[0].supply.get(Good::Reed);
+        assert_eq!(wood_at_pause, 5);
+        assert!(reed_at_pause >= 2);
+
         let room_site = match &game.pending().expect("pending").kind {
             PendingKind::HarvestDecisionWindow(payload) => payload.valid_room_sites[0],
             other => panic!("expected HarvestDecisionWindow, got {other:?}"),
@@ -1020,7 +1025,10 @@ mod tests {
         assert_eq!(game.public.round, 5);
         // Exact 5 wood -> 0 discarded -> 5 wood + 2 reed paid for 1 wood room.
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
-        assert_eq!(game.public.players[0].supply.get(Good::Reed), 0);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Reed),
+            reed_at_pause - 2
+        );
         assert_eq!(game.public.players[0].rooms(), 3);
     }
 
