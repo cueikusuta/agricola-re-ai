@@ -59,19 +59,15 @@ struct AllowEntry {
 // on current main are listed below.
 const ALLOWANCE: &[AllowEntry] = &[
     // test (b): spec says implemented/tested but the card is not registered.
-    // A036/D009 live in verified_exchange_cards (src/cards/presets.rs), which
-    // build_default_registry does not collect.
+    // A036 lives in verified_exchange_cards (src/cards/presets.rs), which
+    // build_default_registry does not collect. (D009's entry was removed on
+    // the #811 second merge: the advanced main registry now collects it, so
+    // it no longer breaks test (b).)
     AllowEntry {
         test: 'b',
         card_id: "A036",
         player: None,
         reason: "spec implementation_status=implemented but not in default_registry(): A036 is defined in verified_exchange_cards which build_default_registry does not collect; implemented but unregistered, left as allowance entry",
-    },
-    AllowEntry {
-        test: 'b',
-        card_id: "D009",
-        player: None,
-        reason: "spec implementation_status=implemented but not in default_registry(): D009 is defined in verified_exchange_cards which build_default_registry does not collect; implemented but unregistered, left as allowance entry",
     },
     // test (c): spec eligibility vs Rust eligibility_at. Each card below has
     // no MinimumPlayers/MaximumPlayers prerequisite, so Rust treats it as

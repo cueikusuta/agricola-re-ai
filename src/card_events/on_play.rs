@@ -278,6 +278,35 @@ pub(super) fn handle_on_play_gain_if_harvests_equal_occupations(
     Ok(EffectResult::Resolved)
 }
 
+// A135 家畜官 (Animal Reeve): one table row of the on-play remaining-rounds
+// gain. The generic scan (effect_condition_holds) only routes the row whose
+// `remaining_rounds` matches the owner exactly (15 - round), so this handler
+// applies the gain unconditionally for the routed row and the other rows
+// never reach it.
+pub(super) fn handle_on_play_gain_if_remaining_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    remaining_rounds: u8,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    // The condition scan already verified that 15 - round == remaining_rounds.
+    // We can assert this in debug builds for safety.
+    debug_assert_eq!(
+        15u8.saturating_sub(ctx.round),
+        remaining_rounds,
+        "handler must only run for the row matching the remaining rounds"
+    );
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_gain_per_improvement_played(
     ctx: &mut DispatchContext<'_>,
     _player: usize,

@@ -80,6 +80,13 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainByRemainingRounds { good, rows } => {
             handle_on_play_gain_by_remaining_rounds(ctx, player, good, rows)?
         }
+        CardEffect::OnPlayGainIfRemainingRounds {
+            remaining_rounds,
+            good,
+            amount,
+        } => {
+            handle_on_play_gain_if_remaining_rounds(ctx, player, *remaining_rounds, good, *amount)?
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }
