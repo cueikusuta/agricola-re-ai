@@ -38,29 +38,23 @@ fn game_with_a123_dealt(seed: u64) -> Game {
     assert!(minors.len() >= 14, "need 14 minor improvements for 2 seats");
     assert!(occs.len() >= 13, "need 13 other occupations for 2 seats");
 
-    let p0_minors: Vec<String> = minors.drain(..7).collect();
-    let p1_minors: Vec<String> = minors.drain(..7).collect();
+    let mut p0_hand: Vec<String> = minors.drain(..7).collect();
+    let mut p1_hand: Vec<String> = minors.drain(..7).collect();
 
-    let mut p0_occs: Vec<String> = vec!["A123".to_owned()];
-    p0_occs.extend(occs.drain(..6));
-    let p1_occs: Vec<String> = occs.drain(..7).collect();
+    p0_hand.push("A123".to_owned());
+    p0_hand.extend(occs.drain(..6));
+    p1_hand.extend(occs.drain(..7));
 
-    let minor_hands = vec![p0_minors, p1_minors];
-    let occ_hands = vec![p0_occs, p1_occs];
+    let hands = vec![p0_hand, p1_hand];
 
     let config = Config {
         players: 2,
         seed,
         additional_action_space_enabled: false,
     };
-    let mut game = Game::with_cards_and_hands_with_start_player(
-        config,
-        CardSet { definitions },
-        minor_hands,
-        occ_hands,
-        0,
-    )
-    .expect("game setup with 7+7 hands and A123");
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config, CardSet { definitions }, hands, 0)
+            .expect("game setup with 7+7 hands and A123");
     game.public.active_player = 0;
     game
 }
@@ -136,7 +130,7 @@ fn a123_clay_room_construction_single_and_multi_room_with_stable() {
     let mut game2 = game_with_a123_dealt(102);
     play_a123_on_lessons(&mut game2);
     game2.public.active_player = 0;
-    game2.public.occupied.remove(&Space::FarmExpansion);
+    game2.public.used.remove(&Space::FarmExpansion);
     game2.public.players[0].house = House::Clay;
     game2.public.players[0].supply.clay = 8;
     game2.public.players[0].supply.wood = 3;
