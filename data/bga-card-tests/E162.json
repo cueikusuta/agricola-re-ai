@@ -77,9 +77,28 @@
         "move_food_to_card": true
       },
       "expected": {
+        "food_delta": -1,
+        "food_on_card": 1,
         "resources_gained": 0
       },
-      "notes": "No building-resource type is missing, so nothing is gained"
+      "notes": "No building-resource type is missing, so nothing is gained, though moving 1 food onto the card remains legal."
+    },
+    {
+      "id": "E162-no-food-anywhere",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0,
+        "food_on_card": 0,
+        "owned_resource_types": []
+      },
+      "action": {
+        "use_card": true
+      },
+      "expected": {
+        "effect_allowed": false,
+        "resources_gained": 0
+      },
+      "notes": "Neither move nor discard is legal when both personal supply and card have 0 food."
     }
   ]
 }

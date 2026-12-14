@@ -5,14 +5,83 @@
     {
       "id": "D060-cost-prereq",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "owner_major_improvements": [
+          "pottery"
+        ],
+        "owner_supply": {
+          "clay": 1,
+          "stone": 1
+        }
+      },
       "action": {
-        "play": "D060"
+        "play": "D060",
+        "via": "minor_or_major_improvement_action",
+        "return_improvement": "pottery"
       },
       "expected": {
-        "can_play": true
+        "can_play": true,
+        "returned_to_supply_board": "pottery",
+        "owner_supply": {
+          "clay": 0,
+          "stone": 0
+        },
+        "printed_points": 3,
+        "counts_as_either_minor_or_major_not_both": true
       },
-      "notes": "Verify cost and prerequisite for D060"
+      "notes": "D060 (Large Pottery) requires returning Pottery to the supply board plus paying 1 clay and 1 stone, grants 3 VP, and counts as either 1 minor or 1 major improvement."
+    },
+    {
+      "id": "D060-anytime-clay-to-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_supply": {
+          "clay": 3,
+          "food": 0
+        }
+      },
+      "action": {
+        "trigger": "anytime",
+        "convert": {
+          "give": {
+            "good": "clay",
+            "amount": 3
+          },
+          "receive": {
+            "good": "food",
+            "amount": 6
+          }
+        }
+      },
+      "expected": {
+        "owner_supply": {
+          "clay": 0,
+          "food": 6
+        }
+      },
+      "notes": "Unlike base Pottery (once per harvest), Large Pottery converts 1 clay -> 2 food anytime without per-harvest limit."
+    },
+    {
+      "id": "D060-endgame-spend-clay-bonus",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "owner_supply": {
+          "clay": 7
+        },
+        "also_owns_base_pottery": true
+      },
+      "action": {
+        "trigger": "end_scoring",
+        "pay_clay_for_large_pottery": 7
+      },
+      "expected": {
+        "bonus_points_large_pottery": 4,
+        "remaining_clay_after_payment": 0,
+        "bonus_points_base_pottery_from_same_clay": 0
+      },
+      "notes": "Per Compendium v4.1 and BGA Bug #126647, paying 3/5/6/7 clay yields 1/2/3/4 bonus VP and consumes the clay from supply so it cannot also be spent for base Pottery or tie-breakers."
     }
   ]
 }
