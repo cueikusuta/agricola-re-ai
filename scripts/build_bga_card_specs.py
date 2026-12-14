@@ -739,16 +739,21 @@ CARDS = {
     },
     "B007": {
         "post": "left_neighbor_hand",
+        "checked_on": "2026-12-14",
+        "extra_references": [
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-14",
+                "note": "Official 2016 Revised Edition Rules PDF p.2 major improvements supply board illustration confirming the 5 bottom-row major improvements (Clay Oven, Stone Oven, Joinery, Pottery, Basketmaker's Workshop)",
+            },
+        ],
         "effects": [
             effect("on_play", [gain("food", 2),
                                gain("food", per(count("major_improvement_bottom_row"), 1))]),
         ],
-        "notes": "Gain 2 food plus 1 food per major improvement taken from the bottom row.",
+        "notes": "Gain 2 food plus 1 food per owned major improvement from the bottom row of the supply board (Clay Oven, Stone Oven, Joinery, Pottery, Basketmaker's Workshop per Official 2016 Rules PDF p.2); pass left after playing.",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "major_improvement_bottom_row の対象構成（Joinery / Pottery / Basketry の3種のみか、他の大進歩（Fireplace/Hearth/ClayOven/StoneOven/Well 等）を含むか）がリポジトリ内 spec データからは導出できない。公式ゲームボード照合が必要（AGENTS §3・人間決定待ち、Issue #348）"
-        ],
         "tests": [
             case("B007-normal", {"major_bottom_row": 2}, {"play": "B007"}, {"food_delta": 4}),
             case("B007-zero", {"major_bottom_row": 0}, {"play": "B007"}, {"food_delta": 2}),
@@ -2230,6 +2235,7 @@ CARDS = {
                                        threshold=4, amount=1)]),
         ],
         "notes": "Gain 1 of each building resource already held 4 or more of; pass left.",
+        "implementation_status": "implemented",
         "tests": [
             case("E006-normal", {"wood": 4, "clay": 3, "reed": 5, "stone": 0},
                  {"play": "E006"}, {"wood_delta": 1, "clay_delta": 0,
@@ -2369,6 +2375,7 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "When a Minor Improvement action is granted, may build a major improvement instead.",
+        "implementation_status": "implemented",
         "tests": [
             case("E024-normal", {"hand": ["clay_oven"]}, {"use_space": "minor_improvement"},
                  {"can_build_any_major": True}),
@@ -2454,6 +2461,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 1 point for each of the 5 farmyard columns that contains at least one room.",
+        "implementation_status": "implemented",
         "tests": [
             case("E032-normal", {"columns_with_room": 3}, {"end_scoring": True},
                  {"points_delta": 3}),
@@ -2497,6 +2505,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2 bonus points if every farmyard space is used.",
+        "implementation_status": "implemented",
         "tests": [
             case("E034-normal", {"unused_farmyard_spaces": 0}, {"end_scoring": True},
                  {"points_delta": 2}),
@@ -2512,6 +2521,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state"),
         ],
         "notes": "At scoring, 2/3/5 bonus points for exactly 4/3/2 family members.",
+        "implementation_status": "implemented",
         "tests": [
             case("E035-four", {"family": 4}, {"end_scoring": True}, {"points_delta": 2}),
             case("E035-two", {"family": 2}, {"end_scoring": True}, {"points_delta": 5}),
