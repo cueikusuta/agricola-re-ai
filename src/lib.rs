@@ -1,3 +1,4 @@
+pub mod alt_action_access;
 pub mod api;
 pub mod benchmark;
 pub mod breeding;
@@ -17,6 +18,7 @@ pub mod eval_harness;
 pub mod evaluation;
 pub mod harvest;
 pub mod hints;
+pub mod interrupt_queue;
 pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
