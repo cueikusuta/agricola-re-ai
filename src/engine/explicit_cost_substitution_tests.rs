@@ -38,7 +38,8 @@ fn setup_two_player_game(seed: u64) -> Game {
         seed,
         ..Config::default()
     };
-    Game::with_cards_and_hands(cfg, set, hands).expect("game with cards and hands")
+    Game::with_cards_and_hands_with_start_player(cfg, set, hands, 0)
+        .expect("game with cards and hands")
 }
 
 #[test]
