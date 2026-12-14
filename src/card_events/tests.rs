@@ -39,6 +39,7 @@ fn setup_game() -> (CardSet, Vec<Player>, crate::cards::CardState) {
     let cards = crate::cards::CardState {
         hands: vec![vec!["TEST_MINOR".into()], vec![]],
         undealt: vec![],
+        discarded: Vec::new(),
     };
     (set, players, cards)
 }
@@ -1037,6 +1038,7 @@ fn equivalence_play_path_matches_legacy_cards_play() {
     let mut cards = crate::cards::CardState {
         hands: vec![vec!["M1".to_string()]],
         undealt: vec![],
+        discarded: Vec::new(),
     };
     let mut players = vec![Player::new(0, 0)];
     let mut market = vec![];
@@ -3740,6 +3742,7 @@ fn equivalence_a117_three_paths_match() {
     let mut cards = crate::cards::CardState {
         hands: vec![vec!["A117".to_string()]],
         undealt: vec![],
+        discarded: Vec::new(),
     };
     let mut players = vec![base_player.clone()];
     let mut market = vec![];
@@ -3874,6 +3877,7 @@ fn a025_a026_a085_a087_passive_flags_match_across_three_paths() {
             let mut cards = crate::cards::CardState {
                 hands: vec![vec![id.to_string()]],
                 undealt: vec![],
+                discarded: Vec::new(),
             };
             let mut players = vec![p];
             let mut market = vec![];

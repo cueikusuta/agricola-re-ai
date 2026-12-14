@@ -3097,9 +3097,36 @@ pub(crate) fn project_effects_for_players(
 pub struct CardState {
     pub hands: Vec<Vec<String>>,
     pub undealt: Vec<String>,
+    /// Cards discarded from each player's hand in discard order (private:
+    /// never exposed in opponent observations). Omitted from serialized JSON
+    /// when every discard pile is empty so existing empty-discard saves stay
+    /// byte-identical.
+    #[serde(default, skip_serializing_if = "CardState::discarded_is_empty")]
+    pub discarded: Vec<Vec<String>>,
 }
 
 impl CardState {
+    pub fn discarded_is_empty(discarded: &[Vec<String>]) -> bool {
+        discarded.iter().all(Vec::is_empty)
+    }
+
+    pub fn discarded_for(&self, player: usize) -> &[String] {
+        self.discarded.get(player).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    pub fn discarded_mut(&mut self, player: usize, players_len: usize) -> &mut Vec<String> {
+        if self.discarded.len() < players_len {
+            self.discarded.resize_with(players_len, Vec::new);
+        }
+        &mut self.discarded[player]
+    }
+
+    pub fn discard_counts(&self, players_len: usize) -> Vec<usize> {
+        (0..players_len)
+            .map(|i| self.discarded_for(i).len())
+            .collect()
+    }
+
     pub fn deal(set: &CardSet, seed: u64, players: usize) -> Self {
         let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xA5E1_9C32_76D4_50BF);
         let mut hands = vec![Vec::new(); players];
@@ -3119,7 +3146,11 @@ impl CardState {
             }
             undealt.extend(pool);
         }
-        Self { hands, undealt }
+        Self {
+            hands,
+            undealt,
+            discarded: Vec::new(),
+        }
     }
 
     /// Build a card state from explicit, fully specified starting hands.
@@ -3173,6 +3204,7 @@ impl CardState {
         Ok(Self {
             hands: hands.to_vec(),
             undealt,
+            discarded: Vec::new(),
         })
     }
 
@@ -3189,11 +3221,15 @@ impl CardState {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
         }
+        if !self.discarded.is_empty() && self.discarded.len() != players.len() {
+            return Err("card discard count mismatch".into());
+        }
         let mut all = BTreeSet::new();
         for id in self
             .undealt
             .iter()
             .chain(self.hands.iter().flat_map(|hand| hand.iter()))
+            .chain(self.discarded.iter().flat_map(|pile| pile.iter()))
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
         {
             if set.definition(id).is_none() || !all.insert(id.as_str()) {
@@ -3219,6 +3255,9 @@ impl CardState {
     ) -> Result<(), String> {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
+        }
+        if !Self::discarded_is_empty(&self.discarded) {
+            return Err("initial distribution cannot contain discarded cards".into());
         }
         for (hand, player) in self.hands.iter().zip(players) {
             let own = hand.iter().chain(player.played_cards.iter());

@@ -1275,6 +1275,7 @@ mod tests {
         game.cards = crate::cards::CardState {
             hands: vec![vec![], vec![]],
             undealt: vec![],
+            discarded: Vec::new(),
         };
         // Both cards are played in front of the ACTIVE player, so both would
         // fire on DayLaborer and the second one must hit its limit.
@@ -1334,6 +1335,7 @@ mod tests {
         game.cards = crate::cards::CardState {
             hands: vec![vec![], vec![]],
             undealt: vec![],
+            discarded: Vec::new(),
         };
         assert!(
             game.card_use_limits.is_empty(),
@@ -1644,6 +1646,7 @@ mod tests {
         game.cards = crate::cards::CardState {
             hands: vec![vec![], vec![]],
             undealt: vec![],
+            discarded: Vec::new(),
         };
         let active = game.public.active_player;
         game.public.players[active]

@@ -134,16 +134,30 @@ pub fn move_card(
         }
     }
 
-    // ImprovementMarket and Discard are not backed by card storage.
-    if matches!(from, CardZone::ImprovementMarket | CardZone::Discard { .. }) {
+    // ImprovementMarket is not backed by card storage.
+    if matches!(from, CardZone::ImprovementMarket) {
         return Err(CardZoneError::InvalidMove(
             "source zone is not backed by card storage".into(),
         ));
     }
-    if matches!(to, CardZone::ImprovementMarket | CardZone::Discard { .. }) {
+    if matches!(to, CardZone::ImprovementMarket) {
         return Err(CardZoneError::InvalidMove(
             "destination zone is not backed by card storage".into(),
         ));
+    }
+    // Discard is terminal (cards cannot leave Discard) and only accepts cards
+    // from the same player's own hand.
+    if matches!(from, CardZone::Discard { .. }) {
+        return Err(CardZoneError::InvalidMove(
+            "discarded cards cannot leave the discard zone".into(),
+        ));
+    }
+    if let CardZone::Discard { player: to_player } = to {
+        if from != (CardZone::Hand { player: to_player }) {
+            return Err(CardZoneError::InvalidMove(
+                "cards can only be discarded from the same player's hand".into(),
+            ));
+        }
     }
 
     // Pre-validate: the card must currently occupy the source zone.
@@ -155,6 +169,13 @@ pub fn move_card(
     if let CardZone::Played { player } = to {
         if ctx.players[player].played_cards.iter().any(|x| x == id) {
             return Err(CardZoneError::DuplicateInPlayed(id.to_string()));
+        }
+    }
+    if let CardZone::Discard { player } = to {
+        if ctx.cards.discarded_for(player).iter().any(|x| x == id) {
+            return Err(CardZoneError::InvalidMove(format!(
+                "duplicate card in discard pile: {id}"
+            )));
         }
     }
 
@@ -184,7 +205,10 @@ fn card_in_zone(ctx: &CardMoveCtx<'_>, id: &str, zone: CardZone) -> bool {
                     .get(player)
                     .is_some_and(|p| p.played_cards.iter().any(|x| x == id))
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => false,
+        CardZone::Discard { player } => {
+            player < ctx.players.len() && ctx.cards.discarded_for(player).iter().any(|x| x == id)
+        }
+        CardZone::ImprovementMarket => false,
     }
 }
 
@@ -233,7 +257,12 @@ fn add_to_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
             );
             played.push(id.to_string());
         }
-        CardZone::ImprovementMarket | CardZone::Discard { .. } => {
+        CardZone::Discard { player } => {
+            ctx.cards
+                .discarded_mut(player, ctx.players.len())
+                .push(id.to_string());
+        }
+        CardZone::ImprovementMarket => {
             debug_assert!(false, "move_card pre-validates zone backing");
         }
     }
@@ -249,12 +278,25 @@ pub fn validate_card_partition(
 ) -> Result<(), String> {
     let mut seen = BTreeMap::new();
 
+    if !cards.discarded.is_empty() && cards.discarded.len() != players.len() {
+        return Err(format!(
+            "discard pile count {} does not match player count {}",
+            cards.discarded.len(),
+            players.len()
+        ));
+    }
+
     // Collect all card IDs from all zones
     for id in &cards.undealt {
         *seen.entry(id.clone()).or_insert(0usize) += 1;
     }
     for hand in &cards.hands {
         for id in hand {
+            *seen.entry(id.clone()).or_insert(0usize) += 1;
+        }
+    }
+    for pile in &cards.discarded {
+        for id in pile {
             *seen.entry(id.clone()).or_insert(0usize) += 1;
         }
     }
@@ -360,6 +402,20 @@ pub fn hand_to_hand(
     Ok(())
 }
 
+/// Convenience: discard a card from a player's own hand into their discard pile.
+pub fn discard_from_hand(
+    ctx: &mut CardMoveCtx<'_>,
+    player: usize,
+    id: &str,
+) -> Result<(), CardZoneError> {
+    move_card(
+        ctx,
+        id,
+        CardZone::Hand { player },
+        CardZone::Discard { player },
+    )
+}
+
 /// Convenience: move a card from a player's hand to their played area.
 /// This is the primary path for `cards::play`.
 pub fn play_from_hand(
@@ -462,6 +518,7 @@ mod tests {
         let cards = CardState {
             hands: vec![vec!["A001".into()], vec!["A002".into()]],
             undealt: vec![],
+            discarded: Vec::new(),
         };
         let players = vec![Player::new(0, 0), Player::new(1, 0)];
         (set, cards, players)
@@ -547,6 +604,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec![], vec![]],
             undealt: vec!["A001".into(), "A002".into()],
+            discarded: Vec::new(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
         let mut market = vec![];
@@ -738,6 +796,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec![]],
             undealt: vec!["A001".into()],
+            discarded: Vec::new(),
         };
         let mut players = vec![Player::new(0, 0)];
         let mut market = vec![];
@@ -773,6 +832,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["D007".into()], vec![], vec![]],
             undealt: vec![],
+            discarded: Vec::new(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0), Player::new(2, 0)];
         let mut market = vec![];
@@ -829,6 +889,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["A001".into()], vec![]],
             undealt: vec![],
+            discarded: Vec::new(),
         };
         let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
         let mut market = vec![];
@@ -866,6 +927,7 @@ mod tests {
         let mut cards = CardState {
             hands: vec![vec!["D007".into()]],
             undealt: vec![],
+            discarded: Vec::new(),
         };
         let mut players = vec![Player::new(0, 0)];
         let mut market = vec![];

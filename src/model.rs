@@ -1630,6 +1630,17 @@ pub struct Observation {
     pub hand_counts: Vec<usize>,
     /// The implemented card vocabulary is public; its randomized locations are not.
     pub card_definitions: Vec<CardDefinition>,
+    /// Viewer's own discarded card IDs in discard order (private; never leaks
+    /// to opponents).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discarded: Vec<String>,
+    /// Public count of discarded cards per player.
+    #[serde(default, skip_serializing_if = "discard_counts_is_empty")]
+    pub discard_counts: Vec<usize>,
+}
+
+fn discard_counts_is_empty(counts: &[usize]) -> bool {
+    counts.iter().all(|&c| c == 0)
 }
 
 impl Game {
@@ -1811,6 +1822,8 @@ impl Game {
             hand: self.cards.hands[player_id].clone(),
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
             card_definitions: self.card_set.definitions.clone(),
+            discarded: self.cards.discarded_for(player_id).to_vec(),
+            discard_counts: self.cards.discard_counts(self.public.players.len()),
         })
     }
     pub fn state_hash(&self) -> String {

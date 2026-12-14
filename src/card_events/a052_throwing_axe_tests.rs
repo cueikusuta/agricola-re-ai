@@ -248,6 +248,7 @@ fn run_dispatcher_path(
     let mut cards = crate::cards::CardState {
         hands: vec![vec![card_id.to_string()]],
         undealt: vec![],
+        discarded: Vec::new(),
     };
     let mut players = vec![player];
     let mut market: Vec<crate::model::Improvement> = vec![];
@@ -465,6 +466,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         cards: &mut crate::cards::CardState {
             hands: vec![vec![]],
             undealt: vec![],
+            discarded: Vec::new(),
         },
         improvement_market: &mut vec![],
         delayed_well: &mut BTreeMap::new(),

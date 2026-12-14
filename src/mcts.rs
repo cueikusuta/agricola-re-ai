@@ -70,8 +70,23 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     let set = CardSet {
         definitions: obs.card_definitions.clone(),
     };
+    let discard_counts: Vec<usize> = if obs.discard_counts.is_empty() {
+        vec![0; players]
+    } else if obs.discard_counts.len() == players {
+        obs.discard_counts.clone()
+    } else {
+        return None;
+    };
+    if obs.discarded.len() != discard_counts[obs.player_id] {
+        return None;
+    }
+
     if !set.enabled() {
-        if obs.hand_counts.iter().any(|&n| n != 0) || !obs.hand.is_empty() {
+        if obs.hand_counts.iter().any(|&n| n != 0)
+            || !obs.hand.is_empty()
+            || discard_counts.iter().any(|&n| n != 0)
+            || !obs.discarded.is_empty()
+        {
             return None;
         }
         return Some((
@@ -79,11 +94,13 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             CardState {
                 hands: vec![Vec::new(); players],
                 undealt: Vec::new(),
+                discarded: Vec::new(),
             },
         ));
     }
 
-    // All public played cards and only the observer's own hand are known.
+    // All public played cards, the observer's own hand, and the observer's own
+    // discard history are known; opponent hands and opponent discards remain hidden.
     let mut known = BTreeSet::new();
     for id in obs
         .public
@@ -91,6 +108,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         .iter()
         .flat_map(|p| p.played_cards.iter())
         .chain(obs.hand.iter())
+        .chain(obs.discarded.iter())
     {
         if set.definition(id).is_none() || !known.insert(id.clone()) {
             return None;
@@ -98,6 +116,15 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     }
     let mut hands = vec![Vec::new(); players];
     hands[obs.player_id] = obs.hand.clone();
+    let any_discards = discard_counts.iter().any(|&n| n > 0);
+    let mut discarded = if any_discards {
+        vec![Vec::new(); players]
+    } else {
+        Vec::new()
+    };
+    if any_discards {
+        discarded[obs.player_id] = obs.discarded.clone();
+    }
     let mut undealt = Vec::new();
 
     // Standard game: 7 cards per kind per player initially.
@@ -171,20 +198,23 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
 
         let total_hand = obs.hand_counts[i];
+        let total_discard = discard_counts[i];
+        let total_unplayed = total_hand + total_discard;
         let played_occ = played_per_kind[i][0];
         let played_minor = played_per_kind[i][1];
 
-        // Expected hand per kind from standard deal (7 per kind) minus played.
+        // Expected unplayed cards (hand + discard) per kind from standard deal
+        // (7 per kind) minus played.
         let expected_occ = INITIAL_HAND_PER_KIND.saturating_sub(played_occ);
         let expected_minor = INITIAL_HAND_PER_KIND.saturating_sub(played_minor);
         let expected_total = expected_occ + expected_minor;
 
-        let (target_occ, target_minor) = if expected_total == total_hand {
+        let (target_occ, target_minor) = if expected_total == total_unplayed {
             (expected_occ, expected_minor)
-        } else if expected_total < total_hand {
+        } else if expected_total < total_unplayed {
             // Extra cards beyond standard deal (e.g., from card draw effects).
             // Distribute extra cards proportionally to kinds with remaining pool capacity.
-            let extra = total_hand - expected_total;
+            let extra = total_unplayed - expected_total;
             let mut occ = expected_occ;
             let mut minor = expected_minor;
             // Prefer distributing to kinds that still have cards in the pool.
@@ -207,31 +237,46 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             }
             (occ, minor)
         } else {
-            // expected_total > total_hand: played more cards than initially dealt for this kind.
-            // This is a contradiction unless cards were removed from hand by some effect.
-            // We treat it as irreconcilable.
+            // expected_total > total_unplayed: fewer cards remain in hand + discard
+            // than expected from the standard deal -> irreconcilable contradiction.
             return None;
         };
 
         if pool_occ.len() < target_occ || pool_minor.len() < target_minor {
             return None;
         }
-        hands[i].extend(pool_occ.drain(..target_occ));
-        hands[i].extend(pool_minor.drain(..target_minor));
+        let mut combined = Vec::with_capacity(total_unplayed);
+        combined.extend(pool_occ.drain(..target_occ));
+        combined.extend(pool_minor.drain(..target_minor));
+        if total_discard > 0 {
+            combined.shuffle(rng);
+            let disc = combined.split_off(total_hand);
+            hands[i] = combined;
+            discarded[i] = disc;
+        } else {
+            hands[i] = combined;
+        }
     }
 
     undealt.extend(pool_occ);
     undealt.extend(pool_minor);
 
-    // Validate that the constructed hands match the observed total hand counts.
-    // (Observer already validated above; opponents constructed to match.)
+    // Validate that the constructed hands and discard piles match the observed counts.
     for (i, hand) in hands.iter().enumerate().take(players) {
         if hand.len() != obs.hand_counts[i] {
             return None;
         }
+        let pile_len = discarded.get(i).map(Vec::len).unwrap_or(0);
+        if pile_len != discard_counts[i] {
+            return None;
+        }
     }
 
-    let cards = CardState { hands, undealt };
+    let cards = CardState {
+        hands,
+        undealt,
+        discarded,
+    };
     // Use validate_in_game for in-game states (location partition + card score only)
     cards.validate_in_game(&set, &obs.public.players).ok()?;
     Some((set, cards))
