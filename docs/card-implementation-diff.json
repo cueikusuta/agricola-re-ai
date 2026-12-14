@@ -15,7 +15,7 @@
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 66,
+      "effect-hook-differs-from-spec": 67,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -107,8 +107,6 @@
       "A157",
       "A161",
       "A163",
-      "A166",
-      "A167",
       "B002",
       "B003",
       "B005",
@@ -175,6 +173,7 @@
       "C016",
       "C017",
       "C019",
+      "C020",
       "C035",
       "C055",
       "C058",
@@ -231,6 +230,7 @@
       "D117",
       "D118",
       "D140",
+      "D141",
       "D143",
       "D146",
       "D158",
@@ -5117,116 +5117,6 @@
       }
     },
     {
-      "card_id": "A166",
-      "name_ja": "草干し",
-      "name_en": "Haydryer",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "harvest_start",
-        "prerequisite"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "harvest_start"
-      ],
-      "players_code": [
-        4
-      ],
-      "players_spec": [
-        4
-      ],
-      "requirements": [
-        "MinimumPlayers"
-      ],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_a_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_a.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "A167",
-      "name_ja": "種畜買い付け人",
-      "name_en": "Breeder Buyer",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "after_worker_space",
-        "prerequisite"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "after_worker_space"
-      ],
-      "players_code": [
-        4
-      ],
-      "players_spec": [
-        4
-      ],
-      "requirements": [
-        "MinimumPlayers"
-      ],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_a_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_a.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "B002",
       "name_ja": "小牧場",
       "name_en": "Mini Pasture",
@@ -10028,6 +9918,81 @@
       }
     },
     {
+      "card_id": "C020",
+      "name_ja": "もぐら鋤",
+      "name_en": "Mole Plow",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumRound"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C035",
       "name_ja": "ランタンの家",
       "name_en": "Lantern House",
@@ -13379,6 +13344,65 @@
       }
     },
     {
+      "card_id": "D141",
+      "name_ja": "種屋",
+      "name_en": "Seed Seller",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D143",
       "name_ja": "木材裁断師",
       "name_en": "Tree Cutter",
@@ -15597,6 +15621,7 @@
       "verified_band_c_counter_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
+      "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
       "verified_build_stable_cards",
@@ -15630,6 +15655,7 @@
       "verified_band_c_counter_cards",
       "verified_band_d_cards",
       "verified_band_d_counter_cards",
+      "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
       "verified_basic_card_set",
