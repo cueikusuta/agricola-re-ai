@@ -362,10 +362,13 @@ pub fn score_with_cards(input: ScoringInput<'_>, cards: &crate::cards::CardSet) 
     result
 }
 
+/// Compute standings with card bonuses using validated read-only scoring inputs.
+/// This includes per-player end-game bonuses and cross-player bonuses (e.g., E135 MostTotalVegetables).
 pub fn standings_with_cards(
     inputs: &[ScoringInput<'_>],
     cards: &crate::cards::CardSet,
 ) -> Result<Standings, ScoringInputError> {
+    // Validate seat alignment
     for (seat, input) in inputs.iter().enumerate() {
         if input.player().id != seat {
             return Err(ScoringInputError::SeatIdMismatch {
@@ -374,10 +377,27 @@ pub fn standings_with_cards(
             });
         }
     }
-    let scores = inputs
+
+    // First compute base scores for all players (including per-player end-game bonuses)
+    let mut scores = inputs
         .iter()
         .map(|&input| score_with_cards(input, cards))
         .collect::<Vec<_>>();
+
+    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
+    // Adapt the cross-player bonus computation to work with ScoringInput
+    let players: Vec<&Player> = inputs.iter().map(|input| input.player()).collect();
+    let cross_bonuses =
+        crate::cards::compute_cross_player_end_game_bonuses(&players, &cards.definitions);
+    for (i, bonus) in cross_bonuses.into_iter().enumerate() {
+        if bonus != 0 {
+            scores[i]
+                .categories
+                .insert("cross_player_card_bonus".to_owned(), bonus);
+            scores[i].total += bonus;
+        }
+    }
+
     let mut rank = vec![1; inputs.len()];
     for i in 0..inputs.len() {
         rank[i] = 1 + scores
