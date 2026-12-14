@@ -28,6 +28,7 @@ pub mod mcts_puct;
 pub mod model;
 pub mod pending;
 pub mod policy;
+pub mod post_play_destination;
 pub mod registry;
 pub mod round_boundary;
 pub mod score;
