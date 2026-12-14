@@ -236,6 +236,7 @@ PREREQ = {
     "C081": [cond("resource_at_least", good="reed", n=1),
              cond("resource_at_least", good="stone", n=1)],
     "C084": [cond("occupation_count", n=2)],
+    "D038": [cond("occupation_count", n=2)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -342,6 +343,7 @@ CARDS = {
         ],
     },
     "A021": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -359,6 +361,7 @@ CARDS = {
         ],
     },
     "A024": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("bake_bread")],
@@ -1818,6 +1821,7 @@ CARDS = {
         ],
     },
     "D004": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("wood", per(count("stone_in_supply"), 1))])],
         "notes": "Gain 1 wood per stone in supply; pass left.",
@@ -1855,6 +1859,7 @@ CARDS = {
         ],
     },
     "D007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play",
@@ -2069,6 +2074,7 @@ CARDS = {
                    freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
         "notes": "Each harvest: 1/2/3 food for at least 1/3/5 cattle. At scoring: 1 point per 2 cattle.",
+        "implementation_status": "tested",
         "tests": [
             case("D038-normal", {"cattle": 3}, {"run_harvest": True}, {"food_delta": 2}),
             case("D038-zero", {"cattle": 0}, {"run_harvest": True}, {"food_delta": 0}),
@@ -2250,6 +2256,7 @@ CARDS = {
         ],
     },
     "E007": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("food", 4)])],
         "notes": "Gain 4 food; pass left.",
@@ -2258,6 +2265,7 @@ CARDS = {
         ],
     },
     "E008": {
+        "implementation_status": "implemented",
         "post": "left_neighbor_hand",
         "effects": [effect("on_play", [gain("vegetable", 1)])],
         "notes": "Gain 1 vegetable; pass left.",
@@ -2459,6 +2467,7 @@ CARDS = {
         ],
     },
     "E031": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_improvement", [special("place_reed_for_point", max="room_count")],
@@ -2589,6 +2598,7 @@ CARDS = {
         ],
     },
     "E038": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
@@ -3345,6 +3355,7 @@ CARDS = {
         ],
     },
     "A015": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [stable(1, wood_cost=1)],
@@ -3361,6 +3372,7 @@ CARDS = {
         ],
     },
     "A018": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [plow(2)],
@@ -3433,6 +3445,7 @@ CARDS = {
         ],
     },
     "A023": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [action("improvement", must_spend_stone=True)],
@@ -3481,6 +3494,7 @@ CARDS = {
         ],
     },
     "A031": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("end_scoring",
@@ -4847,6 +4861,7 @@ CARDS = {
         ],
     },
     "B019": {
+        "implementation_status": "implemented",
         "post": "played_area",
         "effects": [
             effect("on_play", [special("place_field_tiles_on_card", amount=2)]),
@@ -4889,6 +4904,7 @@ CARDS = {
         ],
     },
     "B021": {
+        "implementation_status": "in_progress",
             "post": "played_area",
             "effects": [
                 effect("on_play", [special("place_food_on_card", amount=4)]),
