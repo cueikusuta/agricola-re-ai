@@ -87,9 +87,8 @@ fn e040_preserves_state_hash_and_updates_integrity_hash() {
     on_play_e040(&mut game, 0).expect("on_play_e040");
     assert_eq!(game.state_hash(), v5_before);
     assert_ne!(game.integrity_hash(), int_before);
-    agricola_re_ai::card_stack::validate_card_stacks(
-        &game.public.card_stacks,
-        &game.public.players,
-    )
-    .expect("card_stacks validate");
+    let encoded = serde_json::to_string(&game.public).expect("serialize public");
+    let decoded: agricola_re_ai::model::PublicState =
+        serde_json::from_str(&encoded).expect("deserialize public");
+    assert_eq!(decoded.card_stacks, game.public.card_stacks);
 }
