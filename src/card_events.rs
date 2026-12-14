@@ -6797,8 +6797,11 @@ fn handle_start_round_collect_own_round_space(
             crate::model::RoundSpacePayload::FieldTile => {
                 // Result is deliberately ignored: the printed cards are
                 // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch.
-                let _ = ctx.player.plow_field();
+                // the round-start dispatch. The action-less A019/B020
+                // field deliveries share the up-to helper with A020
+                // (PR #813) so placement follows the same legal-cell and
+                // adjacency rules as the other plow placements.
+                let _ = crate::engine::auto_plow_up_to_fields(ctx.player, 1, true);
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
@@ -7592,6 +7595,127 @@ pub fn dispatch_after_worker_with_previous(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+    previous_player: Option<Player>,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    worker_ordinal: u8,
+) -> Result<Transition, String> {
+    dispatch_after_worker_with_previous_impl(
+        card_set,
+        player,
+        space,
+        sow_detail,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        accumulations,
+        animal_accumulations,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        well_food_schedule,
+        card_stacks,
+        previous_player,
+        previous_accumulations,
+        previous_animal_accumulations,
+        worker_ordinal,
+        false,
+    )
+}
+
+/// Like [`dispatch_after_worker_with_previous`] but threads whether this
+/// action accommodated ALL accumulated animals (A017's
+/// `AfterAccumulatedAnimalsAccommodated` trigger; computed engine-side
+/// from the submitted `Detail::Animals` plan).
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_worker_with_accommodation(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    sow_detail: Option<Detail>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+    previous_player: Option<Player>,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    worker_ordinal: u8,
+    all_accumulated_animals_accommodated: bool,
+) -> Result<Transition, String> {
+    dispatch_after_worker_with_previous_impl(
+        card_set,
+        player,
+        space,
+        sow_detail,
+        cards,
+        players,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        accumulations,
+        animal_accumulations,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        well_food_schedule,
+        card_stacks,
+        previous_player,
+        previous_accumulations,
+        previous_animal_accumulations,
+        worker_ordinal,
+        all_accumulated_animals_accommodated,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_after_worker_with_previous_impl(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    sow_detail: Option<Detail>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     // The per-card token stack/multiset registry (`PublicState::card_stacks`),
     // threaded read-write for the C081 資源拠点 scan
     // (`dispatch_after_any_take_card_stacks`). The legacy
@@ -7618,12 +7742,13 @@ pub fn dispatch_after_worker_with_previous(
     // tier). 0 means the dispatch path does not know the ordinal, and
     // ordinal effects grant nothing rather than guessing.
     worker_ordinal: u8,
+    all_accumulated_animals_accommodated: bool,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
 
     let trigger = PhaseTriggerData {
-        all_accumulated_animals_accommodated: false,
+        all_accumulated_animals_accommodated,
         space: Some(space),
         improvement: None,
         baked: false,

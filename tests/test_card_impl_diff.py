@@ -161,7 +161,7 @@ class ReportHonestyTests(unittest.TestCase):
                 "effect-hook-unresolved-in-code", card["finding_class"]["hard"]
             )
 
-    def test_the_hard_findings_are_the_eight_reviewed_ones(self):
+    def test_the_hard_findings_are_the_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
         #

@@ -1,14 +1,5 @@
 {
-  "schema_version": 1,
-  "card_id": "D143",
-  "identity": {
-    "kind": "occupation",
-    "name_ja": "木材裁断師",
-    "name_en": "Tree Cutter"
-  },
   "bga": {
-    "listed": "yes",
-    "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
@@ -16,28 +7,30 @@
       "3": "yes",
       "4": "yes"
     },
+    "listed": "yes",
+    "playable": "yes",
     "references": [
       {
         "url": "https://agricola.cloudfree.jp/?p=2778",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect (explicitly states food counts as a good)"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Lookout 2016 Revised Edition Appendix; accumulation space and goods definitions"
       }
     ]
   },
-  "play": {
-    "action": "occupation",
-    "cost": [],
-    "prerequisites": [],
-    "printed_points": 0,
-    "alternative_cost_notes": null
-  },
+  "card_id": "D143",
   "effects": [
     {
       "trigger": "on_take_from_accumulation",
@@ -73,26 +66,40 @@
       "notes": "When using an accumulation space that has 3+ of any single non-wood GOOD (clay, reed, stone; food counts as a good), gain 1 wood. Animals are livestock, not goods, so animal markets do not trigger this (2026-12-06 C/D/E audit)."
     }
   ],
+  "identity": {
+    "kind": "occupation",
+    "name_en": "Tree Cutter",
+    "name_ja": "木材裁断師"
+  },
+  "play": {
+    "action": "occupation",
+    "alternative_cost_notes": null,
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
   "post_play": {
     "destination": "played_area"
   },
   "review": {
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
+    "implementation_status": "implemented",
+    "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1 and BGA wiki (?p=2778): food explicitly counts as a good ('Food is also considered a good' / '食料は品物とみなす'); evaluates pre-take accumulated stock (snapshot=before_event) for >=3 of any single non-wood good (clay, reed, stone, sheep, boar, cattle, food). Wood accumulation spaces do not trigger. Kept needs_resolution pending V01 (after_take_from_accumulation) and V03 (accumulation_per_good_threshold) vocabulary/engine implementation.",
     "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: accumulation_has_at_least_3_of_non_wood_resource predicate needs formalization - checking if ANY single resource type has 3+",
-      "effects[0].trigger: on_take_from_accumulation needs to be in vocabulary",
-      "effects[0].notes: whether food counts as a resource for the 3+ check (wiki says yes: '食料は品物とみなす')"
-    ],
     "test_case_ids": [
       "D143-clay-3-gain-wood",
       "D143-reed-3-gain-wood",
       "D143-stone-3-gain-wood",
+      "D143-sheep-3-gain-wood",
       "D143-food-3-gain-wood",
+      "D143-wood-3-no-gain",
       "D143-clay-2-no-gain"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When taking from accumulation space with 3+ of any non-wood resource (clay/reed/stone/sheep/boar/cattle/fish/small_theater/food), gain 1 wood. Effect formalization needs resolution."
-  }
+    "unresolved_fields": [
+      "effects[0].trigger (V01): after_take_from_accumulation with pre-take accumulation payload is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented",
+      "effects[0].conditions[0] (V03): accumulation_per_good_threshold (any single non-wood good >= 3, including food) is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented"
+    ]
+  },
+  "schema_version": 1
 }

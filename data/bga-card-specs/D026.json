@@ -1,14 +1,5 @@
 {
-  "schema_version": 1,
-  "card_id": "D026",
-  "identity": {
-    "kind": "minor_improvement",
-    "name_ja": "大工の敷地",
-    "name_en": "Carpenter's Yard"
-  },
   "bga": {
-    "listed": "yes",
-    "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
@@ -16,6 +7,8 @@
       "3": "yes",
       "4": "yes"
     },
+    "listed": "yes",
+    "playable": "yes",
     "references": [
       {
         "url": "https://agricola.cloudfree.jp/?p=2895",
@@ -31,21 +24,7 @@
       }
     ]
   },
-  "play": {
-    "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "wood",
-        "amount": 1
-      },
-      {
-        "good": "reed",
-        "amount": 1
-      }
-    ],
-    "prerequisites": [],
-    "printed_points": 1
-  },
+  "card_id": "D026",
   "effects": [
     {
       "trigger": "passive",
@@ -71,19 +50,40 @@
       "decision_owner": "none"
     }
   ],
+  "identity": {
+    "kind": "minor_improvement",
+    "name_en": "Carpenter's Yard",
+    "name_ja": "大工の敷地"
+  },
+  "play": {
+    "action": "minor_improvement",
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      },
+      {
+        "good": "reed",
+        "amount": 1
+      }
+    ],
+    "prerequisites": [],
+    "printed_points": 1
+  },
   "post_play": {
     "destination": "played_area"
   },
   "review": {
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-09",
+    "implementation_status": "in_progress",
+    "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action. Only the Minor-action clause is implemented (PassiveRule::AllowMajorViaMinor); the both-at-once Major-action clause is not implemented yet.",
     "status": "bga_checked",
-    "unresolved_fields": [],
     "test_case_ids": [
       "D026-normal",
       "D026-other-major"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action."
-  }
+    "unresolved_fields": []
+  },
+  "schema_version": 1
 }

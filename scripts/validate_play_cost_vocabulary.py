@@ -263,9 +263,34 @@ def check_spec(spec: dict) -> list[str]:
                 if not _is_positive_int(entry["amount"]):
                     errors.append(f"{card_id}: play.cost[{index}].amount must be a positive integer")
 
-    # (2) cost and cost_expr are mutually exclusive
-    if cost is not None and cost_expr is not None:
-        errors.append(f"{card_id}: play.cost and play.cost_expr must not both be present")
+    # (2) cost and cost_expr may coexist (mainline schema: play.cost is the
+    # flat projection of the fixed part), but every flat entry must then be
+    # subsumed by a matching good item inside cost_expr.
+    if cost is not None and cost_expr is not None and isinstance(cost, list):
+        items: list[tuple] = []
+
+        def _collect(node) -> None:
+            if isinstance(node, dict):
+                if node.get("type") == "item" and isinstance(node.get("item"), dict):
+                    item = node["item"]
+                    if item.get("kind") == "good":
+                        items.append((item.get("good"), item.get("amount")))
+                for value in node.values():
+                    _collect(value)
+            elif isinstance(node, list):
+                for value in node:
+                    _collect(value)
+
+        _collect(cost_expr)
+        for entry in cost:
+            if isinstance(entry, dict):
+                key = (entry.get("good"), entry.get("amount"))
+                if key in items:
+                    items.remove(key)
+                else:
+                    errors.append(
+                        f"{card_id}: play.cost entry {key} is not subsumed by play.cost_expr"
+                    )
 
     # (3)/(4) cost expression grammar
     if cost_expr is not None:

@@ -1,14 +1,5 @@
 {
-  "schema_version": 1,
-  "card_id": "C157",
-  "identity": {
-    "kind": "occupation",
-    "name_ja": "資源分析者",
-    "name_en": "Resource Analyzer"
-  },
   "bga": {
-    "listed": "yes",
-    "playable": "yes",
     "ban_status": "weak",
     "base_2016": "no",
     "eligibility": {
@@ -16,6 +7,8 @@
       "3": "no",
       "4": "yes"
     },
+    "listed": "yes",
+    "playable": "yes",
     "references": [
       {
         "url": "https://agricola.cloudfree.jp/?p=2932",
@@ -37,13 +30,7 @@
       }
     ]
   },
-  "play": {
-    "action": "occupation",
-    "cost": [],
-    "prerequisites": [],
-    "printed_points": 0,
-    "alternative_cost_notes": null
-  },
+  "card_id": "C157",
   "effects": [
     {
       "trigger": "round_start",
@@ -81,21 +68,34 @@
       "notes": "Before the start of each round: if the owner holds strictly more than EVERY other player in at least 2 of the 4 building resources (wood/clay/reed/stone), gain 1 food. Ties fail and a class where the owner holds nothing never counts. The comparison uses the round-start snapshot of every seat's supply; in Game::start_round the accumulation refill has already happened, so both the owner and the rivals are judged on the same post-refill board."
     }
   ],
+  "identity": {
+    "kind": "occupation",
+    "name_en": "Resource Analyzer",
+    "name_ja": "資源分析者"
+  },
+  "play": {
+    "action": "occupation",
+    "alternative_cost_notes": null,
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
   "post_play": {
     "destination": "played_area"
   },
   "review": {
+    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2932 + Compendium v4.1)",
+    "checked_on": "2026-12-07",
+    "implementation_status": "implemented",
+    "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. Kept needs_resolution due to missing trigger/predicate. [2026-12-06 verify] Collated against ledger card_text (text is the norm): the 「strictly more than ALL other players」 reading is settled by the printed wording itself; trigger reads 「開始前に」 and is judged at the round-start dispatch (B070-parallel). Condition encoded with the registered raw_text escape (C117 precedent); status stays needs_resolution per the 2026-11-16 rule (no engine implementation yet). Not implemented per instruction.",
     "status": "bga_checked",
-    "unresolved_fields": [],
     "test_case_ids": [
       "C157-normal",
       "C157-edge",
       "C157-not-triggered",
       "C157-eligibility"
     ],
-    "checked_by": "AI source comparison (ledger card_text + BGA wiki ?p=2932 + Compendium v4.1)",
-    "checked_on": "2026-12-07",
-    "implementation_status": "implemented",
-    "notes": "Before the start of each round, if you have more building resources than all other players of at least two types, you get 1 food. Printed for 4 players only (card number 148-168 -> 4p); the definition carries a MinimumPlayers(4) prerequisite, so the shared player-count projection strips the gain at 2/3 seats."
-  }
+    "unresolved_fields": []
+  },
+  "schema_version": 1
 }

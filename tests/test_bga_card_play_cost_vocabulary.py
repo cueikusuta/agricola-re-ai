@@ -118,16 +118,32 @@ class FlatCostRules(unittest.TestCase):
 
 
 class MutualExclusionRules(unittest.TestCase):
-    """`play.cost` and `play.cost_expr` must not both be present."""
+    """`play.cost` may coexist with `cost_expr` only when subsumed by it.
 
-    def test_both_present_is_rejected(self) -> None:
+    Mainline schema evolution (PR #815 round-3 merge): specs such as
+    C060/E002/E047 carry the flat cost as the fixed projection of a
+    structured cost_expr, so both fields are present legitimately.
+    """
+
+    def test_both_present_unsubsumed_is_rejected(self) -> None:
         spec = make_spec(
             "X010",
             cost=[{"good": "wood", "amount": 1}],
             cost_expr=good_item("food", 2),
         )
         errors = check_spec(spec)
-        self.assertTrue(any("must not both be present" in error for error in errors), errors)
+        self.assertTrue(any("not subsumed" in error for error in errors), errors)
+
+    def test_both_present_subsumed_is_allowed(self) -> None:
+        spec = make_spec(
+            "X012",
+            cost=[{"good": "wood", "amount": 1}],
+            cost_expr={
+                "type": "all_of",
+                "items": [good_item("wood", 1), good_item("food", 2)],
+            },
+        )
+        self.assertEqual(check_spec(spec), [])
 
     def test_cost_expr_alone_is_allowed(self) -> None:
         spec = make_spec("X011", cost=None, cost_expr=good_item("food", 2))
