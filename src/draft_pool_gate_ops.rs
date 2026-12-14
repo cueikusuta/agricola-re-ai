@@ -89,10 +89,10 @@ pub struct DraftPoolReadinessReport {
 
 /// Filters `entries` to cards that are both `VerifiedOfficial` and legal for
 /// `player_count`, rejecting duplicate card IDs.
-pub fn filter_verified_eligible_pool<'a>(
-    entries: &'a [DraftPoolCardEntry],
+pub fn filter_verified_eligible_pool(
+    entries: &[DraftPoolCardEntry],
     player_count: u8,
-) -> Result<Vec<&'a DraftPoolCardEntry>, DraftPoolGateError> {
+) -> Result<Vec<&DraftPoolCardEntry>, DraftPoolGateError> {
     if !(2..=4).contains(&player_count) {
         return Err(DraftPoolGateError::InvalidPlayerCount(player_count));
     }
