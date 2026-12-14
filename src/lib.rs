@@ -177,6 +177,7 @@ pub mod room_and_renovation_triggers;
 pub mod round_boundary_action_channel;
 pub mod sow_lifecycle_hooks;
 pub mod space_resource_transfer_ops;
+pub mod space_subaction_triggers;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub use model::{Config, Game, Observation};
