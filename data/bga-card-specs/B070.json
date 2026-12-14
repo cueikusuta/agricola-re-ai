@@ -77,7 +77,8 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
     "status": "bga_checked",
@@ -90,6 +91,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "implemented",
-    "notes": "Before each harvest round, you may buy up to 1 grain of each type: 2 food → 1 grain, 4 food → 1 vegetable. (Implemented: crop purchase before harvest rounds (StartRoundBuyCropsIfHarvestRound). tests/ch07_round_start_phase_cards.rs)"
+    "notes": "Before each harvest round, you may buy up to 1 grain of each type: 2 food → 1 grain, 4 food → 1 vegetable. (Implemented: crop purchase before harvest rounds (StartRoundBuyCropsIfHarvestRound). tests/ch07_round_start_phase_cards.rs) post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }
