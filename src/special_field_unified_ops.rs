@@ -27,7 +27,7 @@ impl SowCropKind {
     pub fn to_good(self) -> Good {
         match self {
             Self::Grain => Good::Grain,
-            Self::Vegetable => Good::Veg,
+            Self::Vegetable => Good::Vegetable,
         }
     }
 
@@ -368,7 +368,7 @@ mod tests {
             counts_as_field: true,
         };
         let mut supply = Supply::default();
-        supply.set(Good::Veg, 1);
+        supply.set(Good::Vegetable, 1);
 
         // Declining leaves slot empty and supply unchanged.
         let declined = resolve_e070_optional_rotation(
@@ -381,7 +381,7 @@ mod tests {
         .expect("decline ok");
         assert_eq!(declined, E070RotationOutcome::Declined);
         assert!(slot.is_empty());
-        assert_eq!(supply.get(Good::Veg), 1);
+        assert_eq!(supply.get(Good::Vegetable), 1);
 
         // Rotating to same crop fails closed.
         let same_err = resolve_e070_optional_rotation(
@@ -415,7 +415,7 @@ mod tests {
                 tokens_placed: 2
             }
         );
-        assert_eq!(supply.get(Good::Veg), 0);
+        assert_eq!(supply.get(Good::Vegetable), 0);
         assert_eq!(supply.get(Good::Food), 0);
         assert_eq!(slot.tokens, 2);
     }
