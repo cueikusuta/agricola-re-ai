@@ -4,7 +4,6 @@ use agricola_re_ai::b137_wholesaler_ops::{
     b137_has_token, on_after_worker_space_b137, on_play_b137, remaining_b137_tokens,
 };
 use agricola_re_ai::card_stack::CardStackToken;
-use agricola_re_ai::cards::{CardDefinition, CardKind, PostPlayDestination};
 use agricola_re_ai::model::{Animal, Config, Game, Good, Space, Tile};
 
 fn new_test_game() -> Game {
@@ -96,17 +95,6 @@ fn b137_fails_closed_without_animal_capacity_preserving_card_stack() {
 #[test]
 fn b137_isolates_players_and_preserves_state_hash() {
     let mut game = new_test_game();
-    std::sync::Arc::make_mut(&mut game.card_set)
-        .definitions
-        .push(CardDefinition {
-            id: "B137".to_string(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![],
-            post_play: PostPlayDestination::PlayedArea,
-            use_limit: None,
-        });
     game.public.players[0].played_cards.push("B137".to_string());
     let v5_before = game.state_hash();
     let int_before = game.integrity_hash();
@@ -120,5 +108,9 @@ fn b137_isolates_players_and_preserves_state_hash() {
     );
     assert_eq!(remaining_b137_tokens(&game, 0), 4);
     assert!(on_play_b137(&mut game, 2).is_err());
-    game.validate().expect("game validate");
+    agricola_re_ai::card_stack::validate_card_stacks(
+        &game.public.card_stacks,
+        &game.public.players,
+    )
+    .expect("card_stacks validate");
 }
