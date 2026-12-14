@@ -28,6 +28,7 @@ pub mod registry;
 pub mod score;
 pub mod validation;
 pub mod verification;
+pub mod vocab_ext_ops;
 pub mod web;
 
 #[cfg(feature = "perf-count-alloc")]

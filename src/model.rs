@@ -488,6 +488,23 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active round-gated resource-choice rules (e.g. A114 Seasonal Worker: grain or
+    /// vegetable from round 6+ on Day Laborer). Excluded from `PlayerHashMaterialV5`
+    /// and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub round_gated_gain_rules: Vec<crate::vocab_ext_ops::RoundGatedGainRule>,
+    /// Active same-good prior-accumulation rules (e.g. A161 Patch Caretaker). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub same_good_accumulation_rules: Vec<crate::vocab_ext_ops::SameGoodAccumulationRule>,
+    /// Active per-animal-gained event-payload rules (e.g. C052 Huntsman's Hat). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub per_animal_gained_rules: Vec<crate::vocab_ext_ops::PerAnimalGainedRule>,
+    /// Active cross-space accumulation threshold rules (e.g. D110 Fish Farmer). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accumulation_threshold_rules: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
 }
 
 /// What a card places on a future round space.
@@ -621,6 +638,10 @@ impl Player {
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            round_gated_gain_rules: Vec::new(),
+            same_good_accumulation_rules: Vec::new(),
+            per_animal_gained_rules: Vec::new(),
+            accumulation_threshold_rules: Vec::new(),
         }
     }
 

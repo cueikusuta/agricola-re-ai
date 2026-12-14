@@ -444,6 +444,97 @@ impl Game {
             .unwrap_or_default()
     }
 
+    /// Enumerate legal round-gated resource-gain options (e.g. A114 Seasonal Worker)
+    /// for `player_id` on `space` in the current round.
+    pub fn legal_round_gated_gains(
+        &self,
+        player_id: usize,
+        space: Space,
+    ) -> Vec<crate::vocab_ext_ops::LegalRoundGatedGain> {
+        let round = self.public.round;
+        self.public
+            .players
+            .get(player_id)
+            .map(|p| crate::vocab_ext_ops::legal_round_gated_gains_for_player(p, space, round))
+            .unwrap_or_default()
+    }
+
+    /// Apply a chosen round-gated resource-gain option for `player_id` in the current round.
+    pub fn apply_round_gated_gain(
+        &mut self,
+        player_id: usize,
+        rule_index: usize,
+        option_index: usize,
+        space: Space,
+    ) -> Result<crate::vocab_ext_ops::RoundGatedChoiceOutcome> {
+        let round = self.public.round;
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::vocab_ext_ops::apply_round_gated_gain(player, rule_index, option_index, space, round)
+    }
+
+    /// Evaluate and apply same-good prior-accumulation rules (e.g. A161 Patch Caretaker)
+    /// for `player_id` against `player.work_phase_used_spaces` before recording `current_space`.
+    pub fn apply_same_good_accumulation_rewards(
+        &mut self,
+        player_id: usize,
+        current_space: Space,
+    ) -> Result<Vec<crate::vocab_ext_ops::SameGoodRewardOutcome>> {
+        let players_count = self.config.players;
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        let prior = player.work_phase_used_spaces.clone();
+        Ok(crate::vocab_ext_ops::apply_same_good_accumulation_rewards(
+            player,
+            &prior,
+            current_space,
+            players_count,
+        ))
+    }
+
+    /// Evaluate and apply per-animal-gained payload rules (e.g. C052 Huntsman's Hat)
+    /// for `player_id`.
+    pub fn apply_per_animal_gained_rules(
+        &mut self,
+        player_id: usize,
+        payload: &crate::vocab_ext_ops::AnimalGainPayload,
+    ) -> Result<Vec<crate::vocab_ext_ops::PerAnimalRewardOutcome>> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        Ok(crate::vocab_ext_ops::apply_per_animal_gained_rules(
+            player, payload,
+        ))
+    }
+
+    /// Evaluate and apply cross-space accumulation threshold rules (e.g. D110 Fish Farmer)
+    /// for `player_id` on `used_space` against `self.public.accumulations`.
+    pub fn apply_accumulation_threshold_rules(
+        &mut self,
+        player_id: usize,
+        used_space: Space,
+    ) -> Result<Vec<crate::vocab_ext_ops::AccumulationThresholdOutcome>> {
+        let accumulations = self.public.accumulations.clone();
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        Ok(crate::vocab_ext_ops::apply_accumulation_threshold_rules(
+            player,
+            used_space,
+            &accumulations,
+        ))
+    }
+
     /// Validate and apply a [`crate::alt_action_access::BuildingResourceSubstitutionPlan`]
     /// to `player_id`'s supply.
     pub fn apply_occupation_cost_substitution(
