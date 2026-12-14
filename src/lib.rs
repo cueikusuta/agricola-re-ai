@@ -137,4 +137,5 @@ pub mod bonus_point_decision_ops;
 pub mod card_play_order_ops;
 pub mod field_and_unused_space_triggers;
 pub mod mass_eval_harness;
+pub mod puct_eval_scale_ops;
 pub use model::{Config, Game, Observation};
