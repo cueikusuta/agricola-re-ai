@@ -1535,6 +1535,17 @@ pub enum CardEffect {
         receive_amount: u32,
         bonus_points: i32,
     },
+    /// On-play optional return of up to `max_stables` stables from the owner's
+    /// farmyard board to the supply, gaining `amount_per_stable` of `good` for
+    /// each returned stable (E076 材木の山 / Lumber Pile).
+    /// The returned stable count (`0..=max_stables.min(occupied_stables)`) is
+    /// passed as `option` in `Detail::PlayMinorChoice` so the choice is
+    /// explicit action data rather than auto-resolved.
+    OnPlayReturnStablesForGood {
+        max_stables: u32,
+        good: Good,
+        amount_per_stable: u32,
+    },
     /// B059 食料箱 (Food Chest): on play, gain `on_space_amount` of `good` when
     /// played via `space` (e.g., `Space::MajorImprovement` -> 4 food), or
     /// `other_amount` of `good` when played via any other route (e.g., Meeting
@@ -2082,6 +2093,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::OnPlayReturnStablesForGood { .. } => "on_play_return_stables_for_good",
             CardEffect::OnPlayGainBySpace { .. } => "on_play_gain_by_space",
             CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                 "harvest_start_buy_animal_per_pasture"
@@ -3157,6 +3169,9 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. } => *amount,
+                        CardEffect::OnPlayReturnStablesForGood {
+                            amount_per_stable, ..
+                        } => *amount_per_stable,
                         CardEffect::OnPlayGainBySpace {
                             on_space_amount,
                             other_amount,
@@ -5291,6 +5306,124 @@ pub fn apply_choice_gain(
         None => opt.amount,
     };
     safe_gain(player, opt.good, amount)
+}
+
+/// Apply an `OnPlayReturnStablesForGood` effect (E076 材木の山 / Lumber Pile):
+/// return `return_count` stables (`0..=max_stables`) from the player's farmyard
+/// board back to supply and gain `return_count * amount_per_stable` of `good`.
+/// Fails closed if `return_count` exceeds `max_stables` or the number of stables
+/// currently built on the farmyard board.
+pub fn apply_return_stables_for_good(
+    player: &mut Player,
+    max_stables: u32,
+    good: Good,
+    amount_per_stable: u32,
+    return_count: usize,
+) -> Result<(), String> {
+    if return_count > max_stables as usize {
+        return Err("return_stables exceeds card maximum".into());
+    }
+    if return_count > player.occupied_stables() {
+        return Err("not enough stables on farm to return".into());
+    }
+    if return_count == 0 {
+        return Ok(());
+    }
+
+    let mut remaining = return_count;
+
+    // Pass 1: unfenced stables holding no animal (zero disruption).
+    for cell in &mut player.farm {
+        if remaining == 0 {
+            break;
+        }
+        if cell.stable && !matches!(cell.tile, Tile::Pasture { .. }) && cell.stable_animal.is_none()
+        {
+            cell.stable = false;
+            cell.stable_extra = 0;
+            remaining -= 1;
+        }
+    }
+
+    // Pass 2: fenced-pasture stables whose removal keeps pasture capacity >= quantity.
+    if remaining > 0 {
+        for idx in 0..player.farm.len() {
+            if remaining == 0 {
+                break;
+            }
+            if !player.farm[idx].stable {
+                continue;
+            }
+            let pasture_id = match player.farm[idx].tile {
+                Tile::Pasture { id } => Some(id),
+                _ => None,
+            };
+            if let Some(pid) = pasture_id {
+                if let Some(pos) = player.pastures.iter().position(|p| p.id == pid) {
+                    let qty = player.pastures[pos].quantity;
+                    player.farm[idx].stable = false;
+                    let new_cap = player.pasture_capacity(&player.pastures[pos]);
+                    if qty <= new_cap {
+                        player.farm[idx].stable_animal = None;
+                        player.farm[idx].stable_extra = 0;
+                        remaining -= 1;
+                    } else {
+                        player.farm[idx].stable = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Pass 3: unfenced stables holding an animal.
+    if remaining > 0 {
+        for cell in &mut player.farm {
+            if remaining == 0 {
+                break;
+            }
+            if cell.stable && !matches!(cell.tile, Tile::Pasture { .. }) {
+                cell.stable = false;
+                cell.stable_animal = None;
+                cell.stable_extra = 0;
+                remaining -= 1;
+            }
+        }
+    }
+
+    // Pass 4: any remaining fenced-pasture stables (clamp pasture quantity to new capacity).
+    if remaining > 0 {
+        for idx in 0..player.farm.len() {
+            if remaining == 0 {
+                break;
+            }
+            if !player.farm[idx].stable {
+                continue;
+            }
+            let pasture_id = match player.farm[idx].tile {
+                Tile::Pasture { id } => Some(id),
+                _ => None,
+            };
+            player.farm[idx].stable = false;
+            player.farm[idx].stable_animal = None;
+            player.farm[idx].stable_extra = 0;
+            remaining -= 1;
+            if let Some(pid) = pasture_id {
+                if let Some(pos) = player.pastures.iter().position(|p| p.id == pid) {
+                    let new_cap = player.pasture_capacity(&player.pastures[pos]);
+                    let pasture = &mut player.pastures[pos];
+                    if pasture.quantity > new_cap {
+                        pasture.quantity = new_cap;
+                        if pasture.quantity == 0 {
+                            pasture.animal = None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let total_gain = (return_count as u32).saturating_mul(amount_per_stable);
+    safe_gain(player, good, total_gain)
 }
 
 /// Collect stones placed on the player's fields (C006 石取り作業):
