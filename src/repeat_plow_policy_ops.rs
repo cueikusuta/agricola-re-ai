@@ -135,7 +135,7 @@ impl RepeatPlowTracker {
         let current_uses = *uses;
 
         let cadence = u16::from(rule.cadence.max(1));
-        if current_uses % cadence != 0 {
+        if !current_uses.is_multiple_of(cadence) {
             return OptionalPlowOutcome::NotTriggeredCadence;
         }
 
