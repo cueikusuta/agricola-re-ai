@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// Primary-source rule citation for an invariant or expected-outcome check.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct RuleCitation {
     pub code: &'static str,
     pub source: &'static str,
@@ -150,7 +150,7 @@ pub fn is_harvest_round(round: u8) -> bool {
 }
 
 /// A single invariant violation detected against official Revised Edition (2016) rules.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct InvariantViolation {
     pub code: &'static str,
     pub rule_ref: &'static str,
@@ -168,7 +168,7 @@ impl InvariantViolation {
 }
 
 /// Summary of a full-game mode rollout verification.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct InvariantReport {
     pub mode: ModeKey,
     pub seed: u64,
