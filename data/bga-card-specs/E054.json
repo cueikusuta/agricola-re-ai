@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2699",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost (1 food), no prereq, 0 VP, effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; confirms Cost 1F, triggers on playing or building an improvement after this, pay 1 additional building resource of a type in its printed cost for 3 food"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=168281",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report quoting exact English text of Contraband E054"
+      },
+      {
+        "url": "https://sv.boardgamearena.com/forum/viewtopic.php?t=39634",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum discussion on Contraband E054 with improvements that have no printed building-resource cost"
       }
     ]
   },
@@ -41,17 +59,12 @@
     ],
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "1 飯"
+    "alternative_cost_notes": null
   },
   "effects": [
     {
       "trigger": "after_improvement",
-      "conditions": [
-        {
-          "predicate": "improvement_played_from_hand",
-          "params": {}
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "spend_resource",
@@ -72,11 +85,11 @@
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you play an improvement, may pay 1 extra wood (or other building material from its cost) to gain 3 food. Wiki says '建築資材を1つ追加で支払う' - material type depends on the new card's cost."
+      "notes": "Each time you play a minor improvement or build a major improvement after E054 (include_this_card=false), you may pay 1 additional building resource (wood/clay/reed/stone only) of a type listed in that improvement's printed cost to gain 3 food. Placeholder wood:1 in steps[0] until V02/V04 dynamic printed-cost building-resource selection is formalized."
     }
   ],
   "post_play": {
@@ -85,16 +98,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effect: 'コストに含まれる種類の建築資材を1つ追加で支払う' - the extra material type depends on the newly played card's cost, which varies. Need to formalize how to determine which material to pay.",
-      "predicate 'improvement_played_from_hand' needs formal definition"
+      "effects[0].conditions: requires V02 'improvement_matches' covering both minor improvements (played) and major improvements (built) after E054 whose printed cost contains at least one building resource (wood/clay/reed/stone)",
+      "effects[0].steps[0]: requires V04 dynamic owner choice to pay 1 additional building resource of a type present in the triggering improvement's printed cost (placeholder wood:1 is an approximation)",
+      "edge_case: whether building a Cooking Hearth via returning a Fireplace (instead of paying its printed 4/5 clay) still allows paying 1 clay via Contraband is not yet confirmed by official FAQ or BGA live log"
     ],
     "test_case_ids": [
       "E054-pay-wood",
-      "E054-decline"
+      "E054-decline",
+      "E054-major-improvement-choice",
+      "E054-no-building-resource-cost"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Core semantics confirmed via BGA wiki (?p=2699) and Compendium v4.1: applies to both minor and major improvements played/built after E054 (removed inaccurate improvement_played_from_hand condition); only building resources (wood/clay/reed/stone) in the printed cost qualify; improvements with no building resource in printed cost cannot trigger E054. Kept needs_resolution due to V02/V04 vocabulary gaps and Fireplace-upgrade edge case."
   }
 }

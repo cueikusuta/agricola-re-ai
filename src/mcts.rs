@@ -57,8 +57,8 @@ impl Node {
 
 /// Creates a plausible full state from *only* public information.
 /// The remaining round cards are sampled independently within each stage.
-/// This is a rollout approximation: well_food_schedule (public mirror of delayed_well,
-/// added in PR #265) IS part of Observation and IS reconstructed here.
+/// This is a rollout approximation: past Well purchase times are not part
+/// of Observation, so pending Well rewards cannot be reconstructed.
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.
@@ -1209,8 +1209,11 @@ mod tests {
         // verified_passive_cards — they enter the two-player preset for all
         // player counts (51 -> 55 total); digest re-measured on the merge
         // tree.
+        // Updated (PR #671 merge): A040/B030/B038/B100 joined the two-player
+        // verified preset via new_mechanism_card_definitions (55 -> 59 total);
+        // digest re-measured on the merge tree.
         assert_eq!(
-            digest, "987e0ce09fe362f27afc36c4e387870cc66d51991130b535357a0092fcaa841b",
+            digest, "d0863f6cb1cbf7ac0e0b008a3e7509743e8a2cacd00421c547d02914553f5f72",
             "sample_game distribution changed — update this test only if intentional"
         );
     }
