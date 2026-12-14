@@ -143,6 +143,19 @@ INFORMATIONAL_FINDINGS = {
 # Neither a card gap nor vocabulary noise: the parser could not read the
 # expression, so the report states no opinion about the hook.
 PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
+# Findings about the card's printed money (cost / points). They stay hard for
+# every card whose spec claims engine work (`implementation_status` other than
+# `not_started`), because there the ledger and the code are supposed to agree
+# already. For a card the spec still marks `not_started` the data side makes
+# no such claim, so the disagreement is recorded and counted but not escalated
+# while the card is unreconciled groundwork. The finding itself is never
+# dropped; only the bucket changes.
+COST_POINTS_FINDINGS = {
+    "cost-differs-from-spec",
+    "points-differ-from-spec",
+    "spec-cost-unrecorded",
+    "spec-points-unrecorded",
+}
 # Calls that only forward an expression; expanding them as card builders would
 # duplicate variants or loop back into the caller.
 SKIP_CALLS = {"vec", "CardEffect", "CardRequirement", "Some", "matches", "if"}
@@ -1051,21 +1064,35 @@ def _round_robin(
     return sample
 
 
-def classify_findings(findings: list[str]) -> dict[str, list[str]]:
+def classify_findings(
+    findings: list[str], *, unclaimed: bool = False
+) -> dict[str, list[str]]:
     """Separate evidence of a real gap from vocabulary noise.
 
     `informational` findings are still printed and counted; they are just not
     evidence that a card is implemented wrongly, because the mapping between
     the spec trigger vocabulary and the `src/cards` effect vocabulary is not
     one-to-one.
+
+    `unclaimed=True` means the spec's `review.implementation_status` is
+    `not_started`: the data side does not claim the engine implements the
+    card, so cost/points disagreements (`COST_POINTS_FINDINGS`) are reported
+    as informational instead of hard until the card is picked up. Every other
+    finding keeps its class.
     """
+    soft = COST_POINTS_FINDINGS if unclaimed else frozenset()
     hard = [
         finding
         for finding in findings
         if finding not in INFORMATIONAL_FINDINGS
         and finding not in PARSER_GAP_FINDINGS
+        and finding not in soft
     ]
-    informational = [finding for finding in findings if finding in INFORMATIONAL_FINDINGS]
+    informational = [
+        finding
+        for finding in findings
+        if finding in INFORMATIONAL_FINDINGS or finding in soft
+    ]
     parser_gap = [finding for finding in findings if finding in PARSER_GAP_FINDINGS]
     return {"hard": hard, "informational": informational, "parser_gap": parser_gap}
 
@@ -1093,6 +1120,7 @@ def compare_cards(
         audit_row = audit.get(card_id)
         base_row = base.get(card_id, {})
         spec = specs.get(card_id)
+        spec_status = ((spec or {}).get("review") or {}).get("implementation_status")
         findings: list[str] = []
 
         if audit_row is None:
@@ -1237,7 +1265,9 @@ def compare_cards(
                 "declared": declared,
                 "review_status": (audit_row or {}).get("review_status", ""),
                 "findings": findings,
-                "finding_class": classify_findings(findings),
+                "finding_class": classify_findings(
+                    findings, unclaimed=spec_status == "not_started"
+                ),
             }
         )
 

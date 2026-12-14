@@ -46,8 +46,15 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "description": "Allow sowing on up to 2 pastures (1-2 farm spaces each). Sown pastures become fields with animal capacity reduced by 1 per farm space."
-          }
+            "kind": "b072_pasture_sowing",
+            "eligible_pasture_space_counts": [
+              1,
+              2
+            ],
+            "also_counts_as_field": true,
+            "animal_capacity_reduction_per_space": 1
+          },
+          "notes": "Only a pasture occupying 1 or 2 farm spaces is eligible. The affected pasture also counts as a field; reduce its animal capacity by one per farm space."
         }
       ],
       "optional": false,
@@ -55,22 +62,27 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "When a qualifying pasture is sown, it also counts as one field and its animal capacity is reduced by the pasture size."
     }
   ],
   "post_play": {
     "destination": "left_neighbor_hand"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "Capacity interaction: decide whether the B072 reduction applies before or after pasture_capacity_bonus; do not assume a global or pasture-local bonus scope.",
+      "Sowing a pasture that already contains animals may leave it over capacity; decide whether sowing is rejected or the over-capacity state is allowed and how later capacity checks behave."
+    ],
     "test_case_ids": [
       "B072-sow-on-1-pasture",
-      "B072-sow-on-2-pasture"
+      "B072-sow-on-2-pasture",
+      "B072-counts-as-field-and-pasture"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "You may sow on 1-2 farm space pastures. If you do, that pasture also counts as a field, and its animal capacity is reduced by 1 or 2 respectively."
+    "notes": "Source-confirmed: a pasture of 1 or 2 farm spaces may be sown; that pasture also counts as a field and loses 1 or 2 animal capacity respectively. The capacity-bonus and already-stocked-pasture interactions remain unresolved; no maximum number of pastures is inferred from the source wording."
   }
 }

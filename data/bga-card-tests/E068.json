@@ -3,16 +3,50 @@
   "card_id": "E068",
   "cases": [
     {
-      "id": "E068-plant-harvest",
+      "id": "E068-sow-wood-like-grain",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true
+      },
       "action": {
-        "play": "E068",
-        "sow_wood": 1,
-        "harvest": true
+        "sow": "wood",
+        "target_field": "Cherry Orchard"
       },
       "expected": {
-        "wood_delta": 1,
+        "sowable_good": "wood",
+        "sowing_rule": "grain",
+        "field_count_contribution": 1
+      }
+    },
+    {
+      "id": "E068-nonlast-wood-no-vegetable",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "wood_on_card_field": 2
+      },
+      "action": {
+        "harvest": 1,
+        "from_card_field": "Cherry Orchard"
+      },
+      "expected": {
+        "last_wood_removed": false,
+        "vegetable_delta": 0
+      }
+    },
+    {
+      "id": "E068-last-wood-gains-vegetable",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "wood_on_card_field": 1
+      },
+      "action": {
+        "harvest": "last_wood",
+        "from_card_field": "Cherry Orchard"
+      },
+      "expected": {
+        "last_wood_removed": true,
         "vegetable_delta": 1
       }
     }
