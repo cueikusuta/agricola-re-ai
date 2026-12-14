@@ -154,6 +154,7 @@ pub mod field_and_unused_space_triggers;
 pub mod field_gain_and_occupation_cost_ops;
 pub mod future_round_reservation_ops;
 pub mod game_clock_ops;
+pub mod gumbel_sequential_halving;
 pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
 pub mod infoset_card_tracker;
