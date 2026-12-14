@@ -1266,6 +1266,12 @@ E帯 `needs_resolution` 5件（`E055` 石の堰、`E056` ローマ土器、`E057
   - Unofficial Compendium v4.1（二次資料）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
   - BGA wiki（二次資料）: `https://agricola.cloudfree.jp/?p=2691`
 
+## 2026-12-08 C154 双子の研究者（Twin Researcher）境界条件の人間決定
+
+- **対象**：`data/bga-card-specs/C154.json`（印刷本文："Each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food."）
+- **決定1（3スペース同数）**：同数のスペースが **1組以上** あれば発動する（4人戦の木材累積スペース3か所すべてが同数でも、`match_mode: "at_least_one_other_space"` として発動可）。
+- **決定2（比較対象）**：スペース本来の種別ではなく、使用前時点（`snapshot: "before_event"`）で各累積スペースに **実際に置かれている品物の種類と数** を参照して一致を判定する（`compare_actual_placed_goods: true`）。
+
 ## 2026-12-14 Lane-C Batch C4-5：`needs_resolution` 4枚（E124 / E154 / E155 / E168）の出典照合・論点整理
 
 E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E155`・`E168`）について、Lookout 2016年改訂版公式ルール／付録、Agricola Revised Edition Unofficial Compendium v4.1、第三者 BGA wiki、および BGA バグ報告を照合した。**全4枚とも現行の登録済み語彙・Rustエンジン基盤が不足しているため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持**し、確定済み仕様と残論点・基盤ブロッカーを分離記録した（Rust コードおよび `docs/card-catalog-ae-audit.csv` は未変更。また E 帯の人数別適格性 `eligibility` は A〜D の Consul Dirigens 規則対象外のため `unknown` を維持）。
