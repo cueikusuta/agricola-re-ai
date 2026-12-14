@@ -26,6 +26,8 @@ pub mod card_storage;
 pub mod card_zones;
 pub mod cards;
 pub mod construction_cost_pipeline;
+
+#[cfg(feature = "perf-count-alloc")]
 pub mod counting {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::cell::Cell;
@@ -182,6 +184,7 @@ pub mod registry;
 pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
 pub mod room_and_renovation_triggers;
+pub mod room_renovation_events;
 pub mod round_boundary;
 pub mod round_boundary_action_channel;
 pub mod rule_invariants;
@@ -192,6 +195,7 @@ pub mod sow_lifecycle_hooks;
 pub mod space_resource_transfer_ops;
 pub mod space_subaction_triggers;
 pub mod space_transfer_group_a_ops;
+pub mod space_transfer_group_d_ops;
 pub mod space_transfer_group_de_ops;
 pub mod special_field_unified_ops;
 pub mod stock_threshold_ops;
@@ -201,6 +205,7 @@ pub mod turn_flow_windows;
 pub mod v05_v10_turn_flow_guard;
 pub mod validation;
 pub mod verification;
+pub mod vocab_ext_ops;
 pub mod web;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
