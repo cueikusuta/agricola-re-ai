@@ -5,38 +5,59 @@
     {
       "id": "D124-exchange-wood-for-stone",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "wood": 2,
+        "stone": 0,
+        "card_placed_goods": []
+      },
       "action": {
-        "play": "D124"
+        "use_free_action": "D124",
+        "place_good": "wood"
       },
       "expected": {
-        "play_allowed": true
-      },
-      "notes": "Test case for D124: Anytime: place 1 good from supply on this card to gain 1 stone. Each good placed must be different (food counts as a good)."
+        "wood_delta": -1,
+        "stone_delta": 1,
+        "card_placed_goods": ["wood"],
+        "notes": "Place 1 wood from personal supply onto D124 to gain 1 stone"
+      }
     },
     {
       "id": "D124-exchange-food-for-stone",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "food": 3,
+        "stone": 0,
+        "card_placed_goods": ["wood"]
+      },
       "action": {
-        "play": "D124"
+        "use_free_action": "D124",
+        "place_good": "food"
       },
       "expected": {
-        "play_allowed": true
-      },
-      "notes": "Test case for D124: Anytime: place 1 good from supply on this card to gain 1 stone. Each good placed must be different (food counts as a good)."
+        "food_delta": -1,
+        "stone_delta": 1,
+        "card_placed_goods": ["wood", "food"],
+        "notes": "Food explicitly counts as a good; placing 1 food onto D124 gains 1 stone"
+      }
     },
     {
       "id": "D124-uniqueness-constraint",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "wood": 2,
+        "stone": 0,
+        "card_placed_goods": ["wood"]
+      },
       "action": {
-        "play": "D124"
+        "use_free_action": "D124",
+        "place_good": "wood"
       },
       "expected": {
-        "play_allowed": true
-      },
-      "notes": "Test case for D124: Anytime: place 1 good from supply on this card to gain 1 stone. Each good placed must be different (food counts as a good)."
+        "wood_delta": 0,
+        "stone_delta": 0,
+        "effect_not_triggered": true,
+        "notes": "Per Compendium v4.1 and BGA #165015 fix, a good type already on D124 cannot be placed a second time"
+      }
     }
   ]
 }
