@@ -1235,6 +1235,19 @@ mod verified_band_d_tests {
             definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
         }
+        // Drop cards whose MinimumPlayers prerequisite exceeds `players` (e.g.
+        // 4-player-only cards such as C161 in a 3-player fixture), matching the
+        // convention in `band_c::production_definitions`.
+        definitions.retain(|c| {
+            !c.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumPlayers(min)
+                    } if usize::from(*min) > players
+                )
+            })
+        });
         definitions.sort_by(|a, b| a.id.cmp(&b.id));
         definitions.dedup_by(|a, b| a.id == b.id);
         let set = CardSet { definitions };
