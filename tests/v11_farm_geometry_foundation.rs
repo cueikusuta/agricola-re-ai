@@ -76,9 +76,9 @@ fn connected_components_and_b031_b038_house_adjacent_unused_queries() {
     assert_eq!(unused_cells_adjacent_to_house(&p), vec![6, 10]);
 
     // Fill every non-house-adjacent cell with fields; leave only 6 and 10 unused.
-    for cell in 0..FARM_CELLS {
+    for (cell, farm_cell) in p.farm.iter_mut().enumerate().take(FARM_CELLS) {
         if !matches!(cell, 0 | 5 | 1 | 6 | 10) {
-            p.farm[cell].tile = Tile::Field {
+            farm_cell.tile = Tile::Field {
                 crop: None,
                 remaining: 0,
             };
