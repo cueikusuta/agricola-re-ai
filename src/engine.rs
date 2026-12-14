@@ -4460,10 +4460,13 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             0
         };
         p.supply.pay(good, 1 + extra)?;
-        let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: base + extra as u8,
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                a.crop,
+                extra,
+                p.sow_yield_delta,
+            ),
         };
     }
     Ok(())
