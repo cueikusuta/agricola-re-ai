@@ -624,7 +624,7 @@ fn run_draft_with_policies(
             }
             return Ok(state);
         }
-        DraftMode::Draft77 | DraftMode::Draft10_7Simultaneous => {}
+        DraftMode::Draft77 | DraftMode::Draft10_7Simultaneous | DraftMode::Draft10_7Sequential => {}
     }
 
     let mut guard = 0usize;
