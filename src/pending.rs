@@ -135,6 +135,8 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume queued round-boundary optional choices / action grants (Issue #712).
+    RoundBoundary(Box<crate::round_boundary::RoundBoundaryContinuation>),
     /// Resume before-work card triggers from `next_card_index`, then execute
     /// the paused work action (`completion.action`) and its post-work chain.
     BeforeWork {
