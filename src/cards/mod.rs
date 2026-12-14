@@ -2184,6 +2184,10 @@ pub enum PassiveRule {
         material_to: Good,
         max_per_action: Option<u32>,
     },
+    /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
+    /// or renovating to clay/stone (once per action), replace 2 clay or 2 stone
+    /// with 1 wood.
+    FrameBuilderRoomAndRenovationSubstitution,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -3957,6 +3961,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::FreeOuterEdgeFences => player.free_outer_edge_fences = true,
                 PassiveRule::FreeFieldFencesOnce => player.free_field_fences_once = true,
                 PassiveRule::TimberShingleMaker => player.timber_shingle_maker = true,
+                PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
                 PassiveRule::DisableOneStablePasture => {
                     player.must_have_empty_stable_pasture = true
                 }

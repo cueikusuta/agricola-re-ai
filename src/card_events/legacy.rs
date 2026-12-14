@@ -207,6 +207,9 @@ pub fn apply_on_play_effects_legacy(
                         material_to: *material_to,
                         max_per_action: *max_per_action,
                     }),
+                crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+                    player.frame_builder_substitution = true
+                }
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}

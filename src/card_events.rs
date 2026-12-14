@@ -1365,6 +1365,9 @@ fn handle_passive(
                 material_to: *material_to,
                 max_per_action: *max_per_action,
             }),
+        crate::cards::PassiveRule::FrameBuilderRoomAndRenovationSubstitution => {
+            p.frame_builder_substitution = true
+        }
     }
     Ok(EffectResult::Resolved)
 }

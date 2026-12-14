@@ -489,13 +489,7 @@ impl DetailPolicy for SimpleDetails {
                 cell: empty_field_target(p)?,
             },
             Space::FarmExpansion => {
-                if p.supply.reed >= 2
-                    && p.supply.get(match p.house {
-                        House::Wood => Good::Wood,
-                        House::Clay => Good::Clay,
-                        House::Stone => Good::Stone,
-                    }) >= 5
-                {
+                if p.supply.reed >= 2 && crate::engine::can_build_room_with_reed_discount(p, 0) {
                     if let Some(cell) = empty_room_target(p) {
                         Detail::Build {
                             rooms: vec![cell],

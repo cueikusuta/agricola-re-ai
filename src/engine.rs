@@ -2,10 +2,10 @@
 mod construction;
 use construction::*;
 pub(crate) use construction::{
-    build_free_stable, build_room_with_reed_discount, build_stable_with_wood,
-    can_build_room_with_reed_discount, can_renovate_with_cost, default_room_build_sites,
-    free_stable_site_candidates, renovate_with_cost, renovation_target, room_build_candidates,
-    stable_site_available, take_clay_from_cells,
+    build_free_stable, build_room_with_reed_discount, build_room_with_reed_discount_for_batch,
+    build_stable_with_wood, can_build_room_with_reed_discount, can_renovate_with_cost,
+    default_room_build_sites, free_stable_site_candidates, renovate_with_cost, renovation_target,
+    room_build_candidates, stable_site_available, take_clay_from_cells,
 };
 mod fencing;
 use fencing::*;
@@ -3238,8 +3238,9 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    for &i in rooms {
-                        build_room(p, i)?
+                    let reserved_wood = (stables.len() as u32).saturating_mul(2);
+                    for (idx, &i) in rooms.iter().enumerate() {
+                        build_room_for_batch(p, i, rooms.len() - idx, reserved_wood)?
                     }
                     for &i in stables {
                         build_stable(p, i)?

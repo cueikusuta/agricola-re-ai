@@ -59,10 +59,11 @@ fn renovation_payment(
     p: &Player,
     cost_mode: crate::cards::RenovateCost,
     target_house: Option<House>,
-) -> Option<(House, Good, u32, u32)> {
+) -> Option<(House, Good, u32, u32, u32)> {
     let (new, g, extra_discount) = renovation_target_for(p, target_house)?;
+    let a123_active = p.frame_builder_substitution && matches!(g, Good::Clay | Good::Stone);
     match cost_mode {
-        crate::cards::RenovateCost::FreeBuildingResources => Some((new, g, 0, 0)),
+        crate::cards::RenovateCost::FreeBuildingResources => Some((new, g, 0, 0, 0)),
         crate::cards::RenovateCost::Normal => {
             let material_cost = (p.rooms() as u32)
                 .saturating_sub(if g == Good::Stone {
@@ -74,12 +75,18 @@ fn renovation_payment(
             // D081 屋根梯子: the reed due on one renovation is discounted by the
             // accumulated `renovation_reed_discount` (saturates at 0).
             let reed_cost = renovation_reed_cost(p);
-            (p.supply.get(g) >= material_cost && p.supply.reed >= reed_cost).then_some((
-                new,
-                g,
-                material_cost,
-                reed_cost,
-            ))
+            if p.supply.get(g) >= material_cost && p.supply.reed >= reed_cost {
+                Some((new, g, material_cost, 0, reed_cost))
+            } else if a123_active
+                && material_cost >= 2
+                && p.supply.get(g) >= material_cost - 2
+                && p.supply.wood >= 1
+                && p.supply.reed >= reed_cost
+            {
+                Some((new, g, material_cost - 2, 1, reed_cost))
+            } else {
+                None
+            }
         }
         crate::cards::RenovateCost::DiscountOneBuildingResource => {
             let material_cost = (p.rooms() as u32)
@@ -93,17 +100,35 @@ fn renovation_payment(
             if material_cost > 0 {
                 let discounted_material = material_cost - 1;
                 if p.supply.get(g) >= discounted_material && p.supply.reed >= reed_cost {
-                    return Some((new, g, discounted_material, reed_cost));
+                    return Some((new, g, discounted_material, 0, reed_cost));
                 }
             }
             if reed_cost > 0 {
                 let discounted_reed = reed_cost - 1;
                 if p.supply.get(g) >= material_cost && p.supply.reed >= discounted_reed {
-                    return Some((new, g, material_cost, discounted_reed));
+                    return Some((new, g, material_cost, 0, discounted_reed));
+                }
+            }
+            if a123_active && material_cost >= 3 {
+                let discounted_material = material_cost - 1;
+                if p.supply.get(g) >= discounted_material - 2
+                    && p.supply.wood >= 1
+                    && p.supply.reed >= reed_cost
+                {
+                    return Some((new, g, discounted_material - 2, 1, reed_cost));
+                }
+            }
+            if a123_active && reed_cost > 0 && material_cost >= 2 {
+                let discounted_reed = reed_cost - 1;
+                if p.supply.get(g) >= material_cost - 2
+                    && p.supply.wood >= 1
+                    && p.supply.reed >= discounted_reed
+                {
+                    return Some((new, g, material_cost - 2, 1, discounted_reed));
                 }
             }
             if material_cost == 0 && reed_cost == 0 {
-                return Some((new, g, 0, 0));
+                return Some((new, g, 0, 0, 0));
             }
             None
         }
@@ -211,14 +236,52 @@ pub(crate) fn room_build_candidates(p: &Player) -> Vec<usize> {
     initially_legal
 }
 
+fn single_room_payment(
+    p: &Player,
+    reed_discount_per_room: u32,
+    prefer_frame_builder: bool,
+) -> Option<(Good, u32, u32, u32)> {
+    let material = room_material(p);
+    let material_cost = room_build_cost(p);
+    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    if p.supply.reed < reed_cost {
+        return None;
+    }
+    let a123_ok = p.frame_builder_substitution
+        && matches!(material, Good::Clay | Good::Stone)
+        && material_cost >= 2;
+    if prefer_frame_builder
+        && a123_ok
+        && p.supply.get(material) >= material_cost - 2
+        && p.supply.wood >= 1
+    {
+        return Some((material, material_cost - 2, 1, reed_cost));
+    }
+    if p.supply.get(material) >= material_cost {
+        return Some((material, material_cost, 0, reed_cost));
+    }
+    if a123_ok && p.supply.get(material) >= material_cost - 2 && p.supply.wood >= 1 {
+        return Some((material, material_cost - 2, 1, reed_cost));
+    }
+    None
+}
+
 /// Whether one room can be built now, applying a per-room reed discount to
 /// the ordinary room cost. The discount is local to this granted action; the
 /// player's normal Farm Expansion costs are not changed.
 pub(crate) fn can_build_room_with_reed_discount(p: &Player, reed_discount_per_room: u32) -> bool {
-    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
-    p.supply.get(room_material(p)) >= room_build_cost(p)
-        && p.supply.reed >= reed_cost
-        && available_room(p)
+    single_room_payment(p, reed_discount_per_room, false).is_some() && available_room(p)
+}
+
+/// Build one room with a one-action per-room reed discount, planning A123
+/// Frame Builder substitution across `remaining_rooms` in the same action.
+pub(crate) fn build_room_with_reed_discount_for_batch(
+    p: &mut Player,
+    i: usize,
+    reed_discount_per_room: u32,
+    remaining_rooms: usize,
+) -> Result<()> {
+    build_room_inner(p, i, reed_discount_per_room, remaining_rooms, 0, false)
 }
 
 /// Build one room with a one-action per-room reed discount. All material and
@@ -228,17 +291,44 @@ pub(crate) fn build_room_with_reed_discount(
     i: usize,
     reed_discount_per_room: u32,
 ) -> Result<()> {
+    build_room_with_reed_discount_for_batch(p, i, reed_discount_per_room, 1)
+}
+
+fn build_room_inner(
+    p: &mut Player,
+    i: usize,
+    reed_discount_per_room: u32,
+    remaining_rooms: usize,
+    reserved_wood: u32,
+    collect_cell_clay: bool,
+) -> Result<()> {
     if !room_build_site_available(p, i) {
         return Err("room location illegal".into());
     }
     let material = room_material(p);
-    let room_cost = room_build_cost(p);
+    let material_cost = room_build_cost(p);
     let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
-    let mut supply = p.supply.clone();
-    supply.pay(material, room_cost)?;
-    supply.pay(Good::Reed, reed_cost)?;
-    p.supply = supply;
+    let prefer_frame_builder = remaining_rooms > 1
+        && p.supply.get(material) < material_cost.saturating_mul(remaining_rooms as u32)
+        && p.supply.wood.saturating_sub(reserved_wood) >= 1;
+    if let Some((mat, mat_cost, wood_cost, r_cost)) =
+        single_room_payment(p, reed_discount_per_room, prefer_frame_builder)
+    {
+        let mut supply = p.supply.clone();
+        supply.pay(mat, mat_cost)?;
+        supply.pay(Good::Wood, wood_cost)?;
+        supply.pay(Good::Reed, r_cost)?;
+        p.supply = supply;
+    } else {
+        let mut supply = p.supply.clone();
+        supply.pay(material, material_cost)?;
+        supply.pay(Good::Reed, reed_cost)?;
+        p.supply = supply;
+    }
     p.farm[i].tile = Tile::Room;
+    if collect_cell_clay {
+        take_clay_from_cells(p, &[i]);
+    }
     Ok(())
 }
 
@@ -317,13 +407,16 @@ pub(crate) fn free_stable_site_candidates(
 }
 
 pub(super) fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
-        && p.supply.get(room_material(p)) >= room_build_cost(p)
-        && available_room(p))
+    can_build_room_with_reed_discount(p, 0)
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
 }
 
-pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
+pub(super) fn build_room_for_batch(
+    p: &mut Player,
+    i: usize,
+    remaining_rooms: usize,
+    reserved_wood: u32,
+) -> Result<()> {
     if i >= FARM_CELLS
         || !matches!(p.farm[i].tile, Tile::Empty)
         || p.farm[i].stable
@@ -336,13 +429,12 @@ pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
-    let material = room_material(p);
-    let room_cost = room_build_cost(p);
-    p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
-    p.farm[i].tile = Tile::Room;
-    take_clay_from_cells(p, &[i]);
-    Ok(())
+    build_room_inner(p, i, 0, remaining_rooms, reserved_wood, true)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
+    build_room_for_batch(p, i, 1, 0)
 }
 
 pub(super) fn build_stable(p: &mut Player, i: usize) -> Result<()> {
@@ -393,9 +485,10 @@ pub(crate) fn renovate_with_cost(
     if renovation_target_for(p, target_house).is_none() {
         return Err("stone is final house".into());
     }
-    let (new, g, material_cost, reed_cost) =
+    let (new, g, material_cost, wood_cost, reed_cost) =
         renovation_payment(p, cost_mode, target_house).ok_or("not enough resources to renovate")?;
     p.supply.pay(g, material_cost)?;
+    p.supply.pay(Good::Wood, wood_cost)?;
     // D081 屋根梯子's printed discount is consumed here, so the legality gate
     // (`can_renovate`) and the payment can never disagree about the reed due.
     p.supply.pay(Good::Reed, reed_cost)?;
