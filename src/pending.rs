@@ -136,6 +136,8 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume a paused returning-home / round-end effect queue (Issues #633 & #685).
+    ReturningHome(crate::returning_home::ReturningHomeContinuation),
 }
 
 /// The kind of decision pending.

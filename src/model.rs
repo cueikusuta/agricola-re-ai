@@ -473,6 +473,11 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// Round number in which each card in `played_cards` was played (Issues #633 & #685,
+    /// e.g. C155 `played_this_round`). Excluded from `PlayerHashMaterialV5` so
+    /// `LOG_VERSION=5` `state_hash` values stay byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_play_rounds: BTreeMap<String, u8>,
 }
 
 /// What a card places on a future round space.
@@ -603,6 +608,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            card_play_rounds: BTreeMap::new(),
         }
     }
 
@@ -1357,6 +1363,14 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Returning-home phase & round-end tracking ledger (Issues #633 & #685).
+    /// Excluded from `PublicStateHashMaterialV5` so `LOG_VERSION=5` `state_hash`
+    /// stays byte-identical while saves and `Observation` carry full fidelity.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::returning_home::ReturningHomeRoundLedger::is_empty"
+    )]
+    pub returning_home: crate::returning_home::ReturningHomeRoundLedger,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1756,6 +1770,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            returning_home: Default::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2169,6 +2184,7 @@ impl Game {
         self.public.revealed.push(card);
         self.public.used.clear();
         self.public.used_by_player.clear();
+        self.public.returning_home.reset_for_new_round();
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
@@ -2714,6 +2730,15 @@ impl Game {
                 }
                 Ok(t) => t,
             },
+            crate::pending::Continuation::ReturningHome(cont) => {
+                match crate::returning_home::resume_returning_home_continuation(self, cont) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
         };
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
@@ -2775,6 +2800,11 @@ impl Game {
             // consumption or the space occupancy tracking.
             next.consume_bassinet_share(player, completion.action.space);
             next.commit_worker_placement(player, completion.action.space);
+            next.record_work_phase_commit(
+                player,
+                completion.action.space,
+                &completion.previous_player,
+            );
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -3610,7 +3640,8 @@ impl Game {
                         completion.placement.as_ref()
                     }
                     crate::pending::Continuation::None
-                    | crate::pending::Continuation::RoundSpace => None,
+                    | crate::pending::Continuation::RoundSpace
+                    | crate::pending::Continuation::ReturningHome(_) => None,
                 };
                 // Build dispatch context for the card owner
                 let mut ctx = crate::card_events::DispatchContext {
@@ -3657,6 +3688,13 @@ impl Game {
                 Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some(crate::returning_home::RETURNING_HOME_DECISION_TYPE)
+                {
+                    return crate::returning_home::apply_returning_home_resolution(
+                        self, pending, payload,
+                    );
+                }
                 // C142 てき屋 (Market Crier): atomic owner yes/no on the
                 // grain+vegetable bundle; other players' grain rides on the
                 // same decision. Declined => nothing at all. The state-hash
