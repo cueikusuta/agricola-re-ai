@@ -36,7 +36,6 @@ pub mod other_player_reactions;
 pub mod pending;
 pub mod player_targeting;
 pub mod policy;
-<<<<<<< HEAD
 pub mod post_play_destination;
 pub mod puct_ablation;
 pub mod puct_teacher_labels;
