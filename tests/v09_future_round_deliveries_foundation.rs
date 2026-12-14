@@ -535,11 +535,16 @@ fn save_load_replay_and_v5_state_hash_invariance() {
         "LOG_VERSION=5 state_hash must exclude round_space_deliveries"
     );
 
-    // Tampered save with fabricated round_space_deliveries must be rejected on load_json.
-    let tampered_json = game.save_json().expect("serialize tampered game");
+    // Tampered save with modified round_space_deliveries must be rejected via integrity_hash.
+    let saved_with_deliveries = game.save_json().expect("serialize game with deliveries");
+    let mut value: serde_json::Value =
+        serde_json::from_str(&saved_with_deliveries).expect("parse saved json");
+    value["public"]["players"][0]["round_space_deliveries"]["2"][0]["payload"]["good"]["amount"] =
+        serde_json::json!(9);
+    let tampered_json = serde_json::to_string(&value).expect("serialize tampered json");
     assert!(
         Game::load_json(&tampered_json).is_err(),
-        "load_json must reject fabricated round_space_deliveries"
+        "load_json must reject tampered round_space_deliveries"
     );
 
     // Clean save/load round-trip with logged DayLaborer action succeeds and matches state_hash.

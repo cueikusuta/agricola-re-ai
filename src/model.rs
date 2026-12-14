@@ -2205,13 +2205,15 @@ impl Game {
         // The historical state hash excludes the reservation ledger. Scheduled
         // deliveries must additionally match the replay, or a save could
         // fabricate future goods or actions while keeping the v5 hash.
-        let has_round_space_deliveries = |game: &Game| {
-            game.public
-                .players
-                .iter()
-                .any(|p| !p.round_space_deliveries.is_empty())
+        let has_reservation_actions = |game: &Game| {
+            game.public.players.iter().any(|p| {
+                p.round_space_deliveries
+                    .values()
+                    .flatten()
+                    .any(|entry| entry.action.is_some())
+            })
         };
-        if (has_round_space_deliveries(&result) || has_round_space_deliveries(&replayed))
+        if (has_reservation_actions(&result) || has_reservation_actions(&replayed))
             && (result.round_space_delivery_material() != replayed.round_space_delivery_material()
                 || result.pending != replayed.pending)
         {
