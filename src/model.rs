@@ -1375,6 +1375,16 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// Extra (heterogeneous or bonus) goods placed on any action space
+    /// (accumulating or non-accumulating) by card effects (Issue #794:
+    /// e.g. C093, C114, C130, D101, E015). Collected alongside the space's
+    /// native goods when the next worker uses that space.
+    /// Excluded from `PublicStateHashMaterialV5` with `serde(default)` and
+    /// `skip_serializing_if = "BTreeMap::is_empty"` so `LOG_VERSION=5`
+    /// `state_hash`, legacy saves, and MCTS digests remain byte-identical
+    /// when empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1774,6 +1784,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            space_extra_goods: BTreeMap::new(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,

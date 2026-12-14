@@ -1,3 +1,4 @@
+pub mod accum_hetero_ops;
 pub mod alt_action_access;
 pub mod api;
 pub mod benchmark;
