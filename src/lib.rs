@@ -21,6 +21,7 @@ pub mod mcts;
 pub mod mcts_puct;
 pub mod model;
 pub mod pending;
+pub mod player_targeting;
 pub mod policy;
 pub mod registry;
 pub mod score;
