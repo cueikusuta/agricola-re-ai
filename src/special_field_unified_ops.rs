@@ -368,7 +368,7 @@ mod tests {
             counts_as_field: true,
         };
         let mut supply = Supply::default();
-        supply.add(Good::Veg, 1);
+        supply.set(Good::Veg, 1);
 
         // Declining leaves slot empty and supply unchanged.
         let declined = resolve_e070_optional_rotation(
