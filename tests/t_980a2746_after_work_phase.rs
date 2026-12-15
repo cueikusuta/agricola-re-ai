@@ -224,6 +224,9 @@ fn d130_builds_room_when_meeting_place_not_used_by_owner() {
     assert_eq!(g.public.players[0].supply.reed, 0);
 
     // If owner used MeetingPlace, D130 is rejected.
+    if g.public.used_by_player.len() < 2 {
+        g.public.used_by_player.resize_with(2, Default::default);
+    }
     g.public.used.insert(Space::MeetingPlace);
     g.public.used_by_player[0].insert(Space::MeetingPlace);
     g.public.players[0].supply.wood = 5;
