@@ -45,16 +45,12 @@
     ],
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "1_葦 + 1 木/レンガ"
+    "alternative_cost_notes": "1 reed + (1 wood OR 1 clay)"
   },
   "effects": [
     {
       "trigger": "after_room_construction",
       "conditions": [
-        {
-          "predicate": "any_player",
-          "params": {}
-        },
         {
           "predicate": "rooms_built_at_once_at_least",
           "params": {
@@ -64,11 +60,15 @@
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "add_to_card_storage",
+            "item_kind": "good",
             "good": "food",
-            "amount": 1
+            "amount": 1,
+            "source": "supply",
+            "per": "room_built"
           }
         }
       ],
@@ -78,7 +78,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time any player builds rooms, place 1 food per room on this card. Each feeding phase, gain food equal to food on card."
+      "notes": "Each time the owner builds rooms, place 1 food per room from the general supply on this card. Each feeding phase, gain food equal to food on card."
     }
   ],
   "post_play": {
@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }

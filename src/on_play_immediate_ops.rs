@@ -190,6 +190,377 @@ pub const fn evaluate_stable_return(location: StableReturnLocation) -> StableRet
     }
 }
 
+/// Harvest round numbers in Agricola: Revised Edition (14-round game).
+pub const HARVEST_ROUNDS: [u8; 6] = [4, 7, 9, 11, 13, 14];
+
+/// Maximum number of building resources exchangeable via E078 Sleight of Hand.
+pub const SLEIGHT_OF_HAND_MAX_EXCHANGE: u32 = 4;
+
+/// Minimum played occupations required to play E078 Sleight of Hand.
+pub const SLEIGHT_OF_HAND_MIN_OCCUPATIONS: u32 = 3;
+
+/// Returns `true` if `good` is one of the four building resources (wood, clay, reed, stone).
+pub const fn is_building_resource(good: Good) -> bool {
+    matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+}
+
+/// Returns whether the player can pay the 1 food required by B123 Roof Ballaster (屋根付け).
+pub fn can_use_roof_ballaster(supply: &Supply) -> bool {
+    supply.get(Good::Food) >= 1
+}
+
+/// Applies B123 Roof Ballaster (屋根付け) `on_play` optional exchange:
+/// pay 1 food to immediately receive 1 stone per room.
+pub fn apply_roof_ballaster_exchange(supply: &mut Supply, room_count: u32) -> Result<u32, String> {
+    supply.pay(Good::Food, 1)?;
+    let next_stone = supply.get(Good::Stone).saturating_add(room_count);
+    supply.set(Good::Stone, next_stone);
+    Ok(room_count)
+}
+
+/// Counts how many harvests remain in the game from the given `round` (inclusive).
+/// Rounds 1..=4 have 6 remaining harvests; round 14 has 1.
+pub fn remaining_harvests_from_round(round: u8) -> u32 {
+    if round == 0 || round > 14 {
+        return 0;
+    }
+    HARVEST_ROUNDS.iter().filter(|&&r| r >= round).count() as u32
+}
+
+/// Play-legality or payment error for C165 Game Catcher (獲物捕り).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GameCatcherPlayError {
+    InvalidRound { round: u8 },
+    InsufficientFood { required: u32, available: u32 },
+}
+
+/// Resolution result for C165 Game Catcher (獲物捕り) `on_play`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameCatcherResolution {
+    pub remaining_harvests: u32,
+    pub total_food_paid: u32,
+    pub gained_animals: [(Animal, u32); 2],
+}
+
+/// Computes `(remaining_harvests, total_food_cost)` for playing C165 Game Catcher
+/// in `round`, adding the mandatory 1 food per remaining harvest to `occupation_cost_food`.
+pub fn evaluate_game_catcher_cost(
+    round: u8,
+    occupation_cost_food: u32,
+) -> Result<(u32, u32), GameCatcherPlayError> {
+    if !(1..=14).contains(&round) {
+        return Err(GameCatcherPlayError::InvalidRound { round });
+    }
+    let remaining_harvests = remaining_harvests_from_round(round);
+    let total_food_cost = occupation_cost_food.saturating_add(remaining_harvests);
+    Ok((remaining_harvests, total_food_cost))
+}
+
+/// Applies C165 Game Catcher (獲物捕り) mandatory on-play food payment (occupation cost +
+/// 1 food per remaining harvest) and returns the gained animals (1 cattle + 1 wild boar).
+/// Fails atomically without mutating `supply` if the player lacks enough food.
+pub fn apply_game_catcher_on_play(
+    supply: &mut Supply,
+    round: u8,
+    occupation_cost_food: u32,
+) -> Result<GameCatcherResolution, GameCatcherPlayError> {
+    let (remaining_harvests, total_food_paid) =
+        evaluate_game_catcher_cost(round, occupation_cost_food)?;
+    let available = supply.get(Good::Food);
+    if available < total_food_paid {
+        return Err(GameCatcherPlayError::InsufficientFood {
+            required: total_food_paid,
+            available,
+        });
+    }
+    let _ = supply.pay(Good::Food, total_food_paid);
+    Ok(GameCatcherResolution {
+        remaining_harvests,
+        total_food_paid,
+        gained_animals: [(Animal::Cattle, 1), (Animal::Boar, 1)],
+    })
+}
+
+/// Validation and payment errors for E078 Sleight of Hand and E106 Emergency Seller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BuildingResourceExchangeError {
+    PrerequisiteNotMet {
+        required_occupations: u32,
+        actual_occupations: u32,
+    },
+    NonBuildingResource(Good),
+    ExceedsLimit {
+        requested: u32,
+        max: u32,
+    },
+    MismatchedTotals {
+        given: u32,
+        received: u32,
+    },
+    InsufficientSupply {
+        good: Good,
+        required: u32,
+        available: u32,
+    },
+}
+
+fn aggregate_building_resources(
+    entries: &[(Good, u32)],
+) -> Result<([u32; 4], u32), BuildingResourceExchangeError> {
+    let mut totals = [0u32; 4];
+    let mut grand_total = 0u32;
+    for &(good, count) in entries {
+        let idx = match good {
+            Good::Wood => 0,
+            Good::Clay => 1,
+            Good::Reed => 2,
+            Good::Stone => 3,
+            other => return Err(BuildingResourceExchangeError::NonBuildingResource(other)),
+        };
+        totals[idx] = totals[idx].saturating_add(count);
+        grand_total = grand_total.saturating_add(count);
+    }
+    Ok((totals, grand_total))
+}
+
+const BUILDING_RESOURCES: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+
+/// Applies E078 Sleight of Hand (手品) `on_play` optional exchange:
+/// requires at least 3 played occupations; exchanges up to 4 building resources
+/// for an equal total number of building resources. Atomic on error.
+pub fn apply_sleight_of_hand_exchange(
+    supply: &mut Supply,
+    played_occupations: u32,
+    give: &[(Good, u32)],
+    receive: &[(Good, u32)],
+) -> Result<u32, BuildingResourceExchangeError> {
+    if played_occupations < SLEIGHT_OF_HAND_MIN_OCCUPATIONS {
+        return Err(BuildingResourceExchangeError::PrerequisiteNotMet {
+            required_occupations: SLEIGHT_OF_HAND_MIN_OCCUPATIONS,
+            actual_occupations: played_occupations,
+        });
+    }
+    let (give_counts, give_total) = aggregate_building_resources(give)?;
+    let (receive_counts, receive_total) = aggregate_building_resources(receive)?;
+    if give_total != receive_total {
+        return Err(BuildingResourceExchangeError::MismatchedTotals {
+            given: give_total,
+            received: receive_total,
+        });
+    }
+    if give_total > SLEIGHT_OF_HAND_MAX_EXCHANGE {
+        return Err(BuildingResourceExchangeError::ExceedsLimit {
+            requested: give_total,
+            max: SLEIGHT_OF_HAND_MAX_EXCHANGE,
+        });
+    }
+    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
+        let req = give_counts[idx];
+        let avail = supply.get(good);
+        if avail < req {
+            return Err(BuildingResourceExchangeError::InsufficientSupply {
+                good,
+                required: req,
+                available: avail,
+            });
+        }
+    }
+    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
+        let given = give_counts[idx];
+        let received = receive_counts[idx];
+        let next = supply
+            .get(good)
+            .saturating_sub(given)
+            .saturating_add(received);
+        supply.set(good, next);
+    }
+    Ok(give_total)
+}
+
+/// Returns the food conversion rate per unit for E106 Emergency Seller (急ぎの売り手):
+/// wood/clay => 2 food, reed/stone => 3 food.
+pub const fn emergency_seller_food_rate(good: Good) -> Option<u32> {
+    match good {
+        Good::Wood | Good::Clay => Some(2),
+        Good::Reed | Good::Stone => Some(3),
+        _ => None,
+    }
+}
+
+/// Applies E106 Emergency Seller (急ぎの売り手) `on_play` optional exchange:
+/// converts up to `person_count` building resources into food (2 per wood/clay, 3 per reed/stone).
+/// Atomic on error.
+pub fn apply_emergency_seller_exchange(
+    supply: &mut Supply,
+    person_count: u32,
+    give: &[(Good, u32)],
+) -> Result<u32, BuildingResourceExchangeError> {
+    let (give_counts, give_total) = aggregate_building_resources(give)?;
+    if give_total > person_count {
+        return Err(BuildingResourceExchangeError::ExceedsLimit {
+            requested: give_total,
+            max: person_count,
+        });
+    }
+    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
+        let req = give_counts[idx];
+        let avail = supply.get(good);
+        if avail < req {
+            return Err(BuildingResourceExchangeError::InsufficientSupply {
+                good,
+                required: req,
+                available: avail,
+            });
+        }
+    }
+    let mut food_gained = 0u32;
+    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
+        let req = give_counts[idx];
+        if req > 0 {
+            supply.set(good, supply.get(good).saturating_sub(req));
+            let rate = emergency_seller_food_rate(good).unwrap_or(0);
+            food_gained = food_gained.saturating_add(req.saturating_mul(rate));
+        }
+    }
+    supply.set(
+        Good::Food,
+        supply.get(Good::Food).saturating_add(food_gained),
+    );
+    Ok(food_gained)
+}
+
+/// Payment option for C040 Canvas Sack (ズタ袋).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CanvasSackPayment {
+    /// Pay 1 grain -> immediately gain 1 vegetable.
+    Grain,
+    /// Pay 1 reed -> immediately gain 4 wood.
+    Reed,
+}
+
+/// Validation and payment errors for C040 Canvas Sack (ズタ袋).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CanvasSackError {
+    /// Requires exactly 0 played occupations.
+    PrerequisiteNotMet {
+        played_occupations: u32,
+    },
+    InsufficientResource {
+        good: Good,
+    },
+}
+
+/// Applies C040 Canvas Sack (ズタ袋) `on_play` alternative cost + immediate gain:
+/// requires 0 played occupations; pay 1 grain -> +1 vegetable, or pay 1 reed -> +4 wood.
+pub fn apply_canvas_sack_on_play(
+    supply: &mut Supply,
+    played_occupations: u32,
+    payment: CanvasSackPayment,
+) -> Result<(Good, u32), CanvasSackError> {
+    if played_occupations != 0 {
+        return Err(CanvasSackError::PrerequisiteNotMet { played_occupations });
+    }
+    let (cost_good, gain_good, gain_amount) = match payment {
+        CanvasSackPayment::Grain => (Good::Grain, Good::Vegetable, 1),
+        CanvasSackPayment::Reed => (Good::Reed, Good::Wood, 4),
+    };
+    if supply.get(cost_good) < 1 {
+        return Err(CanvasSackError::InsufficientResource { good: cost_good });
+    }
+    let _ = supply.pay(cost_good, 1);
+    supply.set(gain_good, supply.get(gain_good).saturating_add(gain_amount));
+    Ok((gain_good, gain_amount))
+}
+
+/// Resource choice for E145 Parvenu (成金) `on_play` supply doubling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParvenuResource {
+    Clay,
+    Reed,
+}
+
+/// Applies E145 Parvenu (成金) `on_play` conditional doubling:
+/// if played in round 1..=7, doubles current personal supply of Clay or Reed;
+/// if played in round 8..=14, no resource is gained (returns `Ok(0)`).
+pub fn apply_parvenu_on_play(
+    supply: &mut Supply,
+    current_round: u8,
+    choice: ParvenuResource,
+) -> Result<u32, String> {
+    if !(1..=14).contains(&current_round) {
+        return Err(format!("invalid round for E145 Parvenu: {current_round}"));
+    }
+    if current_round > 7 {
+        return Ok(0);
+    }
+    let good = match choice {
+        ParvenuResource::Clay => Good::Clay,
+        ParvenuResource::Reed => Good::Reed,
+    };
+    let current = supply.get(good);
+    supply.set(good, current.saturating_add(current));
+    Ok(current)
+}
+
+/// Outcome of A054 Credit (信用貸し) at the end of a round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CreditRoundEndOutcome {
+    /// Harvest round: no repayment due.
+    HarvestRoundExempt,
+    /// Non-harvest round: paid 1 food.
+    PaidOneFood,
+    /// Non-harvest round with 0 food: took 1 begging marker.
+    TookBeggingMarker,
+}
+
+/// Applies A054 Credit (信用貸し) `on_play`: immediately gain 5 food.
+pub fn apply_credit_on_play(supply: &mut Supply) {
+    supply.set(Good::Food, supply.get(Good::Food).saturating_add(5));
+}
+
+/// Applies A054 Credit (信用貸し) end-of-round upkeep:
+/// at the end of each non-harvest round, pay 1 food or take 1 begging marker.
+pub fn apply_credit_non_harvest_round_end(
+    supply: &mut Supply,
+    round: u8,
+) -> Result<CreditRoundEndOutcome, String> {
+    if !(1..=14).contains(&round) {
+        return Err(format!("invalid round for A054 Credit: {round}"));
+    }
+    if HARVEST_ROUNDS.contains(&round) {
+        return Ok(CreditRoundEndOutcome::HarvestRoundExempt);
+    }
+    if supply.get(Good::Food) >= 1 {
+        let _ = supply.pay(Good::Food, 1);
+        Ok(CreditRoundEndOutcome::PaidOneFood)
+    } else {
+        Ok(CreditRoundEndOutcome::TookBeggingMarker)
+    }
+}
+
+/// Action space trigger for C121 Clay Kneader (レンガこね) passive clay gain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClayKneaderTriggerSpace {
+    GrainSeeds,
+    VegetableSeeds,
+}
+
+/// Applies C121 Clay Kneader (レンガこね) `on_play`: immediately gain 1 wood and 2 clay.
+pub fn apply_clay_kneader_on_play(supply: &mut Supply) {
+    supply.set(Good::Wood, supply.get(Good::Wood).saturating_add(1));
+    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(2));
+}
+
+/// Applies C121 Clay Kneader (レンガこね) passive trigger after using Grain Seeds or Vegetable Seeds:
+/// immediately gain 1 clay (confirmed via Compendium v4.1).
+pub fn apply_clay_kneader_after_seeds_space(
+    supply: &mut Supply,
+    _space: ClayKneaderTriggerSpace,
+) -> u32 {
+    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(1));
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

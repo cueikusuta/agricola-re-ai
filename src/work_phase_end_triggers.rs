@@ -203,6 +203,61 @@ pub fn validate_exact_single_item<T>(items: &[T]) -> Result<&T, ExactSingleItemE
     }
 }
 
+/// Active clay accumulation spaces on the board for the given player count.
+///
+/// In 1–2 player games only `ClayPit` is present; in 3+ player games `Hollow`
+/// is also active as a clay accumulation space.
+pub fn active_clay_accumulation_spaces(player_count: usize) -> Vec<Space> {
+    if player_count >= 3 {
+        vec![Space::ClayPit, Space::Hollow]
+    } else {
+        vec![Space::ClayPit]
+    }
+}
+
+/// Canonical stone accumulation spaces (`WesternQuarry`, `EasternQuarry`).
+pub const STONE_ACCUMULATION_SPACES: [Space; 2] = [Space::WesternQuarry, Space::EasternQuarry];
+
+/// Evaluate E143 (Hewer / 炭鉱夫) at work-phase end:
+/// From round 3 onward, if every active clay accumulation space on the board is
+/// unoccupied, gain 1 Stone and 1 Food.
+pub fn evaluate_e143_hewer(
+    round: u8,
+    occupied_spaces: &[Space],
+    active_clay_spaces: &[Space],
+) -> Vec<(Good, u32)> {
+    if round < 3 || active_clay_spaces.is_empty() {
+        return Vec::new();
+    }
+    if active_clay_spaces
+        .iter()
+        .all(|space| !occupied_spaces.contains(space))
+    {
+        vec![(Good::Stone, 1), (Good::Food, 1)]
+    } else {
+        Vec::new()
+    }
+}
+
+/// Evaluate E158 (Stone Custodian / 石材保管人) at work-phase end:
+/// Gain 1 Food per revealed stone accumulation space (`WesternQuarry`,
+/// `EasternQuarry`) that currently holds at least 1 Stone (counted per space,
+/// not per stone).
+pub fn evaluate_e158_stone_custodian(revealed_stone_spaces: &[(Space, u32)]) -> u32 {
+    let mut counted = [false; 2];
+    for &(space, stone_amount) in revealed_stone_spaces {
+        if stone_amount == 0 {
+            continue;
+        }
+        match space {
+            Space::WesternQuarry => counted[0] = true,
+            Space::EasternQuarry => counted[1] = true,
+            _ => {}
+        }
+    }
+    counted.into_iter().filter(|&has_stone| has_stone).count() as u32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
