@@ -5019,7 +5019,7 @@ impl Game {
 
     fn payable_minor_options(&self, player: usize) -> Vec<String> {
         let mut options = Vec::new();
-        for card_id in &self.cards.hands[player].minor {
+        for card_id in &self.cards.hands[player] {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
             };
