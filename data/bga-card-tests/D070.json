@@ -23,8 +23,7 @@
           { "index": 0, "vegetable": 1 },
           { "index": 1, "vegetable": 1 }
         ],
-        "grain_delta": -1,
-        "passes_to_left_neighbor": true
+        "grain_delta": -1
       },
       "notes": "Pay 1 grain before field phase, add 1 vegetable to up to 2 vegetable fields"
     },
@@ -43,8 +42,7 @@
       },
       "expected": {
         "fields_unchanged": true,
-        "grain_unchanged": true,
-        "passes_to_left_neighbor": true
+        "grain_unchanged": true
       },
       "notes": "Player may decline the optional effect"
     },

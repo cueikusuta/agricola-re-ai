@@ -55,10 +55,6 @@ impl Node {
     }
 }
 
-/// Creates a plausible full state from *only* public information.
-/// The remaining round cards are sampled independently within each stage.
-/// This is a rollout approximation: past Well purchase times are not part
-/// of Observation, so pending Well rewards cannot be reconstructed.
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.
@@ -237,7 +233,10 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     Some((set, cards))
 }
 
-/// Build a hypothetical position from public information only.
+/// Creates a plausible full state from *only* public information.
+/// The remaining round cards are sampled independently within each stage, and
+/// pending Well food reservations are reconstructed from
+/// `obs.public.well_food_schedule`.
 ///
 /// Public so the profiler (`src/bin/mcts_profile.rs`) can measure the
 /// sampling cost separately from the rollout; policies must not use it to look
@@ -866,8 +865,10 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        let short = measure(120);
-        let long = measure(600);
+        // Use generous budgets to avoid flakiness on loaded CI runners.
+        // The test only asserts monotonicity (long >= short), not absolute counts.
+        let short = measure(1000);
+        let long = measure(3000);
         assert!(short > 0 && long > 0);
         assert!(
             long >= short,
