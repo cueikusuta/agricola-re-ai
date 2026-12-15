@@ -583,6 +583,13 @@ impl CardRegistryBuilder {
                 }
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
+                crate::cards::CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => {
+                    EventKind::AfterWorkerSpace
+                }
+                crate::cards::CardEffect::RoundEndFieldCropExchange { .. }
+                | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. } => {
+                    EventKind::RoundEnd
+                }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
                 // Chapter 1 round-start cards
@@ -886,6 +893,17 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerSpaceAddSameCropToFields {
+                            amount,
+                            ..
+                        } => u32::from(*amount),
+                        crate::cards::CardEffect::RoundEndFieldCropExchange {
+                            food_gain, ..
+                        } => *food_gain,
+                        crate::cards::CardEffect::NonHarvestRoundEndMoveFieldCropToSupply {
+                            amount,
+                            ..
+                        } => u32::from(*amount),
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {

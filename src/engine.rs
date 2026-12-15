@@ -1566,6 +1566,30 @@ impl Game {
         Ok(())
     }
 
+    /// A071 掘り返しシャベル: anytime move 1 crop from a field with >= 2 crops
+    /// to an empty field for the active player.
+    pub fn apply_a071_move_field_crop(
+        &mut self,
+        from_cell: usize,
+        to_cell: usize,
+    ) -> Result<crate::model::Crop> {
+        let actor = self.public.active_player;
+        if !self.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "A071")
+        {
+            return Err("active player has not played A071".into());
+        }
+        crate::field_crop_ops::move_field_crop(
+            &mut self.public.players[actor],
+            from_cell,
+            to_cell,
+            1,
+            2,
+        )
+    }
+
     /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
     /// trigger for every player (`card_events::dispatch_round_end`). Called by
     /// `next_worker_or_round` after the harvest (if any) resolved and before

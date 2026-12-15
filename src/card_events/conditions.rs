@@ -583,6 +583,20 @@ pub(super) fn effect_condition_holds(
         CardEffect::SpecialBreed { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        CardEffect::AfterWorkerSpaceAddSameCropToFields { spaces, .. } => {
+            trigger.site == EventKind::AfterWorkerSpace
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::RoundEndFieldCropExchange { rounds, crop, .. } => {
+            trigger.site == EventKind::RoundEnd
+                && rounds.contains(&round)
+                && crate::field_crop_ops::has_field_with_crop(player, *crop)
+        }
+        CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { crop, .. } => {
+            trigger.site == EventKind::RoundEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && crate::field_crop_ops::has_field_with_crop(player, *crop)
+        }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {

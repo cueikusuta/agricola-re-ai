@@ -148,6 +148,7 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::MajorStoneDiscountByRooms => {
                     player.major_stone_discount_by_rooms = true
                 }
+                crate::cards::PassiveRule::AnytimeMoveFieldCrop { .. } => {}
                 crate::cards::PassiveRule::StoneDiscount(n) => player.stone_cost_discount += n,
                 crate::cards::PassiveRule::HousingSpace(n) => player.extra_housing += n,
                 crate::cards::PassiveRule::BassinetFirstOccupied => {}

@@ -1670,6 +1670,27 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// A072 石灰肥料: after using a listed space (quarries), add `amount`
+    /// of the same crop to every planted field.
+    AfterWorkerSpaceAddSameCropToFields {
+        spaces: Vec<Space>,
+        amount: u8,
+    },
+    /// A058 アスパラガスナイフ: in `rounds`, at round end / returning home,
+    /// take 1 `crop` from a planted field and exchange it for `food_gain` +
+    /// `bonus_points`.
+    RoundEndFieldCropExchange {
+        rounds: Vec<u8>,
+        crop: Crop,
+        food_gain: u32,
+        bonus_points: i32,
+    },
+    /// A070 掘り取り機: at the end of a non-harvest round, move `amount` of
+    /// `crop` from a planted field to supply.
+    NonHarvestRoundEndMoveFieldCropToSupply {
+        crop: Crop,
+        amount: u8,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2240,6 +2261,13 @@ impl CardEffect {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
+            CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => {
+                "after_worker_space_add_same_crop_to_fields"
+            }
+            CardEffect::RoundEndFieldCropExchange { .. } => "round_end_field_crop_exchange",
+            CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. } => {
+                "non_harvest_round_end_move_field_crop_to_supply"
+            }
         }
     }
 }
@@ -2463,6 +2491,12 @@ pub enum PassiveRule {
     ScopedMajorDiscount {
         scope: MajorViaMinorScope,
         discounts: Vec<(Good, u32)>,
+    },
+    /// A071 掘り返しシャベル: anytime move `amount` crop from a field with at
+    /// least `min_source_remaining` crops to an empty field.
+    AnytimeMoveFieldCrop {
+        min_source_remaining: u8,
+        amount: u8,
     },
 }
 
@@ -4627,6 +4661,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
                 }
+                PassiveRule::AnytimeMoveFieldCrop { .. } => {}
             },
             CardEffect::OnPlayPlowField {
                 fields,

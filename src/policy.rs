@@ -926,6 +926,17 @@ fn card_priority(
                     // Heuristic: ~1.5 distinct crops per sow action on average
                     card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
                 }
+                CardEffect::AfterWorkerSpaceAddSameCropToFields { amount, .. } => {
+                    i64::from(*amount) * 3 * horizon / 4
+                }
+                CardEffect::RoundEndFieldCropExchange {
+                    food_gain,
+                    bonus_points,
+                    ..
+                } => card_good_value(Good::Food) * i64::from(*food_gain) + i64::from(*bonus_points) * 4,
+                CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { amount, .. } => {
+                    card_good_value(Good::Vegetable) * i64::from(*amount) * horizon / 3
+                }
                 // C084 ライ麦飼料 family (A084/C084/D167): one newborn
                 // animal per non-harvest round that fires: average animal
                 // value minus the grain paid each time, for the remaining
