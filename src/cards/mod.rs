@@ -3118,7 +3118,9 @@ impl CardSet {
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
-                        | CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceAddSameCropToFields { .. }
+                        | CardEffect::RoundEndFieldCropExchange { .. }
+                        | CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
