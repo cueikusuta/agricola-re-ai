@@ -16,6 +16,26 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E066 穀物小屋 (Barn Shed): cost 2 wood, prereq 3 occupations, 0 VP;
+        // whenever another player (or self in solo) uses Forest, owner gains 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "E066".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Requirement {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterOtherPlayerWorkerGain {
+                    space: Space::Forest,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E061: two grain fields are required only when playing the card.
         CardDefinition {
             use_limit: None,
@@ -1636,5 +1656,83 @@ mod verified_band_e_tests {
         assert!(!owner.farm[2].stable);
         assert!(owner.farm[10].stable);
         assert_eq!(owner.animal_count(Animal::Sheep), 4);
+    }
+
+    #[test]
+    fn e066_barn_shed_grants_grain_only_when_other_player_uses_forest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let def = verified_band_e_cards()
+            .into_iter()
+            .find(|c| c.id == "E066")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "E066");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+
+        // Seat 0 already has E066 in play.
+        game.public.players[0].played_cards.push("E066".into());
+
+        // Round 1: seat 0 uses Forest -> own use does NOT trigger E066 in 2p.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+
+        // Seat 1 uses ClayPit -> wrong space, no grain.
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+
+        // Finish Round 1.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 2);
+
+        // Round 2: seat 0 takes DayLaborer, then seat 1 uses Forest -> seat 0 gains +1 grain.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[1].supply.grain, 0);
     }
 }

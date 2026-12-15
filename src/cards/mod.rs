@@ -276,6 +276,13 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// E066 穀物小屋 (Barn Shed): each time ANOTHER player (or the owner in
+    /// solo 1-player mode) uses `space`, the card owner gains `amount` of `good`.
+    AfterOtherPlayerWorkerGain {
+        space: Space,
+        good: Good,
+        amount: u32,
+    },
     /// D061 わらのたわら (Bale of Straw): at the start of each harvest, if the
     /// card owner has at least `threshold` fields sown with `crop`, gain
     /// `amount` of `good`. The condition is evaluated in the handler because
@@ -2015,6 +2022,7 @@ impl CardEffect {
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
+            CardEffect::AfterOtherPlayerWorkerGain { .. } => "after_other_player_worker_gain",
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
             CardEffect::HarvestStartGain { .. } => "harvest_start_gain",
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
@@ -3205,6 +3213,7 @@ impl CardSet {
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
