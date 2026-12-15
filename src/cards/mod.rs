@@ -1511,6 +1511,14 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// D042 教育手当 (Education Bonus): each time the owner plays an occupation
+    /// after this card is in play (non-retroactive), look up the owner's total
+    /// played occupation count `n` (1-indexed, including the occupation just
+    /// played) in `rewards` (`rewards[n - 1]`) and immediately grant that
+    /// reward. Occupations beyond `rewards.len()` grant nothing.
+    AfterOccupationPlayOrderReward {
+        rewards: Vec<OccupationOrderReward>,
+    },
     /// On-play optional return of up to `max_stables` stables from the owner's
     /// farmyard board to the supply, gaining `amount_per_stable` of `good` for
     /// each returned stable (E076 材木の山 / Lumber Pile).
@@ -1551,6 +1559,19 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+}
+
+/// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
+/// owner plays their Nth occupation of the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OccupationOrderReward {
+    /// Gain `amount` of `good` into the owner's supply.
+    Gain { good: Good, amount: u32 },
+    /// Plow up to `amount` adjacent field(s) deterministically on the owner's
+    /// farm (no-op if no legal empty cell exists, so playing the occupation
+    /// is never blocked by a full farm).
+    PlowField { amount: u32 },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2063,6 +2084,9 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterOccupationPlayOrderReward { .. } => {
+                "after_occupation_play_order_reward"
+            }
             CardEffect::OnPlayReturnStablesForGood { .. } => "on_play_return_stables_for_good",
             CardEffect::OnPlayGainBySpace { .. } => "on_play_gain_by_space",
             CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
@@ -2267,6 +2291,15 @@ pub enum PassiveRule {
         material_to: Good,
         max_per_action: Option<u32>,
     },
+    /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): forbids
+    /// all further house renovations (`forbid_renovation`, e.g. A010 Wooden Shed,
+    /// B033 Mantlepiece). Does not forbid building new rooms. Appended at the
+    /// enum tail to preserve existing serde variants and saved-game bytes.
+    ForbidRenovation,
+    /// D-4 (`docs/vocab-design/housing-and-renovation-exceptions.md`): latches
+    /// this card's ID into `Player::card_housing_latches`, granting +1 person
+    /// housing capacity without changing `Player::rooms()` or room scoring.
+    CardHousingLatch,
     /// Generalized major-improvement remapping on Minor Improvement actions
     /// (`docs/vocab-design/improvement-action-remapping.md` §4.2 Option B).
     /// Legacy `AllowMajorViaMinor { joinery_and_well_only }` is translated into
@@ -3135,6 +3168,20 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. } => *amount,
+                        CardEffect::AfterOccupationPlayOrderReward { rewards } => {
+                            if rewards.is_empty()
+                                || rewards.iter().any(|reward| match reward {
+                                    OccupationOrderReward::Gain { amount, .. }
+                                    | OccupationOrderReward::PlowField { amount } => {
+                                        *amount == 0 || *amount > 30
+                                    }
+                                })
+                            {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         CardEffect::OnPlayReturnStablesForGood {
                             amount_per_stable, ..
                         } => *amount_per_stable,
@@ -4302,6 +4349,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::ConservatorWoodToStone => {
                     player.has_conservator = true;
+                }
+                PassiveRule::ForbidRenovation => {
+                    player.renovation_forbidden = true;
+                }
+                PassiveRule::CardHousingLatch => {
+                    player.grant_card_housing(id);
                 }
             },
             CardEffect::OnPlayPlowField {

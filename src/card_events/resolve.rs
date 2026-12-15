@@ -158,7 +158,7 @@ pub(super) fn resolve_effect(
             *pay_amount,
             animal,
         )?,
-        CardEffect::Passive { rule } => handle_passive(ctx, player, rule)?,
+        CardEffect::Passive { rule } => handle_passive(ctx, player, card_id, rule)?,
         CardEffect::OnPlayGainEachWithAtLeast {
             goods,
             threshold,
@@ -1068,6 +1068,7 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainBySpace {
             space,
             good,

@@ -504,6 +504,48 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D042 教育手当 (Education Bonus): minor improvement, cost 1 food, 0 VP,
+        // prerequisite 2 improvements. Non-retroactive: when you play your
+        // 1st/2nd/3rd/4th/5th/6th occupation of the game, immediately gain
+        // 1 grain / 1 clay / 1 reed / 1 stone / 1 vegetable / 1 plowed field.
+        CardDefinition {
+            use_limit: None,
+            id: "D042".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumImprovements(2),
+                },
+                CardEffect::AfterOccupationPlayOrderReward {
+                    rewards: vec![
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Grain,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Clay,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Reed,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Stone,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Vegetable,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::PlowField { amount: 1 },
+                    ],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
