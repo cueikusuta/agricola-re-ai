@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2757",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,8 +32,14 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
+        "checked_on": "2026-12-14",
         "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix; animal accumulation spaces and house pet rules"
       }
     ]
   },
@@ -43,21 +49,59 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "sheep_market",
+              "pig_market",
+              "cattle_market"
+            ]
+          }
+        },
+        {
+          "predicate": "no_animals_in_home",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "sheep",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Evaluated after resolving and accommodating (or cooking/discarding) animals taken from the animal accumulation space; if 0 animals are in the house at that point, owner gains 1 sheep."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 家畜累積スペース使用後に家（自宅）に家畜が0頭である条件（animals_in_house == 0）の判定述語が語彙に未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D164-livestock-space-no-animals"
+      "D164-livestock-space-no-animals",
+      "D164-livestock-space-animal-in-house",
+      "D164-taken-animal-placed-in-house",
+      "D164-empty-livestock-space"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 家畜累積スペースを使用した直後、自分の家に家畜が1頭もいなければ羊1を得る。残課題は家内家畜数判定述語の語彙不足のみ。"
+    "notes": "解釈・語彙とも確定（BGA wiki ?p=2757・Compendium v4.1 完全一致、Lookout Appendix 準拠）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用し、取得家畜の収容・調理・破棄を解決した後（after_event）に自宅内に家畜が0頭（no_animals_in_home）であれば羊1を得る。既存語彙（after_worker_space + worker_space_used + no_animals_in_home + gain_resource）で近似なく表現可能かつ src/cards/band_d.rs にも実装あり（台帳 implementation_status 同期は別PR扱い）。"
   }
 }

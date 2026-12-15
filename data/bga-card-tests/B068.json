@@ -13,6 +13,21 @@
       "expected": {
         "vegetable_fields": 1
       }
+    },
+    {
+      "id": "B068-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 1,
+        "food": 1
+      },
+      "action": {
+        "play": "B068"
+      },
+      "expected": {
+        "play_legal": false
+      },
+      "notes": "Prerequisite requires at least 2 occupations."
     }
   ]
 }

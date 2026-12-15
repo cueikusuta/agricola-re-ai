@@ -85,8 +85,8 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand",
-    "notes": "One-shot future-round person placement"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
     "status": "needs_resolution",
@@ -100,6 +100,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Cost food 1. Prereq: 1+ construction materials in stock. Effect: current round + held materials = target round; place 1 stock person on that round and use them in that round only. V09 placement is captured; the temporary person action remains open."
+    "notes": "Cost food 1. Prereq: 1+ construction materials in stock. Effect: current round + held materials = target round; place 1 stock person on that round and use them in that round only. V09 placement is captured; the temporary person action remains open. post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

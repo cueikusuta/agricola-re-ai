@@ -63,7 +63,7 @@
 
 | kind | 用途 |
 |---|---|
-| `choice` | `options` から1つを選ぶ。選択者は `decision_owner` |
+| `choice` | `options` から1つを選ぶ。選択者は `decision_owner`。E102の条件付き購入は下記の `pay` を使う。 |
 | `substitute_cost` | `material_from` / `material_to` / `scope`。支払い材料の置換権限 |
 | `ignore_occupation` | `space`, `occupied_by_others`, `except_space`。占有されていても使える権限 |
 | `forbid_renovation` | 以後の改築を禁止する継続効果 |
@@ -91,6 +91,13 @@
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
 | `pick_random_from_hand` | `pool`, `sample_size`, `then`。手札から `pool` のカードを `sample_size` 枚無作為に引く。`then` は後続指示（`play_free`＝無料でプレイ / `play_for_2_food_or_pass_left`＝飯2でプレイ、払えなければ左隣の手札へ渡す）。A003/B003 で使用。決定主体は `decision_owner: "random"`。|
+
+#### 支払いを伴う `choice`（E102）
+
+`params.pay` がある場合、選択者は `pay.good` を `pay.amount`（数量式）だけ支払えるときに限り、
+選んだ品物を購入できる。在庫が必要数と同数でも購入できる。支払いと獲得は一組で、先払いはしない。
+`if_cannot_pay: "no_spend_no_gain"` は支払い不足時に支出も獲得もないことを表す。
+`optional: true` で辞退した場合も同じ。`kind` は `choice` のままとし、別の `action` は加えない。
 
 ## 数量式（`amount` / `points` に入る式木）
 
@@ -685,6 +692,32 @@
 - **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
 
+## 2026-12-08追補：C帯職業12枚（C109/C124/C125/C126/C127/C129/C137/C153/C154/C158/C160/C163）の仕様確定に伴う追加語彙
+
+本節は仕様JSONで使用する語彙を正本表へ追記したものであり、**Rustエンジンでの実装完了を意味しない**。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `harvest_feeding` | 各収穫の給餌フェイズ。C059 / C109 などで使用。 |
+| `harvest_breeding` | 各収穫の繁殖フェイズ。C124 などで使用。 |
+
+### 新しいpredicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `harvest_number` | `n`：何回目の収穫か（1〜6）。C124 で使用。 |
+| `improvement_is_baking` | —：対象の大進歩・小進歩が「パンを焼く（Bake Bread）」シンボルを持つパン焼き設備である（大進歩：かまど2/3、調理場4/5、レンガ窯、石窯；小進歩：Bake Bread シンボルを持つ小進歩すべて）。C137 で使用。 |
+| `accumulation_matches_sibling_same_good_count` | `non_empty, match_mode, compare_actual_placed_goods`：使用前時点（`snapshot=before_event`）で実際に置かれている品物の種類と数が一致する別の累積スペースが1つ以上存在する（同数1組で成立、3スペース同数も可）。C154 で使用。 |
+| `total_goods_on_accumulation_spaces_at_least` | `good, n`：ボード上の全累積スペースにある指定品物の合計数が `n` 以上（`snapshot=before_event`）。C158 で使用。 |
+| `worker_space_is_current_round_space` | —：使用対象スペースが現ラウンドで最も新しく公開されたラウンドスペース（アクションスペースカード）である。C160 で使用。 |
+| `accumulation_taken_goods_at_least` | `n`：累積スペースから取得した品物（資源・家畜・食料）の総数が `n` 以上（`snapshot=before_event`）。C163 で使用。 |
+
+### 新しい `operation:other` のkind
+| kind | params・意味 |
+|---|---|
+| `place_worker_on_accumulation_space` | `resource_types, requires_supply_zero, uses_own_person, before_start_player`：労働フェイズ開始前に、ストックにない建築資材の累積スペースへ自分の通常人物1人を配置する。C125 で使用。 |
+| `gain_good_by_taken_count_tier` | `tiers`（`{min, max, good, amount}` 配列）：累積スペースから取得した品物数に対応する単一帯の品物を一般供給から得る。C163 で使用。 |
+
 ## 2026-12-11追補：B5 V05/V10（いつでも・フリーアクション窓 / 手番フロー）の仕様語彙
 
 PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（`src/turn_flow.rs` ほか）は PR #681 では未統合であり、Issue #714 で管理する。
@@ -746,3 +779,22 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - **B072**: 1または2農場スペースの牧場へ播種し、畑としても扱い、サイズに応じて家畜収容数を減らす仕様までは記録する。牧場ボーナス容量との順序・適用範囲、および播種後に既存家畜が容量超過となる場合の扱いは未決で、コードへの写像は本差分に含めない。
 - **D075 / E080**: 「木を小麦のように」「石を野菜のように」播種・収穫する原文を保持する。収穫資源型、得点/収穫条件への算入、`counts_as_fields` と `plants_as_fields` の既存ルールへの伝播は未決。
 - **E069 / E070**: E069 の耕作は任意（所有者判断）。E070 は最後の作物を取り除くたびの任意再播種であり、収穫限定ではなく、播種作物を手元へ別途獲得しない。これらの選択・イベント経路をRust側で実行可能にする作業は別途必要。
+## 2026-12-08追補：E144・E146の追加語彙
+
+本節は E144（セールスマン）・E146（転売人）の仕様JSONで使用する語彙を定義する。**本節の存在はRustエンジンでの効果実装完了を意味しない**。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `after_card_played_or_built` | 職業・小進歩・大進歩のいずれかのカードがプレイまたは建設された直後。`any_player` と併用可。E144 で使用。 |
+
+### 新しいpredicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `card_converts_building_resource_to_food` | —：プレイ／建設されたカードが建築資材（木・レンガ・葦・石）を食料に変換する効果を持つ（BGA実装の27枚一覧に準拠）。E144 で使用。 |
+
+### 新しい `operation:other` のkind
+| kind | params・意味 |
+|---|---|
+| `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`：トリガー元カードが変換対象とする建築資材を `amount` 個得る。`choice_when_multiple: true` の場合、複数資材対応カードでは所有者が対象資材からちょうど1種を選択する。E144 で使用。 |
+| `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |

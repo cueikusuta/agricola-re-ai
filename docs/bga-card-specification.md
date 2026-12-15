@@ -34,6 +34,9 @@ C帯を含む各JSONの出典は `bga.references` にカード単位で記録す
 - `play`: 使用アクション、コスト・前提・印刷得点。`null` は **未確認**、`[]` は **無料/前提なしが確認済み**、`0` は **0点確認済み**。これらを混同しない。`play.action` は基本台帳の `action` と検証する。`special` を、実際のプレイ可能アクションをメモしただけの理由で通常の職業/小進歩へ置き換えない。
 - `effects`: 各発動イベントの条件、原子操作の順序、選択者、発動頻度、持続期間、状態参照時点。`null` は未調査、`[]` は効果なし確認済み。
 - `post_play`: 使用後のカード移動先。手札の左隣移動など、原子効果から独立して記録。
+  **`left_neighbor_hand` は各デッキの `001`–`009`（矢印アイコンの traveling カード）だけに使う**（Lookout 公式付録）。
+  番号 `010` 以降はすべて `played_area`（所有者の前）であり、`scripts/validate_bga_card_specs.py` がこの範囲を検査して
+  `left_neighbor_hand` をエラーにする（Issue #715）。
 - `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
 - `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。
 - `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。
