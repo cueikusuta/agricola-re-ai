@@ -697,7 +697,6 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
