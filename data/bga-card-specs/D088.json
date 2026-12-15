@@ -73,11 +73,12 @@
             "material_to": "grain",
             "amount": 1,
             "max_substitutions": 2
-          }
+          },
+          "notes": "For each eligible action the owner may replace 0–2 building resources in total, at one grain per resource; the permanent permission itself is not optional."
         }
       ],
       "optional": false,
-      "frequency": "every_build",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
@@ -91,7 +92,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V04 substitution choice: the owner must explicitly choose which and how many building resources to replace with grain, including mixed payments; the selected plan must be carried through the action and validated for legality/payment (tracked in #711)."
+      "V04 substitution choice: the owner must explicitly choose 0–2 building resources in total per eligible action (including mixed payments), with one grain per resource; the same selected plan must be validated and applied to payment (#711). The existing substitute_cost representation and engine do not fully implement this choice; see docs/vocab-design/cost-discounts-and-substitutions.md.",
+      "source verification: PR #1205 reports Unofficial Compendium v4.1 p. 37 and BGA bug #131400 for this card; neither the printed card nor those external pages could be independently accessed in this session. Confirm the precise action-scope cap against a primary card source before marking bga_checked.",
+      "test coverage: existing contracts do not cover declining a substitution, mixed payments, and exceeding the shared cap; executable coverage is needed with the payment-plan implementation."
     ],
     "test_case_ids": [
       "D088-on-play-gain-grain",
@@ -103,6 +106,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prerequisite: none. Effect: (1) On play, gain 1 grain. (2) Ongoing: when building fences, stables, rooms, or renovating, may substitute up to 2 building resources with 1 grain each. Stays in play. Player choice and same-plan payment validation remain unresolved; this non-Rust-only change includes no Rust engine or executable card tests."
+    "notes": "Gain 1 grain on play; for fence, stable or room building or renovation, optionally replace up to 2 building resources per action with one grain each. The passive permission is mandatory but each payment substitution is optional (docs/vocab-design/cost-discounts-and-substitutions.md). Issue #1315 splits this work from PR #1205; test contracts remain unchanged and are not evidence of executable coverage."
   }
 }

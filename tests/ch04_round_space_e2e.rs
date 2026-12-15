@@ -610,32 +610,57 @@ fn filler_round(game: &mut Game) {
 #[test]
 fn a044_engine_play_collects_food_over_three_round_starts() {
     let (mut game, hands) = game_with_chapter_card("A044", 0);
-    // The start seat's starting food (seat 0 starts with 2).
+    let occs: Vec<String> = hands[0]
+        .iter()
+        .filter(|id| {
+            game.card_set
+                .definition(id)
+                .map(|c| c.kind == CardKind::Occupation)
+                .unwrap_or(false)
+        })
+        .take(2)
+        .cloned()
+        .collect();
+    assert_eq!(occs.len(), 2, "seat 0 needs 2 filler occupations for A044");
     let base_food = game.public.players[0].supply.food;
-    // Round 1: seat0 takes the wood A044 costs.
-    filler_round(&mut game);
+    run_round(
+        &mut game,
+        [
+            (Space::Forest, none()),
+            (Space::ClayPit, none()),
+            (
+                Space::Lessons,
+                agricola_re_ai::engine::Detail::PlayOccupation {
+                    card_id: occs[0].clone(),
+                },
+            ),
+            (Space::ReedBank, none()),
+        ],
+    );
     assert_eq!(game.public.round, 2, "round 1 complete");
-    // The start seat begins with its starting food and the filler round
-    // grants none, so the stock is exactly the starting food.
     assert_eq!(
         game.public.players[0].supply.food, base_food,
         "no food granted yet"
     );
-
-    // Round 2: seat0 plays A044 through the Meeting Place. Round 2 + 1/2/3
-    // puts the three deliveries on rounds 3/4/5, and the round-3 start
-    // collects the first one as soon as round 2 closes.
+    let expected_base = base_food - 1;
     run_round(
         &mut game,
         [
-            (Space::MeetingPlace, play_minor("A044")),
+            (
+                Space::Lessons,
+                agricola_re_ai::engine::Detail::PlayOccupation {
+                    card_id: occs[1].clone(),
+                },
+            ),
             (Space::Forest, none()),
-            (Space::ReedBank, none()),
+            (Space::MeetingPlace, play_minor("A044")),
             (Space::ClayPit, none()),
         ],
     );
     assert_eq!(game.public.round, 3, "round 2 complete");
-    assert_eq!(game.public.players[0].played_cards, &["A044"]);
+    assert!(game.public.players[0]
+        .played_cards
+        .contains(&"A044".to_owned()));
     assert_eq!(
         scheduled_rounds(&game.public.players[0], "A044"),
         vec![4, 5],
@@ -643,21 +668,17 @@ fn a044_engine_play_collects_food_over_three_round_starts() {
     );
     assert_eq!(
         game.public.players[0].supply.food,
-        base_food + 1,
+        expected_base + 1,
         "the round-3 start collects the first scheduled food"
     );
-
-    // Round 3 closes into round 4: the second delivery is collected.
     filler_round(&mut game);
     assert_eq!(game.public.round, 4, "the second scheduled round opened");
-    assert_eq!(game.public.players[0].supply.food, base_food + 2);
+    assert_eq!(game.public.players[0].supply.food, expected_base + 2);
     assert_eq!(scheduled_rounds(&game.public.players[0], "A044"), vec![5]);
-
-    // Save/load: the surviving schedule and the food both survive.
     let saved = game.save_json().expect("save");
     let loaded = Game::load_json(&saved).expect("load");
     assert_eq!(loaded.state_hash(), game.state_hash());
-    assert_eq!(loaded.public.players[0].supply.food, base_food + 2);
+    assert_eq!(loaded.public.players[0].supply.food, expected_base + 2);
     assert_eq!(scheduled_rounds(&loaded.public.players[0], "A044"), vec![5]);
 
     // Round 4 closes into round 5: the last delivery is collected. Round 4
