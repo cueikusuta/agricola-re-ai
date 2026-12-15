@@ -97,7 +97,7 @@
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Resolved semantics: triggers only on building a major improvement (not minor); places 1 reed from general supply; exchanging that reed returns it to general supply for an unconditional Sow action; anytime window does not extend past end of final harvest in round 14 (BGA #115289). Remaining blockers: EN ('on that card') vs JA ('このカードの上に') placement target when major improvement is returned, plus V02/V07/V10 vocabulary & anytime free-action API."
   }
 }

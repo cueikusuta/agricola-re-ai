@@ -5,40 +5,54 @@
     {
       "id": "A060-conversion",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "owner_major_improvements": [
+          "fireplace_2"
+        ]
+      },
       "action": {
         "play": "A060",
-        "pay_alternative": "return_one_fireplace_or_oven"
+        "via": "minor_improvement_action",
+        "return_improvement": "fireplace_2"
       },
       "expected": {
         "play_allowed": true,
-        "card_in_play_area": true
+        "card_in_play_area": true,
+        "returned_to_supply_board": "fireplace_2",
+        "printed_points": 1
       },
-      "notes": "A060 cost is return of one かまど or 調理場 (non-standard); verifies the card can be played via the special alternative cost"
+      "notes": "A060 cost is returning 1 Fireplace or Cooking Hearth to its supply board space; no additional resource cost."
     },
     {
       "id": "A060-bread",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "owner_supply": {
+          "grain": 2,
+          "food": 0
+        }
+      },
       "action": {
-        "play": "A060",
         "bake_bread": true,
         "spend": {
           "good": "grain",
-          "amount": 1
+          "amount": 2
         }
       },
       "expected": {
-        "food_gained": 2
+        "food_gained": 4
       },
-      "notes": "During bread baking, A060 converts grain1->food2 (unresolved: exact trigger timing)"
+      "notes": "During a Bake Bread action, A060 converts grain to 2 food each."
     },
     {
       "id": "A060-boar-excluded",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true
+      },
       "action": {
-        "play": "A060",
+        "trigger": "anytime",
         "convert": {
           "good": "boar",
           "amount": 1
@@ -47,7 +61,27 @@
       "expected": {
         "conversion_rejected": true
       },
-      "notes": "Boar cannot be converted by A060 (explicit exclusion on the wiki page)"
+      "notes": "A060 converts vegetable->4F, sheep->3F, cattle->5F anytime; wild boar is explicitly excluded."
+    },
+    {
+      "id": "A060-play-via-major-or-minor",
+      "scope": "legal_play",
+      "setup": {
+        "owner_major_improvements": [
+          "hearth_4"
+        ]
+      },
+      "action": {
+        "play": "A060",
+        "via": "major_improvement_action",
+        "return_improvement": "hearth_4"
+      },
+      "expected": {
+        "play_allowed": true,
+        "returned_to_supply_board": "hearth_4",
+        "counts_as_either_minor_or_major_not_both": true
+      },
+      "notes": "Per Lookout Farmers of the Moor RE Rules PDF and Compendium v4.1, A060 is playable via Minor or Major Improvement action and counts as either 1 minor or 1 major improvement (never 2 at once)."
     }
   ]
 }

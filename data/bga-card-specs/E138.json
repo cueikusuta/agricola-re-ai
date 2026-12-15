@@ -79,12 +79,12 @@
                 "operation": "gain_resource",
                 "target": "owner",
                 "params": {
-                  "good": "wild_boar",
+                  "good": "boar",
                   "amount": {
                     "op": "custom",
                     "args": [
                       "count",
-                      "wild_boar"
+                      "boar"
                     ]
                   }
                 }

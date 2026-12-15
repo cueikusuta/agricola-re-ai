@@ -88,11 +88,14 @@
       "C120-normal",
       "C120-harvest-batch-per-grain",
       "C120-cap-at-8",
-      "C120-edge"
+      "C120-edge",
+      "C120-grain-seeds",
+      "C120-card-effect-grain",
+      "C120-grain-to-field-not-obtain"
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via Official Appendix & Compendium v4.1 ('Obtain' = umbrella term for any good moving into personal supply, including Grain Seeds, Field Phase harvest, and card effects): place 8 clay on this card on play; for each individual grain obtained into personal supply, take 1 clay from this card (capped at remaining clay on card). Kept needs_resolution solely for V01 (after_good_gain with obtained_amount) and V07 (take_from_card_storage) vocabulary/engine blockers."
   }
 }

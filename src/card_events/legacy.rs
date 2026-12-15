@@ -186,7 +186,13 @@ pub fn apply_on_play_effects_legacy(
                         }),
                     };
                 }
-                crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
+                | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
+                | crate::cards::PassiveRule::OtherFieldGain(_)
+                | crate::cards::PassiveRule::BeforeOccupationCost(_)
+                | crate::cards::PassiveRule::ForbidOccupationPlay
+                | crate::cards::PassiveRule::ConstructionReedForWood => {}
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
@@ -221,6 +227,12 @@ pub fn apply_on_play_effects_legacy(
                         material_to: *material_to,
                         max_per_action: *max_per_action,
                     }),
+                crate::cards::PassiveRule::ForbidRenovation => {
+                    player.renovation_forbidden = true;
+                }
+                crate::cards::PassiveRule::CardHousingLatch => {
+                    player.grant_card_housing(id);
+                }
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}
@@ -502,6 +514,14 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     // accumulation-count rules.
                     crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                     | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    crate::cards::HarvestFieldRule::CattleThresholds => {
+                        match player.animal_count(crate::model::Animal::Cattle) {
+                            0 => 0,
+                            1..=2 => 1,
+                            3..=4 => 2,
+                            _ => 3,
+                        }
+                    }
                 };
                 let gain = multiplier
                     .checked_mul(*amount)

@@ -122,7 +122,7 @@
     ],
     "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (1 clay cost confirmed; work_phase_start timing; 4 food stored on card, 1 moved per round when last in turn order). Remains needs_resolution due to V07 card storage and V02 turn-order predicate blockers; not official Lookout verification."
   }
 }

@@ -101,7 +101,9 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E150-play"
+      "E150-play",
+      "E150-stone-room-discount",
+      "E150-occupied-resource-market"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",

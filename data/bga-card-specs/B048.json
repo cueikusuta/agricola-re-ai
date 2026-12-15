@@ -152,7 +152,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Stone accumulation space scope resolved (Compendium v4.1): includes both Western Quarry and Eastern Quarry. Kept needs_resolution only because OR-choice play.cost (2W/1S) lacks schema/vocabulary support."
   }
 }

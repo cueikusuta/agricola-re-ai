@@ -21,7 +21,7 @@
         "url": "https://agricola.cloudfree.jp/?p=2607",
         "language": "ja",
         "checked_on": "2026-12-08",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "note": "BGA card wiki page; confirms Reseller triggers on Cooking Hearth upgrade via Fireplace return (granting 4/5 clay) and on food-cost improvements (e.g. Mobile Home)"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -40,6 +40,12 @@
         "language": "en",
         "checked_on": "2026-12-08",
         "note": "BGA bug #115429 (fixed 2024-03-01): confirms Reseller triggers immediately after building an improvement, before chained effects like Merchant"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=125208",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #125208 (auto-closed 2025-11-10 without developer reply): B036 Bottles ('See Below for Cost') did not trigger Reseller"
       }
     ]
   },
@@ -59,7 +65,9 @@
           "target": "owner",
           "params": {
             "kind": "gain_improvement_printed_cost",
-            "source": "general_supply"
+            "source": "general_supply",
+            "includes_food_cost": true,
+            "cooking_hearth_upgrade_grants_clay_cost": true
           }
         }
       ],
@@ -69,7 +77,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Once per game, immediately after playing or building an improvement (before chained follow-up effects per BGA bug #115429), owner may gain its printed cost from the general supply. Handling of alternative/OR costs and non-resource costs remains unresolved."
+      "notes": "Once per game, immediately after playing or building an improvement (before chained follow-up effects per BGA bug #115429), owner may gain its printed cost from the general supply. Confirmed via BGA wiki (?p=2607): upgrading a Fireplace into a Cooking Hearth still grants the Cooking Hearth's printed clay cost (4 or 5 clay), and food printed costs (e.g. Mobile Home) are also gained. Remaining edge cases (general OR resource costs, variable 'See Below for Cost' improvements like B036 Bottles, and crop/animal or non-resource-only printed costs) remain unresolved."
     }
   ],
   "post_play": {
@@ -78,8 +86,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: handling of improvements with alternative/OR printed costs (e.g. 1 grain or 1 reed, or Cooking Hearth 4/5 clay vs returning Fireplace)",
-      "effects: whether improvements with non-resource printed costs (returning a card/field/stable) or food/crop printed costs are eligible and what is received from general supply"
+      "effects: general alternative/OR resource printed costs (excluding Cooking Hearth fireplace-return, which is confirmed to grant 4/5 clay) — whether owner gains the option actually paid or may choose either printed option",
+      "effects: variable-cost improvements with 'See Below for Cost' (e.g. B036 Bottles, which did not trigger Reseller in auto-closed BGA bug #125208 without developer confirmation)",
+      "effects: crop/animal printed costs (grain/vegetable/livestock such as D009 Game Trade) and non-resource-only printed costs (e.g. returning fireplace/field/stable/card such as A060 Oriental Fireplace) — eligibility and supply-gain rules"
     ],
     "test_case_ids": [
       "E146-play"
@@ -87,6 +96,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Resolved post_play.destination=played_area and core immediate-trigger timing (Compendium v4.1 + BGA bug #115429 fix). Edge cases for alternative/OR costs and non-resource/food printed costs remain needs_resolution."
+    "notes": "Resolved post_play.destination=played_area, immediate-trigger timing (BGA bug #115429), Cooking Hearth Fireplace-return upgrade granting 4/5 clay (BGA wiki ?p=2607), and food printed cost eligibility (BGA wiki ?p=2607, Mobile Home). General OR resource costs, variable 'See Below for Cost' cards (B036), and crop/animal/non-resource-only costs lack authoritative rulings and remain needs_resolution."
   }
 }

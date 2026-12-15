@@ -21,7 +21,7 @@
         "url": "https://agricola.cloudfree.jp/?p=2609",
         "language": "ja",
         "checked_on": "2026-12-08",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "note": "BGA card wiki page; lists all 27 BGA qualifying cards (3 base major improvements + 24 A-E cards, including Bellfounder after update) and confirms owner chooses 1 building resource when a card converts multiple types"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -39,7 +39,19 @@
         "url": "https://br.boardgamearena.com/bug?id=168281",
         "language": "en",
         "checked_on": "2026-12-08",
-        "note": "BGA bug #168281 documenting trigger on E054 Contraband and choice of any building resource"
+        "note": "BGA bug #168281 (closed Not a bug, Jul 2026 developer reply): confirms E054 Contraband triggers Wares Salesman and owner chooses 1 of the 4 building resources plus 1 reed"
+      },
+      {
+        "url": "https://gl.boardgamearena.com/bug?id=197486",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #197486 (Fixed Jul 2026): confirms Beer Tent Operator (mixed food+VP converter) triggers Wares Salesman"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=113482",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #113482 (Fixed Oct 2025): confirms E039 Paintbrush and Pottery trigger Wares Salesman"
       }
     ]
   },
@@ -68,7 +80,8 @@
           "target": "owner",
           "params": {
             "kind": "gain_corresponding_building_resource",
-            "amount": 1
+            "amount": 1,
+            "choice_when_multiple": true
           }
         },
         {
@@ -86,24 +99,21 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When any player (including owner) plays or builds a card that allows turning building resources into food, owner gains 1 corresponding building resource and 1 reed. Exact qualifying card list and multi-resource choice behavior remain unresolved."
+      "notes": "When any player (including owner) plays or builds a card (major improvement, minor improvement, or occupation) that lets them turn building resources into food—including conditional/action-linked converters (e.g. E054 Contraband) and mixed food+VP/crop converters (e.g. E153 Stone Sculptor, Beer Tent Operator, Bellfounder, E039 Paintbrush), matching the 27-card BGA list on agricola.cloudfree.jp/?p=2609—owner gains exactly 1 corresponding building resource (choosing 1 of the card's eligible building resources when multiple types apply, per BGA wiki and BGA bug #168281 developer ruling) and 1 reed."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact qualifying criteria/list for 'cards that let them turn building resources into food' (e.g. conditional/indirect converters like E054 Contraband or mixed food+VP converters like E153 Stone Sculptor)",
-      "effects: when a triggered card can convert multiple/any building resource types, whether owner chooses 1 of the 4 building resources (observed on BGA in bug #168281)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E144-play"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Resolved printed_points=0 (standard occupation; Compendium v4.1 confirms no VP) and post_play.destination=played_area. Core effect identified from Compendium v4.1, but qualifying card boundary and multi-resource choice rule remain needs_resolution (see BGA bug #168281)."
+    "notes": "Resolved all semantics from Compendium v4.1, BGA card wiki (?p=2609, 27-card qualifying list and single-choice rule for multi-resource converters), and BGA bug #168281 (Not a bug, Jul 2026 developer confirmation on E054 Contraband). Other-player-triggered effects are treated as AI-executable."
   }
 }

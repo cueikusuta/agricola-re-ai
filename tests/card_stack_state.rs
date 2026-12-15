@@ -42,7 +42,10 @@ fn card_stacks_field_exists_and_serializes() {
         card_uses: std::collections::BTreeMap::new(),
         card_uses_game: std::collections::BTreeMap::new(),
         card_accumulations: std::collections::BTreeMap::new(),
+        card_storage: std::collections::BTreeMap::new(),
         card_stacks: CardStackRegistry::new(),
+        space_extra_goods: std::collections::BTreeMap::new(),
+        round_placement_history: Default::default(),
     };
 
     // Test serde round-trip

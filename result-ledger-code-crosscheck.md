@@ -1,149 +1,39 @@
-# 台帳 `data/bga-card-base-ledger.csv` の `implementation_status` と main のコード実態の照合結果
+# 台帳・仕様の実装状況の同期（#1483 置換）
 
-担当: Arena Agent。ブランチ `atelier/rebuild-pr-919`（基点 `origin/main`）。
-成果物: 本ファイル + `data/bga-card-base-ledger.csv` の修正（`implementation_status` 列のみ）。
-方針: **台帳ではなくコードを正とする**。PRは作成まで行い、**マージしない**。`target/` は含めない。検証は GitHub Actions（`ci.yml` / `pipeline-gates.yml`）主体、ローカルは仕様・台帳・ブロッカーの Python ゲート3本のみ。
+基準: `origin/main` の `6006e0ae1f2e88c981d8e168ccca43b84abbacb2`。元の #919 / #1483 の調査を引き継ぎつつ、現在の main に既に入った行を重複変更しない。旧調査の「84枚 implemented / 4枚 in_progress」「台帳のみ」という件数・範囲は、この差分には適用されない。
 
-## 0. 方法と前提
+## 差分
 
-### 0-1. 比較の基準
+840行の台帳で `implementation_status` のみを変更。対応する仕様JSONと、生成対象13件の `scripts/build_bga_card_specs.py` の生成元も同期した。`review.status` や `unresolved_fields`、公式照合の状態は変更しない。
 
-- コードの「今の姿」として GitHub 上の `main` を参照した。
-- `data/bga-card-base-ledger.csv` は `origin/main` と同一を確認した。よって本PRの diff は本修正分だけになる。
-- 仕様JSON（`data/bga-card-specs/*.json`）は本PRでは一切変更しない（§5）。
+| 状態 | main | この変更後 |
+|---|---:|---:|
+| not_started | 670 | 638 |
+| implemented | 97 | 117 |
+| in_progress | 21 | 33 |
+| tested | 52 | 52 |
 
-### 0-2. 判定方法
+- `not_started` → `implemented`（20）: A015 A018 A021 A023 A024 B019 B068 B106 C019 C148 D004 D007 D118 D131 D158 D160 E007 E008 E074 E162
+- `not_started` → `in_progress`（12）: B021 B048 B097 C115 C120 E027 E031 E038 E051 E052 E056 E060
 
-1. `src/` 配下のカード定義（`CardDefinition { id: "XXXn" }` または `card("XXXn", ...)`／band ビルダー／`presets.rs`）を正とする。IDリテラルの出現だけではなく、定義体の有無を確認した。
-2. 各カードが宣言する `CardEffect` に対応する本実装のハンドラ（テスト限定のダミーや `Ok(EffectResult::Resolved)` のみの dormant no-op は「実装済み」としない）と、本経路の配線の到達可能性を確認した。本経路の代表: `model.rs` の round start → `dispatch_start_round`（`card_events.rs`）、`dispatch_play`（CardPlayed 系 Before/After）、`dispatch_after_worker`（WorkerPlaced 系）、Harvest系（`harvest.rs` の FeedingPlan 等）。
-3. dormant / 未配線 / 部分実装は `in_progress` とする。逆方向（台帳が `implemented` だがコードに見当たらない）も検査した。
+## 完成扱いを見送った根拠
 
-### 0-3. 限界と注意
+以下は本変更における既知の不一致であり、ゲームエンジンの修正は含まない。仕様JSONは既存の検討記録であり、今回公式一次出典を新たに検証したものではない。
 
-- 端的な突き合わせ（印刷カード本文との読み合わせ、全ハンドラのセマンティクス精査）は行っていない。
-- 「`not_started` ∧ IDリテラルが `src` に出現」の機械的一次検出については、個々のハンドラの動作検証までは行っていない。
-- カード本文の印刷値との読み合わせ、及び仕様JSONとの突合は別タスク。本PRは台帳の実装フラグのみを扱う。
-- BGA / cloudfree.jp の外部一次出典への再照合は本タスクでは行っていない。
+- B097: `src/card_events/round.rs` のハンドラは手札選択を表現できず dormant no-op。
+- B021: `src/cards/counter_cards.rs` のコストとカード上の食料を取得するトリガーが、`data/bga-card-specs/B021.json` と一致しない。
+- B048: 同定義の印刷点は0だが、仕様は1点。仕様には他にも未解決事項がある。
+- C115: 同定義には仕様にある葦の交換効果が含まれない。C120: 食料コストと取得トリガーが仕様と異なる。
+- E027: 同定義は労働フェイズ終了ではなく収穫後で、いつでも実行できる選択も制約される。
+- E031: 同定義の葦1コストは仕様の無料と異なる。E038: 印刷点が仕様と異なる。
+- E051: 同定義の無料は仕様の木1コストと異なる。E052: コストと印刷点が仕様と異なる。E056: コストと印刷点が仕様と異なる。
+- E060: `src/alt_action_access.rs` に代替支払いの基盤はあるが、カード定義や本番での登録は確認できず、食料を得るプレイ時効果も未確認。
 
-## 1. サマリ
+これらの判定は公式印刷カードの再照合や全コード経路の独立レビューに代わらない。特に残りの `implemented` も仕様準拠・完成度を保証するものではない。既存の `needs_resolution` はそのまま残す。
 
-| 項目 | 変更前（origin/main） | 変更後 |
-|---|---|---|
-| `not_started` | 794 | 706 |
-| `implemented` | 46 | **130**（+84） |
-| `in_progress` | 0 | **4**（+4） |
-| `tested` | - | 変化なし |
-| 変更行数 | — | 88（`implementation_status` 列のみ） |
+## 検証
 
-- 840行・32列・行順は変更前と完全一致。BOM（`EF BB BF`）と CRLF（841行、bare LF 0）を保持。変更した列は `implementation_status` のみ（他列差分 0）。
-- 逆方向（台帳が `implemented` / `in_progress` だがコードにIDが見つからない）は **0件**。
-- 仕様・台帳・ブロッカーの Python ゲート3本は全て `errors: []` / `problems: []` で通過（§6）。
-
-## 2. 本PRで台帳を変更したもの（88行）
-
-### 2-1. `not_started` → `implemented`（84枚）
-
-全84枚を定義＋ハンドラ＋到達可能な本経路で確認した。
-
-- A帯15: A015 A018 A021 A023 A024 A025 A026 A085 A087 A091 A095 A115 A118 A135 A149
-- B帯12: B015 B019 B021 B026 B048 B068 B087 B090 B091 B106 B108 B131
-- C帯20: C008 C014 C019 C025 C028 C031 C033 C041 C047 C049 C072 C092 C107 C113 C115 C120 C131 C138 C144 C148
-- D帯20: D004 D005 D006 D007 D016 D028 D070 D100 D105 D109 D118 D131 D133 D144 D155 D158 D160 D163 D166 D168
-- E帯17: E007 E008 E019 E027 E031 E038 E051 E052 E056 E060 E073 E074 E091 E130 E131 E141 E162
-
-### 2-2. `not_started` → `in_progress`（4枚）
-
-| ID | 名称（台帳の `card_name_ja`） | 配線状況 | 理由 |
-|---|---|---|---|
-| E026 | 日時計 | `WorkPhaseEndOfferSow` の定義とテストはあるが、`EventKind::WorkPhaseEnd` を発火する production 経路が存在しない | 効果が実ゲームで発火しない |
-| E087 | 改築名人 | 同上（`WorkPhaseEndOfferRenovate`） | 同上 |
-| B097 | 学者 | RoundStart 経路には乗るが、ハンドラ本体は設計上の no-op（選択肢を dispatcher で表現できない） | 毎ラウンド無効な効果だけが走る状態 |
-| C059 | シュナップス蒸留所 | 給餌フェーズの「野菜1 → 5飯」のみ配線。終了時得点は未配線（PR #546 が所有） | 効果の半分だけが動作 |
-
-`in_progress` はいずれも「コードに着手済みだが、そのままでは実ゲームで効かない／半分しか動かない」状態であり、台帳の `implemented` とすべきでないと判断した。
-
-## 3. 逆方向の食い違い（台帳 `implemented` → コードに無い）
-
-**0件**。変更後 `implemented` 130枚すべて、および `in_progress` 4枚すべてのIDリテラルが `origin/main` の `src/` に存在する。
-
-## 4. 台帳は未着手のまま残る食い違い（コードには定義相当がある）129件
-
-「`not_started` のまま残る」ものの中に `src/` にIDリテラルが出現するものが129件ある。理由を3区分して、**本PRでは変更せず**記録のみとする。
-
-### 4-1. 開いているPRが台帳行の編集を所有している 107件
-
-下表のPRが共通祖先からの差分で該当カードの台帳行に対する `implementation_status` 遷移を含むことを確認した。本PRはこれらに触れない。
-
-| PR | 枚数 | カード |
-|---|---|---|
-| #613 | 21 | C002 C004 C005 C006 C007 C013 C017 C055 C063 C064 C066 C067 C068 C076 C083 C106 C111 C116 C141 C142 C147 |
-| #614 | 11 | E001 E006 E024 E032 E034 E035 E107 E111 E113 E117 E118 |
-| #615 | 13 | A008 A052 A062 A066 A068 A099 A101 A104 A106 A112 A117 A140 A153 |
-| #616 | 13 | D009 D012 D026 D030 D032 D034 D035 D054 D061 D063 D065 D081 D084 |
-| #617 | 17 | B005 B006 B007 B009 B037 B054 B071 B073 B105 B117 B122 B132 B143 B151 B153 B154 B160 |
-| #618 | 14 | A036 A037 A042 A049 A050 A051 A077 A090 A121 A122 A145 A151 A152 A157 |
-| #619 | 7 | B016 B058 B060 B064 B114 B135 B144 |
-| #682 | 2 | B055 E110 |
-| #746 | 2 | D038 E061 |
-| #773 | 1 | C026 |
-| #809 | 4 | C090 C091 D090 D112 |
-| #811 | 2 | A037（#618と重複） B128 |
-| #812 | 1 | C015 |
-
-延べ108枚（A037 は2PRにまたがるため重複1件。実質107件）。これらのPRはいずれも基点が古く、表示上の遷移方向は概ね `not_started → implemented` で本PRと同方向だが、台帳を確定させる変更は各PR側の責務であり、本PRは作業の重複を避けるためスコープから外す。
-
-### 4-2. 開いているPRによる台帳遷移は確認できないが、本PRの検証範囲外 14件
-
-A001 A002 A031 A109 B002 B003 B008 C020 C075 C082 C140 D020 D062 E115
-
-IDリテラルは存在するが、定義＋ハンドラ＋本経路の到達可能性までの確認はしていない。台帳は未着手のまま残す。カード単位の検証PRで `implemented` / `in_progress` を確定させることを推奨する。
-
-### 4-3. IDは `src` に出現するがカード定義の形がない 8件
-
-A004 B001 C001 D001 D072 E058 E112 E168
-
-テストヘルパー・補助関数・コメントなど、カード定義以外の出現。台帳は未着手のままとする。
-
-### 4-4. ファイル全体書き換えPRとの兼ね合い
-
-`data/bga-card-base-ledger.csv` をファイル全体で書き換える開いているPR（`#751` / `#889` / `#908`）は、main との差分としてそれぞれ 9〜14行の `implementation_status` 遷移を含むが、**本PRの88行とは交差しない**。ただし両者が併存するとコンフリクト解消が必要になる点に注意（§8）。
-
-## 5. 仕様JSON（main）との食い違い（本PRでは変更しない）
-
-変更した88行の `implementation_status` を仕様JSON（`git show origin/main:data/bga-card-specs/<ID>.json`）と突き合わせると:
-
-| 仕様側の値 | 枚数 | カード |
-|---|---|---|
-| `implemented` | 60 | 残り全件 |
-| `not_started` | 22 | A021 B068 B097 B106 C008 C014 C031 C033 C047 C107 C113 C138 C144 D004 D006 D007 E007 E008 E026 E073 E087 E091 |
-| `tested` | 4 | A118 C072 C092 D005 |
-| `in_progress` | 2 | A135 C059 |
-
-- タスク指示（「判定は台帳ではなくコードを正としてください」）に従い、台帳はコードに揃えた。仕様JSONの更新は各カードの実装PRで行う運用であるため、本PRには仕様を含めない。
-
-## 6. 検証結果
-
-- `python3 scripts/validate_bga_card_specs.py` → `errors: []`（`cards_with_test_contracts: 815`）
-- `python3 scripts/validate_card_catalog.py` → `errors: []`, `error_categories: {}`
-- `python3 scripts/card_verification_blockers.py` → `problems: []`, `register_holds: true`
-- BOM保持 / CRLF 841 / bare LF 0 / 32列一致 / 行順一致 / 変更列は `implementation_status` のみ
-- base（origin/main）: `not_started` 794 / `implemented` 46 → 変更後: `not_started` 706 / `implemented` 130 / `in_progress` 4
-
-## 7. 既存PRとの重複回避の監査
-
-- 調査対象: open の PR のうち、`data/bga-card-specs/` または台帳に触るもの。
-- merge-base からの差分で `implementation_status` を本セットと逆方向に変更するものは **見つからなかった**。
-- 台帳に直接触れる open PR のうち本セットと交差するのは **C059（残作業を PR #546 が所有）** のみで、これは台帳 `in_progress` として記録するに留めた。
-
-## 8. 次のアクション
-
-1. 本PRのレビュー → Actions のゲート（`ci.yml` / `pipeline-gates.yml`）が通ることを確認（**マージしない**。マージはレビュアの判断）。
-2. §4-2 の14件・§4-3 の8件をカード単位で精査し、`implemented` / `in_progress` 化する別PR（または該当PRへ台帳修正を提案）。
-3. §5 の仕様 `implementation_status` の未同期（`not_started` 22枚）と `tested` 4枚の扱いを、仕様管理側のPRとして起こす。
-4. `#751` / `#889` / `#908` のファイル全体書き換えPRのマージ順に注意（本PRより先にマージされると競合解消が必要）。
-
-## 付記
-
-- 一次検出 `ns ∧ IDリテラル出現` = 136枚（台帳変更前の作業ツリー）。うち78枚を初期 flip とし、その後の精査で B106・C072・D070 を `implemented` に追加、E026・E087・B097 を `in_progress` に変更、最終的に `implemented` 84枚・`in_progress` 4枚の88枚を flip 対象とした。
-  - 初期 flip の棄却理由: B097 / E026 / E087（dormant: §2-2）、B106（初期は「定義のみ」と誤判定して除外）、C059（開いている PR #546 と交差するため初期除外 → 精査で部分実装と確定し `in_progress` 化）。
-- 変更後の残差 `ns ∧ IDリテラル出現` = 129件で、内訳は §4-1（107）+ §4-2（14）+ §4-3（8）。
+- 台帳と仕様の整合: `python3 scripts/validate_bga_card_specs.py`（食い違い0、errors なし）。この検査の Rust ソース走査は機械的な存在確認であり、効果の正しさや到達可能性を保証しない。
+- 生成再現: `python3 -m unittest discover -s tests -p 'test_bga_card_specs_builder.py' -v`（3件成功）。旧 #1483 の JSON のみの変更では生成元と不一致になり、このテストが失敗する。
+- `python3 scripts/validate_card_catalog.py`（errors なし）、`python3 scripts/card_verification_blockers.py`（problems なし）、`python3 scripts/check_bga_card_status_consistency.py --self-test`（成功）。
+- ローカルでは Rust のビルド・テストを実行しない。最終判定は置換 PR の同一 HEAD の Actions を参照する。
