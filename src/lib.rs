@@ -221,6 +221,7 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
+pub mod farm_and_bake_ops;
 pub use model::{Config, Game, Observation};
 pub mod card_action_space_ops;
 pub mod end_scoring_c031_c033_ops;
