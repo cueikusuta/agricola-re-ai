@@ -1014,6 +1014,50 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "A039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3), (Good::Clay, 2)],
+            points: 3,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A039Chapel,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A089".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A089StablePlanner,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A100".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A100Curator,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster2Card {
+                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A127Lodger,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
