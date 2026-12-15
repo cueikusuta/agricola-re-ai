@@ -1213,7 +1213,8 @@ pub(super) fn resolve_effect(
             };
             handle_on_play_gain(ctx, player, good, amount)?
         }
-        CardEffect::HarvestFieldOptionalAddCrop { .. } => EffectResult::Resolved,
+        CardEffect::HarvestFieldOptionalAddCrop { .. }
+        | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
         CardEffect::LeaveSingleAnimalForBonus { .. }
         | CardEffect::AfterWoodSpacePlaceStoneToFence
         | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
