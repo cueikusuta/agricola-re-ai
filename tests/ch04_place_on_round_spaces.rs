@@ -314,17 +314,21 @@ fn ch04_all_five_cards_exist_with_the_expected_shape() {
         assert_eq!(card.cost.first().map(|(_, amount)| *amount), Some(wood));
         assert_eq!(card.use_limit, None);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        assert_eq!(card.effects.len(), 2, "{id} effects: place + collect");
-        // First effect is the placement; second is the collection.
+        let non_prereq: Vec<_> = card
+            .effects
+            .iter()
+            .filter(|e| !matches!(e, agricola_re_ai::cards::CardEffect::Prerequisite { .. }))
+            .collect();
+        assert_eq!(non_prereq.len(), 2, "{id} effects: place + collect");
         assert!(
             matches!(
-                card.effects[0],
+                non_prereq[0],
                 agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
             ),
             "{id} first effect must be the placement"
         );
         assert_eq!(
-            card.effects[1],
+            *non_prereq[1],
             agricola_re_ai::cards::CardEffect::StartRoundCollectOwnRoundSpace,
             "{id} second effect must be the collection"
         );
@@ -334,11 +338,18 @@ fn ch04_all_five_cards_exist_with_the_expected_shape() {
 #[test]
 fn ch04_offsets_are_absolute_from_the_play_round() {
     let set = chapter_set();
-    let offsets = |id: &str| match &set.definition(id).unwrap().effects[0] {
-        agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => {
-            targets.clone()
-        }
-        other => panic!("{id}: unexpected first effect {other:?}"),
+    let offsets = |id: &str| {
+        set.definition(id)
+            .unwrap()
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => {
+                    Some(targets.clone())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{id}: missing placement effect"))
     };
     assert_eq!(
         offsets("A019"),
