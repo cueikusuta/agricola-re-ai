@@ -100,6 +100,7 @@ pub fn dispatch_after_sow_with_payload(
     let previous_payload =
         std::mem::replace(&mut players[player].last_sow_payload, sow_payload.cloned());
     let all_players = players.to_vec();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -127,7 +128,7 @@ pub fn dispatch_after_sow_with_payload(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
-        player_count: players.len(),
+        player_count: _player_count,
     };
     let trigger = PhaseTriggerData {
         space: sow_payload.and_then(|p| p.action_space),
@@ -276,6 +277,7 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     let actor = all_players[0].id;
     let player_count = players.len();
     for (player, p_ref) in players.iter_mut().enumerate() {
+        let _player_count = players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: p_ref,
@@ -408,6 +410,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
     // borrow checker accepts here.
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {
+        let _player_count = players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: &mut players[player],
@@ -435,7 +438,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            player_count: players.len(),
+            player_count: _player_count,
         };
         resolve_phase(
             &mut ctx,
@@ -619,6 +622,7 @@ pub fn dispatch_play_with_board_spaces(
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
     let mut _card_uses_game = BTreeMap::new();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -1485,6 +1489,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
     // (ChooseTriggerOrder, Issue #270) must reach the engine so it can build
     // the PostWork continuation — propagate instead of discarding.
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -1548,6 +1553,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     )?;
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -1692,6 +1698,7 @@ pub fn dispatch_start_round_with_accumulations(
     // Get actor (start player) ID before the loop to avoid borrow checker issues
     let actor = all_players[0].id;
     for (player, p_ref) in players.iter_mut().enumerate() {
+        let _player_count = players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: p_ref,
@@ -1719,7 +1726,7 @@ pub fn dispatch_start_round_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            player_count: players.len(),
+            player_count: _player_count,
         };
 
         let trigger = PhaseTriggerData {
@@ -1829,6 +1836,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -1856,7 +1864,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
-        player_count: players.len(),
+        player_count: _player_count,
     };
 
     let trigger = PhaseTriggerData {
@@ -2001,6 +2009,7 @@ pub fn dispatch_harvest_field_with_board_spaces(
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_harvest_field.
     let mut _card_uses_game = BTreeMap::new();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -2135,6 +2144,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
     // dispatcher never fires; provide neutral values.
     let start_player = player;
     let mut _card_uses_game = BTreeMap::new();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -2162,7 +2172,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
-        player_count: players.len(),
+        player_count: _player_count,
     };
 
     let trigger = PhaseTriggerData {
@@ -2259,6 +2269,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_after_harvest_bake.
     let mut _card_uses_game = BTreeMap::new();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -2286,7 +2297,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
-        player_count: players.len(),
+        player_count: _player_count,
     };
 
     let trigger = PhaseTriggerData {
@@ -2355,6 +2366,7 @@ pub fn dispatch_before_bake_bread(
     let all_players = players.to_vec();
     let mut _card_uses_game = BTreeMap::new();
     let mut card_accumulations = BTreeMap::new();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -2382,7 +2394,7 @@ pub fn dispatch_before_bake_bread(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
-        player_count: players.len(),
+        player_count: _player_count,
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -2440,6 +2452,7 @@ pub fn dispatch_after_bake_bread(
     let all_players = players.to_vec();
     let mut card_uses_game = BTreeMap::new();
     let mut card_accumulations = BTreeMap::new();
+    let _player_count = players.len();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -2467,7 +2480,7 @@ pub fn dispatch_after_bake_bread(
         worker_ordinal: 0,
         animal_accumulations_mut: None,
         space_extra_goods: None,
-        player_count: players.len(),
+        player_count: _player_count,
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -2570,6 +2583,7 @@ pub fn dispatch_round_end_with_accumulations(
     };
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {
+        let _player_count = players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: &mut players[player],
@@ -2597,7 +2611,7 @@ pub fn dispatch_round_end_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            player_count: players.len(),
+            player_count: _player_count,
         };
         resolve_phase(
             &mut ctx,

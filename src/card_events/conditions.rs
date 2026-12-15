@@ -394,7 +394,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { pair, .. } => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| pair.other(s).is_some())
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
         }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
@@ -408,7 +408,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterWorkerPairTakeOther { pair, .. } => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| pair.other(s).is_some())
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
         }
         CardEffect::AfterWorkerAnimalSpaceLeaveOne { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
@@ -416,7 +416,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterWorkerPairMoveFoodGainCattle { pair, .. } => {
             trigger.site == EventKind::WorkerPlaced
-                && trigger.space.is_some_and(|s| pair.other(s).is_some())
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
         }
         CardEffect::OnPlayGainPerCount { .. } => true,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,

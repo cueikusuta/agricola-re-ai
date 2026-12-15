@@ -1107,7 +1107,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                 crate::action_timing_ops::place_received_animals_default(player, animal, amt)?;
             }
             if gain_bonus_points > 0 {
-                player.bonus_points += gain_bonus_points;
+                player.bonus_points += i32::from(gain_bonus_points);
             }
             for _ in 0..plow_fields {
                 player
@@ -1187,7 +1187,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                 player,
                 &occ_id,
                 crate::cards::CardKind::Occupation,
-                Some(round),
+                round,
                 0,
             )?;
             Ok(())
@@ -1343,7 +1343,9 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .get("gain_grain")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(0) as u32;
-            if !crate::field_sow_occ_ops::remove_animals_from_any_location(player, animal, 1) {
+            if crate::field_sow_occ_ops::remove_animals_from_any_location(player, animal, 1)
+                .is_err()
+            {
                 return Err("player does not hold the animal to leave on space".into());
             }
             let animal_accums = animal_accumulations
@@ -2057,7 +2059,7 @@ pub(super) fn handle_after_worker_space_return_or_place_exchange(
             return Ok(EffectResult::Resolved);
         }
     }
-    if plow_fields > 0 && crate::engine::available_field(ctx.player) == 0 {
+    if plow_fields > 0 && !crate::engine::available_field(ctx.player) {
         return Ok(EffectResult::Resolved);
     }
     let decision = PendingDecision::new(
@@ -2098,7 +2100,7 @@ pub(super) fn handle_after_worker_space_place_on_other_and_extra_worker(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    let Some(other_space) = pair.other(space) else {
+    let Some(other_space) = pair.other_of(space) else {
         return Ok(EffectResult::Resolved);
     };
     if ctx.player.supply.get(give_good) < give_amount {
@@ -2267,7 +2269,7 @@ pub(super) fn handle_after_worker_pair_take_other(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    let Some(other_space) = pair.other(space) else {
+    let Some(other_space) = pair.other_of(space) else {
         return Ok(EffectResult::Resolved);
     };
     let mut payload = serde_json::json!({
@@ -2393,7 +2395,7 @@ pub(super) fn handle_after_worker_pair_move_food_gain_cattle(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    let Some(other_space) = pair.other(space) else {
+    let Some(other_space) = pair.other_of(space) else {
         return Ok(EffectResult::Resolved);
     };
     let prev_food = ctx

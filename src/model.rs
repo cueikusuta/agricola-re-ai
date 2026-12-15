@@ -4660,7 +4660,7 @@ impl Game {
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            player_count: self.public.players.len(),
+            player_count: self.config.players,
         };
 
         let Some((consumed, mut child)) = crate::card_events::execute_ordered_effects(

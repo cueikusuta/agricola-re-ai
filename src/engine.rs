@@ -1,5 +1,6 @@
 //! Transactional rule application. Detail policies live outside this module.
 mod construction;
+pub(crate) use construction::available_field;
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,

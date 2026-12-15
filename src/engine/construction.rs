@@ -216,7 +216,7 @@ fn available_room(p: &Player) -> bool {
     (0..FARM_CELLS).any(|i| room_build_site_available(p, i))
 }
 
-pub(super) fn available_field(p: &Player) -> bool {
+pub(crate) fn available_field(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, c)| {
         matches!(c.tile, Tile::Empty)
             && !c.stable
