@@ -9,7 +9,7 @@ use agricola_re_ai::model::{
 use agricola_re_ai::score::score;
 
 fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
-    let mut base = card_set_for_game(players);
+    let mut base = card_set_for_game(players, true);
     let mut seen: std::collections::HashSet<String> =
         base.definitions.iter().map(|d| d.id.clone()).collect();
     for def in verified_band_c_cards()
