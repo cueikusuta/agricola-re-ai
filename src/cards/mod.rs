@@ -1524,6 +1524,14 @@ pub enum CardEffect {
         targets: RoundSpaceTargets,
         payloads: Vec<RoundSpacePayload>,
     },
+    /// D042 教育手当 (Education Bonus): each time the owner plays an occupation
+    /// after this card is in play (non-retroactive), look up the owner's total
+    /// played occupation count `n` (1-indexed, including the occupation just
+    /// played) in `rewards` (`rewards[n - 1]`) and immediately grant that
+    /// reward. Occupations beyond `rewards.len()` grant nothing.
+    AfterOccupationPlayOrderReward {
+        rewards: Vec<OccupationOrderReward>,
+    },
     /// On-play optional return of up to `max_stables` stables from the owner's
     /// farmyard board to the supply, gaining `amount_per_stable` of `good` for
     /// each returned stable (E076 材木の山 / Lumber Pile).
@@ -1564,6 +1572,19 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+}
+
+/// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
+/// owner plays their Nth occupation of the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OccupationOrderReward {
+    /// Gain `amount` of `good` into the owner's supply.
+    Gain { good: Good, amount: u32 },
+    /// Plow up to `amount` adjacent field(s) deterministically on the owner's
+    /// farm (no-op if no legal empty cell exists, so playing the occupation
+    /// is never blocked by a full farm).
+    PlowField { amount: u32 },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2178,6 +2199,9 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterOccupationPlayOrderReward { .. } => {
+                "after_occupation_play_order_reward"
+            }
             CardEffect::OnPlayReturnStablesForGood { .. } => "on_play_return_stables_for_good",
             CardEffect::OnPlayGainBySpace { .. } => "on_play_gain_by_space",
             CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
@@ -3263,6 +3287,20 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. } => *amount,
+                        CardEffect::AfterOccupationPlayOrderReward { rewards } => {
+                            if rewards.is_empty()
+                                || rewards.iter().any(|reward| match reward {
+                                    OccupationOrderReward::Gain { amount, .. }
+                                    | OccupationOrderReward::PlowField { amount } => {
+                                        *amount == 0 || *amount > 30
+                                    }
+                                })
+                            {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         CardEffect::OnPlayReturnStablesForGood {
                             amount_per_stable, ..
                         } => *amount_per_stable,
