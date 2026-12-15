@@ -1,1244 +1,246 @@
 {
-  "card_set": {
-    "definitions": []
-  },
-  "card_uses": {},
-  "cards": {
-    "hands": [
-      [],
-      []
-    ],
-    "undealt": []
-  },
   "config": {
+    "seed": 7,
     "additional_action_space_enabled": false,
-    "players": 2,
-    "seed": 7
+    "players": 2
   },
-  "event_budget": 64,
-  "hidden_round_deck": [
-    "farm_redevelopment",
-    "family_growth_no_room",
-    "cultivation",
-    "cattle_market"
-  ],
-  "log": {
-    "action_seed": 7640891576956012814,
-    "card_set": {
-      "definitions": []
+  "public": {
+    "round": 4,
+    "active_player": 1,
+    "start_player": 1,
+    "used": [],
+    "revealed": [
+      "major_improvement",
+      "fencing",
+      "grain_utilization",
+      "sheep_market"
+    ],
+    "accumulations": {
+      "forest": 6,
+      "clay_pit": 1,
+      "reed_bank": 3,
+      "fishing": 3,
+      "meeting_place": 2
     },
-    "config": {
-      "additional_action_space_enabled": false,
-      "players": 2,
-      "seed": 7
+    "animal_accumulations": {
+      "sheep_market": 1
     },
-    "engine_version": "0.1.0",
-    "events": [
+    "players": [
       {
-        "after": "d82b7d51717a8002a95fe700aa10cb21920818217a5d020289ab6949182cca7e",
-        "before": "da6b4fe46a34d43549a30f018f3dc290c1ac812d8ce21b3f184067c35fe9d0a0",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "forest"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
+        "id": 0,
+        "family": 2,
+        "newborns": 0,
+        "house": "wood",
+        "supply": {
+          "wood": 3,
+          "clay": 1,
+          "reed": 1,
+          "stone": 0,
+          "food": 5,
+          "grain": 1,
+          "vegetable": 0
         },
-        "player": 0
+        "farm": [
+          {
+            "tile": "Room",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Room",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          }
+        ],
+        "pastures": [],
+        "pet": null,
+        "fences": [],
+        "improvements": [],
+        "played_cards": [],
+        "card_points": 0,
+        "pasture_capacity_bonus": 0,
+        "free_fence_wood": 0,
+        "improvement_wood_discount": 0,
+        "wooden_room_cost": null,
+        "room_material_cost": null,
+        "major_stone_discount_by_rooms": false,
+        "stone_cost_discount": 0,
+        "extra_housing": 0,
+        "begging": 0
       },
       {
-        "after": "493f7fa50e7c0e1a3f32cfd4bea2e2c263172749254a5d489f86f4bd226ee8c6",
-        "before": "d82b7d51717a8002a95fe700aa10cb21920818217a5d020289ab6949182cca7e",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "reed_bank"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
+        "id": 1,
+        "family": 2,
+        "newborns": 0,
+        "house": "wood",
+        "supply": {
+          "wood": 1,
+          "clay": 2,
+          "reed": 0,
+          "stone": 0,
+          "food": 7,
+          "grain": 1,
+          "vegetable": 0
         },
-        "player": 1
-      },
-      {
-        "after": "d9e6a8a23d4c06f25ab90f4fbea19384174960da6a59a0598df953e632540f1a",
-        "before": "493f7fa50e7c0e1a3f32cfd4bea2e2c263172749254a5d489f86f4bd226ee8c6",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "fishing"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
+        "farm": [
+          {
+            "tile": "Room",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": true,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Room",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
+          },
+          {
+            "tile": "Empty",
+            "stable": false,
+            "stable_animal": null
           }
-        },
-        "player": 0
-      },
-      {
-        "after": "c300032a00e8d3e0bfb66ac37b6f57709169c3a294ac16026944ce051e7f8a40",
-        "before": "d9e6a8a23d4c06f25ab90f4fbea19384174960da6a59a0598df953e632540f1a",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "day_laborer"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "baae0c6fee22210137da96016695680bfe7390fda6debcf209b631a3fc20cdea",
-        "before": "c300032a00e8d3e0bfb66ac37b6f57709169c3a294ac16026944ce051e7f8a40",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Plow": {
-                  "cell": 1
-                }
-              },
-              "space": "farmland"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "5313bf185161c191f06fd076a5b58b5526cacd8a4839797657db50ada34a5380",
-        "before": "baae0c6fee22210137da96016695680bfe7390fda6debcf209b631a3fc20cdea",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "forest"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "856a5706b2695b3cd027ec1b64c843e7193731d093846e05242d61722e6f06b1",
-        "before": "5313bf185161c191f06fd076a5b58b5526cacd8a4839797657db50ada34a5380",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Build": {
-                  "rooms": [],
-                  "stables": [
-                    2
-                  ]
-                }
-              },
-              "space": "farm_expansion"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "66fd57a90f3eb614ed77bdbfdc117fd892caa08f682abed26608fb6efd166d80",
-        "before": "856a5706b2695b3cd027ec1b64c843e7193731d093846e05242d61722e6f06b1",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "clay_pit"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "33c8ca76db1cbcf167a57a528e700ac020aa7f633058f25c0e118aaf4b04dfa5",
-        "before": "66fd57a90f3eb614ed77bdbfdc117fd892caa08f682abed26608fb6efd166d80",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Plow": {
-                  "cell": 6
-                }
-              },
-              "space": "farmland"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "5f04e17a0bce3c17a0f25dd9f359e25ed446de94c930fe8a84ff7cde32c9075e",
-        "before": "33c8ca76db1cbcf167a57a528e700ac020aa7f633058f25c0e118aaf4b04dfa5",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "fishing"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "5afcb291c960701b376767aab789e0423098b29ea1feb04f632311d75801031c",
-        "before": "5f04e17a0bce3c17a0f25dd9f359e25ed446de94c930fe8a84ff7cde32c9075e",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "clay_pit"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "65647e56248b73e29f5a9d73d18c8d76c4a0d963245686377c5555d9560de391",
-        "before": "5afcb291c960701b376767aab789e0423098b29ea1feb04f632311d75801031c",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "forest"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "29f9d2cdef894a26097fb30c1d5761761361296036af45bef2951ad757c9c679",
-        "before": "65647e56248b73e29f5a9d73d18c8d76c4a0d963245686377c5555d9560de391",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "reed_bank"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "7366ba840df085df4d9e84103066cb667d74abb9adf88f9c98e5701162eb442f",
-        "before": "29f9d2cdef894a26097fb30c1d5761761361296036af45bef2951ad757c9c679",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Fence": {
-                  "pastures": [
-                    [
-                      1
-                    ]
-                  ]
-                }
-              },
-              "space": "fencing"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "992042b52fc996734a957382bb3c5b06ad9e6a6bf08d45de2606246785fba052",
-        "before": "7366ba840df085df4d9e84103066cb667d74abb9adf88f9c98e5701162eb442f",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "day_laborer"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "b71415489362eb17a8018059813fc78f51494ac53b5156ad3e32e47e87bf2323",
-        "before": "992042b52fc996734a957382bb3c5b06ad9e6a6bf08d45de2606246785fba052",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Animals": {
-                  "animal": "sheep",
-                  "cook": 0,
-                  "discard": 0,
-                  "pet": true,
-                  "to_pastures": [],
-                  "to_stables": []
-                }
-              },
-              "space": "sheep_market"
-            },
-            "breeding_plans": [
-              {
-                "before_birth": null,
-                "births": []
-              },
-              {
-                "before_birth": null,
-                "births": []
-              }
-            ],
-            "harvest_plans": [
-              {
-                "a062_grain": 0,
-                "a118_wood_buys": 0,
-                "c055_convert": null,
-                "c059_cook": false,
-                "c063_brew": false,
-                "c066_take_food_instead": false,
-                "d062_grain": 0,
-                "d084_animal": null,
-                "extra_crafting": [],
-                "preserve_pairs_first": true,
-                "priorities": [
-                  "stored_food",
-                  "joinery",
-                  "pottery",
-                  "basketry",
-                  "vegetables",
-                  "grain",
-                  "sheep",
-                  "boar",
-                  "cattle"
-                ]
-              },
-              {
-                "a062_grain": 0,
-                "a118_wood_buys": 0,
-                "c055_convert": null,
-                "c059_cook": false,
-                "c063_brew": false,
-                "c066_take_food_instead": false,
-                "d062_grain": 0,
-                "d084_animal": null,
-                "extra_crafting": [],
-                "preserve_pairs_first": true,
-                "priorities": [
-                  "stored_food",
-                  "joinery",
-                  "pottery",
-                  "basketry",
-                  "vegetables",
-                  "grain",
-                  "sheep",
-                  "boar",
-                  "cattle"
-                ]
-              }
-            ],
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "e6d4945ddadf70cbc691605d1ea4818563bf8810e1cc6519ba8b74a94eef177f",
-        "before": "b71415489362eb17a8018059813fc78f51494ac53b5156ad3e32e47e87bf2323",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "reed_bank"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "0f1ef117325c7dd4fa2c435c2b144ad73eeef369f9c5888dea7b9b294987f5e1",
-        "before": "e6d4945ddadf70cbc691605d1ea4818563bf8810e1cc6519ba8b74a94eef177f",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "grain_seeds"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "56ccec71d95f03a8ad9653a378c9ac9abf276524e3ee087da33f16e150a0eaa9",
-        "before": "0f1ef117325c7dd4fa2c435c2b144ad73eeef369f9c5888dea7b9b294987f5e1",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "clay_pit"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "4d5e085dffaae8f102ed21bb03b2bc3bb02a58475d6d1ef4386f74cee8adfd07",
-        "before": "56ccec71d95f03a8ad9653a378c9ac9abf276524e3ee087da33f16e150a0eaa9",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Animals": {
-                  "animal": "sheep",
-                  "cook": 0,
-                  "discard": 0,
-                  "pet": false,
-                  "to_pastures": [
-                    [
-                      0,
-                      1
-                    ]
-                  ],
-                  "to_stables": []
-                }
-              },
-              "space": "sheep_market"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "2a80ae135e5d948e12a36efe38a362bf3588cd25c6b2675d748d4d44d5473617",
-        "before": "4d5e085dffaae8f102ed21bb03b2bc3bb02a58475d6d1ef4386f74cee8adfd07",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "fishing"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "e71d1fb1e246939e251dfb103d8998d8989041e036b634bd5be8e851d46a5bbf",
-        "before": "2a80ae135e5d948e12a36efe38a362bf3588cd25c6b2675d748d4d44d5473617",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "meeting_place"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "949e6285718576812f6562b38050077f329037a0669b2aa532bed6b447f25a2c",
-        "before": "e71d1fb1e246939e251dfb103d8998d8989041e036b634bd5be8e851d46a5bbf",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "forest"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "7d07bf826887e867d850d378984fb1b4481ba3ce037208aaba9ff768f3b60c34",
-        "before": "949e6285718576812f6562b38050077f329037a0669b2aa532bed6b447f25a2c",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "day_laborer"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "4ec9748a1303763cb09ab7b0e724a8c38d4259ee07ab4690e4ea883ace3a88c7",
-        "before": "7d07bf826887e867d850d378984fb1b4481ba3ce037208aaba9ff768f3b60c34",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Animals": {
-                  "animal": "sheep",
-                  "cook": 0,
-                  "discard": 1,
-                  "pet": false,
-                  "to_pastures": [
-                    [
-                      0,
-                      1
-                    ]
-                  ],
-                  "to_stables": []
-                }
-              },
-              "space": "sheep_market"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "c15c4fa37e96fee6a0dde87959d9a132b27e7a6e8f635c446ae3d484b7a2646c",
-        "before": "4ec9748a1303763cb09ab7b0e724a8c38d4259ee07ab4690e4ea883ace3a88c7",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "western_quarry"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "5c2a7431b671f1c25a43b570a264f874c42c18c40800af2da6c9c45493c9bab8",
-        "before": "c15c4fa37e96fee6a0dde87959d9a132b27e7a6e8f635c446ae3d484b7a2646c",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "day_laborer"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "80078fa1b123cae45615293df60e9636140debacb9fec8d689be92ee83d36fc8",
-        "before": "5c2a7431b671f1c25a43b570a264f874c42c18c40800af2da6c9c45493c9bab8",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "forest"
-            },
-            "breeding_plans": [
-              {
-                "before_birth": null,
-                "births": []
-              },
-              {
-                "before_birth": null,
-                "births": [
-                  {
-                    "destination": "Discard",
-                    "species": "sheep"
-                  }
-                ]
-              }
-            ],
-            "harvest_plans": [
-              {
-                "a062_grain": 0,
-                "a118_wood_buys": 0,
-                "c055_convert": null,
-                "c059_cook": false,
-                "c063_brew": false,
-                "c066_take_food_instead": false,
-                "d062_grain": 0,
-                "d084_animal": null,
-                "extra_crafting": [],
-                "preserve_pairs_first": true,
-                "priorities": [
-                  "stored_food",
-                  "joinery",
-                  "pottery",
-                  "basketry",
-                  "vegetables",
-                  "grain",
-                  "sheep",
-                  "boar",
-                  "cattle"
-                ]
-              },
-              {
-                "a062_grain": 0,
-                "a118_wood_buys": 0,
-                "c055_convert": null,
-                "c059_cook": false,
-                "c063_brew": false,
-                "c066_take_food_instead": false,
-                "d062_grain": 0,
-                "d084_animal": null,
-                "extra_crafting": [],
-                "preserve_pairs_first": true,
-                "priorities": [
-                  "stored_food",
-                  "joinery",
-                  "pottery",
-                  "basketry",
-                  "vegetables",
-                  "grain",
-                  "sheep",
-                  "boar",
-                  "cattle"
-                ]
-              }
-            ],
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "3e823e8bbd7de73b9b0703de49e3bfe44e062f362b1fa9723dcf50d5885c05ce",
-        "before": "80078fa1b123cae45615293df60e9636140debacb9fec8d689be92ee83d36fc8",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "forest"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "b85ac7bc48cf9bcaca6cb8d2101b44eb90adce9bbb7b20251c91836a4848dfe7",
-        "before": "3e823e8bbd7de73b9b0703de49e3bfe44e062f362b1fa9723dcf50d5885c05ce",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "western_quarry"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "bcb95c9f1c2e45003a29af92c9f05221deff72a1084baccebd22d238d347e82b",
-        "before": "b85ac7bc48cf9bcaca6cb8d2101b44eb90adce9bbb7b20251c91836a4848dfe7",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Build": {
-                  "rooms": [],
-                  "stables": [
-                    2
-                  ]
-                }
-              },
-              "space": "farm_expansion"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "2b36fba363d05b9b10f4809bbcd102cd83807e49d3dd08c510f2f8d96a2302d2",
-        "before": "bcb95c9f1c2e45003a29af92c9f05221deff72a1084baccebd22d238d347e82b",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "day_laborer"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "db09ff1ef264bcb62e0eca20629f2f12c6fecb21b9a612c48d4b07d53ab6dd2c",
-        "before": "2b36fba363d05b9b10f4809bbcd102cd83807e49d3dd08c510f2f8d96a2302d2",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "Animals": {
-                  "animal": "boar",
-                  "cook": 0,
-                  "discard": 1,
-                  "pet": false,
-                  "to_pastures": [],
-                  "to_stables": [
-                    2
-                  ]
-                }
-              },
-              "space": "pig_market"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "5f0a761c87dba38036db4109666abecfce5c75b13395c522b3b9a493a3ff6e52",
-        "before": "db09ff1ef264bcb62e0eca20629f2f12c6fecb21b9a612c48d4b07d53ab6dd2c",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "western_quarry"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 0
-          }
-        },
-        "player": 0
-      },
-      {
-        "after": "cf74cdf315efc0647b7cfef24ec36eeac6355e4229c917c1f7bcf7dc1681d24a",
-        "before": "5f0a761c87dba38036db4109666abecfce5c75b13395c522b3b9a493a3ff6e52",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": "None",
-              "space": "clay_pit"
-            },
-            "breeding_plans": null,
-            "harvest_plans": null,
-            "player": 1
-          }
-        },
-        "player": 1
-      },
-      {
-        "after": "1259ecdf70d2dda317e64cdc0e5f6cf09bb19f1a512450f948a2a1347f098d25",
-        "before": "cf74cdf315efc0647b7cfef24ec36eeac6355e4229c917c1f7bcf7dc1681d24a",
-        "kind": "work",
-        "payload": {
-          "Work": {
-            "action": {
-              "detail": {
-                "BuyWithMode": {
-                  "improvement": "well",
-                  "instant_baking": [],
-                  "mode": "Auto"
-                }
-              },
-              "space": "major_improvement"
-            },
-            "breeding_plans": [
-              {
-                "before_birth": null,
-                "births": []
-              },
-              {
-                "before_birth": null,
-                "births": [
-                  {
-                    "destination": "Discard",
-                    "species": "sheep"
-                  }
-                ]
-              }
-            ],
-            "harvest_plans": [
-              {
-                "a062_grain": 0,
-                "a118_wood_buys": 0,
-                "c055_convert": null,
-                "c059_cook": false,
-                "c063_brew": false,
-                "c066_take_food_instead": false,
-                "d062_grain": 0,
-                "d084_animal": null,
-                "extra_crafting": [],
-                "preserve_pairs_first": true,
-                "priorities": [
-                  "stored_food",
-                  "joinery",
-                  "pottery",
-                  "basketry",
-                  "vegetables",
-                  "grain",
-                  "sheep",
-                  "boar",
-                  "cattle"
-                ]
-              },
-              {
-                "a062_grain": 0,
-                "a118_wood_buys": 0,
-                "c055_convert": null,
-                "c059_cook": false,
-                "c063_brew": false,
-                "c066_take_food_instead": false,
-                "d062_grain": 0,
-                "d084_animal": null,
-                "extra_crafting": [],
-                "preserve_pairs_first": true,
-                "priorities": [
-                  "stored_food",
-                  "joinery",
-                  "pottery",
-                  "basketry",
-                  "vegetables",
-                  "grain",
-                  "sheep",
-                  "boar",
-                  "cattle"
-                ]
-              }
-            ],
-            "player": 0
-          }
-        },
-        "player": 0
+        ],
+        "pastures": [],
+        "pet": null,
+        "fences": [],
+        "improvements": [],
+        "played_cards": [],
+        "card_points": 0,
+        "pasture_capacity_bonus": 0,
+        "free_fence_wood": 0,
+        "improvement_wood_discount": 0,
+        "wooden_room_cost": null,
+        "room_material_cost": null,
+        "major_stone_discount_by_rooms": false,
+        "stone_cost_discount": 0,
+        "extra_housing": 0,
+        "begging": 0
       }
     ],
-    "initial_hands": null,
-    "initial_public_state": {
-      "accumulations": {
-        "clay_pit": 1,
-        "fishing": 1,
-        "forest": 3,
-        "meeting_place": 1,
-        "reed_bank": 1
-      },
-      "active_player": 0,
-      "additional_action_space_enabled": false,
-      "animal_accumulations": {},
-      "card_uses": {},
-      "card_uses_game": {},
-      "finished": false,
-      "first_non_accum_space_used": null,
-      "improvement_market": [
-        "fireplace2",
-        "fireplace3",
-        "hearth4",
-        "hearth5",
-        "clay_oven",
-        "stone_oven",
-        "well",
-        "joinery",
-        "pottery",
-        "basketry"
-      ],
-      "players": [
-        {
-          "bassinet_first_occupied_used": false,
-          "begging": 0,
-          "card_points": 0,
-          "extra_housing": 0,
-          "family": 2,
-          "farm": [
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Room"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Room"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            }
-          ],
-          "fences": [],
-          "first_renovation_stone": null,
-          "free_fence_wood": 0,
-          "has_conservator": false,
-          "has_homekeeper": false,
-          "has_sleeping_corner": false,
-          "house": "wood",
-          "id": 0,
-          "improvement_wood_discount": 0,
-          "improvements": [],
-          "major_stone_discount_by_rooms": false,
-          "newborns": 0,
-          "pasture_capacity_bonus": 0,
-          "pastures": [],
-          "pet": null,
-          "played_cards": [],
-          "room_material_cost": null,
-          "stone_cost_discount": 0,
-          "supply": {
-            "clay": 0,
-            "food": 2,
-            "grain": 0,
-            "reed": 0,
-            "stone": 0,
-            "vegetable": 0,
-            "wood": 0
-          },
-          "wooden_room_cost": null
-        },
-        {
-          "bassinet_first_occupied_used": false,
-          "begging": 0,
-          "card_points": 0,
-          "extra_housing": 0,
-          "family": 2,
-          "farm": [
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Room"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Room"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            },
-            {
-              "field_stones": 0,
-              "stable": false,
-              "stable_animal": null,
-              "tile": "Empty"
-            }
-          ],
-          "fences": [],
-          "first_renovation_stone": null,
-          "free_fence_wood": 0,
-          "has_conservator": false,
-          "has_homekeeper": false,
-          "has_sleeping_corner": false,
-          "house": "wood",
-          "id": 1,
-          "improvement_wood_discount": 0,
-          "improvements": [],
-          "major_stone_discount_by_rooms": false,
-          "newborns": 0,
-          "pasture_capacity_bonus": 0,
-          "pastures": [],
-          "pet": null,
-          "played_cards": [],
-          "room_material_cost": null,
-          "stone_cost_discount": 0,
-          "supply": {
-            "clay": 0,
-            "food": 3,
-            "grain": 0,
-            "reed": 0,
-            "stone": 0,
-            "vegetable": 0,
-            "wood": 0
-          },
-          "wooden_room_cost": null
-        }
-      ],
-      "revealed": [
-        "major_improvement"
-      ],
-      "round": 1,
-      "space_occupants": {},
-      "start_player": 0,
-      "used": [],
-      "well_food_schedule": {},
-      "work_quota": [
-        2,
-        2
-      ],
-      "workers_placed": [
-        0,
-        0
-      ]
-    },
-    "initial_start_player_override": null,
-    "initial_state_hash": "da6b4fe46a34d43549a30f018f3dc290c1ac812d8ce21b3f184067c35fe9d0a0",
-    "integrity_hash": null,
-    "log_version": 5,
-    "round_seed": 4096934135913070504,
-    "rules_version": "agricola-revised-2016-beginner",
-    "start_player": 0
-  },
-  "next_decision_id": 0,
-  "pending": null,
-  "public": {
-    "accumulations": {
-      "clay_pit": 1,
-      "eastern_quarry": 1,
-      "fishing": 4,
-      "forest": 6,
-      "meeting_place": 4,
-      "reed_bank": 5,
-      "western_quarry": 1
-    },
-    "active_player": 1,
-    "additional_action_space_enabled": false,
-    "animal_accumulations": {
-      "pig_market": 1,
-      "sheep_market": 3
-    },
-    "card_uses_game": {},
-    "finished": false,
-    "first_non_accum_space_used": null,
     "improvement_market": [
       "fireplace2",
       "fireplace3",
@@ -1246,324 +248,11 @@
       "hearth5",
       "clay_oven",
       "stone_oven",
+      "well",
       "joinery",
       "pottery",
       "basketry"
     ],
-    "players": [
-      {
-        "bassinet_first_occupied_used": false,
-        "begging": 2,
-        "card_points": 0,
-        "extra_housing": 0,
-        "family": 2,
-        "farm": [
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Room"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": {
-              "Field": {
-                "crop": null,
-                "remaining": 0
-              }
-            }
-          },
-          {
-            "field_stones": 0,
-            "stable": true,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Room"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": {
-              "Field": {
-                "crop": null,
-                "remaining": 0
-              }
-            }
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          }
-        ],
-        "fences": [],
-        "first_renovation_stone": null,
-        "free_fence_wood": 0,
-        "has_conservator": false,
-        "has_homekeeper": false,
-        "has_sleeping_corner": false,
-        "house": "wood",
-        "id": 0,
-        "improvement_wood_discount": 0,
-        "improvements": [
-          "well"
-        ],
-        "major_stone_discount_by_rooms": false,
-        "newborns": 0,
-        "pasture_capacity_bonus": 0,
-        "pastures": [],
-        "pet": null,
-        "played_cards": [],
-        "room_material_cost": null,
-        "stone_cost_discount": 0,
-        "supply": {
-          "clay": 3,
-          "food": 1,
-          "grain": 0,
-          "reed": 4,
-          "stone": 0,
-          "vegetable": 0,
-          "wood": 12
-        },
-        "wooden_room_cost": null
-      },
-      {
-        "bassinet_first_occupied_used": false,
-        "begging": 0,
-        "card_points": 0,
-        "extra_housing": 0,
-        "family": 2,
-        "farm": [
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Room"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": {
-              "Pasture": {
-                "id": 0
-              }
-            }
-          },
-          {
-            "field_stones": 0,
-            "stable": true,
-            "stable_animal": "boar",
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Room"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          },
-          {
-            "field_stones": 0,
-            "stable": false,
-            "stable_animal": null,
-            "tile": "Empty"
-          }
-        ],
-        "fences": [
-          [
-            1,
-            2
-          ],
-          [
-            1,
-            7
-          ],
-          [
-            2,
-            8
-          ],
-          [
-            7,
-            8
-          ]
-        ],
-        "first_renovation_stone": null,
-        "free_fence_wood": 0,
-        "has_conservator": false,
-        "has_homekeeper": false,
-        "has_sleeping_corner": false,
-        "house": "wood",
-        "id": 1,
-        "improvement_wood_discount": 0,
-        "improvements": [],
-        "major_stone_discount_by_rooms": false,
-        "newborns": 0,
-        "pasture_capacity_bonus": 0,
-        "pastures": [
-          {
-            "animal": "sheep",
-            "cells": [
-              1
-            ],
-            "id": 0,
-            "quantity": 2
-          }
-        ],
-        "pet": "sheep",
-        "played_cards": [],
-        "room_material_cost": null,
-        "stone_cost_discount": 0,
-        "supply": {
-          "clay": 6,
-          "food": 5,
-          "grain": 1,
-          "reed": 1,
-          "stone": 0,
-          "vegetable": 0,
-          "wood": 3
-        },
-        "wooden_room_cost": null
-      }
-    ],
-    "revealed": [
-      "major_improvement",
-      "fencing",
-      "grain_utilization",
-      "sheep_market",
-      "house_redevelopment",
-      "family_growth_with_room",
-      "western_quarry",
-      "pig_market",
-      "vegetable_seeds",
-      "eastern_quarry"
-    ],
-    "round": 10,
-    "space_occupants": {},
-    "start_player": 1,
-    "used": [],
     "work_quota": [
       2,
       2
@@ -1571,47 +260,23 @@
     "workers_placed": [
       0,
       0
-    ]
+    ],
+    "additional_action_space_enabled": false,
+    "finished": false
   },
+  "hidden_round_deck": [
+    "farm_redevelopment",
+    "family_growth_no_room",
+    "cultivation",
+    "cattle_market",
+    "eastern_quarry",
+    "vegetable_seeds",
+    "pig_market",
+    "western_quarry",
+    "family_growth_with_room",
+    "house_redevelopment"
+  ],
   "rng": {
-    "ai": {
-      "seed": [
-        166,
-        115,
-        138,
-        236,
-        75,
-        41,
-        168,
-        67,
-        239,
-        10,
-        187,
-        9,
-        215,
-        92,
-        122,
-        92,
-        159,
-        119,
-        183,
-        202,
-        134,
-        157,
-        103,
-        74,
-        229,
-        235,
-        48,
-        60,
-        232,
-        213,
-        243,
-        139
-      ],
-      "stream": 0,
-      "word_pos": 0
-    },
     "round": {
       "seed": [
         97,
@@ -1649,20 +314,554 @@
       ],
       "stream": 0,
       "word_pos": 16
+    },
+    "ai": {
+      "seed": [
+        166,
+        115,
+        138,
+        236,
+        75,
+        41,
+        168,
+        67,
+        239,
+        10,
+        187,
+        9,
+        215,
+        92,
+        122,
+        92,
+        159,
+        119,
+        183,
+        202,
+        134,
+        157,
+        103,
+        74,
+        229,
+        235,
+        48,
+        60,
+        232,
+        213,
+        243,
+        139
+      ],
+      "stream": 0,
+      "word_pos": 0
     }
   },
+  "delayed_well": {},
+  "card_set": {
+    "definitions": []
+  },
+  "cards": {
+    "hands": [
+      [],
+      []
+    ],
+    "undealt": []
+  },
+  "log": {
+    "log_version": 5,
+    "engine_version": "0.1.0",
+    "rules_version": "agricola-revised-2016-beginner",
+    "config": {
+      "seed": 7,
+      "additional_action_space_enabled": false,
+      "players": 2
+    },
+    "start_player": 0,
+    "initial_start_player_override": null,
+    "initial_state_hash": "da6b4fe46a34d43549a30f018f3dc290c1ac812d8ce21b3f184067c35fe9d0a0",
+    "initial_public_state": {
+      "round": 1,
+      "active_player": 0,
+      "start_player": 0,
+      "used": [],
+      "revealed": [
+        "major_improvement"
+      ],
+      "accumulations": {
+        "forest": 3,
+        "clay_pit": 1,
+        "reed_bank": 1,
+        "fishing": 1,
+        "meeting_place": 1
+      },
+      "animal_accumulations": {},
+      "players": [
+        {
+          "id": 0,
+          "family": 2,
+          "newborns": 0,
+          "house": "wood",
+          "supply": {
+            "wood": 0,
+            "clay": 0,
+            "reed": 0,
+            "stone": 0,
+            "food": 2,
+            "grain": 0,
+            "vegetable": 0
+          },
+          "farm": [
+            {
+              "tile": "Room",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Room",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            }
+          ],
+          "pastures": [],
+          "pet": null,
+          "fences": [],
+          "improvements": [],
+          "played_cards": [],
+          "card_points": 0,
+          "pasture_capacity_bonus": 0,
+          "free_fence_wood": 0,
+          "improvement_wood_discount": 0,
+          "wooden_room_cost": null,
+          "room_material_cost": null,
+          "major_stone_discount_by_rooms": false,
+          "stone_cost_discount": 0,
+          "extra_housing": 0,
+          "begging": 0
+        },
+        {
+          "id": 1,
+          "family": 2,
+          "newborns": 0,
+          "house": "wood",
+          "supply": {
+            "wood": 0,
+            "clay": 0,
+            "reed": 0,
+            "stone": 0,
+            "food": 3,
+            "grain": 0,
+            "vegetable": 0
+          },
+          "farm": [
+            {
+              "tile": "Room",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Room",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            },
+            {
+              "tile": "Empty",
+              "stable": false,
+              "stable_animal": null
+            }
+          ],
+          "pastures": [],
+          "pet": null,
+          "fences": [],
+          "improvements": [],
+          "played_cards": [],
+          "card_points": 0,
+          "pasture_capacity_bonus": 0,
+          "free_fence_wood": 0,
+          "improvement_wood_discount": 0,
+          "wooden_room_cost": null,
+          "room_material_cost": null,
+          "major_stone_discount_by_rooms": false,
+          "stone_cost_discount": 0,
+          "extra_housing": 0,
+          "begging": 0
+        }
+      ],
+      "improvement_market": [
+        "fireplace2",
+        "fireplace3",
+        "hearth4",
+        "hearth5",
+        "clay_oven",
+        "stone_oven",
+        "well",
+        "joinery",
+        "pottery",
+        "basketry"
+      ],
+      "work_quota": [
+        2,
+        2
+      ],
+      "workers_placed": [
+        0,
+        0
+      ],
+      "additional_action_space_enabled": false,
+      "finished": false
+    },
+    "round_seed": 4096934135913070504,
+    "action_seed": 7640891576956012814,
+    "card_set": {
+      "definitions": []
+    },
+    "initial_hands": null,
+    "events": [
+      {
+        "player": 0,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "fishing"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 0
+          }
+        },
+        "before": "da6b4fe46a34d43549a30f018f3dc290c1ac812d8ce21b3f184067c35fe9d0a0",
+        "after": "058003570a6cabdca58eb8a6c76678851b44e630238ae86e1bf256503fce693f"
+      },
+      {
+        "player": 1,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "day_laborer"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 1
+          }
+        },
+        "before": "058003570a6cabdca58eb8a6c76678851b44e630238ae86e1bf256503fce693f",
+        "after": "dd8fa4f9a138c091f5f2d115b395973c3831f5786c55995cf5a4b824bb8e122c"
+      },
+      {
+        "player": 0,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "reed_bank"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 0
+          }
+        },
+        "before": "dd8fa4f9a138c091f5f2d115b395973c3831f5786c55995cf5a4b824bb8e122c",
+        "after": "233e04cf2bbf4dab9fc239bcfe6dca6933406fa5e46a49c0c24bf3f7ce5e9d6e"
+      },
+      {
+        "player": 1,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "forest"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 1
+          }
+        },
+        "before": "233e04cf2bbf4dab9fc239bcfe6dca6933406fa5e46a49c0c24bf3f7ce5e9d6e",
+        "after": "4d8762b4b9f319bc6540ede0d1fa1f1a024a456edd9ef11f1c7b03fd88347968"
+      },
+      {
+        "player": 0,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "grain_seeds"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 0
+          }
+        },
+        "before": "4d8762b4b9f319bc6540ede0d1fa1f1a024a456edd9ef11f1c7b03fd88347968",
+        "after": "1221094e9e73201337508eddd074361249c3337dd50756a823261f36ed1cad55"
+      },
+      {
+        "player": 1,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "clay_pit"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 1
+          }
+        },
+        "before": "1221094e9e73201337508eddd074361249c3337dd50756a823261f36ed1cad55",
+        "after": "6ae6d36a8dd0fcc14e2c1dfece63cb2c6d8120c4be1795fac4d18b0efd8455da"
+      },
+      {
+        "player": 0,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "forest"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 0
+          }
+        },
+        "before": "6ae6d36a8dd0fcc14e2c1dfece63cb2c6d8120c4be1795fac4d18b0efd8455da",
+        "after": "9c1213d8e7c7aef7d633f3c2a688cd5bfa846fb890e964a52521c4fce6ad267a"
+      },
+      {
+        "player": 1,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "meeting_place"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 1
+          }
+        },
+        "before": "9c1213d8e7c7aef7d633f3c2a688cd5bfa846fb890e964a52521c4fce6ad267a",
+        "after": "10a34e2739e88723037f5e43c0c755909c1f4a348ba7b688e6fd1d1ea619152a"
+      },
+      {
+        "player": 1,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": {
+                "Build": {
+                  "rooms": [],
+                  "stables": [
+                    1
+                  ]
+                }
+              },
+              "space": "farm_expansion"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 1
+          }
+        },
+        "before": "10a34e2739e88723037f5e43c0c755909c1f4a348ba7b688e6fd1d1ea619152a",
+        "after": "8b641a21f2bdb88c45e5631e9e36c0df9acdb28129e81908ec8733c1d0d96ba7"
+      },
+      {
+        "player": 0,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "day_laborer"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 0
+          }
+        },
+        "before": "8b641a21f2bdb88c45e5631e9e36c0df9acdb28129e81908ec8733c1d0d96ba7",
+        "after": "45a4df2f029555fefb0d4562ec716a4583c5f07df5fb26d58b0e458b623f8952"
+      },
+      {
+        "player": 1,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "grain_seeds"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 1
+          }
+        },
+        "before": "45a4df2f029555fefb0d4562ec716a4583c5f07df5fb26d58b0e458b623f8952",
+        "after": "d0444d9e87ecd858730073d3b26e64a7e277e0a52e4c7ec93733252dfb2a4966"
+      },
+      {
+        "player": 0,
+        "kind": "work",
+        "payload": {
+          "Work": {
+            "action": {
+              "detail": "None",
+              "space": "clay_pit"
+            },
+            "breeding_plans": null,
+            "harvest_plans": null,
+            "player": 0
+          }
+        },
+        "before": "d0444d9e87ecd858730073d3b26e64a7e277e0a52e4c7ec93733252dfb2a4966",
+        "after": "72d766c52986caa3e07c42a5585a8e36d36a66607d921375c0eefe2627512949"
+      }
+    ],
+    "integrity_hash": null
+  },
   "well_food_schedule": {
-    "11": [
+    "5": [
       0
     ],
-    "12": [
-      0
-    ],
-    "13": [
-      0
-    ],
-    "14": [
+    "6": [
       0
     ]
+  },
+  "card_uses": {
+    "A001": 1
   }
 }

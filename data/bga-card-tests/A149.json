@@ -3,30 +3,142 @@
   "card_id": "A149",
   "cases": [
     {
-      "id": "A149-normal",
-      "scope": "effect_only",
+      "id": "A149-normal-two-rooms",
+      "scope": "integration",
       "setup": {
-        "grain": 1
+        "players": 4,
+        "house": "wood",
+        "played_card": "A149",
+        "wood": 10,
+        "reed": 2,
+        "two_sequential_room_sites": true
       },
       "action": {
-        "use_space": "farmland"
+        "use_space": "traveling_players",
+        "build_rooms": [
+          "first_legal_site",
+          "next_legal_site"
+        ]
       },
       "expected": {
-        "cultivation_granted": true,
-        "fields_allowed": 1
+        "additional_action": "build_rooms",
+        "rooms_built": 2,
+        "wood_paid": 10,
+        "reed_paid": 2,
+        "reed_discount_per_room": 1
+      }
+    },
+    {
+      "id": "A149-one-room-reed-boundary",
+      "scope": "integration",
+      "setup": {
+        "players": 4,
+        "house": "wood",
+        "played_card": "A149",
+        "wood": 10,
+        "reed": 1,
+        "two_sequential_room_sites": true
+      },
+      "action": {
+        "use_space": "traveling_players",
+        "build_rooms": [
+          "first_legal_site"
+        ]
+      },
+      "expected": {
+        "rooms_built": 1,
+        "wood_paid": 5,
+        "reed_paid": 1,
+        "second_room_unaffordable": true
+      }
+    },
+    {
+      "id": "A149-declined",
+      "scope": "integration",
+      "setup": {
+        "players": 4,
+        "house": "wood",
+        "played_card": "A149",
+        "wood": 5,
+        "reed": 1,
+        "at_least_one_legal_room_site": true
+      },
+      "action": {
+        "use_space": "traveling_players",
+        "build_rooms": []
+      },
+      "expected": {
+        "additional_action_declined": true,
+        "rooms_built": 0,
+        "wood_paid": 0,
+        "reed_paid": 0
       }
     },
     {
       "id": "A149-not-triggered",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "grain": 1
+        "players": 4,
+        "house": "wood",
+        "played_card": "A149",
+        "wood": 5,
+        "reed": 1
       },
       "action": {
-        "use_space": "forest"
+        "use_space": "fishing"
       },
       "expected": {
-        "cultivation_granted": false
+        "additional_action": false,
+        "rooms_built": 0,
+        "wood_paid_for_rooms": 0,
+        "reed_paid_for_rooms": 0
+      }
+    },
+    {
+      "id": "A149-normal-room-cost",
+      "scope": "integration",
+      "setup": {
+        "players": 4,
+        "house": "wood",
+        "played_card": "A149",
+        "wood": 5,
+        "reed": 2
+      },
+      "action": {
+        "use_space": "farm_expansion",
+        "build_rooms": [
+          "first_legal_site"
+        ]
+      },
+      "expected": {
+        "rooms_built": 1,
+        "wood_paid": 5,
+        "reed_paid": 2,
+        "a149_discount_applied": false
+      }
+    },
+    {
+      "id": "A149-player-count",
+      "scope": "legal_play",
+      "setup": {
+        "card_kind": "occupation",
+        "cost": [],
+        "prerequisites": [],
+        "printed_points": 0
+      },
+      "action": {
+        "player_counts": [
+          2,
+          3,
+          4
+        ]
+      },
+      "expected": {
+        "eligible": {
+          "2": false,
+          "3": false,
+          "4": true
+        }
       }
     }
   ]

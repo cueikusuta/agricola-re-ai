@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2756",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://en.doc.boardgamearena.com/Gamehelpagricola",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA Agricola game help; confirms D165 Pig Stalker on 4+ weak banlist"
       }
     ]
   },
@@ -44,14 +56,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 語彙・基盤不足（V03）— 使用した家畜累積スペースの上下隣接アクションスペースに自分の人物がいる条件（adjacent_vertical_spaces）およびアクションボードの2次元隣接トポロジ定義が未実装・語彙案段階",
+      "effects: 盤面配置基準 — 物理版2016ボードとBGA盤面でラウンドスペースの上下隣接関係が異なる可能性があり（B120 と同構造）、BGA優先方針に基づく4人戦盤面の上下隣接テーブル定義が必要"
     ],
     "test_case_ids": [
-      "D165-livestock-space-adjacent-occupied"
+      "D165-livestock-space-adjacent-occupied",
+      "D165-both-above-and-below-occupied-grants-one",
+      "D165-other-player-adjacent-no-trigger",
+      "D165-no-vertical-adjacent-no-trigger"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Trigger on livestock accumulation space. Condition: occupy vertically adjacent action spaces. Board topology dependency unresolved. Weak ban. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "基本解釈確定（BGA wiki ?p=2756・Compendium v4.1 一致、BGA 4+ weak banlist 確認済み）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用したとき、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（boar）を追加で得る（上下両方を占有していても追加は1頭のみ、他プレイヤーの占有は無効）。残課題は V03（adjacent_vertical_spaces）と2次元盤面トポロジ（BGA準拠の上下隣接テーブル）の基盤不足。"
   }
 }

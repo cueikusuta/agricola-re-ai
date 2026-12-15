@@ -218,6 +218,17 @@
             "string",
             "null"
           ]
+        },
+        "cost_expr": {
+          "description": "Structured V08 cost expression; unknown kinds and fields are rejected.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/costExpr"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -386,6 +397,319 @@
         "no",
         "unknown"
       ]
+    },
+    "quantityExpr": {
+      "description": "A non-negative fixed amount or a dynamic quantity source/expression.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source"
+          ],
+          "properties": {
+            "source": {
+              "enum": [
+                "family_count",
+                "remaining_harvests",
+                "room_count",
+                "current_round",
+                "completed_harvests",
+                "harvested_grain_count"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "per"
+          ],
+          "properties": {
+            "per": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "factor"
+              ],
+              "properties": {
+                "source": {
+                  "enum": [
+                    "family_count",
+                    "remaining_harvests",
+                    "room_count",
+                    "current_round",
+                    "completed_harvests",
+                    "harvested_grain_count"
+                  ]
+                },
+                "factor": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "paymentItem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "good",
+            "amount"
+          ],
+          "properties": {
+            "kind": {
+              "const": "good"
+            },
+            "good": {
+              "enum": [
+                "wood",
+                "clay",
+                "reed",
+                "stone",
+                "food",
+                "grain",
+                "vegetable"
+              ]
+            },
+            "amount": {
+              "$ref": "#/$defs/quantityExpr"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "animal",
+            "amount"
+          ],
+          "properties": {
+            "kind": {
+              "const": "animal"
+            },
+            "animal": {
+              "enum": [
+                "sheep",
+                "boar",
+                "cattle"
+              ]
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "options"
+          ],
+          "properties": {
+            "kind": {
+              "const": "return_improvement"
+            },
+            "options": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "fireplace_2",
+                  "fireplace_3",
+                  "hearth_4",
+                  "hearth_5",
+                  "clay_oven",
+                  "stone_oven",
+                  "well",
+                  "joinery",
+                  "pottery",
+                  "basketry"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "amount"
+          ],
+          "properties": {
+            "kind": {
+              "const": "return_stable"
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "amount"
+          ],
+          "properties": {
+            "kind": {
+              "const": "spend_fence"
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "animal",
+            "amount"
+          ],
+          "properties": {
+            "kind": {
+              "const": "return_or_cook_animal"
+            },
+            "animal": {
+              "enum": [
+                "sheep",
+                "boar",
+                "cattle"
+              ]
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "costExpr": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "item"
+          ],
+          "properties": {
+            "type": {
+              "const": "item"
+            },
+            "item": {
+              "$ref": "#/$defs/paymentItem"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "items"
+          ],
+          "properties": {
+            "type": {
+              "const": "all_of"
+            },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/costExpr"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "options"
+          ],
+          "properties": {
+            "type": {
+              "const": "one_of"
+            },
+            "options": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "#/$defs/costExpr"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "bands"
+          ],
+          "properties": {
+            "type": {
+              "const": "by_round"
+            },
+            "bands": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/roundCostBand"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "roundCostBand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min_round",
+        "max_round",
+        "cost"
+      ],
+      "properties": {
+        "min_round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14
+        },
+        "max_round": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 14
+        },
+        "cost": {
+          "$ref": "#/$defs/costExpr"
+        }
+      }
     },
     "condition": {
       "type": "object",

@@ -4,16 +4,16 @@
 //! 1. Every Farmland / Cultivation use plows 2 fields instead of 1.
 //! 2. Every sow places 1 fewer good on each sown field.
 //!
-//! The plow half reuses the shared `AfterWorkerSpaceOptionalPlow` vocabulary
-//! (B090/B091/A091/E019) with `amount: 1` ADDITIONAL field, i.e. 2 total
+//! The plow half uses the generic `PlowField` vocabulary with an
+//! `AfterWorkerSpaces` trigger and `amount: 1` ADDITIONAL field, i.e. 2 total
 //! instead of the default 1; the sow half is the new
 //! `PassiveRule::SowFieldGoodsReduction { per_field: 1 }` rule, consumed by
-//! `engine::sow` through `Player::sow_field_goods_reduction`.
+//! `engine::sow` through `Player::sow_yield_delta`.
 
 use agricola_re_ai::card_events::dispatch_after_worker;
 use agricola_re_ai::cards::{
     verified_after_worker_space_cards, CardDefinition, CardEffect, CardKind, CardRequirement,
-    PassiveRule,
+    PassiveRule, PlowFieldTrigger,
 };
 use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::model::{Config, Crop, Game, Good, RoundCard, Space, Tile};
@@ -72,7 +72,7 @@ fn game_with_e017() -> Game {
 }
 
 /// Move E017 into `owner`'s played area, then run the on-play effects exactly
-/// as a real play does (the passive rule sets `sow_field_goods_reduction`).
+/// as a real play does (the passive rule lowers `sow_yield_delta`).
 fn setup(card_id: &str) -> (Game, usize) {
     let mut game = game_with_e017();
     let owner = game.public.active_player;
@@ -113,14 +113,15 @@ fn dispatch_aw(
         &game.card_set,
         player,
         space,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
-        &mut game.public.well_food_schedule,
+        &mut game.delayed_well,
         game.public.round,
         start_player,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -128,6 +129,7 @@ fn dispatch_aw(
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut game.public.well_food_schedule,
     )
 }
 
@@ -191,19 +193,20 @@ fn e017_is_registered_and_carries_the_printed_shape() {
         )),
         "printed prerequisite: 2+ occupations"
     );
-    // The plow half: the shared optional-plow vocabulary with amount 1
+    // The plow half: the generic optional-plow vocabulary with amount 1
     // ADDITIONAL field, so 2 total instead of the default 1.
     assert!(
         card.effects.iter().any(|effect| matches!(
             effect,
-            CardEffect::AfterWorkerSpaceOptionalPlow {
-                spaces,
+            CardEffect::PlowField {
+                trigger: PlowFieldTrigger::AfterWorkerSpaces { spaces },
                 amount: 1,
+                optional: true,
+                once_per_game: false,
                 cost: None,
-                requires_occupied_space: None,
             } if spaces == &vec![Space::Farmland, Space::Cultivation]
         )),
-        "E017 must reuse AfterWorkerSpaceOptionalPlow for the +1 plow"
+        "E017 must use PlowField/AfterWorkerSpaces for the +1 plow"
     );
     // The sow half: the new passive rule.
     assert!(
@@ -351,6 +354,7 @@ fn e017_sow_starts_grain_one_good_lower() {
             plantings: vec![Plant {
                 cell: 13,
                 crop: Crop::Grain,
+                extra: false,
             }],
             bake: 0,
         },
@@ -386,6 +390,7 @@ fn e017_sow_starts_vegetable_one_good_lower() {
             plantings: vec![Plant {
                 cell: 13,
                 crop: Crop::Vegetable,
+                extra: false,
             }],
             bake: 0,
         },
@@ -424,6 +429,7 @@ fn e017_reduction_applies_through_cultivation_sows_too() {
             plantings: vec![Plant {
                 cell: 13,
                 crop: Crop::Grain,
+                extra: false,
             }],
         },
     })
@@ -458,6 +464,7 @@ fn normal_sow_keeps_the_full_starting_stack() {
             plantings: vec![Plant {
                 cell: 13,
                 crop: Crop::Grain,
+                extra: false,
             }],
             bake: 0,
         },

@@ -83,7 +83,7 @@
       "notes": "When played, immediately gain 1 food per round not yet started"
     },
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [],
       "steps": [
         {

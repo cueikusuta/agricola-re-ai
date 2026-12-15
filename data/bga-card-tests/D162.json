@@ -6,29 +6,123 @@
       "id": "D162-on-play-clay",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": false,
+        "clay": 0
       },
       "action": {
-        "verify_effect": "D162-on-play-clay"
+        "play_card": "D162"
       },
       "expected": {
-        "effect_verified": true
+        "clay_delta": 2
       },
-      "notes": "Test case for D162: D162-on-play-clay"
+      "notes": "Playing D162 immediately grants 2 clay."
     },
     {
       "id": "D162-clay-to-stone-exchange",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "clay": 2,
+        "stone": 0
       },
       "action": {
-        "verify_effect": "D162-clay-to-stone-exchange"
+        "anytime_exchange": {
+          "give": {
+            "clay": 2
+          },
+          "receive": {
+            "stone": 1
+          }
+        }
       },
       "expected": {
-        "effect_verified": true
+        "clay": 0,
+        "stone": 1
       },
-      "notes": "Test case for D162: D162-clay-to-stone-exchange"
+      "notes": "At any time, owner can exchange 2 clay for 1 stone."
+    },
+    {
+      "id": "D162-exchange-3-clay-to-2-stone",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "clay": 3,
+        "stone": 0
+      },
+      "action": {
+        "anytime_exchange": {
+          "give": {
+            "clay": 3
+          },
+          "receive": {
+            "stone": 2
+          }
+        }
+      },
+      "expected": {
+        "clay": 0,
+        "stone": 2
+      },
+      "notes": "At any time, owner can exchange 3 clay for 2 stone."
+    },
+    {
+      "id": "D162-exchange-chained-5-clay",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "clay": 5,
+        "stone": 0
+      },
+      "action": {
+        "anytime_exchanges": [
+          {
+            "give": {
+              "clay": 3
+            },
+            "receive": {
+              "stone": 2
+            }
+          },
+          {
+            "give": {
+              "clay": 2
+            },
+            "receive": {
+              "stone": 1
+            }
+          }
+        ]
+      },
+      "expected": {
+        "clay": 0,
+        "stone": 3
+      },
+      "notes": "Conversions have no per-turn cap; 5 clay can convert to 3 stone (3->2 and 2->1)."
+    },
+    {
+      "id": "D162-insufficient-clay",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": true,
+        "clay": 1,
+        "stone": 0
+      },
+      "action": {
+        "anytime_exchange": {
+          "give": {
+            "clay": 2
+          },
+          "receive": {
+            "stone": 1
+          }
+        }
+      },
+      "expected": {
+        "legal": false,
+        "clay": 1,
+        "stone": 0
+      },
+      "notes": "Cannot convert clay to stone with fewer than 2 clay."
     }
   ]
 }
