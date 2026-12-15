@@ -165,6 +165,7 @@ pub mod card_effect_special_ops;
 pub mod card_play_order_ops;
 pub mod construction_cost_pipeline;
 pub mod draft_convention_ops;
+pub mod draft_harness_timeout_ops;
 pub mod draft_persistence_ops;
 pub mod draft_pool_gate_ops;
 pub mod draft_save_restore_ops;
