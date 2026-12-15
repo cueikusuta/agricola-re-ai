@@ -26,6 +26,7 @@ fn a084_silage_breeds_on_non_harvest_round_using_field_grain() {
         remaining: 0,
     };
     p.pastures.push(Pasture {
+        id: 0,
         cells: vec![4, 5],
         animal: Some(Animal::Sheep),
         quantity: 2,
@@ -109,6 +110,7 @@ fn d167_pure_breeder_breeds_free_on_non_harvest_round() {
     let p = &mut game.public.players[0];
     p.supply.grain = 0;
     p.pastures.push(Pasture {
+        id: 0,
         cells: vec![4, 5],
         animal: Some(Animal::Boar),
         quantity: 2,
