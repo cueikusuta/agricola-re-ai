@@ -216,3 +216,4 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
+pub mod space_use_extra_action_ops;
