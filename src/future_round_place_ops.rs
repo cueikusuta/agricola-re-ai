@@ -3,12 +3,12 @@
 //! Covered cards:
 //! - `A074` 厩の木 (Stable Tree): Whenever you build 1 or more stables on your turn, place 1 wood
 //!   on each of the next 3 round spaces; collect each wood at the start of its round.
-//! - `B043` 料理店 (Restaurant): Whenever you use the "Grain Seeds" or "Vegetable Seeds" action
+//! - `B043` 料理店 (Chophouse): Whenever you use the "Grain Seeds" or "Vegetable Seeds" action
 //!   space, place 1 food on each of the next 3 or 2 round spaces respectively; collect each food
 //!   at the start of its round.
-//! - `B044` ひな小屋 (Chick Coop): Add 3 and 4 to the current round and place 2 food on each of
+//! - `B044` ひな小屋 (Chick Stable): Add 3 and 4 to the current round and place 2 food on each of
 //!   those two round spaces; collect each at the start of its round.
-//! - `B046` 会館 (Civic Hall): Place 1 food on each of the next 4 round spaces and 1 stone on
+//! - `B046` 会館 (Club House): Place 1 food on each of the next 4 round spaces and 1 stone on
 //!   the round space after that (`current_round + 5`); collect each at the start of its round.
 
 use crate::model::{Good, Supply};
@@ -98,7 +98,7 @@ pub enum SeedActionSpace {
     Other,
 }
 
-/// Schedules `B043` 料理店 (Restaurant): places 1 food on each of the next 3 rounds for Grain
+/// Schedules `B043` 料理店 (Chophouse): places 1 food on each of the next 3 rounds for Grain
 /// Seeds, or next 2 rounds for Vegetable Seeds. Returns the number of spaces scheduled.
 pub fn schedule_restaurant(
     schedule: &mut FutureRoundSchedule,
@@ -120,7 +120,7 @@ pub fn schedule_restaurant(
     added
 }
 
-/// Schedules `B044` ひな小屋 (Chick Coop): places 2 food on `current_round + 3` and 2 food on
+/// Schedules `B044` ひな小屋 (Chick Stable): places 2 food on `current_round + 3` and 2 food on
 /// `current_round + 4` (if `<= 14`). Returns the number of spaces scheduled.
 pub fn schedule_chick_coop(schedule: &mut FutureRoundSchedule, current_round: u8) -> usize {
     let mut added = 0;
@@ -133,7 +133,7 @@ pub fn schedule_chick_coop(schedule: &mut FutureRoundSchedule, current_round: u8
     added
 }
 
-/// Schedules `B046` 会館 (Civic Hall): places 1 food on each of the next 4 rounds and 1 stone on
+/// Schedules `B046` 会館 (Club House): places 1 food on each of the next 4 rounds and 1 stone on
 /// `current_round + 5` (each if `<= 14`). Returns the number of spaces scheduled.
 pub fn schedule_civic_hall(schedule: &mut FutureRoundSchedule, current_round: u8) -> usize {
     let mut added = 0;
