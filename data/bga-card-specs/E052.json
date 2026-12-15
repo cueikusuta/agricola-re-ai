@@ -45,16 +45,12 @@
     ],
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "1_葦 + 1 木/レンガ"
+    "alternative_cost_notes": "1 reed + (1 wood OR 1 clay)"
   },
   "effects": [
     {
       "trigger": "after_room_construction",
       "conditions": [
-        {
-          "predicate": "any_player",
-          "params": {}
-        },
         {
           "predicate": "rooms_built_at_once_at_least",
           "params": {
@@ -64,11 +60,15 @@
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "add_to_card_storage",
+            "item_kind": "good",
             "good": "food",
-            "amount": 1
+            "amount": 1,
+            "source": "supply",
+            "per": "room_built"
           }
         }
       ],
@@ -78,22 +78,25 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time any player builds rooms, place 1 food per room on this card. Each feeding phase, gain food equal to food on card."
+      "notes": "Each time the owner builds rooms, place 1 food per room from the general supply on this card. Each feeding phase, gain food equal to food on card."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effect: '食料供給フェイズのはじめに、このカードに置かれたものと同じ数の食料を得る' — the feeding-phase gain is a second trigger not fully captured in a single effect entry",
+      "effect: food placement per room built is tracked on the card; needs persistent state across turns"
+    ],
     "test_case_ids": [
       "E052-normal",
       "E052-feeding"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification. | Issue #595 engine: Both resolved: AddGoodsToCard(RoomConstructionAny, per room, from supply) fired from the engine room-construction site for any player, and TakeGoodsFromCard(FeedingPhaseStart, All) fired from the harvest feeding phase."
+    "implementation_status": "in_progress",
+    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }

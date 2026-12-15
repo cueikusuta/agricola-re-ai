@@ -34,8 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [
-      { "good": "clay", "amount": 1 },
-      { "good": "grain", "amount": 1 }
+      {
+        "good": "clay",
+        "amount": 1
+      },
+      {
+        "good": "grain",
+        "amount": 1
+      }
     ],
     "prerequisites": [],
     "printed_points": 1,
@@ -56,7 +62,7 @@
       ],
       "optional": false,
       "frequency": "once_per_play",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
@@ -68,15 +74,17 @@
     "notes": "Stays in play area as a persistent card providing livestock space"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].operation: exact mechanics of livestock placement on card and capacity tracking need formalization",
-      "effects[0].steps[0].params: food gain timing relative to breeding phase needs precise definition"
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B011-capacity",
+      "B011-food-gain",
+      "B011-capacity-follows-pastures",
+      "B011-card-animal-eaten-raises-unused-food"
     ],
-    "test_case_ids": ["B011-capacity", "B011-food-gain"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 clay + 1 grain. 1 printed point. Effect: card becomes livestock holding space (capacity = pastures on farm). After each harvest breeding phase, gain 1 food per unused capacity. Effect details need formalization for implementation."
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
+    "notes": "Cost: 1 clay + 1 grain. 1 printed point. Effect: card becomes livestock holding space (capacity = pastures on farm). After each harvest breeding phase, gain 1 food per unused capacity. Effect details need formalization for implementation. Common card-holding infrastructure implemented in src/card_animal_hold.rs (SlotKind + SlotCapacity); the capacity is recomputed from live state and animals kept here count as accommodated on the farm. Excess-animal rule (settled): when this card's capacity shrinks (a field is sown on, grain is spent, a pasture is removed), the surplus animals are returned to the general supply immediately; the engine's deterministic default removes the most recently placed animal, while the official rule lets the owner choose which surplus animal leaves."
   }
 }

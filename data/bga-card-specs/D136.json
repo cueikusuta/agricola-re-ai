@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -40,7 +46,7 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
@@ -53,7 +59,7 @@
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "always",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -67,9 +73,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0]: on-play wood gain based on rounds remaining (3/6/9 -> 2/3/4) needs round-count predicate",
-      "effects[1]: scoring tiebreaker for 'most fenced stables' needs tie-resolution rule (max 4 stables possible)",
-      "effects[1]: wiki notes Pasture Master (牧場長) and Pickle Maker (ピクルス作り) can contest stables"
+      "effects: 語彙・基盤不足 — プレイ時残り完全ラウンド数3/6/9に応じた単一段階木材獲得（2/3/4）および終了時最多柵内厩タイ全員2点（most_category_tie_all_score）が語彙に未定義"
     ],
     "test_case_ids": [
       "D136-on-play-9-rounds-remaining-gain-4-wood",
@@ -79,6 +83,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. On play: if 3/6/9 rounds remain, gain 2/3/4 wood respectively. At scoring: player with most fenced stables gains 2 bonus VP. Max 4 stables possible. Status: needs_resolution due to round-count predicate and scoring tiebreaker."
+    "notes": "解釈確定（Compendium v4.1 / Official Rules p.11 / BGA #111957）: 残り完全ラウンド3/6/9以上で木2/3/4（単一段階）。終了時、柵内の厩が最多のプレイヤー（同数全員）がボーナス2点。残課題は語彙・基盤不足のみ。"
   }
 }

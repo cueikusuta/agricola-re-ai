@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2908",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms anytime direct stone renovation costs (wood->stone: 1 stone + 1 reed + 1 food per room; clay->stone: 1 stone per room)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=92281",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report with developer Tisaac confirmation that wood->stone renovation via Trowel requires 1 reed per room (not 1 reed total) and appears as an anytime free action"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=142468",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report fixed by developer alexwjb confirming Trowel interacts with before-renovation-to-stone triggers (e.g. D014 Hammer Crusher)"
       }
     ]
   },
@@ -51,17 +69,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: stone-renovation cost structure differs by current house (wood house: stone1 reed1 food1 per room; brick house: stone1 per room) needs formalization",
-      "effects[0].steps: \"いつでも石の家に改築できる\" - grant of anytime renovation action and per-room cost params need definition",
-      "play.prerequisites: none"
+      "effects (V10 remaining): anytime free-action window contract (turn boundaries, undo boundary, deterministic replay hash) is not yet implemented in engine",
+      "effects (V04/renovate remaining): house-type-dependent per-room custom renovation cost override (wood->stone: 1 stone + 1 reed + 1 food per room; clay->stone: 1 stone per room, 0 reed) is not expressible with current renovate operation"
     ],
     "test_case_ids": [
       "D013-wood-house",
       "D013-brick-house"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost 1 wood. Effect: anytime renovate to a stone house. From a wood house: stone1 reed1 food1 per room. From a brick house: stone1 per room. Cost formalization needs resolution."
+    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=2908 / BGA Bug #92281・#142468）: いつでも（anytimeフリーアクション）改築アクションスペースを使わずに石の家へ改築できる。木の家からの直接改築は各部屋につき石1＋葦1＋食料1（葦も部屋数分必要）、レンガの家からは各部屋につき石1（葦不要）。通常の改築イベントとして他カード（D014等）とも連動する。残課題は V10（anytime受付窓）および材質別・部屋あたりカスタム改築コスト語彙・エンジン基盤不足のみ。"
   }
 }

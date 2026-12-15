@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Official Lookout Appendix defines building resources as wood, clay, reed, and stone"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Compendium v4.1 confirms printed text and timing before start player in each work phase"
       }
     ]
   },
@@ -39,7 +51,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "work_phase_start",
       "conditions": [],
       "steps": [
         {
@@ -47,27 +59,25 @@
           "target": "owner",
           "params": {
             "kind": "place_worker_on_accumulation_space",
-            "restriction": "building_materials_not_in_supply",
-            "building_materials": [
+            "resource_types": [
               "wood",
               "clay",
               "reed",
               "stone"
             ],
-            "supply_condition": "count_is_zero",
-            "timing": "before_each_work_phase_before_regular_placement",
-            "placement": "one_person_counts_against_normal_worker_quota",
-            "continue_from": "start_player"
+            "requires_supply_zero": true,
+            "uses_own_person": true,
+            "before_start_player": true
           }
         }
       ],
       "optional": true,
-      "frequency": "per_phase",
+      "frequency": "once_per_round",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Before each Work Phase, may place 1 person on an accumulation space for a building material not in your supply"
+      "notes": "Before the start of each work phase, you can place 1 of your own unplaced people on an accumulation space of a building resource (wood, clay, reed, or stone) of which you currently have 0 in your personal supply. Normal turn order then proceeds from the start player."
     }
   ],
   "post_play": {
@@ -84,6 +94,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
     "implementation_status": "implemented",
-    "notes": "Before each Work Phase, may place 1 person on an accumulation space for a building material not in your supply. Then normal placement proceeds from start player. 2026-12-09 re-checked against the BGA wiki page and the four unresolved fields were resolved: building materials are wood/clay/reed/stone; 'not in your supply' means the personal stock count of that material is 0; the placement happens at the start of the work phase before the regular placements and the game then continues from the start player; the placed person counts against the normal worker quota. Effects params record these resolutions and `optional` is true for the printed 'may'."
+    "notes": "Confirmed per Official Appendix and Compendium v4.1: building resources are wood, clay, reed, and stone; 'not in your supply' means 0 in personal supply; optional placement before start player uses 1 of owner's normal people. 2026-12-09 re-checked against the BGA wiki page: the placement happens at the start of the work phase before the regular placements, the game then continues from the start player, and the placed person counts against the normal worker quota. `optional` is true for the printed 'may'."
   }
 }

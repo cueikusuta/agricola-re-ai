@@ -24,6 +24,8 @@
 `verified` の必須条件：全人数適格が yes/no に決定し、公式出典種別または認められた二次資料種別、個別参照ID、言語、監査者、照合日があり、デジタル出典または二次資料ならURL＋日本語要約があること。一次台帳の英語名が空欄の場合も英名を公式照合してから確認すること。CIはこれらの**記入漏れ**を検出するが、**URL内容やカードルールの真偽を自動証明するものではない**。
 
 公式資料の区分と1枚あたりの照合項目は [公式資料の入手可能性と照合手順](card-catalog-official-sources.md) を正本とする。
+スキーム拡張列の実装内容、CI が強制する値の組み合わせ、`src/cards` との一対一差分の
+読み方は [台帳スキーム拡張と実装×台帳の差分](card-ledger-schema-and-impl-diff.md) に記録した（2026-12-11）。
 
 ## 照合分類の正文化（2026-11-15 所有者決定 §1-4 に対応）
 
@@ -49,7 +51,7 @@
 - **照合方法**：人間への質問チェックリストとして提出。決着まで `unverified` のまま。
 - **台帳表現**：`review_status = unverified`、`verification_category = unresolved`、`review_note` にチェックリストIssueへの参照を記録。
 
-> **注意**：`verification_category` 列は**台帳スキーム拡張設計**（後述）で追加予定。現行台帳には未実装。行値の書き換えは後続カードが担当。
+> **注意**：`verification_category` 等の拡張列は台帳に追加済み。既存行は空欄のままであり、個別カードの分類・照合作業は後続カードが担当。
 
 ## 人間チェックリスト行形式の文書化（所有者決定 §1-4 の6項目形式）
 
@@ -64,20 +66,23 @@
 | **5. それでも決まらない理由** | 文献の曖昧さ、矛盾、未記載等 | `公式errataとBGA Wikiで記述が食い違う／置換の可否が明記されていない` |
 | **6. 回答欄** | 候補から選択または自由記述 | `☐ 候補A / ☐ 候補B / ☐ その他: ______` |
 
-**提出先**：対象の親Issue（例：#115）へのコメント、または専用Issueを作成して親Issueにリンク。テンプレートは `docs/checklist-template.md` 参照（後述で作成）。
+**提出先**：対象の親Issue（例：#115）へのコメント、または専用Issueを作成して親Issueにリンク。テンプレートは [`checklist-template.md`](checklist-template.md) を使う。
 
 ## 台帳スキーム拡張設計（行値の書き換えはしない）
 
-`docs/card-catalog-ae-audit.csv` に以下の列を**追加設計**する。既存840行の既存値とその意味を壊さない後方互換とする。
+`docs/card-catalog-ae-audit.csv` に以下の列を追加した。既存840行の値と意味は変更せず、新列は空欄から開始する。
 
 | 列名 | 型・値域 | 必須条件 | 説明 |
 |---|---|---|---|
 | `verification_category` | `simple` / `multiplayer_effect` / `complex` / `unresolved` | `verified` または `reviewed-needs-official` のとき必須 | 上記 (a)〜(d) の分類 |
 | `source_summary_ja` | 文字列（任意長） | `reference_type` が `wiki_verified` / `wiki_literature` のとき必須 | 根拠記述の日本語要約 |
 | `literature_resolution` | `resolved` / `unresolved` / `not_applicable` | `verification_category` が `complex` / `unresolved` のとき必須 | 文献照合で解決したか |
-| `checklist_issue_url` | URL（文字列） | `verification_category = unresolved` のとき必須 | 人間チェックリストのIssue/コメントURL |
+| `checklist_issue_url` | URL（文字列） | `verification_category = unresolved` のとき必須。他の区分でも `literature_resolution = unresolved`（未決の論点が残っている）間は保持できる | 人間チェックリストのIssue/コメントURL |
+| `review_origin` | `preliminary` / `reviewed` | 常に必須（2026-12-11 追加） | 行の由来。`preliminary` は自動一次分類の引き継ぎのみで人手の照合記録が無い行、`reviewed` は監査者が実際に出典に当たった行。`preliminary` は `review_status = unverified` 固定 |
 
 既存列（`review_status`、`reference_type`、`primary_reference_id`、`primary_reference_url`、`source_language`、`reviewed_by`、`reviewed_on`、`review_note`、`eligible_at_*`）は**変更しない**。新列は空欄（デフォルト）から始め、後続の仕分けカードが新体系に沿って書き込む。
+
+2026-12-11（#115）時点で、`verification_category`・`literature_resolution`・`source_summary_ja`・`checklist_issue_url` を埋めたのは `docs/card-verification-blockers.json` で区分が既に決まっていた 6 枚（A005, A060, D025, D059, D060, D159）のみ。**残り 834 行の区分は推測で埋めない**（空欄は「未分類」であり `simple` ではない）。
 
 ## 構造検証と公式照合進捗を分ける
 

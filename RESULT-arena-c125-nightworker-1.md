@@ -102,3 +102,15 @@ Rust シナリオテスト `tests/card_scenarios/c125_nightworker.rs` に15件�
 - 夜間配置は通常の労働アクションではなくルール上の配置として扱うため、労働者配置後のカード効果（after-worker トリガー。A015/A023/A024 等）は発火しない。BGA の挙動に合わせる必要が生じた場合は対応を拡張する。
 - 複数所有者（森林保護者・内地管理者・郊外指導者との併用）が同時期に該当する場合は、席順で最初の該当所有者にのみ1回提供する。これらのカード自体は本 PR の対象外。
 - ヘッドレス（ワンショット）実行経路と AI の自動解決は印刷の任意性に従い辞退する。配置を取る場合は `Game::resolve_pending` / `Game::resolve_pending_and_resume` で明示的に解決する。
+
+## 8. コンフリクト解消マージ（origin/main 取り込み、fd249a2d 時点）
+
+`origin/main` を `git merge` で取り込み（force-push なし）、C125 の論理変更14ファイル以外はすべて現行 main の内容で解決した（旧土台由来の非 C125 ファイルは main 側へ統一し、マージ後の main との差分は C125 関連ファイルのみ）。現行 main の API に合わせた適応は次のとおり:
+
+- `src/policy.rs` の旧来の自動解決ハンクは移植していない。現行 main には `auto_pending_resolution` はなく、ワンショット経路は両アクション末尾で `PendingKind::default_resolution`（本カードは辞退）を通して解決を続行するため、同等の挙動が既に main 側の汎用経路で得られる（`all_registry_cards_driven_through_production_paths` 等で確認）。
+- 旧 `src/engine.rs` ハンク2（アクション末尾で保留を明示的に一時停止へ変換）と旧 `src/model.rs` ハンク2（再開完了時の二次保留の表面化）も移植していない。現行 main の両末尾は元々 `next.pending` を `Transition::Paused` へ変換し、ワンショット時はデフォルト解決ループを行うため不要だった。
+- 選択肢算出の建築資材判定は現行 main の `crate::card_effect_special_ops::is_building_material` を使用し、旧土台にあった `round_space_banned_for` フィルタは現行 main に同名関数がないため除いた（公開済み・未使用・相互排除のフィルタは `available_spaces_for_resume` が適用する）。
+- `PassiveRule` の旧レガシー複製箇所は現行 main では `src/card_events/legacy.rs` に分離されているため、そちらにも無操作アームを追加した。
+- 仕様 JSON と語彙文書は現行 main の 2026-12-08 版（公式付録・Compendium 照合済み、`resource_types` 等の現行パラメータ）土台の上に、`implementation_status` を `implemented` に更新し、労働者数消費などの確定解釈を追記する形で統合した。台帳 CSV も現行 main の行（注記列あり）で `implementation_status` のみ更新した。
+
+ローカル事前検査（マージ後ツリー）: `cargo fmt --all -- --check` 合格、`cargo clippy --locked --all-targets --all-features -- -D warnings` 合格、`cargo test --locked --test card_scenarios`（85件、C125 15件を含む）合格、`cargo test --locked --test m6_verified_pool` 合格、`cargo test --locked --lib mcts::tests::sample_game_distribution_digest_is_stable` 合格、`repro_all_cards_per_player_count_parity` / pending 関連34件 / registry 関連27件 / `random_legal_invariants` 4件も合格。Actions チェック名と Run URL は PR 本文の「Actions チェック」節に記録する。
