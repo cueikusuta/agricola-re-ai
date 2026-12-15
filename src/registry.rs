@@ -679,6 +679,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterImprovementChooseGain { .. } => {
                     EventKind::ClayConstruction
                 }
+                crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1137,7 +1138,8 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
-                        | crate::cards::CardEffect::AfterImprovementGain { amount, .. } => *amount,
+                        | crate::cards::CardEffect::AfterImprovementGain { amount, .. }
+                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
                         }
