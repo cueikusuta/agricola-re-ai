@@ -5,6 +5,7 @@ pub mod action_space_condition_triggers;
 pub mod action_timing_ops;
 pub mod alt_action_access;
 pub mod api;
+pub mod b137_wholesaler_ops;
 pub mod benchmark;
 pub mod bonus_category_ops;
 pub mod bonus_ledger_replay_ops;
