@@ -850,6 +850,40 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B001 裕福な生活 (Upscale Lifestyle): cost 3 wood; gain 5 clay + optional paid renovation; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "B001".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 5,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::Normal,
+                    optional: true,
+                    target_house: None,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B004 薪の山 (Wood Pile): cost 0; gain 1 wood per own person on accumulation spaces; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "B004".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainWoodPerAccumulationSpace,
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

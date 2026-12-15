@@ -503,6 +503,39 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E002 改築資材 (Renovation Materials): cost 3 clay + 1 reed, prereq wood house; renovate to clay for free; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "E002".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 3), (Good::Reed, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: crate::cards::RenovateCost::FreeBuildingResources,
+                    optional: false,
+                    target_house: Some(House::Clay),
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E009 物々交換所 (Bartering Hut): cost 0; up to 2 times exchange 2/3/4 mixed building resources for 1 sheep/boar/cattle; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "E009".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges: 2 },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
