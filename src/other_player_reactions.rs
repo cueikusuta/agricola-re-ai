@@ -363,38 +363,46 @@ mod tests {
             seed: 1642,
             ..Config::default()
         });
-        let p0_veg_before = game.public.players[0].supply.vegetable;
-        let p1_food_before = game.public.players[1].supply.food;
+        let p0_veg_before = game.public.players[0].supply.get(Good::Vegetable);
+        let p1_food_before = game.public.players[1].supply.get(Good::Food);
         let rules = e160_kelp_gatherer_rules(0);
         let mut guard = ReactionExecutionGuard::new();
 
         // Owner using Fishing must not fire.
         let own_ctx = ActionSpaceReactionContext {
+            action_uid: "r2-t0-p0".to_string(),
             round: 2,
-            action_seq: 1,
+            turn_index_in_round: 0,
             acting_player: 0,
-            space: Space::Fishing,
-            is_first_turn_of_round: true,
-            family_growth_performed: false,
-            adjacent_spaces_occupied: false,
+            used_space: Space::Fishing,
+            performed_family_growth: false,
+            adjacent_occupied_spaces: BTreeSet::new(),
         };
-        let own_grants = apply_action_space_reactions(&mut game, &rules, &own_ctx, &mut guard);
+        let own_grants =
+            apply_action_space_reactions(&mut game.public.players, &rules, &own_ctx, &mut guard);
         assert!(own_grants.is_empty());
 
         // Other player using Fishing fires both grants.
         let other_ctx = ActionSpaceReactionContext {
+            action_uid: "r2-t1-p1".to_string(),
             round: 2,
-            action_seq: 2,
+            turn_index_in_round: 1,
             acting_player: 1,
-            space: Space::Fishing,
-            is_first_turn_of_round: false,
-            family_growth_performed: false,
-            adjacent_spaces_occupied: false,
+            used_space: Space::Fishing,
+            performed_family_growth: false,
+            adjacent_occupied_spaces: BTreeSet::new(),
         };
-        let grants = apply_action_space_reactions(&mut game, &rules, &other_ctx, &mut guard);
+        let grants =
+            apply_action_space_reactions(&mut game.public.players, &rules, &other_ctx, &mut guard);
         assert_eq!(grants.len(), 2);
-        assert_eq!(game.public.players[1].supply.food, p1_food_before + 1);
-        assert_eq!(game.public.players[0].supply.vegetable, p0_veg_before + 1);
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            p1_food_before + 1
+        );
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Vegetable),
+            p0_veg_before + 1
+        );
     }
 
     #[test]
@@ -404,64 +412,85 @@ mod tests {
             seed: 1643,
             ..Config::default()
         });
-        let p0_grain_before = game.public.players[0].supply.grain;
+        let p0_grain_before = game.public.players[0].supply.get(Good::Grain);
         let rules = vec![d160_midwife_rule(0)];
         let mut guard = ReactionExecutionGuard::new();
 
         // Owner's own first-turn family growth does not trigger.
         let own_ctx = ActionSpaceReactionContext {
+            action_uid: "r5-t0-p0".to_string(),
             round: 5,
-            action_seq: 1,
+            turn_index_in_round: 0,
             acting_player: 0,
-            space: Space::FamilyGrowthWithRoom,
-            is_first_turn_of_round: true,
-            family_growth_performed: true,
-            adjacent_spaces_occupied: false,
+            used_space: Space::FamilyGrowthWithRoom,
+            performed_family_growth: true,
+            adjacent_occupied_spaces: BTreeSet::new(),
         };
-        assert!(apply_action_space_reactions(&mut game, &rules, &own_ctx, &mut guard).is_empty());
+        assert!(apply_action_space_reactions(
+            &mut game.public.players,
+            &rules,
+            &own_ctx,
+            &mut guard,
+        )
+        .is_empty());
 
         // Other player's 2nd turn family growth does not trigger.
         let second_turn_ctx = ActionSpaceReactionContext {
+            action_uid: "r5-t1-p1".to_string(),
             round: 5,
-            action_seq: 2,
+            turn_index_in_round: 1,
             acting_player: 1,
-            space: Space::FamilyGrowthWithRoom,
-            is_first_turn_of_round: false,
-            family_growth_performed: true,
-            adjacent_spaces_occupied: false,
+            used_space: Space::FamilyGrowthWithRoom,
+            performed_family_growth: true,
+            adjacent_occupied_spaces: BTreeSet::new(),
         };
-        assert!(
-            apply_action_space_reactions(&mut game, &rules, &second_turn_ctx, &mut guard)
-                .is_empty()
-        );
+        assert!(apply_action_space_reactions(
+            &mut game.public.players,
+            &rules,
+            &second_turn_ctx,
+            &mut guard,
+        )
+        .is_empty());
 
         // Other player's 1st turn without actual family growth (minor only) does not trigger.
         let no_growth_ctx = ActionSpaceReactionContext {
+            action_uid: "r5-t0-p1-nogrowth".to_string(),
             round: 5,
-            action_seq: 3,
+            turn_index_in_round: 0,
             acting_player: 1,
-            space: Space::FamilyGrowthWithRoom,
-            is_first_turn_of_round: true,
-            family_growth_performed: false,
-            adjacent_spaces_occupied: false,
+            used_space: Space::FamilyGrowthWithRoom,
+            performed_family_growth: false,
+            adjacent_occupied_spaces: BTreeSet::new(),
         };
-        assert!(
-            apply_action_space_reactions(&mut game, &rules, &no_growth_ctx, &mut guard).is_empty()
-        );
+        assert!(apply_action_space_reactions(
+            &mut game.public.players,
+            &rules,
+            &no_growth_ctx,
+            &mut guard,
+        )
+        .is_empty());
 
         // Other player's 1st turn family growth grants 1 Grain to owner.
         let trigger_ctx = ActionSpaceReactionContext {
+            action_uid: "r5-t0-p1-growth".to_string(),
             round: 5,
-            action_seq: 4,
+            turn_index_in_round: 0,
             acting_player: 1,
-            space: Space::FamilyGrowthWithRoom,
-            is_first_turn_of_round: true,
-            family_growth_performed: true,
-            adjacent_spaces_occupied: false,
+            used_space: Space::FamilyGrowthWithRoom,
+            performed_family_growth: true,
+            adjacent_occupied_spaces: BTreeSet::new(),
         };
-        let grants = apply_action_space_reactions(&mut game, &rules, &trigger_ctx, &mut guard);
+        let grants = apply_action_space_reactions(
+            &mut game.public.players,
+            &rules,
+            &trigger_ctx,
+            &mut guard,
+        );
         assert_eq!(grants.len(), 1);
-        assert_eq!(game.public.players[0].supply.grain, p0_grain_before + 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Grain),
+            p0_grain_before + 1
+        );
     }
 
     #[test]
