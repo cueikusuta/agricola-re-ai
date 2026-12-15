@@ -56,7 +56,7 @@
         "harvest_start": true
       },
       "expected": {
-        "animal_gained": "wild_boar",
+        "animal_gained": "boar",
         "amount": 1,
         "sheep_gained": false
       }
@@ -86,7 +86,7 @@
         "harvest_start": true
       },
       "expected": {
-        "animal_gained": "wild_boar",
+        "animal_gained": "boar",
         "amount": 1
       },
       "notes": "Unfenced stables do not count toward the printed thresholds."

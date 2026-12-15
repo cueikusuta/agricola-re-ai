@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2726",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; irretrievable food placement and anytime 6-food free major improvement"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=150643",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #150643 (Fixed by developer alexwjb on 2026-07-31): confirms exactly 6 food is discarded and any excess food above 6 stays on the card"
       }
     ]
   },
@@ -48,7 +60,9 @@
           "params": {
             "kind": "stack_goods_on_card",
             "good": "food",
-            "amount_per_use": 1
+            "amount_per_use": 1,
+            "source": "owner",
+            "irretrievable": true
           }
         }
       ],
@@ -57,10 +71,11 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "At the end of each work phase, the owner may irretrievably move 1 food from personal supply onto this card."
     },
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [
         {
           "predicate": "card_food_at_least",
@@ -83,32 +98,37 @@
           "target": "owner",
           "params": {
             "action": "major_improvement",
-            "free": true
+            "free": true,
+            "without_person": true
           }
         }
       ],
       "optional": true,
-      "frequency": "each_time",
+      "frequency": "every_use",
       "duration": "instant",
       "snapshot": "live_state",
       "order": 1,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "At any time, the owner may discard exactly 6 food from this card (retaining any excess food on the card per BGA #150643) to build 1 available major improvement at no cost without placing a person."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects (V07 + V10 + V05 vocabulary/engine blockers): 規則意味論は確定済み（労働フェイズ終了時に個人ストックから食料1を不可逆移動、いつでもカード上から厳密に食料6を破棄して余剰は残したまま人物配置不要で無料大進歩1つを建設、複数回発動可）。未解決はカード上不可逆保管・消費（V07: add_to_card_storage / take_from_card_storage / card_food_at_least）、anytime 受付窓（V10）、人物なし無料大進歩建設（V05）の語彙・エンジン未実装のみ。"
+    ],
     "test_case_ids": [
       "E027-accumulate",
       "E027-build",
+      "E027-keep-excess-food",
       "E027-insufficient"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "At the end of each work phase you can place 1 food on this card; at any time you can discard 6 food from it to build 1 major improvement for free. | Issue #595 engine: Food source resolved as the OWNER stock (貯金箱 savings semantics; auto-place is the deterministic AI reading of the optional placement). The 6-food free major improvement is applied by engine policy at the same round-start trigger (market order, cost waived)."
+    "checked_on": "2026-12-14",
+    "implementation_status": "in_progress",
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA bug #150643 開発者修正済み）: 各労働フェイズ終了時に個人ストックから食料1を不可逆でカード上へ移せる。いつでもカード上から厳密に食料6を捨てて（7個以上積まれていれば余剰は残る）大進歩1枚を無料で建設できる。残課題は V07・V10・V05 の語彙・エンジン基盤不足のみ。"
   }
 }

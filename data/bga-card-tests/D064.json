@@ -13,6 +13,109 @@
         "can_play": true
       },
       "notes": "Verify cost and prerequisite for D064"
+    },
+    {
+      "id": "D064-granted-no-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round_ends_with": "no_harvest",
+        "grain": 1,
+        "bread_oven": true
+      },
+      "action": {
+        "at_returning_home": {
+          "bake_bread": true
+        }
+      },
+      "expected": {
+        "bake_bread_granted": true,
+        "grain_delta": -1,
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "D064-bake-rate",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round_ends_with": "no_harvest",
+        "grain": 1,
+        "bread_oven": true
+      },
+      "action": {
+        "at_returning_home": {
+          "bake_bread": true
+        }
+      },
+      "expected": {
+        "grain_delta": -1,
+        "food_delta": 2
+      },
+      "notes": "The granted Bake Bread action keeps the standard rate: 1 grain -> 2 food. D064 does not modify the rate."
+    },
+    {
+      "id": "D064-not-triggered-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round_ends_with": "harvest",
+        "grain": 1,
+        "bread_oven": true
+      },
+      "action": {
+        "at_returning_home": {
+          "bake_bread": true
+        }
+      },
+      "expected": {
+        "bake_bread_granted": false,
+        "grain_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "No Bake Bread action is granted at the end of a harvest round."
+    },
+    {
+      "id": "D064-declined",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round_ends_with": "no_harvest",
+        "grain": 1,
+        "bread_oven": true
+      },
+      "action": {
+        "at_returning_home": {
+          "bake_bread": false
+        }
+      },
+      "expected": {
+        "bake_bread_granted": true,
+        "grain_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "The end-of-round Bake Bread action is optional ('may'); declining it changes nothing."
+    },
+    {
+      "id": "D064-no-grain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round_ends_with": "no_harvest",
+        "grain": 0,
+        "bread_oven": true
+      },
+      "action": {
+        "at_returning_home": {
+          "bake_bread": true
+        }
+      },
+      "expected": {
+        "bake_bread_granted": true,
+        "grain_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "Bake Bread costs 1 grain; with no grain the granted action cannot be executed."
     }
   ]
 }
