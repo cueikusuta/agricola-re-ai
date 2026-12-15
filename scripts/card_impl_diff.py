@@ -391,7 +391,7 @@ def parse_cost(
         entries.append({"good": good.group(1).lower(), "amount": int(good.group(2))})
     if effects_expression:
         for animal_match in re.finditer(
-            r"CardEffect::OnPlayPayAnimal\s*\{\s*animal:\s*Animal::(\w+)\s*,\s*count:\s*(\d+)\s*,?\s*\}",
+            r"CardEffect::OnPlayPayAnimal\s*\{\s*animal:\s*(?:crate::model::)?Animal::(\w+)\s*,\s*amount:\s*(\d+)\s*,?\s*\}",
             effects_expression,
             re.S,
         ):
