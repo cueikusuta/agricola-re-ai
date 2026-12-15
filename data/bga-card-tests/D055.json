@@ -3,16 +3,43 @@
   "card_id": "D055",
   "cases": [
     {
-      "id": "D055-cost-prereq",
-      "scope": "legal_play",
-      "setup": {},
+      "id": "D055-normal",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
       "action": {
-        "play": "D055"
+        "use_space": "vegetable_seeds"
       },
       "expected": {
-        "can_play": true
+        "food_delta": 1
+      }
+    },
+    {
+      "id": "D055-accumulation",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
       },
-      "notes": "Verify cost and prerequisite for D055"
+      "action": {
+        "use_space": "eastern_quarry"
+      },
+      "expected": {
+        "food_delta": 1
+      }
+    },
+    {
+      "id": "D055-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "western_quarry"
+      },
+      "expected": {
+        "food_delta": 0
+      }
     }
   ]
 }
