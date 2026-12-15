@@ -52,6 +52,7 @@ pub struct ChainPosition {
 #[serde(rename_all = "snake_case")]
 pub enum ChainStep {
     AfterHarvestBake,
+    AfterBakeBread,
     AfterClayConstruction,
     AfterWorker,
     AfterCardPlay,

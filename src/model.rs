@@ -3581,6 +3581,9 @@ impl Game {
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
+                    crate::pending::ChainStep::AfterBakeBread => {
+                        crate::registry::EventKind::AfterBakeBread
+                    }
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
@@ -3884,6 +3887,7 @@ impl Game {
         let steps = [
             crate::pending::ChainStep::AfterCardPlay,
             crate::pending::ChainStep::AfterHarvestBake,
+            crate::pending::ChainStep::AfterBakeBread,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
         ];
@@ -3972,7 +3976,8 @@ impl Game {
                         }
                     }
                 }
-                crate::pending::ChainStep::AfterHarvestBake => {
+                crate::pending::ChainStep::AfterHarvestBake
+                | crate::pending::ChainStep::AfterBakeBread => {
                     // Only run if this action actually baked bread.
                     if is_bake_bread_detail(&completion.action.detail) {
                         let mut ctx = crate::card_events::DispatchContext {
@@ -4010,8 +4015,16 @@ impl Game {
                             baked: true,
                             previous_player: None,
                             used_spaces: used_spaces.clone(),
-                            site: crate::registry::EventKind::Bake,
-                            event_kind: crate::registry::EventKind::Bake,
+                            site: if step == crate::pending::ChainStep::AfterBakeBread {
+                                crate::registry::EventKind::AfterBakeBread
+                            } else {
+                                crate::registry::EventKind::Bake
+                            },
+                            event_kind: if step == crate::pending::ChainStep::AfterBakeBread {
+                                crate::registry::EventKind::AfterBakeBread
+                            } else {
+                                crate::registry::EventKind::Bake
+                            },
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
