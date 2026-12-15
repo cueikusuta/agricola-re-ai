@@ -397,6 +397,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainByEmptyFields { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
+                | crate::cards::CardEffect::OnPlayUnstartedStageBonus
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -530,6 +532,7 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::OnPlayBuildFireplace
+                | crate::cards::CardEffect::OnPlayFurrows
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
@@ -689,7 +692,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                     EventKind::Harvest
                 }
-                crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
+                | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -782,7 +786,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FreePlayRoundOneLaborStart
                         | crate::cards::CardEffect::OpenAirFarmer
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
-                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -976,6 +983,7 @@ impl CardRegistryBuilder {
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayBuildFireplace
+                        | crate::cards::CardEffect::OnPlayFurrows
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
@@ -1557,10 +1565,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_d_cards(),
-        // D141 is defined (without a player-count guard) in
-        // verified_band_d_cards after the PR #630 merge resolution
-        // (see the note there); this pool is now empty and kept for
-        // collectors.
+        // D152 is restricted to four players by its own prerequisite.
+        // D141 remains in verified_band_d_cards only.
         crate::cards::verified_band_d_three_plus_player_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
