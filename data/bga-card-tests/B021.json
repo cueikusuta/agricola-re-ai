@@ -21,10 +21,10 @@
       "scope": "effect_only",
       "setup": {
         "food_on_card": 4,
-        "grain": 1
+        "wood": 1
       },
       "action": {
-        "store_grain": 1
+        "gain_wood": 1
       },
       "expected": {
         "food_on_card": 3,
@@ -38,7 +38,7 @@
         "food_on_card": 0
       },
       "action": {
-        "store_grain": 1
+        "gain_wood": 1
       },
       "expected": {
         "family_growth_granted": true

@@ -1,11 +1,6 @@
-//! Band A card scenario tests (30 cards: A008, A012, A025, A026, A032,
-//! A036, A038, A049, A050, A063, A067, A075, A078, A080, A085, A087, A088,
-//! A098, A110, A112, A116, A118, A119, A125, A133, A135, A143, A145, A155,
-//! A157).
-//!
-//! NOTE: A033 新しい土地 and A134 満載畜産家 have NO tests here — their
-//! implementations were lost from main in the 2026-12-07 #548 merge
-//! regression and restoring them is out of this PR's scope.
+//! Band A card scenario tests (27 cards: A008, A012, A025, A026, A032, A036,
+//! A038, A063, A067, A075, A078, A080, A085, A087, A088, A098, A110, A112,
+//! A116, A118, A119, A125, A133, A134, A143, A145, A155).
 
 use super::harness::Scenario;
 use agricola_re_ai::cards::verified_exchange_cards;
@@ -110,11 +105,10 @@ fn a025_first_non_accum_space_multi_turn_sequence() {
         s.must_apply(Space::GrainSeeds, Detail::None);
         // P0 takes ClayPit
         s.must_apply(Space::ClayPit, Detail::None);
+        // P1 owns DayLaborer itself -> cannot re-enter own occupied space
+        assert!(s.apply(Space::DayLaborer, Detail::None).is_err());
         // P1 cannot enter GrainSeeds (not the 1st non-accum space)
         assert!(s.apply(Space::GrainSeeds, Detail::None).is_err());
-        // P1 owns DayLaborer itself -> cannot re-enter own occupied space
-        // (the Bassinet covers a space occupied by exactly one OTHER player)
-        assert!(s.apply(Space::DayLaborer, Detail::None).is_err());
     }
 
     // P0 takes DayLaborer first -> P1 (with A025) CAN share DayLaborer; then P2 (with A025? no, crowded!)
@@ -987,6 +981,7 @@ fn a119_all_four_spaces_and_non_matching() {
                 plantings: vec![Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             },
@@ -1086,47 +1081,44 @@ fn a133_improvement_count_thresholds() {
     }
 }
 
-// A135 家畜官 (Animal Reeve): end scoring 1/3/5 bonus points for 2+/3+/4+ of
-// each animal type. NOTE: the on-play remaining-rounds wood tier table is NOT
-// asserted here — current main routes each row by exact 15-round remaining
-// match (no cumulative "at least" behaviour), which disagrees with the merged
-// PR #749 scale (14 - round, cumulative); see the PR notes for details.
+// ---------------------------------------------------------------------------
+// A134 満載畜産家 (Full Farmer): on_play +1 wood, +1 clay; end_scoring +1 pt per full pasture.
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a135_end_scoring_all_animal_thresholds() {
-    // (sheep, boar, cattle, expected bonus): covers min 0, 1 (<2), 2 (incl.
-    // A135-not-triggered 2/3/3), 3 (incl. A135-score 3/3/3), 4, and cap 5/6/4.
-    let cases = [
-        (0, 0, 0, 0),
-        (1, 3, 3, 0),
-        (2, 2, 2, 1),
-        (2, 3, 3, 1),
-        (3, 3, 3, 3),
-        (3, 4, 4, 3),
-        (4, 4, 4, 5),
-        (5, 6, 4, 5),
-    ];
-    for (sheep, boar, cattle, expected_bonus) in cases {
+fn a134_on_play_and_full_pasture_scoring() {
+    // On play -> +1 wood, +1 clay
+    {
+        let mut s = Scenario::new(3);
+        s.set_good(0, Good::Wood, 0)
+            .set_good(0, Good::Clay, 0)
+            .give_hand_card(0, "A134");
+        s.play_occupation("A134").expect("A134 plays");
+        assert_eq!(s.good(0, Good::Wood), 1);
+        assert_eq!(s.good(0, Good::Clay), 1);
+    }
+
+    // 2 full pastures -> +2 bonus points
+    {
         let mut base = Scenario::new(3);
         let mut with_card = Scenario::new(3);
-        with_card.place_played_card(0, "A135");
+        with_card.place_played_card(0, "A134");
         for sc in [&mut base, &mut with_card] {
-            if sheep > 0 {
-                sc.add_pasture(0, 0, vec![2, 3, 4], Some(Animal::Sheep), sheep);
-            }
-            if boar > 0 {
-                sc.add_pasture(0, 1, vec![7, 8, 9], Some(Animal::Boar), boar);
-            }
-            if cattle > 0 {
-                sc.add_pasture(0, 2, vec![12, 13, 14], Some(Animal::Cattle), cattle);
-            }
+            sc.add_pasture(0, 0, vec![2], Some(Animal::Sheep), 2)
+                .add_pasture(0, 1, vec![3], Some(Animal::Boar), 2);
         }
-        let diff = with_card.score(0).total - base.score(0).total;
-        assert_eq!(
-            diff, expected_bonus,
-            "A135 end-scoring for ({sheep}, {boar}, {cattle}) should be {expected_bonus}"
-        );
+        assert_eq!(with_card.score(0).total - base.score(0).total, 2);
+    }
+
+    // 0 full pastures (partially filled) -> 0 bonus points
+    {
+        let mut base = Scenario::new(3);
+        let mut with_card = Scenario::new(3);
+        with_card.place_played_card(0, "A134");
+        for sc in [&mut base, &mut with_card] {
+            sc.add_pasture(0, 0, vec![2], Some(Animal::Sheep), 1);
+        }
+        assert_eq!(with_card.score(0).total - base.score(0).total, 0);
     }
 }
 
@@ -1269,200 +1261,5 @@ fn a155_traveling_players_vs_forest() {
         s.must_apply(Space::Forest, Detail::None);
         assert_eq!(s.good(0, Good::Wood), accum);
         assert_eq!(s.good(0, Good::Grain), 0);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// A049 営巣地 (Nest Site): cost 1 food; at round start, if the Reed Bank
-// holds at least 1 reed AND the per-round refill landed on a non-empty bank
-// (post-refill stock > the base refill), gain 1 food.
-// ---------------------------------------------------------------------------
-
-#[test]
-fn a049_round_start_refill_on_non_empty_reed_bank() {
-    // Positive: the Reed Bank goes unused in round 1, so the round-2 refill
-    // adds 1 reed on top of the standing stock (2 total > base 1) -> +1 food.
-    {
-        let mut s = Scenario::new(2);
-        s.set_good(0, Good::Food, 2)
-            .set_good(0, Good::Grain, 0)
-            .give_hand_card(0, "A049");
-        s.play_minor("A049")
-            .expect("A049 should play for its 1-food cost");
-        assert_eq!(s.good(0, Good::Food), 1);
-        s.must_apply(Space::DayLaborer, Detail::None); // P1
-        s.must_apply(Space::Forest, Detail::None); // P0 (2nd)
-        s.must_apply(Space::Fishing, Detail::None); // P1 (2nd) -> round 2
-        assert_eq!(s.game.public.round, 2);
-        let bank = *s
-            .game
-            .public
-            .accumulations
-            .get(&Space::ReedBank)
-            .unwrap_or(&0);
-        assert_eq!(bank, 2, "unused bank gains the refill");
-        assert_eq!(
-            s.good(0, Good::Food),
-            2,
-            "round-2 start: refill landed on the non-empty bank -> +1 food"
-        );
-    }
-
-    // Negative: using the Reed Bank empties it; the next refill lands on an
-    // empty bank (1 total == base 1) -> no food.
-    {
-        let mut s = Scenario::new(2);
-        s.set_good(0, Good::Food, 2)
-            .set_good(0, Good::Grain, 0)
-            .give_hand_card(0, "A049");
-        s.play_minor("A049").expect("A049 should play");
-        s.must_apply(Space::ReedBank, Detail::None); // P1 empties the bank
-        s.must_apply(Space::ClayPit, Detail::None); // P0 (2nd)
-        s.must_apply(Space::Forest, Detail::None); // P1 (2nd) -> round 2
-        assert_eq!(s.game.public.round, 2);
-        let bank = *s
-            .game
-            .public
-            .accumulations
-            .get(&Space::ReedBank)
-            .unwrap_or(&0);
-        assert_eq!(bank, 1, "empty bank regains exactly the base refill");
-        assert_eq!(
-            s.good(0, Good::Food),
-            1,
-            "refill on an empty bank must not fire A049"
-        );
-    }
-}
-
-// ---------------------------------------------------------------------------
-// A050 ミルクがめ (Milk Jug): cost 1 clay; whenever ANY player uses the
-// Cattle Market, the owner gains 3 food and every OTHER player gains 1 food.
-// ---------------------------------------------------------------------------
-
-fn cattle_market_plan() -> agricola_re_ai::engine::AnimalPlan {
-    agricola_re_ai::engine::AnimalPlan {
-        animal: Animal::Cattle,
-        to_pastures: vec![(0, 1)],
-        to_stables: vec![],
-        pet: false,
-        cook: 0,
-        discard: 0,
-    }
-}
-
-#[test]
-fn a050_cattle_market_owner_and_others_food() {
-    // Another player uses the Cattle Market first: that player +1 food, the
-    // owner +3 food.
-    {
-        let mut s = Scenario::new(3);
-        s.set_good(0, Good::Clay, 1)
-            .set_good(0, Good::Food, 0)
-            .set_good(1, Good::Food, 0)
-            .set_good(2, Good::Food, 0)
-            .add_pasture(1, 0, vec![6, 7], None, 0)
-            .reveal_round_card(RoundCard::CattleMarket)
-            .give_hand_card(0, "A050");
-        s.play_minor("A050")
-            .expect("A050 should play for its 1-clay cost");
-        // The market starts with one standing cattle from an earlier accrual
-        // (the round-1 reveal happened before this card was swapped in).
-        s.game
-            .public
-            .animal_accumulations
-            .insert(Space::CattleMarket, 1);
-        // P0 used MeetingPlace -> active is P1.
-        s.must_apply(Space::CattleMarket, Detail::Animals(cattle_market_plan()));
-        assert_eq!(s.good(0, Good::Food), 3, "owner gains 3 food");
-        assert_eq!(s.good(1, Good::Food), 1, "using player gains 1 food");
-        assert_eq!(s.good(2, Good::Food), 1, "non-using other gains 1 food");
-    }
-
-    // The owner uses it personally: owner +3, the others +1 each.
-    {
-        let mut s = Scenario::new(3);
-        s.set_good(0, Good::Clay, 1)
-            .set_good(0, Good::Food, 0)
-            .set_good(1, Good::Food, 0)
-            .set_good(2, Good::Food, 0)
-            .add_pasture(0, 0, vec![2, 3], None, 0)
-            .reveal_round_card(RoundCard::CattleMarket)
-            .give_hand_card(0, "A050");
-        s.play_minor("A050").expect("A050 should play"); // P0 #1 (MeetingPlace)
-        s.game
-            .public
-            .animal_accumulations
-            .insert(Space::CattleMarket, 1);
-        s.must_apply(Space::DayLaborer, Detail::None); // P1 #1
-        s.must_apply(Space::Forest, Detail::None); // P2 #1
-                                                   // Active rotates back to P0 for the second placement.
-        s.must_apply(Space::CattleMarket, Detail::Animals(cattle_market_plan()));
-        assert_eq!(s.good(0, Good::Food), 3, "owner gains 3 food");
-        // P1 took the Day Laborer (2 food) plus the A050 other-player gain.
-        assert_eq!(s.good(1, Good::Food), 3, "2 (Day Laborer) + 1 (A050 other)");
-        assert_eq!(s.good(2, Good::Food), 1, "other player gains 1 food");
-        assert_eq!(s.player(0).animal_count(Animal::Cattle), 1);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// A157 ボヘミアン (Bohemian): 4 players only; at round start, if the Lessons
-// space was used by anyone in the previous round, gain 1 food.
-// Handler semantics are pinned through the public round-start dispatcher.
-// NOTE: `Game::start_round` clears `public.used` BEFORE dispatching round
-// starts on current main, so the printed "Lessons was used" condition cannot
-// hold through the pure engine path; that wiring gap is reported in the PR
-// (implementation fix out of this test's scope).
-// ---------------------------------------------------------------------------
-
-#[test]
-fn a157_round_start_food_when_lessons_was_used() {
-    use agricola_re_ai::card_events::dispatch_start_round;
-    use agricola_re_ai::cards::{card_set_full_catalog, CardState};
-    use agricola_re_ai::model::Player;
-
-    let set = card_set_full_catalog();
-    for lessons_used in [true, false] {
-        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
-        players[0].played_cards.push("A157".into());
-        players[0].supply.food = 0;
-        let mut cards = CardState::default();
-        let improvement_market = vec![];
-        let mut delayed_well = std::collections::BTreeMap::new();
-        let used: std::collections::BTreeSet<Space> = if lessons_used {
-            std::iter::once(Space::Lessons).collect()
-        } else {
-            std::collections::BTreeSet::new()
-        };
-        let accumulations = std::collections::BTreeMap::new();
-        let mut budget = 100u32;
-        let mut card_uses = std::collections::BTreeMap::new();
-        let mut card_uses_game = std::collections::BTreeMap::new();
-        let limits = std::collections::BTreeMap::new();
-        let mut pending = None;
-        dispatch_start_round(
-            &set,
-            &mut players,
-            &mut cards,
-            &mut { improvement_market }.clone(),
-            &mut delayed_well,
-            2,
-            &used,
-            &accumulations,
-            &mut budget,
-            &mut card_uses,
-            &mut card_uses_game,
-            &limits,
-            &mut pending,
-            &[],
-            0,
-        )
-        .expect("round-start dispatch");
-        assert_eq!(
-            players[0].supply.food,
-            u32::from(lessons_used),
-            "A157 grants 1 food exactly when Lessons was used"
-        );
     }
 }

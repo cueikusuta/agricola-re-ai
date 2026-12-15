@@ -124,8 +124,10 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.2.restock: 'restock_food_on_card' kind has no established encoding; modeled provisionally"
+    ],
     "test_case_ids": [
       "B055-normal",
       "B055-wood",
@@ -133,7 +135,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Free cost; prereq 2 occupations. Place 3 food on card; each wood accumulation space use takes 1 food from card; each renovation refills card to 3 food. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification. | Issue #595 engine: Restock encoding resolved: RestockGoodsOnCard(AfterRenovation, refill_to 3)."
+    "implementation_status": "not_started",
+    "notes": "Free cost; prereq 2 occupations. Place 3 food on card; each wood accumulation space use takes 1 food from card; each renovation refills card to 3 food. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

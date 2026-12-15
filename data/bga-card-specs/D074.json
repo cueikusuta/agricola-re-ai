@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2847",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms post-payment end-of-turn wood refund (1 wood back per 2 wood paid during Farm Expansion or building an improvement, rounded down)"
+      },
+      {
+        "url": "https://en.doc.boardgamearena.com/Gamehelpagricola",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA official game help confirming D074 Royal Wood is on the strong banlist"
+      },
+      {
+        "url": "https://lv.boardgamearena.com/bug?id=122782",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report corroborating end-of-turn wood refund wording on Farm Expansion"
       }
     ]
   },
@@ -43,50 +61,26 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "passive",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "discount_cost",
-            "good": "wood",
-            "amount": 1,
-            "scope": "farm_expansion_and_improvements",
-            "per": 2
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
-      "snapshot": "live_state",
-      "order": 0,
-      "decision_owner": "none"
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
-    "notes": "継続効果: stays in play area for ongoing wood refund"
+    "notes": "継続効果: stays in play area for ongoing end-of-turn wood refund (not an upfront discount)"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params.scope: 'farm_expansion_and_improvements' not in vocabulary - needs formal definition",
-      "effects[0].steps[0].params.per: discount per 2 wood paid needs formula formalization",
-      "effects[0].trigger: passive with discount_cost at end of turn when farm expansion/improvement built needs precise timing"
+      "effects (V01 remaining): on_turn_end trigger for turns in which the owner used Farm Expansion or built an improvement is not yet registered in active vocabulary/engine",
+      "effects (V02 remaining): per-turn counter/expression for total wood paid during qualifying Farm Expansion / improvement actions (for floor(wood_paid / 2) refund) is not yet registered in active vocabulary/engine"
     ],
     "test_case_ids": [
       "D074-farm-expansion-refund",
       "D074-improvement-build-refund",
-      "D074-odd-wood-no-refund"
+      "D074-odd-wood-no-refund",
+      "D074-no-upfront-discount"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 food. Prereq: none. Printed points: 0. Effect: At end of turn when using farm expansion or building an improvement, gain 1 wood per 2 wood paid (round down). Strong ban. Passive continuous effect stays in play area."
+    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=2847）: 事前割引（discount_cost）ではなく、アクションスペース「農場拡充」を使用するか大小進歩を建設した自分の手番の終わりに、それらのアクションで実際に支払った木材2につき木材1（切り捨て）を払い戻す効果。全額の木材を先に支払えることが前提。旧specの passive discount_cost 表現は誤りのため effects=null に戻してフェイルクローズ化。残課題は V01（on_turn_end）および V02（対象アクションで当該手番に支払った木材総数カウント）の語彙・エンジン基盤不足。"
   }
 }

@@ -10,7 +10,7 @@
         "improvements_in_hand": 1
       },
       "action": {
-        "use_action_space": "子供がほしい",
+        "use_action_space": "basic_wish_for_children",
         "play_improvement": true,
         "reduce_cost_by_1": true
       },
@@ -18,7 +18,42 @@
         "improvement_played": true,
         "cost_reduced": true
       },
-      "notes": "When using Want Child space, may additionally play/build 1 improvement with cost reduced by 1"
+      "notes": "When using Basic Wish for Children, may play/build 1 additional major or minor improvement with cost reduced by 1 resource of choice"
+    },
+    {
+      "id": "E130-urgent-wish",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "improvements_in_hand": 1
+      },
+      "action": {
+        "use_action_space": "urgent_wish_for_children",
+        "play_improvement": true,
+        "reduce_cost_by_1": true
+      },
+      "expected": {
+        "improvement_played": true,
+        "cost_reduced": true
+      },
+      "notes": "Also triggers on Urgent Wish for Children action space"
+    },
+    {
+      "id": "E130-timing-before-grow",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "rooms": 3,
+        "family_members": 2
+      },
+      "action": {
+        "use_action_space": "basic_wish_for_children",
+        "play_improvement": true
+      },
+      "expected": {
+        "overachiever_resolves_before_family_growth": true
+      },
+      "notes": "Per BGA #188362 publisher ruling, Overachiever resolves immediately when placing the worker, before Family Growth and before Basic Wish for Children's minor improvement"
     }
   ]
 }

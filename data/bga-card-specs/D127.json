@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
@@ -53,7 +53,7 @@
         }
       ],
       "optional": false,
-      "frequency": "continuous",
+      "frequency": "always",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
@@ -75,6 +75,6 @@
     "checked_by": "AI source comparison & Rust implementation",
     "checked_on": "2026-12-10",
     "implementation_status": "implemented",
-    "notes": "Occupation (3+ players). Printed text: 'This card is an action space only you can use. If every other player has more rooms than you, you may take Day Laborer, Build Room, AND Major Improvement actions (all three).' Implemented as CardEffect::PersonalActionSpaceHardworkingMan { space: Space::HardworkingMan } in src/cards/band_d.rs verified_band_d_high_count_cards() and Detail::HardworkingMan in src/engine.rs. Enforces owner exclusivity, strict room comparison against every other player, Major Improvement only (rejects Minor Improvement), and does not trigger Space::DayLaborer combos. Scenario tests in tests/card_scenarios/band_d.rs."
+    "notes": "Occupation (3+ players). Printed text: 'This card is an action space only you can use. If every other player has more rooms than you, you may take Day Laborer, Build Room, AND Major Improvement actions (all three).' Implemented as CardEffect::PersonalActionSpaceHardworkingMan { space: Space::HardworkingMan } in src/cards/band_d.rs verified_band_d_three_plus_player_cards() and Detail::HardworkingMan in src/engine.rs. Enforces owner exclusivity, strict room comparison against every other player, Major Improvement only (rejects Minor Improvement), and does not trigger Space::DayLaborer combos. Scenario tests in tests/card_scenarios/band_d.rs."
   }
 }

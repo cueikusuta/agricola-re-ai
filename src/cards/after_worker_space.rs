@@ -40,18 +40,28 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
             }],
         ),
         // A018 車輪鋤 (Wheel Plow)
-        // Cost: 2 wood. Once per game: when first person of round uses Farmland or Cultivation, plow 2 fields.
+        // Cost: 2 wood. Prerequisite: 2+ occupations. Once per game: when the
+        // first person of the round uses Farmland or Cultivation, plow 2
+        // fields.
+        //
+        // The prerequisite comes from the base ledger `prerequisite` column
+        // ("職業2") for A018, which is the authoritative transcription; the
+        // spec JSON's empty list was the spec-side gap that the printed-text
+        // audit (PR #738) reported. `MinimumOccupations(2)` mirrors the code
+        // shape A024 (also 条件「職業2」) already uses.
         minor(
             "A018",
             vec![(Good::Wood, 2)],
             0,
-            vec![CardEffect::AfterWorkerSpacePlowFields {
-                spaces: vec![Space::Farmland, Space::Cultivation],
-                amount: 2,
-                food_cost: 0,
-                first_person_only: true,
-                once_per_game: true,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterWorkerSpacePlowFields {
+                    spaces: vec![Space::Farmland, Space::Cultivation],
+                    amount: 2,
+                },
+            ],
         ),
         // A021 家族向け住宅 (Family Friendly Home)
         // Cost: 0. Prerequisite: 1+ occupation. After using Build Rooms while rooms > people: Family Growth + 1 food.
@@ -79,9 +89,6 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
             vec![CardEffect::AfterWorkerSpaceImprovementAction {
                 spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
                 must_spend_stone: true,
-                cost_discount: 0,
-                minor_card_ids: false,
-                max_food_gain: None,
             }],
         ),
         // A024 脱穀板 (Threshing Board)
@@ -96,7 +103,6 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpaceBakeBread {
                     spaces: vec![Space::Farmland, Space::Cultivation],
-                    any_accumulation: false,
                 },
             ],
         ),

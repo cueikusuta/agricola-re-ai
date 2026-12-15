@@ -5,14 +5,31 @@
     {
       "id": "D049-cost-prereq",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "occupations": 3,
+        "wood": 1
+      },
       "action": {
         "play": "D049"
       },
       "expected": {
         "can_play": true
       },
-      "notes": "Verify cost and prerequisite for D049"
+      "notes": "Printed prerequisite: 3 occupations; cost 1 wood; 1 printed point."
+    },
+    {
+      "id": "D049-before-occupation-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "play_occupation": true
+      },
+      "expected": {
+        "food_delta": 3
+      },
+      "notes": "3 food are gained immediately before the occupation's cost is paid."
     }
   ]
 }

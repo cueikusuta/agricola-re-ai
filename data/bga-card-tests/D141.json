@@ -28,8 +28,7 @@
       },
       "action": {
         "use_action_space": {
-          "name": "sow",
-          "sow_grain": 1
+          "name": "grain_seeds"
         }
       },
       "expected": {
@@ -37,7 +36,7 @@
           "grain": 2
         }
       },
-      "notes": "Using Sow action to sow 1 grain. Gain 1 additional grain from Seed Seller effect = 2 total grain."
+      "notes": "Using Grain Seeds action space grants 1 normal grain + 1 additional grain from Seed Seller = 2 grain."
     },
     {
       "id": "D141-other-action",
@@ -53,7 +52,7 @@
       "expected": {
         "owner_resources": {}
       },
-      "notes": "Using Day Laborer, not Sow. No additional grain."
+      "notes": "Using Day Laborer (not Grain Seeds) grants no additional grain."
     }
   ]
 }

@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2753",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; card effect and non-retroactive / same-turn multi-build semantics"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Revised Edition Rules PDF p.8; stable building and immediate animal accommodation rules"
       }
     ]
   },
@@ -37,107 +49,23 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "on_action_build_stable",
-      "conditions": [
-        {
-          "predicate": "stable_ordinal_built_this_action",
-          "params": {
-            "ordinal": 2
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "animal": "cattle",
-            "amount": 1
-          },
-          "notes": "2nd stable."
-        }
-      ],
-      "optional": false,
-      "frequency": "per_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "2つ目の厩を建てたとき牛1を得る。Implemented as CardEffect::AfterStableOrdinalGainAnimal{stable_ordinal: 2}."
-    },
-    {
-      "trigger": "on_action_build_stable",
-      "conditions": [
-        {
-          "predicate": "stable_ordinal_built_this_action",
-          "params": {
-            "ordinal": 3
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "animal": "boar",
-            "amount": 1
-          },
-          "notes": "3rd stable."
-        }
-      ],
-      "optional": false,
-      "frequency": "per_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "3つ目の厩を建てたとき猪1を得る。stable_ordinal: 3."
-    },
-    {
-      "trigger": "on_action_build_stable",
-      "conditions": [
-        {
-          "predicate": "stable_ordinal_built_this_action",
-          "params": {
-            "ordinal": 4
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "animal": "sheep",
-            "amount": 1
-          },
-          "notes": "4th stable."
-        }
-      ],
-      "optional": false,
-      "frequency": "per_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none",
-      "notes": "4つ目の厩を建てたとき羊1を得る。stable_ordinal: 4."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "D168-2nd-3rd-4th-stable"
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects (V02 vocabulary/engine blocker): 規則意味論は確定済み（プレイ後の非遡及判定、2/3/4棟目の厩建設でそれぞれ牛1/猪1/羊1を即時獲得、同一手番での複数建設も可）。未解決は厩の累計建設序数を判定する語彙・エンジン基盤（stable_ordinal_built、同一手番複数建設時の逐次発火）のみ。なお返却済み厩の再建設（C054等）の扱いは一次出典に明記なし（docs/rule-decisions.md 参照）。"
     ],
-    "checked_by": "Rust implementation audit (D-band high-count PR)",
-    "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
-    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only. 「2つ目/3つ目/4つ目の厩を建てたとき、それぞれ牛1/猪1/羊1」. Cumulative inside one action and never retroactive (agricola.playing.wiki/d/Stockman; the Unofficial Compendium confirms both clauses). The ordinal is the stable count delta against the pre-action snapshot; the engine caps a farm at 4 stables, so ordinals 2-4 are the whole table. Tests cover all three ordinals in one action, a single-ordinal crossing, no retroactive pay, and a rebuild that crosses nothing new."
+    "test_case_ids": [
+      "D168-2nd-3rd-4th-stable",
+      "D168-non-retroactive",
+      "D168-same-turn-multiple"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / Official Rules p.8）: 本カードが場に出た後、2/3/4棟目の厩を建てた際に即座に牛1/猪1/羊1を得る（遡及適用なし、同一手番に複数棟建てた場合も該当する各序数で発動）。取得した家畜は通常どおり収容・調理・破棄が必要。残課題は V02 語彙・エンジン基盤（stable_ordinal_built）および返却厩再建時のエッジケース確認。"
   }
 }

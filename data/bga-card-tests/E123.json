@@ -3,35 +3,87 @@
   "card_id": "E123",
   "cases": [
     {
+      "id": "E123-on-play-stack",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "play": "E123"
+      },
+      "expected": {
+        "card_resources": [
+          "stone",
+          "clay",
+          "stone",
+          "reed",
+          "wood",
+          "clay"
+        ]
+      },
+      "notes": "Playing Resource Hoarder stacks 6 building resources from general supply bottom-to-top: stone, clay, stone, reed, wood, clay."
+    },
+    {
       "id": "E123-normal",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
         "card_resources": [
           "stone",
-          "brick",
+          "clay",
           "stone",
           "reed",
           "wood",
-          "brick"
+          "clay"
         ]
       },
       "action": {
         "build_room": true,
         "use_from_card": [
-          "brick",
+          "clay",
           "wood"
         ]
       },
       "expected": {
         "card_resources_remaining": [
           "stone",
-          "brick",
+          "clay",
           "stone",
           "reed"
         ]
       },
-      "notes": "Can use topmost resources (brick, wood) from card when building room"
+      "notes": "When building a room, playing/building an improvement, or renovating, the owner may use multiple consecutive topmost resources (clay, wood) in order."
+    },
+    {
+      "id": "E123-cannot-skip-top",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_resources": [
+          "stone",
+          "clay",
+          "stone",
+          "reed",
+          "wood",
+          "clay"
+        ]
+      },
+      "action": {
+        "build_room": true,
+        "use_from_card": [
+          "wood"
+        ]
+      },
+      "expected": {
+        "accepted": false,
+        "card_resources_remaining": [
+          "stone",
+          "clay",
+          "stone",
+          "reed",
+          "wood",
+          "clay"
+        ]
+      },
+      "notes": "Resources below the top of the stack cannot be spent without first spending the resources stacked above them."
     }
   ]
 }

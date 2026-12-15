@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1: exact English text and ruling that entering harvest with exactly 5 wood allows discarding 0 wood"
+      },
+      {
+        "url": "https://es.boardgamearena.com/bug?id=162615",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #162615 (fixed by developer alexwjb 2026-08-02): confirms exclusive OR between Build Stables and Build Wood Rooms"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=51060",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum: confirms Lumber Virtuoso triggers during harvest (off-turn), so on-turn-only stable triggers like Stable Tree (A074) do not fire"
       }
     ]
   },
@@ -38,50 +56,7 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "on_harvest",
-      "conditions": [
-        {
-          "predicate": "resource_count_of_owner_at_least",
-          "params": {
-            "good": "wood",
-            "count": 5
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "spend_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": "excess_above_5"
-          },
-          "notes": "Discard wood down to exactly 5 (the printed 「5枚になるまで捨て」)."
-        },
-        {
-          "operation": "grant_action",
-          "target": "owner",
-          "params": {
-            "options": [
-              "build_stable",
-              "build_wood_room"
-            ],
-            "payment": "normal_cost"
-          },
-          "notes": "Then take Build Stable or Build Wood Room at normal cost. The choice is the owner's, and the action must be paid for normally (the discarded wood is not a discount)."
-        }
-      ],
-      "optional": true,
-      "frequency": "per_harvest",
-      "duration": "permanent",
-      "snapshot": "before_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "収穫のたび、木材が5枚以上あるなら、このカードを使って木材を5枚になるまで捨て、通常コストを支払って「厩の建設」か「木の部屋の建設」を行える。Printed text confirmed against https://agricola.cloudfree.jp/?p=2792 and the BGA client; the spec's earlier open questions (timing, decision owner, normal cost) are all answered by the printed text. NOT IMPLEMENTED: see review.notes."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
     "notes": "Occupation stays in play area"
@@ -89,18 +64,20 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "implementation: the harvest runs (field phase -> feeding exchanges -> feed -> breeding) with no decision window for the owner to answer between phases; HarvestFeedingOptionalExchange is declared but dormant and cannot carry a full Build action",
-      "implementation: the follow-up needs a real action choice (Build Stable vs Build Wood Room at normal cost), i.e. a new PendingKind that resumes into engine work",
-      "implementation: a 'discard down to N' primitive does not exist in the supply/shared vocabulary"
+      "rule_timing: exact harvest sub-phase window (harvest_start before field phase vs during feeding/breeding) is not explicitly settled by official rules or BGA developer ruling; Compendium v4.1 wording ('enter the harvest with exactly 5 wood') suggests harvest_start",
+      "rule_interaction: whether 'Build Wood Rooms' requires living in a wooden house (standard Agricola room-material rule) is not explicitly confirmed in BGA rulings",
+      "vocabulary_gap: discard-down-to-N resource manipulation (wood down to 5, allowing 0-wood discard when wood == 5) and harvest-time exclusive choice action grant (build_stables OR build_wood_rooms, paying normal costs, once_per_harvest) are not yet registered/implemented in core vocabulary/engine (V01/V05)"
     ],
     "test_case_ids": [
       "D129-harvest-stock-5-wood-build-stable",
       "D129-harvest-stock-5-wood-build-wood-room",
-      "D129-discard-down-to-5"
+      "D129-discard-down-to-5",
+      "D129-exclusive-or-no-both",
+      "D129-less-than-5-wood-no-trigger"
     ],
-    "checked_by": "Rust implementation audit (D-band high-count PR)",
-    "checked_on": "2026-12-08",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "TEXT RESOLVED, IMPLEMENTATION BLOCKED. Printed text (confirmed): each harvest, if the owner has 5+ wood, they may discard wood down to 5 and then take Build Stable or Build Wood Room at normal cost. Sources: https://agricola.cloudfree.jp/?p=2792 (JA) and the BGA card list (EN). Not implemented because the harvest has no owner decision window and the effect needs a full action (with its own cost payment) to resume into. Files exactly what mechanism is missing; no approximation was added to the engine."
+    "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per harvest. When stock has >=5 wood, may discard wood down to exactly 5 (discarding 0 wood if stock has exactly 5 wood, per Compendium v4.1) to take EITHER a 'Build Stables' OR a 'Build Wood Rooms' action (exclusive OR confirmed by BGA #162615), paying normal building costs. Occurs off-turn during harvest (does not trigger on-turn-only effects like Stable Tree A074). Remains needs_resolution due to harvest sub-phase timing ambiguity and unimplemented V01/V05 vocabulary (discard_down_to + harvest-time action grant)."
   }
 }

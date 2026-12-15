@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2763",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout 2016 Revised Edition Appendix (§5-§6: round spaces 1 to 8 denote the action space cards placed on round slots 1-8, regardless of current round)"
       }
     ]
   },
@@ -37,89 +49,25 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "round_in",
-          "params": {
-            "values": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8
-            ]
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "card",
-          "params": {
-            "kind": "stack_goods_on_card",
-            "good": "food",
-            "amount_per_use": 1,
-            "source": "general_supply"
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
-    },
-    {
-      "trigger": "after_worker_space",
-      "conditions": [
-        {
-          "predicate": "card_food_at_least",
-          "params": {
-            "n": 3
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "card",
-          "params": {
-            "kind": "take_goods_from_card",
-            "good": "food",
-            "take": "amount_3",
-            "to_owner": true
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Whenever the card holds 3 food, all 3 move to the owner stock."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: 語彙・基盤不足（V03 / V07） — ラウンドスロット1〜8のアクションスペースカード参照（round_slot_range(1..8)）および、使用ごとにカード上へ食料1を積み3個到達時に即座に全量を個人ストックへ移すカード上カウンタ基盤（add_to_card_storage / take_from_card_storage + trigger_when_reaches: 3）が語彙・エンジンに未確定",
+      "implementation: 現行 main の Rust 実装（src/cards/counter_cards.rs の AfterAnyWorkerPlaceOnCard until_round=8 + CardThresholdTrigger）は「現在ラウンド <= 8」で判定しており、本仕様の「ラウンドスペース1〜8に置かれたアクションスペースカード（現在ラウンド非依存）」と一致しない。Rust 変更は本 PR の範囲外のため実装は本仕様を満たしたとは扱わず、実装側の追従は別 Issue で扱う"
+    ],
     "test_case_ids": [
       "D158-action-space-accumulate",
-      "D158-food-conversion"
+      "D158-food-conversion",
+      "D158-later-round-uses-slot-1-to-8",
+      "D158-base-or-slot-9-to-14-no-effect"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "implemented",
-    "notes": "Accumulate 1 food per action space use in rounds 1-8. Convert 3 food -> supply. Round boundary and exact trigger unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes. | Issue #595 engine: Resolved: AddGoodsToCard(WorkerPlacedRounds 1..8, food 1) + threshold TakeGoodsFromCard(Amount 3) at the same trigger."
+    "notes": "ルール意味論確定（公式付録§5・§6 / Compendium v4.1 / BGA wiki ?p=2763）: ラウンドスペース1〜8に配置されたアクションスペースカード（ステージ1の4枚・ステージ2の3枚・ステージ3の1枚目）を所有者が使用するたび、現在ラウンド番号を問わず共通ストックから食料1をカード上へ置く（基本ボード上のスペースおよびラウンドスペース9〜14は対象外）。カード上の食料が3個に達するたび即座に3食料すべてを個人ストックへ移す（ゲーム中何度でも繰返し可。3個未満の残余は個人ストックに入らず使用不可）。残課題は V03/V07 語彙・基盤不足に加え、現行 main の Rust 実装が現在ラウンド基準の近似である点（実装追従は別 Issue）のため fail-closed で needs_resolution を維持する。"
   }
 }

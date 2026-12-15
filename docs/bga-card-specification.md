@@ -1,5 +1,7 @@
 # BGA向けカード実装仕様データ（Issue #202）
 
+> **位置付け更新（#236）**：本書と効果JSONは調査・履歴資料であり、実行正本や完成ゲートではない。Rustを唯一の実行正本とする[設計決定 v2](card-engine-v2-design.md)に従う。以下の「仕様正本」は当時のBGA参照データ内での位置付けを示す。
+
 ## 目的と既存資料
 カード実装の仕様正本となる*構造化データ*を段階的に構築する。ID・日英名称の既存840行は `docs/card-catalog-ae-preliminary.csv` に既に存在するので再入力しない。`docs/card-catalog-ae-audit.csv` は **公式照合専用**であり、本仕様では更新・自動昇格しない。
 
@@ -19,8 +21,11 @@
 | 効果テストの期待値 | `data/bga-card-tests/<ID>.json` | 1カード/ファイル |
 | 効果仕様スキーマ | `schemas/bga-card-spec.schema.json` | v1 |
 | テスト契約スキーマ | `schemas/bga-card-test.schema.json` | v1 |
+| 実装状態の突合 | `scripts/check_bga_card_status_consistency.py` | 台帳・仕様JSON・Rust定義を1回の実行で照合 |
 
-**存在するJSONファイル数＝完成カード数ではない。** 全840IDの基本情報は既存CSVに保持し、個々のJSONファイルは実際に仕様を整理したカードについてのみ作成する。未作成カードは当然 `inventory_only` とみなす。
+**存在するJSONファイル数＝完成カード数ではない。** 現在は840IDすべてについて1カード1ファイルのJSONを保持する。`python3 scripts/validate_bga_card_specs.py` の `spec_records` と `without_spec` で台帳とのカバレッジを確認し、現行データではそれぞれ840件・0件である。全件がJSON化済みでも、`review.status` が `needs_resolution` / `partial` のカードは未確定事項を残した調査記録であり、実装済み・公式照合済みとはみなさない。
+
+C帯を含む各JSONの出典は `bga.references` にカード単位で記録する。BGA向けWikiの日英ページを照合できない場合や、効果・費用・時点を確定できない場合は、推測で補わず `review.unresolved_fields` と `review.status` に理由を残す。全件カバレッジの検査は、出典の質やルール解釈の確定を昇格させない。
 
 ## 仕様フィールドの要点
 
@@ -29,9 +34,13 @@
 - `play`: 使用アクション、コスト・前提・印刷得点。`null` は **未確認**、`[]` は **無料/前提なしが確認済み**、`0` は **0点確認済み**。これらを混同しない。
 - `effects`: 各発動イベントの条件、原子操作の順序、選択者、発動頻度、持続期間、状態参照時点。`null` は未調査、`[]` は効果なし確認済み。
 - `post_play`: 使用後のカード移動先。手札の左隣移動など、原子効果から独立して記録。
+  **`left_neighbor_hand` は各デッキの `001`–`009`（矢印アイコンの traveling カード）だけに使う**（Lookout 公式付録）。
+  番号 `010` 以降はすべて `played_area`（所有者の前）であり、`scripts/validate_bga_card_specs.py` がこの範囲を検査して
+  `left_neighbor_hand` をエラーにする（Issue #715）。
 - `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
 - `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。
 - `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。
+- `review.implementation_status` は台帳 `data/bga-card-base-ledger.csv` の同名列と同じ値でなければならない。判定方法、CIゲート、移行経緯は [`docs/rust-effect-migration.md`](rust-effect-migration.md) を参照。
 
 `bga_checked` は「BGA向けWikiの仕様データとして手作業で内容確認済み」を意味し、**Lookout公式照合済み `verified` とは別**。この状態だけで既存の `verified_eligible_pool` を通してはならない。BGA実験プールを追加する場合は、明示的なオプトインの専用モードを #105 側で設けること。
 
@@ -53,41 +62,3 @@
 6. CIでID結合・スキーマ・参照・テストケースの整合性を検証し、`840基本台帳`、`仕様レコード数`、`bga_checked枚数`、`実装枚数`、`公式照合枚数`を**別々に**表示する。
 
 公式ルール（ゲーム全体の基礎仕様）の正本は従来の `AGENTS.md` 方針を維持するが、カード固有のBGA相当挙動は本Issueの独立照合ステータスを使う。BGAと公式で相違が見つかった場合、データ上で両者の区分と影響を記録し、黙って片方を上書きしない。
-
-## 台帳スナップショット・ゲートの範囲（2026-12-05補足）
-
-`scripts/validate_bga_card_specs.py` は spec が台帳から**ずれていないか**を見るゲートであり、効果意味の正しさを保証しない。比較している列は次のとおり。
-
-| 台帳の列 | spec 側の比較対象 | 備考 |
-|---|---|---|
-| `name_ja` / `name_en` | `identity.name_ja` / `identity.name_en` | 名前の取り違えを止める |
-| `card_type_normalized` | `identity.kind` | `multi_type` を含む |
-| `action` | `play.action` | 2026-12-05 に追加（下記） |
-| `cost` | `play.cost` | `unknown` は比較しない |
-| `printed_points` | `play.printed_points` | `null` は比較しない |
-| `eligible_2/3/4` | `bga.eligibility` | `tests/test_bga_card_eligibility.py` にも同じ検査がある |
-| `bga_listed` / `bga_playable` / `ban` / `base_2016` | `bga.*` | |
-
-### `play.action` の比較を追加した理由
-
-`multi_type` の4枚（A060 / D025 / D059 / D060）は台帳で `action: special`、`cost` / `printed_points` は `unknown`。
-一方、コスト比較は台帳が `unknown` のとき比較を飛ばし、得点比較は spec が `null` のとき比較を飛ばす。
-そのため `play.action` を `minor_improvement` に書き換えても、従来のゲートは通ってしまった
-（D025 を「小さい進歩アクションで出す小進歩」として扱う候補specで実際に通過した）。
-
-`action` は台帳自身の列であり、`special`（複合種別・特殊な出し方）と `minor_improvement`（小進歩アクションで出す）は
-同じではない。`special` のカードを小進歩として登録すると、コスト・前提・得点がいずれも未確定のまま
-「通常の小進歩」として扱われ得るため、台帳の `action` と一致しない spec は `errors` に落とす。
-回帰は `tests/test_bga_card_spec_cost_gate.py::test_play_action_mismatch_fails` が固定する。
-
-### ゲートが検出しないもの（誤読しないための注記）
-
-- **効果の意味**: 効果の `optional` / `decision_owner` は台帳と突き合わせていない。台帳に列がなく、
-  カード原文の「〜できる」を読んで判断するしかない。E069 の「畑1を耕す**ことができる**」のように
-  任意効果を必須として書いた spec は、このゲートでは落ちない（2026-12-05 に E069 を `optional: true` /
-  `decision_owner: owner` へ修正したが、それは原文根拠による手作業の修正であってゲートの保証ではない）。
-- **`implementation_status`**: `review.implementation_status` は台帳の `implementation_status` 列と自動照合していない。
-  現時点でコードに定義がある149枚のうち132枚が台帳で `not_started` のままである。
-- **効果の意味の語彙**: `docs/bga-card-effect-vocabulary.md` の条件predicate表は全網羅ではない。
-  実データで使われているpredicateの多く（`occupation_count_is`、`action_space_name`、`harvested_from` など）は
-  表に載っていないため、語彙表への掲載の有無を「語彙として未定義」の証拠に使わない。

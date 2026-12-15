@@ -329,6 +329,7 @@ fn seat_zero_action(game: &Game, legal: &[Space]) -> Action {
                     .map(|&cell| Plant {
                         cell,
                         crop: Crop::Grain,
+                        extra: false,
                     })
                     .collect(),
                 bake: 0,

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 p.44; English card text and rulings"
       }
     ]
   },
@@ -76,10 +82,10 @@
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time the owner uses Small Theater or Fishing: may move 1 food from that space onto the other space to gain 1 cattle."
+      "notes": "Each time the owner uses Traveling Players (small_theater) or Fishing with at least 1 food on that space before collection: may move exactly 1 food from that space onto the other space (receiving N-1 food instead of N) to gain 1 cattle."
     }
   ],
   "post_play": {
@@ -88,18 +94,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.steps[0]: moving food from the used accumulation space onto the other accumulation space has no established encoding (A056 uses 'return_to': 'accumulation_space' where the given goods stay on the space; here the food moves between spaces); the exchange model with source=used_space + move_food_to=other_space is provisional",
-      "effects.0.conditions: the JA page names the accumulation space '小劇場' (small_theater per B155) while the EN list row says Traveling Players; whether both refer to the same space needs confirmation",
-      "effects.0: the legality when the used space holds no food is not stated by the source"
+      "effects: 語彙・基盤不足（V03） — 使用前累積数>=1の判定（before_event の accumulation_at_least）と、使用スペースから対の累積スペースへの食料1移動（V03提案 move_good_between_accumulations / other_of_pair、所有者の獲得食料は N-1 に減少）が語彙提案段階・エンジン未実装",
+      "effects: 語彙・基盤不足（G-06） — 4人戦累積スペース「小劇場（Traveling Players）」の正規スペースID（small_theater vs traveling_players）が src/model.rs の Space 列挙子に未登録"
     ],
     "test_case_ids": [
       "E166-theater",
       "E166-fishing",
-      "E166-insufficient"
+      "E166-insufficient",
+      "E166-declined"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Using Small Theater or Fishing: may move 1 food to the other space for 1 cattle. Status: needs_resolution due to the inter-space food movement and the JA/EN space-name discrepancy. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "解釈確定（Compendium v4.1 p.44 / BGA wiki ?p=2587）: 対象スペースは4人戦累積スペース「小劇場（Traveling Players）」と「漁（Fishing）」（E152/E166の日英対照により小劇場＝Traveling Players を確認済み）。使用前の当該スペース上に食料が1以上あるとき、任意でちょうど1食料をもう一方のスペースへ移し（自身の通常獲得食料は N-1 となる）、牛1を得る（0個では発動不可）。残課題は V03 の累積間移動語彙と G-06 のスペースIDエンジン登録のみ。"
   }
 }

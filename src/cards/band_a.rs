@@ -1,76 +1,15 @@
 //! A-deck band card definitions.
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule,
-    RoundEndCondition, RoundSpacePlacementTrigger, RoundSpaceSchedule, ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
+    ScoreBonusRule,
 };
-use crate::cards::CountKind;
-use crate::model::Improvement;
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
 /// A101 p=3324, A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools.
-/// A020 畝立て鋤 (Double-Turn Plow): playable only through round 5 (the
-/// printed cost schedule covers rounds 1-5; BGA wiki condition column
-/// 「ラウンド3(5)かその前に出す」), paying grain 1 through round 3 and
-/// grain 1 + food 1 in rounds 4-5 (`DynamicCost::RoundScaled`), then
-/// plowing up to 2 fields. `adjacent: true` — a plowed field touches the
-/// existing farm layout (no printed exception, unlike C017).
-pub fn a020_double_turn_plow() -> CardDefinition {
-    CardDefinition {
-        use_limit: None,
-        id: "A020".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::DynamicCost(crate::cards::DynamicCost::RoundScaled {
-                base: vec![(Good::Grain, 1)],
-                extra_from_round: 4,
-                extra: vec![(Good::Food, 1)],
-            }),
-            CardEffect::Prerequisite {
-                rule: CardRequirement::RoundAtMost(5),
-            },
-            CardEffect::OnPlayPlowField {
-                fields: 2,
-                adjacent: true,
-                vegetable_only: false,
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    }
-}
-
-/// A054 信用貸し (Credit): gain 5 food on play; at the end of each round
-/// that does not end with a harvest, pay 1 food or take a begging marker
-/// (`RoundEndPayOrBegging`, deterministic pay-else-begging). Printed
-/// prerequisite: at most 3 occupations played.
-pub fn a054_credit() -> CardDefinition {
-    CardDefinition {
-        use_limit: None,
-        id: "A054".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MaximumOccupations(3),
-            },
-            CardEffect::OnPlayGain {
-                good: Good::Food,
-                amount: 5,
-            },
-            CardEffect::RoundEndPayOrBegging {
-                good: Good::Food,
-                amount: 1,
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    }
-}
-
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -78,6 +17,73 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A031 担保 (Debt Security), data/bga-card-specs/A031.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MajorImprovementsCappedByUnusedSpaces,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A013 改築事業所 (Renovation Company): minor improvement, cost 4 wood,
+        // prerequisites: wooden house + exactly 2 rooms, 0 points. On play,
+        // gain 3 clay; immediately afterward, may renovate without paying any
+        // building resources. Spec: data/bga-card-specs/A013.json,
+        // tests: data/bga-card-tests/A013.json, wiki: agricola.cloudfree.jp/?p=3412.
+        CardDefinition {
+            use_limit: None,
+            id: "A013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 4)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactRoomCount(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 3,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::FreeBuildingResources,
+                    optional: true,
+                    target_house: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A016 踏み粘土 (Rammed Clay): no cost, 0 points; on play gain 1 clay,
+        // and when building fences clay may be paid instead of wood (1-for-1,
+        // mixed wood+clay permitted). Spec: data/bga-card-specs/A016.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SubstituteCost {
+                        scope: CostSubstitutionScope::FenceBuilding,
+                        material_from: Good::Wood,
+                        material_to: Good::Clay,
+                        max_per_action: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -180,6 +186,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A114 季節労働者: the existing rule owns the inclusive round-6
+        // boundary and the default grain option (Issue #759, BGA wiki p=3311).
+        CardDefinition {
+            use_limit: None,
+            id: "A114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerRoundGatedGain {
+                rule: crate::vocab_ext_ops::RoundGatedGainRule::a114_seasonal_worker(),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A117 木材調達人 (Wood Carrier): 1 wood per improvement already in
         // front of the owner when playing this card.
         CardDefinition {
@@ -196,8 +215,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         // A155 奇術師 (Conjurer): after worker placed on traveling_players,
         // gain 1 wood and 1 grain. Only available at 4 players.
-        a020_double_turn_plow(),
-        a054_credit(),
         CardDefinition {
             use_limit: None,
             id: "A155".to_owned(),
@@ -276,6 +293,22 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A139 窪地のみはり (Hollow Warden), data/bga-card-specs/A139.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayBuildFireplace,
+                gain(Space::Hollow, Good::Food, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A140 ショベル運搬人 (Shovel Bearer): after using ClayPit, food equal
         // to the clay left on Hollow; after using Hollow, food equal to the
         // clay left on ClayPit (the printed card pays the OTHER accumulation's
@@ -301,6 +334,42 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     good: Good::Food,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A161 菜園の世話人 (Patch Caretaker): each time the owner uses an
+        // accumulation space, gain 1 vegetable if they already used an
+        // accumulation space for the same good earlier this work phase. The
+        // 2016 Consul Dirigens eligibility rule makes A161 a 4-player card;
+        // cost, prerequisite, and printed points are none/none/0.
+        CardDefinition {
+            use_limit: None,
+            id: "A161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
+        // gain 1 grain. Minor improvement, 0 points.
+        CardDefinition {
+            use_limit: None,
+            id: "A065".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGain {
+                good: Good::Grain,
+                amount: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A135 家畜官 (Animal Reeve): on play, gain wood based on remaining
@@ -376,12 +445,18 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A052 手投げ斧 (Throwing Axe): cost 1 wood, no prerequisites, 0 points.
+        // A052 手投げ斧 (Throwing Axe): cost 1 wood, prerequisite
+        // 「ラウンド7またはその後に出す」 (play in round 7 or later), 0 points.
         // After using a wood accumulation space (Forest/Copse/Grove) while the
         // Pig Market holds at least 1 boar, gain 2 food. One effect per space
         // fixes the space gate; the handler reads the animal-market ledger
         // (pig_market) threaded through DispatchContext by the after-worker
         // dispatcher. Available at all player counts.
+        //
+        // The round gate is the same `MinimumRound` A-side/B-side minors use
+        // (B051 採掘シャベル, 条件「ラウンド7〜」); `can_play` evaluates it
+        // against the current round. The spec JSON's empty prerequisite list
+        // was the spec-side gap the printed-text audit (PR #738) reported.
         CardDefinition {
             use_limit: None,
             id: "A052".to_owned(),
@@ -389,6 +464,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumRound(7),
+                },
                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
                     space: Space::Forest,
                     accumulation: Space::PigMarket,
@@ -439,6 +517,33 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A069 大温室 (Large Greenhouse): cost 2 wood, requires 2 occupations,
+        // and awards no printed points. On play, schedule one vegetable at
+        // offsets +4/+7/+9; the shared round-space collector pays each live
+        // marker at its round start, while rounds beyond 14 are discarded.
+        CardDefinition {
+            use_limit: None,
+            id: "A069".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![4, 7, 9]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Vegetable,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A062 樽詰ビール (Beer Keg): cost 1 wood, 0 printed points; in each
         // feeding phase the owner may exchange 1/2/3 grain for 3 food and
         // 0/1/2 bonus points (BGA spec A062, harvest_feeding optional exchange).
@@ -475,6 +580,37 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A134 満載畜産家 (Full Farmer): on play gain 1 wood and 1 clay; at the
+        // end of the game score 1 point per pasture filled to capacity. Only
+        // printed for 3/4 players (spec eligibility "2": "no"), so the
+        // trailing MinimumPlayers(3) prerequisite makes this a whole-card
+        // requirement that the player-count projection drops at 2 players.
+        // Printed points stay 0; the scoring bonus is read from the live final
+        // state and never cached into card_points.
+        CardDefinition {
+            use_limit: None,
+            id: "A134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::FullPastures,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A002 移動耕作 (Shifting Cultivation): minor improvement, 2 food, no
         // prerequisite, 0 points; on play plow 1 field (adjacency as with the
         // Farmland action). agricola.cloudfree.jp ?p=3423: "すぐに畑を1つ耕す。
@@ -495,38 +631,22 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A091 焼畑農家 (Slash-and-Burn Farmer): after using a wood accumulation
-        // space (Forest, Copse), may pay 3 food to plow 1 field
-        // (agricola.cloudfree.jp; spec A091, bga_checked).
-        CardDefinition {
-            use_limit: None,
-            id: "A091".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerSpaceOptionalPlow {
-                spaces: vec![Space::Forest, Space::Copse],
-                amount: 1,
-                cost: Some((Good::Food, 3)),
-                requires_occupied_space: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A003 ペーパーナイフ (Paper Knife): minor improvement, 1 wood, 0 points;
-        // pick up to 3 random occupations from hand and play 1 free; pass left.
-        // agricola.cloudfree.jp ?p=3422
-        CardDefinition {
-            use_limit: None,
-            id: "A003".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayPickAndPlayOccupation { sample_size: 3 }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
-        // A006 納屋 (Storage Barn): minor improvement, 0 cost, 0 points;
-        // for each owned Well/Joinery/Pottery/Basketmaker's Workshop gain 1
-        // stone/wood/clay/reed; pass left. agricola.cloudfree.jp ?p=3419
+        // A006 納屋 (Storage Barn): minor improvement, no cost, no
+        // prerequisite, 0 points. On play, gain 1 of the good paired with each
+        // major improvement already built in front of the owner — Well→stone,
+        // Joinery→wood, Pottery→clay, Basketmaker's Workshop→reed (printed
+        // text anchor in data/bga-card-base-ledger.csv: 「大きい進歩の井戸、
+        // 家具製作所、製陶所、カゴ製作所のいずれかがあれば、すぐに石材、木材、
+        // レンガ、葦の対応する1つをそれぞれ得る。このカードはあなたの前に置かず、
+        // 左隣のプレイヤーの手札に入れる。」; BGA wiki ?p=3419). Each owned
+        // pair grants exactly 1 of its good, unowned pairs and other
+        // improvements (fireplaces, ovens) grant nothing; the effect is
+        // mandatory (spec `optional: false`). The card does not stay in front
+        // of the owner: after play it passes to the left neighbour's hand
+        // (spec `post_play.destination = "left_neighbor_hand"`, expressed as
+        // `post_play: LeftNeighborHand` — the B002/B008-style mechanism that
+        // `dispatch_play` resolves). Spec: data/bga-card-specs/A006.json,
+        // test contract: data/bga-card-tests/A006.json.
         CardDefinition {
             use_limit: None,
             id: "A006".to_owned(),
@@ -543,182 +663,355 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // A007 園芸用ナイフ (Gardener's Knife): minor improvement, 1 wood, 0 points;
-        // gain 1 food per grain field and 1 grain per vegetable field; pass left.
-        // agricola.cloudfree.jp ?p=3418
+        // A107 待ち構え (Catcher): no cost, no prerequisites, 0 bonus points.
+        // Each time the owner's 1st/2nd/3rd person of the round is placed on a
+        // building-material accumulation space that held EXACTLY 5/4/3 goods
+        // before the action took them, gain 1 food (BGA wiki A107 p=3318,
+        // cross-checked on the English list). The ordinal travels in
+        // `DispatchContext::worker_ordinal` and the pre-placement count in
+        // `previous_accumulations`, both threaded by the engine's post-work
+        // chain; a dispatch path without them grants nothing.
         CardDefinition {
             use_limit: None,
-            id: "A007".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::GrainFields,
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGainPerCount {
-                    count_kind: CountKind::VegetableFields,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
-        // A031 担保 (Debt Security): minor improvement, cost 2 food, 0 points,
-        // no prerequisite; at scoring, 1 bonus point per major improvement
-        // owned, capped at unused farmyard spaces (agricola.cloudfree.jp ?p=3394).
-        CardDefinition {
-            use_limit: None,
-            id: "A031".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Food, 2)],
-            points: 0,
-            effects: vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::MajorImprovementsCappedByUnusedFarmyardSpaces,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A168 動物訓練士 (Animal Teacher) — 4p occupation:
-        // Immediately after each time you use a "Lessons" action space (on
-        // turns after this card was played), you may buy 1 sheep/wild boar/cattle
-        // for 0/1/2 food.
-        CardDefinition {
-            use_limit: None,
-            id: "A168".to_owned(),
+            id: "A107".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::SpendResource {
-                trigger: crate::cards::SpendTrigger::AfterWorkerSpaces {
-                    spaces: vec![Space::Lessons, Space::ExtraLessons],
-                },
-                optional: true,
-                options: vec![
-                    crate::cards::SpendOption {
-                        costs: vec![],
-                        reward: crate::cards::SpendReward::Animal {
-                            animal: Animal::Sheep,
-                            amount: 1,
-                            requires_capacity: false,
-                        },
-                    },
-                    crate::cards::SpendOption {
-                        costs: vec![crate::cards::ResourceSpend {
-                            good: Good::Food,
-                            amount: 1,
-                            destination: crate::cards::SpendDestination::Supply,
-                        }],
-                        reward: crate::cards::SpendReward::Animal {
-                            animal: Animal::Boar,
-                            amount: 1,
-                            requires_capacity: false,
-                        },
-                    },
-                    crate::cards::SpendOption {
-                        costs: vec![crate::cards::ResourceSpend {
-                            good: Good::Food,
-                            amount: 2,
-                            destination: crate::cards::SpendDestination::Supply,
-                        }],
-                        reward: crate::cards::SpendReward::Animal {
-                            animal: Animal::Cattle,
-                            amount: 1,
-                            requires_capacity: false,
-                        },
-                    },
+            effects: vec![CardEffect::AfterWorkerOrdinalAccumulationGain {
+                matcher: AccumulationMatcher::BuildingMaterials,
+                tiers: vec![
+                    (Some(5), vec![(Good::Food, 1)]),
+                    (Some(4), vec![(Good::Food, 1)]),
+                    (Some(3), vec![(Good::Food, 1)]),
                 ],
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A047 格子垣 (Trellises): minor improvement, cost 1 wood, 0 VP, no prerequisite.
-        // Immediately place 1 food on each of the next round spaces, up to the number
-        // of fences you have built (capped at round 14).
+        // A146 倉庫管理係 (Storehouse Steward): no cost, 0 points. Each time the
+        // owner takes EXACTLY 2/3/4/5 food from a food accumulation space, gain
+        // 1 stone/reed/clay/wood; 6 or more food grants nothing (BGA wiki A146
+        // p=3279 and the English list: "from a food accumulation space"). The
+        // pre-placement count equals the amount taken because accumulation
+        // spaces pay out everything.
         CardDefinition {
-            id: "A047".into(),
+            use_limit: None,
+            id: "A146".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerAccumulationCountGain {
+                matcher: AccumulationMatcher::Food,
+                mode: AccumulationCountMode::Exact,
+                tiers: vec![
+                    (2, vec![(Good::Stone, 1)]),
+                    (3, vec![(Good::Reed, 1)]),
+                    (4, vec![(Good::Clay, 1)]),
+                    (5, vec![(Good::Wood, 1)]),
+                ],
+                bonus_same_good: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A149 塗装美術家 (House Artist): a 4-player occupation with no cost,
+        // printed prerequisite, or points. After the owner uses Traveling
+        // Players, grant a Build Rooms action with one less reed per room.
+        CardDefinition {
+            use_limit: None,
+            id: "A149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpaceBuildRooms {
+                    space: Space::TravelingPlayers,
+                    reed_discount_per_room: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A166 草干し (Haydryer): 4-player occupation, no cost, 0 points.
+        // Immediately before each harvest (`harvest_start`), the owner may buy
+        // 1 cattle for 4 food minus 1 food per pasture (min 0).
+        CardDefinition {
+            use_limit: None,
+            id: "A166".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::HarvestStartBuyAnimalPerPasture {
+                    animal: Animal::Cattle,
+                    base_food: 4,
+                    discount_per_pasture: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A167 種畜買い付け人 (Breeder Buyer): 4-player occupation, no cost, 0 points.
+        // Each time the owner builds at least 1 room and at least 1 stable on
+        // the same turn (`after_worker_space`), they gain 1 sheep/boar/cattle
+        // according to their current house material (Wood/Clay/Stone).
+        CardDefinition {
+            use_limit: None,
+            id: "A167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                    min_rooms: 1,
+                    min_stables: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A163 熟練建築家 (Building Expert): no cost, 0 points. Each time the
+        // owner uses the 「資材市場」 (Resource Market) action space with their
+        // 1st/2nd/3rd/4th/5th person, gain 1 wood/clay/reed/stone/stone (BGA
+        // wiki A163 p=3262 and the English list). The base ledger and the wiki
+        // agree the space is 資材市場 = `Space::ResourceMarket` (the spec JSON's
+        // `traveling_players` id is corrected in this PR: 小劇場, not 資材市場,
+        // is the engine's `TravelingPlayers`). The Resource Market pays no
+        // accumulation, so the tier carries no pre-count condition.
+        CardDefinition {
+            use_limit: None,
+            id: "A163".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerOrdinalAccumulationGain {
+                matcher: AccumulationMatcher::Space(Space::ResourceMarket),
+                tiers: vec![
+                    (None, vec![(Good::Wood, 1)]),
+                    (None, vec![(Good::Clay, 1)]),
+                    (None, vec![(Good::Reed, 1)]),
+                    (None, vec![(Good::Stone, 1)]),
+                    (None, vec![(Good::Stone, 1)]),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
+        // no prerequisites. On play, place a field tile on the round space
+        // five rounds ahead (current round + 5) and take it to plow when that
+        // round starts. Source: agricola.cloudfree.jp ?p=3406 (BGA card page
+        // referenced by data/bga-card-specs/A019.json): 「現在のラウンドに5を足し、
+        // そのラウンドスペースに畑タイルを1枚置く。そのラウンドのはじめにその畑を
+        // 自分の農場に置ける。」 The card table of the planning document
+        // (wood 1 / rounds=remaining) disagrees with the spec JSON; the spec
+        // JSON is the source of truth (recorded human decision, 2026-11-30).
+        CardDefinition {
+            use_limit: None,
+            id: "A019".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![CardEffect::PlaceOnRoundSpaces {
-                trigger: crate::cards::RoundSpacePlacementTrigger::OnPlay,
-                schedule: crate::cards::RoundSpaceSchedule::DynamicNextRounds {
-                    count: crate::cards::RoundSpaceCountSource::Fences,
-                    item: crate::model::RoundSpaceItem::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    },
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![5]),
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
-                once_per_game: false,
-            }],
-            use_limit: None,
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A045 防火用水池 (Fire Protection Pond): after the owner's first
-        // renovation, place 1 food on each of the next 6 round spaces. The
-        // renovation trigger is shared with A120; once_per_game prevents a
-        // second renovation from scheduling the goods again.
+        // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
+        // point, prerequisite 「ちょうど職業2」 (exactly 2 occupations). On play,
+        // place 1 food on each of the next 3 round spaces and gain it when each
+        // of those rounds starts. Source: agricola.cloudfree.jp ?p=3381.
+        //
+        // "Exactly 2" is a lower AND an upper bound, so it needs both
+        // prerequisites: `MaximumOccupations` has the same semantics A054's
+        // `occupation_count max=3` uses, and B050 carries the maximum-side
+        // prerequisite for a printed 「最大〜」 condition. The spec JSON's empty
+        // list was the spec-side gap the printed-text audit (PR #738) reported;
+        // the base ledger `prerequisite` column ("ちょうど職業2") is the
+        // authoritative transcription.
         CardDefinition {
-            id: "A045".into(),
+            use_limit: None,
+            id: "A044".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A045 防火用貯水池 (Fire Protection Pond): minor improvement costing
+        // 1 food, 0 printed points, no prerequisites. Once the owner lives in
+        // a house that is no longer wooden, place 1 food on each of the next
+        // 6 round spaces and gain it when each of those rounds starts. The
+        // spec records `frequency: once_per_game`, so the shared
+        // AfterRenovationPlaceOnRoundSpaces handler fires at most once per
+        // game (a second renovation does not schedule a new batch).
+        // Source: agricola.cloudfree.jp ?p=3380 (BGA card page referenced by
+        // data/bga-card-specs/A045.json): 「住んでいるのが木の家でなくなり次第、
+        // その先6ラウンドのスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」
+        // The planning card table (`gain_resource(wood, 1)`) disagrees with the
+        // spec JSON; the spec JSON is the source of truth
+        // (recorded human decision, 2026-11-30). Rounds past 14 are dropped by
+        // the schedule helper; the round-start collection is the shared
+        // StartRoundCollectOwnRoundSpace half below.
+        CardDefinition {
+            use_limit: None,
+            id: "A045".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Food, 1)],
             points: 0,
-            effects: vec![CardEffect::PlaceOnRoundSpaces {
-                trigger: RoundSpacePlacementTrigger::AfterRenovation,
-                schedule: RoundSpaceSchedule::NextRounds {
-                    count: 6,
-                    item: crate::model::RoundSpaceItem::Good {
+            effects: vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 6,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A041 キッチンスライサー (Vegetable Slicer): minor improvement costing
+        // 1 wood, 0 printed points, no prerequisites. Each time the owner
+        // upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
+        // (Hearth4/Hearth5), immediately gain 2 wood and 1 vegetable. Not
+        // retroactive: a hearth already owned when this card is played does
+        // not pay out. Source: agricola.cloudfree.jp ?p=3384 (BGA card page
+        // referenced by data/bga-card-specs/A041.json): 「かまどを調理場に
+        // 改良するたびに、すぐに木材2と野菜1を得る。（さかのぼって適用しない）」
+        // The gain fires from the clay-construction After scan; the handler
+        // detects the upgrade by diffing the pre-action player snapshot's
+        // improvements against the post-action set.
+        CardDefinition {
+            use_limit: None,
+            id: "A041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterFireplaceUpgradeGain {
+                wood: 2,
+                vegetable: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A047 格子垣 (Trellises): minor improvement costing 1 wood, 0 points,
+        // no prerequisites. On play, place 1 food on each of the next round
+        // spaces up to the number of fences the owner has ALREADY built (the
+        // count is read at play time) and gain each one when its round
+        // starts. Source: agricola.cloudfree.jp ?p=3378.
+        CardDefinition {
+            use_limit: None,
+            id: "A047".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::PerFenceBuilt,
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
                         good: Good::Food,
                         amount: 1,
-                    },
+                    }],
                 },
-                once_per_game: true,
-            }],
-            use_limit: None,
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A120 粘土の小屋職人 (Clay Hut Builder): after the owner's first
-        // renovation, place 2 clay on each of the next 5 round spaces and
-        // collect them at those round starts.
+        // A120 レンガ大工 (Clay Hut Builder): occupation, no cost, no
+        // prerequisites, 0 points. When a renovation leaves the house no
+        // longer wooden, place 2 clay on each of the next 5 round spaces and
+        // collect the clay when each of those rounds starts (once per game).
+        // Spec: data/bga-card-specs/A120.json (after_renovation with the
+        // negated house_is wood condition -> place_on_round_spaces clay 2
+        // rounds 5, frequency once_per_game; round_start -> gain clay 2 when
+        // the round space carries this card's clay). The placement half is
+        // AfterRenovationPlaceOnRoundSpaces; the round-start collection is
+        // the shared StartRoundCollectOwnRoundSpace variant. Rounds past 14
+        // are dropped by the schedule helper, and a second renovation does
+        // not reschedule (once per game). Source page: agricola.cloudfree.jp
+        // ?p=3305 (card cost/prereq/points/effect row).
         CardDefinition {
-            id: "A120".into(),
+            use_limit: None,
+            id: "A120".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            // The scheduled delivery itself grants the clay at each target
-            // round start, so no separate round-start gain is registered (that
-            // would double-grant).
-            effects: vec![CardEffect::PlaceOnRoundSpaces {
-                trigger: RoundSpacePlacementTrigger::AfterRenovation,
-                schedule: RoundSpaceSchedule::NextRounds {
-                    count: 5,
-                    item: crate::model::RoundSpaceItem::Good {
-                        good: Good::Clay,
-                        amount: 2,
-                    },
+            effects: vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpaces {
+                    good: Good::Clay,
+                    amount: 2,
+                    rounds: 5,
                 },
-                once_per_game: true,
-            }],
-            use_limit: None,
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A141 カブ農家 (Turnip Farmer): at the start of the returning-home
-        // phase, gain 1 vegetable if both Day Laborer and Grain Seeds were
-        // occupied this round. The engine resolves this at round end while the
-        // round's occupancy is still recorded.
+        // A017 開墾鋤 (Reclamation Plow): minor improvement, cost 1 wood, 0 VP, no prerequisite.
+        // After the next time you take animals from an accumulation space and accommodate
+        // all of them on your farm, you can plow 1 field.
         CardDefinition {
-            id: "A141".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
+            use_limit: None,
+            id: "A017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![CardEffect::RoundEndGain {
-                good: Good::Vegetable,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated,
                 amount: 1,
-                condition: RoundEndCondition::SpacesOccupied {
-                    spaces: vec![Space::DayLaborer, Space::GrainSeeds],
-                },
+                optional: true,
+                once_per_game: true,
+                cost: None,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A033 新しい土地 (Big Country): minor improvement, no cost, 0 printed
+        // points, prerequisite: all 15 farmyard spaces used (no empty cell
+        // without a stable). On play, immediately gain 2 food and 1 bonus point
+        // for each complete round not yet started (`14 - round`). Eligible for
+        // 2/3/4 players. Spec: data/bga-card-specs/A033.json,
+        // tests: data/bga-card-tests/A033.json, wiki: agricola.cloudfree.jp/?p=3392.
+        CardDefinition {
             use_limit: None,
+            id: "A033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::FarmyardAllUsed,
+                },
+                CardEffect::OnPlayGainPerRemainingRound {
+                    good: Good::Food,
+                    amount: 2,
+                    bonus_points: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -728,6 +1021,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
 mod verified_band_a_tests {
     use super::super::*;
     use crate::model::{Improvement, Pasture};
+
+    #[test]
+    fn a031_counts_major_improvements_up_to_unused_spaces() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definitions.iter().find(|c| c.id == "A031").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 2)]);
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A031".into());
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        assert_eq!(end_game_bonus(&set, &p), 2);
+        for cell in &mut p.farm[2..] {
+            cell.tile = Tile::Room;
+        }
+        p.farm[0].tile = Tile::Empty;
+        p.farm[1].tile = Tile::Empty;
+        p.farm[1].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 1);
+        p.farm[0].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
 
     #[test]
     fn a099_two_points_per_large_pasture() {
@@ -841,7 +1158,7 @@ mod verified_band_a_tests {
             &mut p,
             "A117",
             CardKind::Occupation,
-            0,
+            1,
             0,
         )
         .unwrap();
@@ -855,7 +1172,9 @@ mod verified_band_a_tests {
     #[test]
     fn band_a_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["A099", "A101", "A106", "A117", "A140", "A155", "A002"] {
+        for id in [
+            "A099", "A101", "A106", "A117", "A140", "A155", "A065", "A002", "A006", "A069",
+        ] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
@@ -915,7 +1234,7 @@ mod verified_band_a_tests {
         );
         let p = Player::new(0, 0);
         assert!(
-            can_play(&set, card, &p, 0, 0),
+            can_play(&set, card, &p, 1, 0),
             "A155 should be playable via can_play"
         );
     }
@@ -946,7 +1265,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1, // reed cost
-            0,
+            1,
         );
         assert!(result.is_err(), "Should fail with 0 occupations");
 
@@ -962,7 +1281,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
-            0,
+            1,
         );
         assert!(result.is_err(), "Should fail with 1 occupation");
 
@@ -980,7 +1299,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
-            0,
+            1,
         );
         assert!(
             result.is_err(),
@@ -1002,7 +1321,7 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
-            0,
+            1,
         )
         .unwrap();
         // Fixed 1 grain + 1 vegetable regardless of improvement count
@@ -1025,12 +1344,181 @@ mod verified_band_a_tests {
             "A008",
             CardKind::MinorImprovement,
             1,
-            0,
+            1,
         )
         .unwrap();
         // Still fixed 1 grain + 1 vegetable
         assert_eq!(p.supply.grain, 1);
         assert_eq!(p.supply.vegetable, 1);
+    }
+    /// Run one completed worker action through the engine's after-worker scan
+    /// (the firing point the sow effects are wired to), with the sow payload
+    /// the engine would extract for sow spaces.
+    fn dispatch_sow_action(
+        set: &CardSet,
+        p: &mut Player,
+        space: Space,
+        sow_detail: Option<crate::engine::Detail>,
+    ) {
+        use crate::pending::PendingDecision;
+        let mut cards = crate::cards::CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0] = std::mem::replace(p, Player::new(0, 0));
+        let mut improvement_market = vec![];
+        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut event_budget = 64u32;
+        let mut card_uses = std::collections::BTreeMap::new();
+        let mut card_uses_game = std::collections::BTreeMap::new();
+        let card_use_limits = std::collections::BTreeMap::new();
+        let mut pending: Option<PendingDecision> = None;
+        crate::card_events::dispatch_after_worker(
+            set,
+            0,
+            space,
+            sow_detail,
+            &mut cards,
+            &mut players,
+            &mut improvement_market,
+            &mut delayed_well,
+            1,
+            0,
+            &std::collections::BTreeSet::new(),
+            &mut std::collections::BTreeMap::new(),
+            &std::collections::BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+            &mut std::collections::BTreeMap::new(),
+        )
+        .unwrap();
+        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
+    }
+
+    fn sow(plantings: Vec<(usize, Crop)>) -> Option<crate::engine::Detail> {
+        Some(crate::engine::Detail::Sow {
+            plantings: plantings
+                .into_iter()
+                .map(|(cell, crop)| crate::engine::Plant {
+                    cell,
+                    crop,
+                    extra: false,
+                })
+                .collect(),
+            bake: 0,
+        })
+    }
+
+    /// A065 ペレット種子 (Seed Pellets): before each unconditional sow action,
+    /// gain 1 grain. The engine fires it from the after-worker scan of sow
+    /// spaces when the sow detail confirms an unconditional sow (no bake),
+    /// which is the spec-equivalent realization documented in the PR body.
+    #[test]
+    fn a065_grain_per_unconditional_sow() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A065".into());
+        p.supply.grain = 2;
+        p.supply.vegetable = 2;
+        // Sow 1 grain on GrainSeeds: unconditional sow -> 1 grain
+        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
+        assert_eq!(p.supply.grain, 3); // 2 + 1
+                                       // Sow 1 vegetable on VegetableSeeds: unconditional sow -> 1 grain
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::VegetableSeeds,
+            sow(vec![(2, Crop::Vegetable)]),
+        );
+        assert_eq!(p.supply.grain, 4); // 3 + 1
+                                       // Verify card definition
+        let card = set.definition("A065").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        matches!(
+            card.effects[0],
+            CardEffect::AfterSowGain {
+                good: Good::Grain,
+                amount: 1
+            }
+        );
+    }
+
+    /// 境界: each unconditional sow action grants the grain again (every_use),
+    /// regardless of the crop type sown.
+    #[test]
+    fn a065_fires_on_each_unconditional_sow_action() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A065".into());
+        dispatch_sow_action(&set, &mut p, Space::GrainSeeds, sow(vec![(1, Crop::Grain)]));
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::VegetableSeeds,
+            sow(vec![(2, Crop::Vegetable)]),
+        );
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::Cultivation,
+            Some(crate::engine::Detail::Cultivate {
+                plow: Some(5),
+                plantings: vec![crate::engine::Plant {
+                    cell: 6,
+                    crop: Crop::Vegetable,
+                    extra: false,
+                }],
+            }),
+        );
+        assert_eq!(p.supply.grain, 3);
+    }
+
+    /// 不発: a GrainUtilization action that bakes (sow + bake, or bake-only)
+    /// is NOT an unconditional sow, so A065 must not fire.
+    #[test]
+    fn a065_not_triggered_by_sow_with_bake() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A065".into());
+        // Sow with a bake component on GrainUtilization -> conditional, no fire
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            Some(crate::engine::Detail::Sow {
+                plantings: vec![crate::engine::Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 1,
+            }),
+        );
+        // Bake-only GrainUtilization action -> no sow at all, no fire
+        dispatch_sow_action(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            Some(crate::engine::Detail::Sow {
+                plantings: vec![],
+                bake: 2,
+            }),
+        );
+        // Non-sow actions never fire either
+        dispatch_sow_action(&set, &mut p, Space::Forest, None);
+        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
+        assert_eq!(p.supply.grain, 0);
     }
 
     #[test]
@@ -1141,168 +1629,589 @@ mod verified_band_a_tests {
         );
     }
 
-    #[test]
-    fn a031_normal_and_capped_by_unused_farmyard_spaces() {
-        let set = CardSet {
-            definitions: verified_band_a_cards(),
-        };
-        let fill_to_unused = |p: &mut Player, target_unused: usize| {
-            // Starter farm has rooms at indices 0 and 5 (13 empty cells).
-            let mut empty_seen = 0usize;
-            for cell in &mut p.farm {
+    fn a033_game_at_round(round: u8, fill_all_spaces: bool) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        let a033 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A033")
+            .expect("A033 must be registered in band A");
+        set.definitions.push(a033);
+
+        let mut hand0: Vec<String> = vec!["A033".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "A033" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 1324,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("A033 test game");
+        game.public.round = round;
+        if fill_all_spaces {
+            for cell in &mut game.public.players[0].farm {
                 if matches!(cell.tile, Tile::Empty) {
-                    if empty_seen < target_unused {
-                        empty_seen += 1;
-                    } else {
-                        cell.tile = Tile::Field {
-                            crop: None,
-                            remaining: 0,
-                        };
-                    }
+                    cell.tile = Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
                 }
             }
-        };
+        }
+        game
+    }
 
-        // A031-normal: 3 major improvements, 5 unused spaces -> +3 bonus pts.
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("A031".into());
-        p.improvements.push(Improvement::Fireplace2);
-        p.improvements.push(Improvement::ClayOven);
-        p.improvements.push(Improvement::Well);
-        fill_to_unused(&mut p, 5);
-        assert_eq!(end_game_bonus(&set, &p), 3);
-        let base = crate::score::score(&p);
-        let full = crate::score::score_with_cards(&p, &set);
-        assert_eq!(full.categories.get("card_bonus"), Some(&3));
-        assert_eq!(full.total, base.total + 3);
+    fn four_player_band_a_game(card_id: &str) -> crate::model::Game {
+        use crate::cards::verified_basic_card_set;
+        use crate::model::{Config, Game};
+        use std::collections::BTreeSet;
 
-        // A031-capped: 5 major improvements, 2 unused spaces -> +2 bonus pts.
-        let mut p_cap = Player::new(0, 0);
-        p_cap.played_cards.push("A031".into());
-        p_cap.improvements.push(Improvement::Fireplace2);
-        p_cap.improvements.push(Improvement::Hearth4);
-        p_cap.improvements.push(Improvement::ClayOven);
-        p_cap.improvements.push(Improvement::StoneOven);
-        p_cap.improvements.push(Improvement::Well);
-        fill_to_unused(&mut p_cap, 2);
-        assert_eq!(end_game_bonus(&set, &p_cap), 2);
-
-        // Unfenced stable on an empty cell counts as used, reducing the cap.
-        let first_empty = p_cap
-            .farm
+        let mut definitions = verified_basic_card_set(2).expect("basic set").definitions;
+        let mut seen: BTreeSet<String> = definitions.iter().map(|c| c.id.clone()).collect();
+        for card in verified_band_a_cards() {
+            if seen.insert(card.id.clone()) {
+                definitions.push(card);
+            }
+        }
+        let set = CardSet { definitions };
+        let minors: Vec<String> = set
+            .definitions
             .iter()
-            .position(|c| matches!(c.tile, Tile::Empty) && !c.stable)
-            .unwrap();
-        p_cap.farm[first_empty].stable = true;
-        assert_eq!(end_game_bonus(&set, &p_cap), 1);
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
 
-        // Zero major improvements (even with minor improvements played) -> 0.
-        let mut p_zero_maj = Player::new(0, 0);
-        p_zero_maj.played_cards.push("A031".into());
-        p_zero_maj.played_cards.push("A062".into());
-        assert_eq!(end_game_bonus(&set, &p_zero_maj), 0);
-
-        // Zero unused spaces -> 0.
-        let mut p_full = Player::new(0, 0);
-        p_full.played_cards.push("A031".into());
-        p_full.improvements = vec![Improvement::Fireplace2, Improvement::Well];
-        fill_to_unused(&mut p_full, 0);
-        assert_eq!(end_game_bonus(&set, &p_full), 0);
+        let mut hands = vec![Vec::new(); 4];
+        hands[0].push(card_id.to_string());
+        let mut m_idx = 0;
+        let mut o_idx = 0;
+        for hand in &mut hands {
+            while hand
+                .iter()
+                .filter(|id| {
+                    set.definition(id)
+                        .is_some_and(|c| c.kind == CardKind::MinorImprovement)
+                })
+                .count()
+                < 7
+            {
+                let id = &minors[m_idx];
+                m_idx += 1;
+                if id != card_id {
+                    hand.push(id.clone());
+                }
+            }
+            while hand
+                .iter()
+                .filter(|id| {
+                    set.definition(id)
+                        .is_some_and(|c| c.kind == CardKind::Occupation)
+                })
+                .count()
+                < 7
+            {
+                let id = &occs[o_idx];
+                o_idx += 1;
+                if id != card_id {
+                    hand.push(id.clone());
+                }
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 1,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("4-player game");
+        game.cards.hands[0].retain(|id| id != card_id);
+        game.public.players[0]
+            .played_cards
+            .push(card_id.to_string());
+        game
     }
 
     #[test]
-    fn a031_legal_play_on_production_path_and_serde_roundtrip() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, Space};
-
-        let rule = ScoreBonusRule::MajorImprovementsCappedByUnusedFarmyardSpaces;
-        let json = serde_json::to_string(&rule).unwrap();
-        let expected_json = "\"major_improvements_capped_by_unused_farmyard_spaces\"";
-        assert_eq!(json, expected_json);
-        let decoded: ScoreBonusRule = serde_json::from_str(&json).unwrap();
-        assert_eq!(decoded, rule);
-
-        let a031 = verified_band_a_cards()
+    fn a033_definition_matches_spec_and_validates_for_2_to_4_players() {
+        let a033 = verified_band_a_cards()
             .into_iter()
-            .find(|c| c.id == "A031")
-            .expect("A031 must exist in verified_band_a_cards");
-        let mut defs = vec![a031];
-        let mut hand0 = vec!["A031".to_owned()];
-        let mut hand1 = Vec::new();
-        for i in 0..13 {
-            let id = format!("M8X{i}");
-            defs.push(CardDefinition {
-                use_limit: None,
-                id: id.clone(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![],
-                points: 0,
-                effects: vec![],
-                post_play: crate::cards::PostPlayDestination::PlayedArea,
-            });
-            if hand0.len() < 7 {
-                hand0.push(id);
-            } else {
-                hand1.push(id);
+            .find(|c| c.id == "A033")
+            .expect("A033 must be registered in band A");
+        assert_eq!(a033.kind, CardKind::MinorImprovement);
+        assert!(a033.cost.is_empty());
+        assert_eq!(a033.points, 0);
+        assert_eq!(a033.post_play, PostPlayDestination::PlayedArea);
+        assert!(a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::FarmyardAllUsed
             }
-        }
-        for i in 0..14 {
-            let id = format!("O8X{i}");
-            defs.push(CardDefinition {
-                use_limit: None,
-                id: id.clone(),
-                kind: CardKind::Occupation,
-                cost: vec![],
-                points: 0,
-                effects: vec![],
-                post_play: crate::cards::PostPlayDestination::PlayedArea,
-            });
-            if i < 7 {
-                hand0.push(id);
-            } else {
-                hand1.push(id);
+        )));
+        assert!(a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayGainPerRemainingRound {
+                good: Good::Food,
+                amount: 2,
+                bonus_points: 1
             }
-        }
-        let set = CardSet { definitions: defs };
-        let hands = vec![hand0, hand1];
+        )));
+        assert!(!a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(_) | CardRequirement::MaximumPlayers(_)
+            }
+        )));
+        // Keep A033 out of verified_basic_card_set(2) so baseline preset hashes stay stable.
+        let mut preset = verified_basic_card_set(2).expect("verified basic preset");
+        assert!(preset.definition("A033").is_none());
+        // Adding A033 to a full 2-player set must pass CardSet::validate.
+        preset.definitions.push(a033);
+        assert!(
+            preset.validate(2).is_ok(),
+            "A033 must pass CardSet::validate inside a full card pool"
+        );
+    }
 
-        // Cost check: 1 food must be rejected.
-        let mut game_low = Game::with_cards_and_hands(
-            Config {
-                seed: 7,
-                ..Config::default()
-            },
-            set.clone(),
-            hands.clone(),
-        )
-        .unwrap();
-        game_low.public.players[0].supply.food = 1;
-        let play_a031 = Action {
-            space: Space::MajorImprovement,
-            detail: Detail::PlayMinor {
-                card_id: "A031".into(),
-            },
+    #[test]
+    fn a033_prerequisite_requires_all_farmyard_spaces_used() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
         };
-        assert!(game_low.apply(play_a031.clone()).is_err());
+        let a033 = set.definition("A033").expect("A033");
+        let mut p = Player::new(0, 0);
+        assert!(
+            !prerequisites_met(&set, a033, &p, 9),
+            "default farmyard has unused spaces"
+        );
+        // Fill 14 of 15 spaces; leaving one empty cell (even with clay_tokens) fails.
+        for cell in p.farm.iter_mut().take(14) {
+            if matches!(cell.tile, Tile::Empty) {
+                cell.tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+        }
+        p.farm[14].clay_tokens = 1;
+        assert!(
+            !prerequisites_met(&set, a033, &p, 9),
+            "empty space with clay token is still unused"
+        );
+        // An unfenced stable on the final empty space makes all 15 spaces used.
+        p.farm[14].stable = true;
+        assert!(
+            prerequisites_met(&set, a033, &p, 9),
+            "unfenced stable counts as a used farmyard space"
+        );
+    }
 
-        // Succeeds with 2 food and scores major improvements capped by unused.
-        let mut game = Game::with_cards_and_hands(
-            Config {
-                seed: 7,
-                ..Config::default()
+    #[test]
+    fn a033_grants_food_and_bonus_points_by_remaining_rounds() {
+        use crate::engine::{Action, Detail};
+
+        // Rejected when farmyard still has unused spaces.
+        let mut blocked = a033_game_at_round(9, false);
+        let err = blocked.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A033".to_owned(),
             },
-            set.clone(),
-            hands,
-        )
-        .unwrap();
-        game.public.players[0].supply.food = 2;
-        game.public.players[0].improvements = vec![Improvement::Well, Improvement::Joinery];
-        game.apply(play_a031).unwrap();
-        let owner = &game.public.players[0];
-        assert_eq!(owner.supply.food, 0);
-        assert_eq!(owner.card_points, 0);
-        assert!(owner.played_cards.iter().any(|c| c == "A031"));
-        let scored = crate::score::score_with_cards(owner, &set);
-        assert_eq!(scored.categories.get("card_bonus"), Some(&2));
+        });
+        assert!(err.is_err(), "A033 must fail when farmyard is not all used");
+
+        // Check multiple rounds: (round, expected_remaining_rounds, expected_food, expected_vp).
+        for (round, expected_food, expected_vp) in [
+            (1u8, 26u32, 13i32),
+            (9u8, 10u32, 5i32),
+            (13u8, 2u32, 1i32),
+            (14u8, 0u32, 0i32),
+        ] {
+            let mut game = a033_game_at_round(round, true);
+            let food_before = game.public.players[0].supply.food;
+            let meeting_food = game
+                .public
+                .accumulations
+                .get(&Space::MeetingPlace)
+                .copied()
+                .unwrap_or(0);
+            let score_before = crate::score::score(&game.public.players[0]).total;
+
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A033".to_owned(),
+                },
+            })
+            .unwrap_or_else(|e| panic!("A033 play at round {round} failed: {e}"));
+
+            let p0 = &game.public.players[0];
+            assert!(p0.played_cards.iter().any(|id| id == "A033"));
+            assert_eq!(
+                p0.supply.food,
+                food_before + meeting_food + expected_food,
+                "round {round} food gain mismatch"
+            );
+            assert_eq!(
+                p0.bonus_points, expected_vp,
+                "round {round} bonus_points mismatch"
+            );
+            let score_after = crate::score::score(p0);
+            assert_eq!(
+                score_after.categories.get("bonus_points"),
+                Some(&expected_vp)
+            );
+            assert_eq!(
+                score_after.total,
+                score_before + expected_vp,
+                "round {round} total score delta mismatch"
+            );
+        }
+    }
+
+    #[test]
+    fn a033_save_load_replay_preserves_food_bonus_points_and_hash() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Game;
+
+        let mut game = a033_game_at_round(9, true);
+        let food_before = game.public.players[0].supply.food;
+        let meeting_food = game
+            .public
+            .accumulations
+            .get(&Space::MeetingPlace)
+            .copied()
+            .unwrap_or(0);
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A033".to_owned(),
+            },
+        })
+        .expect("A033 play at round 9");
+
+        let hash_before = game.state_hash();
+        let json = serde_json::to_string(&game).expect("serialize game after A033");
+        let reloaded: Game = serde_json::from_str(&json).expect("deserialize game after A033");
+
+        assert_eq!(reloaded.state_hash(), hash_before);
+        assert_eq!(
+            reloaded.public.players[0].supply.food,
+            food_before + meeting_food + 10
+        );
+        assert_eq!(reloaded.public.players[0].bonus_points, 5);
+        assert!(reloaded.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A033"));
+        assert_eq!(
+            crate::score::score(&reloaded.public.players[0]).total,
+            crate::score::score(&game.public.players[0]).total
+        );
+    }
+
+    #[test]
+    fn a166_haydryer_buys_cattle_with_pasture_discount_and_placement() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::AnimalPlan;
+        use crate::harvest::FeedingPlan;
+
+        let mut game = four_player_band_a_game("A166");
+        game.public.round = 4;
+        // 2 pastures -> cost = 4 - 2 = 2 food.
+        game.public.players[0].farm[1].tile = Tile::Pasture { id: 0 };
+        game.public.players[0].farm[2].tile = Tile::Pasture { id: 1 };
+        game.public.players[0].pastures = vec![
+            Pasture {
+                id: 0,
+                cells: vec![1],
+                animal: None,
+                quantity: 0,
+            },
+            Pasture {
+                id: 1,
+                cells: vec![2],
+                animal: None,
+                quantity: 0,
+            },
+        ];
+        // Also add an empty stable on cell 3 (not farm[0] or farm[5]).
+        game.public.players[0].farm[3].stable = true;
+        // Enough food for A166 (2) + feeding (4).
+        game.public.players[0].supply.food = 6;
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
+        }
+
+        let mut feeding = vec![FeedingPlan::default(); 4];
+        // Explicitly place into pasture 1 (not pasture 0).
+        feeding[0].a166_cattle_buy = Some(AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![(1, 1)],
+            to_stables: vec![],
+            pet: false,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        });
+        let breeding = vec![
+            BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+            };
+            4
+        ];
+        game.harvest(&feeding, &breeding).expect("a166 harvest");
+
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+        assert_eq!(game.public.players[0].pastures[0].quantity, 0);
+        assert_eq!(game.public.players[0].pastures[1].quantity, 1);
+        assert_eq!(
+            game.public.players[0].pastures[1].animal,
+            Some(Animal::Cattle)
+        );
+    }
+
+    #[test]
+    fn a166_haydryer_free_with_four_pastures_and_declined_or_unaffordable() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::AnimalPlan;
+        use crate::harvest::FeedingPlan;
+
+        // 4 pastures -> 0 food cost, placed in empty stable on cell 4.
+        let mut game = four_player_band_a_game("A166");
+        game.public.round = 4;
+        for idx in 1..=4 {
+            game.public.players[0].farm[idx].tile = Tile::Pasture {
+                id: (idx - 1) as u8,
+            };
+            game.public.players[0].pastures.push(Pasture {
+                id: (idx - 1) as u8,
+                cells: vec![idx],
+                animal: None,
+                quantity: 0,
+            });
+        }
+        game.public.players[0].farm[6].stable = true;
+        game.public.players[0].supply.food = 4; // only enough for feeding
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
+        }
+
+        let mut feeding = vec![FeedingPlan::default(); 4];
+        feeding[0].a166_cattle_buy = Some(AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![],
+            to_stables: vec![6],
+            pet: false,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        });
+        let breeding = vec![
+            BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+            };
+            4
+        ];
+        game.harvest(&feeding, &breeding).expect("free cattle buy");
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(
+            game.public.players[0].farm[6].stable_animal,
+            Some(Animal::Cattle)
+        );
+
+        // Declining purchase (None) buys nothing.
+        let mut declined_game = four_player_band_a_game("A166");
+        declined_game.public.round = 4;
+        for player in &mut declined_game.public.players {
+            player.supply.food = 4;
+        }
+        declined_game
+            .harvest(
+                &vec![FeedingPlan::default(); 4],
+                &vec![
+                    BreedingPlan {
+                        births: Vec::new(),
+                        before_birth: None,
+                    };
+                    4
+                ],
+            )
+            .expect("declined purchase");
+        assert_eq!(
+            declined_game.public.players[0].animal_count(Animal::Cattle),
+            0
+        );
+
+        // Unaffordable purchase (0 pastures => cost 4, only 3 food) returns Err.
+        let mut poor_game = four_player_band_a_game("A166");
+        poor_game.public.round = 4;
+        poor_game.public.players[0].supply.food = 3;
+        poor_game.public.players[0].farm[1].stable = true;
+        let mut poor_feeding = vec![FeedingPlan::default(); 4];
+        poor_feeding[0].a166_cattle_buy = Some(AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![],
+            to_stables: vec![1],
+            pet: false,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        });
+        assert!(poor_game
+            .harvest(
+                &poor_feeding,
+                &vec![
+                    BreedingPlan {
+                        births: Vec::new(),
+                        before_birth: None,
+                    };
+                    4
+                ]
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn a167_breeder_buyer_grants_animal_by_house_when_room_and_stable_built() {
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::pending::{PendingKind, PendingResolution};
+
+        for (house, expected_animal) in [
+            (House::Wood, Animal::Sheep),
+            (House::Clay, Animal::Boar),
+            (House::Stone, Animal::Cattle),
+        ] {
+            let mut game = four_player_band_a_game("A167");
+            game.public.players[0].house = house;
+            game.public.players[0].supply.wood = 10;
+            game.public.players[0].supply.clay = 10;
+            game.public.players[0].supply.stone = 10;
+            game.public.players[0].supply.reed = 5;
+            // Build 1 room at cell 1 and 1 stable at cell 2 in the same turn.
+            let action = Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![2],
+                },
+            };
+            game.apply_with_decisions(action)
+                .expect("build room and stable");
+            let pending = game
+                .pending
+                .as_ref()
+                .expect("A167 should pause for placement");
+            assert!(matches!(
+                &pending.kind,
+                PendingKind::ChooseAnimalPlacement {
+                    source_card,
+                    animal,
+                    amount: 1,
+                } if source_card == "A167" && *animal == expected_animal
+            ));
+
+            game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
+                plan: AnimalPlan {
+                    animal: expected_animal,
+                    to_pastures: vec![],
+                    to_stables: vec![2],
+                    pet: false,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                },
+            })
+            .expect("resolve A167 placement");
+
+            assert_eq!(
+                game.public.players[0].animal_count(expected_animal),
+                1,
+                "expected 1 {expected_animal:?} for {house:?} house"
+            );
+            assert_eq!(
+                game.public.players[0].farm[2].stable_animal,
+                Some(expected_animal)
+            );
+        }
+    }
+
+    #[test]
+    fn a167_breeder_buyer_does_not_fire_on_room_only_or_stable_only() {
+        use crate::engine::{Action, Detail};
+
+        // Room only (0 stables) -> no A167 trigger.
+        let mut room_only = four_player_band_a_game("A167");
+        room_only.public.players[0].supply.wood = 10;
+        room_only.public.players[0].supply.reed = 5;
+        room_only
+            .apply(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![],
+                },
+            })
+            .expect("room only");
+        assert!(room_only.pending.is_none());
+        assert_eq!(room_only.public.players[0].animal_count(Animal::Sheep), 0);
+
+        // Stable only (0 rooms) -> no A167 trigger.
+        let mut stable_only = four_player_band_a_game("A167");
+        stable_only.public.players[0].supply.wood = 10;
+        stable_only
+            .apply(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![],
+                    stables: vec![2],
+                },
+            })
+            .expect("stable only");
+        assert!(stable_only.pending.is_none());
+        assert_eq!(stable_only.public.players[0].animal_count(Animal::Sheep), 0);
     }
 }
