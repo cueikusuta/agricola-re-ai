@@ -25,6 +25,7 @@ use harvest::*;
 mod round;
 use round::*;
 mod counters;
+pub(crate) use counters::apply_room_build_counter;
 use counters::*;
 #[cfg(test)]
 mod counter_card_tests;
@@ -356,7 +357,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldOptionalAddCrop { .. } => TriggerPhase::Interrupt,
+        CardEffect::HarvestFieldOptionalAddCrop { .. }
+        | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
     }
 }
 

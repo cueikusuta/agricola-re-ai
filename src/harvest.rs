@@ -203,6 +203,37 @@ impl HarvestDetailPolicy for SimpleHarvestDetails {
     }
 }
 
+/// Saved continuation for an explicitly refreshed C098 harvest. Pre-field
+/// decisions and the C063 reservation stay frozen; later choices are submitted
+/// against the public board at each new pending decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarvestReplanContinuation {
+    round: u8,
+    feeding: Vec<FeedingPlan>,
+    c063_field_cell: Vec<Option<usize>>,
+}
+
+/// Find the playable one-exchange field rule on this specific source card.
+pub(crate) fn field_bonus_exchange_rule<'a>(
+    set: &'a crate::cards::CardSet,
+    card_id: &str,
+) -> Option<&'a crate::bonus_scoring_ops::HarvestBonusExchangeRule> {
+    use crate::bonus_scoring_ops::{HarvestBonusPhase, HarvestExchangeCap};
+    set.definition(card_id)?
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            CardEffect::HarvestFieldBonusExchange { rule }
+                if rule.card_id == card_id
+                    && rule.phase == HarvestBonusPhase::FieldPhase
+                    && rule.cap == HarvestExchangeCap::Fixed(1) =>
+            {
+                Some(rule)
+            }
+            _ => None,
+        })
+}
+
 impl Game {
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
@@ -322,8 +353,22 @@ impl Game {
         }
         Ok(())
     }
-    /// Called only on the preview AFTER field harvesting, to generate
-    /// breeding decisions from the actual post-feeding public state.
+    /// Apply the canonical feeding phase after the field is settled.
+    fn finish_harvest_feeding(
+        &mut self,
+        feeding: &[FeedingPlan],
+        c063_field_cell: &[Option<usize>],
+    ) -> Result<()> {
+        execute_harvest_feeding_exchanges(
+            &mut self.public.players,
+            feeding,
+            c063_field_cell,
+            &self.card_set.definitions,
+        )?;
+        self.feed_after_fields(feeding)
+    }
+
+    /// Used by the legacy preview and by the canonical feeding phase.
     pub(crate) fn feed_after_fields(&mut self, plans: &[FeedingPlan]) -> Result<()> {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
@@ -371,6 +416,45 @@ impl Game {
             }
         }
         self.queued_harvest_offers = rest;
+        use crate::harvest_window_and_adjacency::{
+            HarvestDecisionOffer, HarvestFollowUpAction, HarvestSubStage, QueuedHarvestOffer,
+        };
+        // These exchanges are derived from the actual seated owners once,
+        // after field gains. Do not accept a second externally queued copy.
+        if due.iter().any(|offer| {
+            offer.offer.follow_up == Some(HarvestFollowUpAction::BonusPointExchange)
+                || offer
+                    .follow_up_choices
+                    .contains(&HarvestFollowUpAction::BonusPointExchange)
+        }) {
+            return Err("bonus-point offers must come from played cards".into());
+        }
+        if stage == HarvestSubStage::FieldPhaseAfterFields {
+            let round = self.public.round;
+            for player in &self.public.players {
+                for card_id in &player.played_cards {
+                    let Some(rule) = field_bonus_exchange_rule(&self.card_set, card_id) else {
+                        continue;
+                    };
+                    if crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule) == 0
+                    {
+                        continue;
+                    }
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("{card_id}:{round}:{}", player.id),
+                            card_id: card_id.clone(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::BonusPointExchange),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
+        }
         if due.is_empty() {
             return Ok(false);
         }
@@ -380,6 +464,14 @@ impl Game {
             self.public.players.len(),
         );
         let first = due.remove(0);
+        let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields {
+            let next = self.next_decision_id.max(1);
+            self.next_decision_id = next.saturating_add(1);
+            next
+        } else {
+            // Keep the historical ids for existing harvest windows.
+            1
+        };
         let cont = crate::harvest_window_and_adjacency::HarvestWindowContinuation {
             round: self.public.round,
             paused_stage: stage,
@@ -387,10 +479,13 @@ impl Game {
             feeding: feeding.to_vec(),
             breeding: breeding.to_vec(),
             c063_field_cell: c063_field_cell.to_vec(),
-            next_decision_id: 2,
+            next_decision_id: decision_id.saturating_add(1),
         };
         let decision = crate::harvest_window_and_adjacency::build_harvest_window_pending_decision(
-            self, &first, cont, 1,
+            self,
+            &first,
+            cont,
+            decision_id,
         );
         self.pending = Some(decision);
         Ok(true)
@@ -568,6 +663,18 @@ impl Game {
             }
         }
 
+        if start_stage <= HarvestSubStage::FieldPhaseAfterFields
+            && !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhaseAfterFields)
+            && self.maybe_pause_harvest_window(
+                HarvestSubStage::FieldPhaseAfterFields,
+                feeding,
+                breeding,
+                &c063_field_cell,
+            )?
+        {
+            return Ok(());
+        }
+
         if start_stage <= HarvestSubStage::FeedingPhaseBeforeFeed {
             if !(skip_window_at_start && start_stage == HarvestSubStage::FeedingPhaseBeforeFeed)
                 && self.maybe_pause_harvest_window(
@@ -584,13 +691,7 @@ impl Game {
             // feeding so converted food can cover the feeding cost. Every choice
             // is plan-driven and best-effort: an unaffordable or not-owned choice
             // resolves to nothing (spec tests A062-not-enough / D062-not-enough).
-            execute_harvest_feeding_exchanges(
-                &mut self.public.players,
-                feeding,
-                &c063_field_cell,
-                &self.card_set.definitions,
-            )?;
-            self.feed_after_fields(feeding)?;
+            self.finish_harvest_feeding(feeding, &c063_field_cell)?;
         }
 
         if start_stage <= HarvestSubStage::FeedingPhaseAfterFeed {
@@ -686,6 +787,111 @@ impl Game {
         Ok(())
     }
 
+    pub(crate) fn begin_harvest_replan(
+        &mut self,
+        owner: usize,
+        window: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
+    ) -> Result<crate::pending::Transition> {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        if window.round != self.public.round
+            || window.paused_stage != HarvestSubStage::FieldPhaseAfterFields
+            || !window.remaining_offers.is_empty()
+            || self
+                .queued_harvest_offers
+                .iter()
+                .any(|queued| queued.offer.stage <= HarvestSubStage::FeedingPhaseBeforeFeed)
+        {
+            return Err("cannot refresh harvest plans before other field or feeding offers".into());
+        }
+        self.pause_harvest_replan(
+            owner,
+            crate::pending::PendingKind::HarvestFeedingPlans,
+            HarvestReplanContinuation {
+                round: window.round,
+                feeding: window.feeding,
+                c063_field_cell: window.c063_field_cell,
+            },
+        )
+    }
+
+    fn pause_harvest_replan(
+        &mut self,
+        owner: usize,
+        kind: crate::pending::PendingKind,
+        state: HarvestReplanContinuation,
+    ) -> Result<crate::pending::Transition> {
+        use crate::pending::{Continuation, PendingDecision, Transition};
+        let id = self.next_decision_id;
+        self.next_decision_id = id.checked_add(1).ok_or("decision id overflow")?;
+        let mut pending =
+            PendingDecision::new(id, owner, kind, self.state_hash(), serde_json::Value::Null);
+        pending.continuation = Continuation::HarvestReplan(Box::new(state));
+        self.pending = Some(pending.clone());
+        Ok(Transition::Paused(Box::new(pending)))
+    }
+
+    pub(crate) fn continue_harvest_replan(
+        &mut self,
+        owner: usize,
+        state: HarvestReplanContinuation,
+        resolution: &crate::pending::PendingResolution,
+    ) -> Result<crate::pending::Transition> {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        use crate::pending::{PendingKind, PendingResolution};
+        let seats = self.public.players.len();
+        if state.round != self.public.round
+            || state.feeding.len() != seats
+            || state.c063_field_cell.len() != seats
+        {
+            return Err("harvest plan does not match the paused harvest".into());
+        }
+        match resolution {
+            PendingResolution::HarvestFeedingPlans { plans } => {
+                if plans.len() != seats {
+                    return Err("feeding plan count mismatch".into());
+                }
+                for (frozen, plan) in state.feeding.iter().zip(plans) {
+                    plan.validate()?;
+                    if frozen.a118_wood_buys != plan.a118_wood_buys
+                        || frozen.a166_cattle_buy != plan.a166_cattle_buy
+                        || frozen.d070_fields != plan.d070_fields
+                        || frozen.c063_brew != plan.c063_brew
+                    {
+                        return Err("feeding cannot change already resolved field choices".into());
+                    }
+                }
+                self.finish_harvest_feeding(plans, &state.c063_field_cell)?;
+                // This checkpoint must be loadable. Validate the printed-card
+                // scores independently of earned bonus points, including a
+                // paid C063 exchange from the already resolved field choices.
+                self.cards
+                    .validate_card_points(&self.card_set, &self.public.players)?;
+                self.pause_harvest_replan(
+                    owner,
+                    PendingKind::HarvestBreedingPlans,
+                    HarvestReplanContinuation {
+                        feeding: plans.clone(),
+                        ..state
+                    },
+                )
+            }
+            PendingResolution::HarvestBreedingPlans { plans } => {
+                if plans.len() != seats {
+                    return Err("breeding plan count mismatch".into());
+                }
+                self.run_harvest_from_stage(
+                    HarvestSubStage::FeedingPhaseAfterFeed,
+                    &state.feeding,
+                    plans,
+                    Some(state.c063_field_cell),
+                    false,
+                )?;
+                self.finish_harvest_resume()
+            }
+            _ => Err("harvest needs a feeding or breeding plan".into()),
+        }
+    }
+
     pub(crate) fn resume_harvest_window(
         &mut self,
         mut cont: crate::harvest_window_and_adjacency::HarvestWindowContinuation,
@@ -694,6 +900,11 @@ impl Game {
             let next_offer = cont.remaining_offers.remove(0);
             let decision_id = cont.next_decision_id.max(1);
             cont.next_decision_id = decision_id.saturating_add(1);
+            if cont.paused_stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
+            {
+                self.next_decision_id = cont.next_decision_id;
+            }
             let decision =
                 crate::harvest_window_and_adjacency::build_harvest_window_pending_decision(
                     self,
@@ -711,6 +922,10 @@ impl Game {
             Some(cont.c063_field_cell),
             true,
         )?;
+        self.finish_harvest_resume()
+    }
+
+    fn finish_harvest_resume(&mut self) -> Result<crate::pending::Transition> {
         if let Some(decision) = self.pending.as_ref() {
             return Ok(crate::pending::Transition::Paused(Box::new(
                 decision.clone(),
@@ -972,8 +1187,8 @@ fn execute_harvest_feeding_exchanges(
             let n = plan.a062_grain;
             player.supply.grain -= n;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
-            player.card_points = player
-                .card_points
+            player.bonus_points = player
+                .bonus_points
                 .checked_add(i32::try_from(n - 1).map_err(|_| "points overflow")?)
                 .ok_or("points overflow")?;
         }
@@ -1487,7 +1702,8 @@ mod harvest_feeding_tests {
         let p = &mut players[0];
         assert_eq!(p.supply.grain, 0);
         assert_eq!(p.supply.food, 3);
-        assert_eq!(p.card_points, 2);
+        assert_eq!(p.card_points, 0);
+        assert_eq!(p.bonus_points, 2);
     }
 
     #[test]
