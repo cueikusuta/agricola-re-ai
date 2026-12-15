@@ -691,7 +691,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                     EventKind::Harvest
                 }
-                crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
+                | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::SkipNextHarvest
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
@@ -789,7 +790,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
-                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus => 1,
+                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }

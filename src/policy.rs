@@ -1506,7 +1506,8 @@ fn card_priority(
                                 | CardEffect::SkipNextHarvest
                                 | CardEffect::ReplantLastCropAfterHarvest
                                 | CardEffect::StableFertilizerExtraHarvest
-                                | CardEffect::SowYieldDelta { .. } => 0,
+                                | CardEffect::SowYieldDelta { .. }
+                                | CardEffect::HarvestFieldBonusExchange { .. } => 0,
                                 };
     }
     Some(value)
