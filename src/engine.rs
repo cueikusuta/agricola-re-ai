@@ -1653,10 +1653,13 @@ impl Game {
     /// `apply`. Human input and AI selections share this validator; it never
     /// modifies `self` and rejects illegal details before any state change.
     pub fn validate_action(&self, action: &Action) -> Result<()> {
-        let mut probe = self.search_clone();
-        probe
+        self.probe_action(action).map(|_| ())
+    }
+
+    /// The same read-only check, with the transition for an interactive caller.
+    pub(crate) fn probe_action(&self, action: &Action) -> Result<Transition> {
+        self.search_clone()
             .apply_with_plans(action.clone(), None, None, &SimpleHarvestDetails)
-            .map(|_| ())
     }
 
     /// Staged detail query for the active player. See [`DetailHints`].
@@ -2520,6 +2523,17 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
+        self.preview_harvest_with_furrows(action, feeding, None)
+    }
+
+    /// Preview final-worker harvest with an explicit D003 planting already
+    /// chosen by the player. None preserves the existing headless decline.
+    pub(crate) fn preview_harvest_with_furrows(
+        &self,
+        action: &Action,
+        feeding: Option<&[FeedingPlan]>,
+        planting: Option<&Plant>,
+    ) -> Result<PublicState> {
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
             || (!self.available_spaces().contains(&action.space)
@@ -2542,15 +2556,24 @@ impl Game {
         {
             crate::on_play_real_actions::finish_dwelling_plan(&mut next, id, true)?;
         }
-        // Headless Furrows declines. A preview never chooses a field or seed.
+        // A preview never chooses a field or seed. It can project a given
+        // Furrows choice only when this action produced that exact grant.
         let has_furrows = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "D003");
-        if !has_furrows(&self.public.players[id])
+        let grants_furrows = !has_furrows(&self.public.players[id])
             && has_furrows(&next.public.players[id])
             && next.card_set.definition("D003").is_some_and(|card| {
                 crate::on_play_real_actions::can_defer_furrows(card, &next.public.players[id])
-            })
-        {
-            crate::on_play_real_actions::finish_furrows(&mut next, id, None)?;
+            });
+        if let Some(planting) = planting {
+            if !grants_furrows
+                || !crate::on_play_real_actions::furrows_sow_options(&next.public.players[id])
+                    .contains(planting)
+            {
+                return Err("planting is not a legal Furrows choice for this work action".into());
+            }
+        }
+        if grants_furrows {
+            crate::on_play_real_actions::finish_furrows(&mut next, id, planting)?;
         }
         let (transition, _) = next.apply_post_work_card_effects(
             id,
