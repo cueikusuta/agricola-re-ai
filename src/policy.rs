@@ -864,7 +864,8 @@ fn card_priority(
                                                                                                                                 }
                                                                 // New variants for market followup cards (PR #393)
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
-                                | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
+                                | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
+                                | CardEffect::AfterAnyWorkerPairOccupiedGain { good, amount, .. } => {
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
                                 }

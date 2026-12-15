@@ -167,6 +167,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpacePlayOccupation { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBuildFences { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => TriggerPhase::After,
+        CardEffect::AfterAnyWorkerPairOccupiedGain { .. } => TriggerPhase::After,
         // Harvest start field check — After phase (fired by dispatch_harvest_field)
         CardEffect::HarvestStartGainIfFields { .. } => TriggerPhase::After,
         CardEffect::HarvestStartGain { .. } => TriggerPhase::After,
@@ -1383,7 +1384,8 @@ fn resolve_phase_scan(
                 // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
                 CardEffect::AfterAnyWorkerGain { .. }
                 | CardEffect::AfterAnyWorkerOthersGain { .. }
-                | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+                | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+                | CardEffect::AfterAnyWorkerPairOccupiedGain { .. } => {
                     panic!(
                         "{:?} should be handled in special dispatch, not generic phase resolution",
                         effect
@@ -1919,6 +1921,7 @@ fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
+        CardEffect::AfterAnyWorkerPairOccupiedGain { .. } => false,
         // B052/C038: on-play effects, not triggered by worker/harvest/round events.
         CardEffect::OnPlayGainAmountEqualRound { .. } => false,
         CardEffect::OnPlayGainEachOtherPlayer { .. } => false,
@@ -3578,7 +3581,8 @@ pub fn execute_chosen_triggers(
             // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
             CardEffect::AfterAnyWorkerGain { .. }
             | CardEffect::AfterAnyWorkerOthersGain { .. }
-            | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+            | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+            | CardEffect::AfterAnyWorkerPairOccupiedGain { .. } => {
                 panic!(
                     "{:?} should be handled in special dispatch, not generic phase resolution",
                     effect
@@ -6685,6 +6689,31 @@ fn other_player_first_person_family_growth(
         && trigger.actor_workers_placed == Some(0)
 }
 
+/// C145 森林評論家 (Forest Reviewer): `actor` just used one of the paired
+/// accumulation spaces (Grove or Forest). Fires when the OTHER space of the
+/// pair is already occupied in the current round (`trigger.used_spaces`).
+/// Fires for any player (`any_player`), including the card owner's own use.
+fn pair_space_used_while_other_occupied(
+    _actor: usize,
+    _card_owner: usize,
+    trigger: &PhaseTriggerData,
+    spaces: &[Space],
+) -> bool {
+    if trigger.site != EventKind::WorkerPlaced {
+        return false;
+    }
+    let Some(used) = trigger.space else {
+        return false;
+    };
+    // The used space must be one of the pair.
+    if !spaces.contains(&used) {
+        return false;
+    }
+    // The OTHER space of the pair must be occupied this round.
+    let other = spaces.iter().find(|s| **s != used);
+    matches!(other, Some(other) if trigger.used_spaces.contains(other))
+}
+
 /// D163 旅する壁職人 (Journeyman Bricklayer): `actor` is another player who just
 /// renovated into a stone house or built at least one stone room. Both arms are
 /// read from the pre-action snapshot (`previous_player` is the actor's state
@@ -8614,6 +8643,19 @@ fn dispatch_after_worker_any_player(
                     }
                     CardEffect::AfterOtherPlayerStoneConstructionGain { good, amount }
                         if other_player_built_stone(actor, card_owner, trigger) =>
+                    {
+                        consume_budget(event_budget)?;
+                        check_card_use(
+                            card_uses,
+                            &card_id,
+                            EventKind::WorkerPlaced,
+                            card_use_limits.get(&card_id).copied().unwrap_or(u32::MAX),
+                        )?;
+                        gain_from_owner(players, card_owner, good, *amount)?;
+                        continue;
+                    }
+                    CardEffect::AfterAnyWorkerPairOccupiedGain { spaces, good, amount }
+                        if pair_space_used_while_other_occupied(actor, card_owner, trigger, spaces) =>
                     {
                         consume_budget(event_budget)?;
                         check_card_use(

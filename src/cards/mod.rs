@@ -860,6 +860,19 @@ pub enum CardEffect {
         extra_4p_good: Good,
         extra_4p_amount: u32,
     },
+    /// C145 森林評論家 (Forest Reviewer): each time ANY player uses one of
+    /// the paired accumulation spaces (`spaces`, two entries: Grove and
+    /// Forest) while the other of the pair is already occupied in the current
+    /// round, the card owner gains `amount` of `good`. Resolved by the
+    /// any-player scan (`dispatch_after_worker_any_player`); fires for the
+    /// owner's own use as well as other players' (`any_player`). The pair
+    /// relationship means using Grove only fires when Forest is occupied, and
+    /// vice versa (the `other_of_pair_occupied` predicate).
+    AfterAnyWorkerPairOccupiedGain {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
     /// A068 アスパラガスの贈り物 (Asparagus Gift): each time the owner builds a
     /// number of fences equal to or greater than the current round number,
     /// gain `amount` of `good` (printed: 1 vegetable). "A number of fences"
@@ -2054,6 +2067,9 @@ impl CardEffect {
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
                 "after_any_worker_gain_by_count_if_not_actor"
             }
+            CardEffect::AfterAnyWorkerPairOccupiedGain { .. } => {
+                "after_any_worker_pair_occupied_gain"
+            }
             CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => {
                 "after_worker_gain_if_fences_at_least_round"
             }
@@ -2774,6 +2790,7 @@ impl CardSet {
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerPairOccupiedGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {

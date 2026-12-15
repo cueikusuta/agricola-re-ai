@@ -554,6 +554,19 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C145 森林評論家 (Forest Reviewer): occupation, free, 0 points;
+        // whenever ANY player uses Grove or Forest while the other of the pair
+        // is occupied, the owner gains 1 reed (agricola.cloudfree.jp ?p=2944).
+        card(
+            "C145",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterAnyWorkerPairOccupiedGain {
+                spaces: vec![Space::Grove, Space::Forest],
+                good: Good::Reed,
+                amount: 1,
+            }],
+        ),
         // C031 書斎 (Writing Chamber): minor improvement, cost 2 wood, 0 points,
         // no prerequisite; at scoring, bonus points equal to total negative
         // points up to 7 (agricola.cloudfree.jp ?p=3058).
