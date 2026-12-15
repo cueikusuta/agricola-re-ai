@@ -53,13 +53,14 @@ fn c009_automatic_water_trough_animal_costs_and_capacity() {
 }
 
 #[test]
-fn d006_petrified_wood_exchanges_up_to_two_wood_for_stone() {
+fn d006_petrified_wood_exchanges_up_to_three_wood_for_stone() {
     // D006-normal
+    assert_eq!(evaluate_d006_petrified_wood(3, 3), Ok((0, 3)));
     assert_eq!(evaluate_d006_petrified_wood(2, 2), Ok((0, 2)));
     assert_eq!(evaluate_d006_petrified_wood(3, 1), Ok((2, 1)));
     // D006-zero
     assert_eq!(evaluate_d006_petrified_wood(0, 0), Ok((0, 0)));
     // Over limit or insufficient wood rejected
-    assert!(evaluate_d006_petrified_wood(5, 3).is_err());
+    assert!(evaluate_d006_petrified_wood(5, 4).is_err());
     assert!(evaluate_d006_petrified_wood(1, 2).is_err());
 }
