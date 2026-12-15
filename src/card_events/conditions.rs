@@ -215,6 +215,13 @@ pub(super) fn effect_condition_holds(
                 && (spaces.is_empty() || trigger.space.is_some_and(|s| spaces.contains(&s)))
         }
         CardEffect::AfterHarvestBakeGain { .. } => trigger.site == EventKind::Bake && trigger.baked,
+        // D066/C061 optional bake-bread exchanges: own before/after sites.
+        CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterBakeBread && trigger.baked
+        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
         // live in the handler (the scan cannot see the ordinal), so the
@@ -245,7 +252,9 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
-        | CardEffect::BeforeBakeOptionalExchange { .. } => false,
+        | CardEffect::BeforeBakeOptionalExchange { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
         CardEffect::AfterSowGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && is_sow_space(trigger.space)
@@ -303,6 +312,11 @@ pub(super) fn effect_condition_holds(
         // room count exactly resolves; rows for other room counts grant
         // nothing (no double grant, no rounding).
         CardEffect::OnPlayGainIfRoomCount { rooms, .. } => player.rooms() == usize::from(*rooms),
+        // C161 芋掘り: fires when the owner's empty (unplanted, stone-free) field
+        // tile count meets at least one threshold tier.
+        CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+            crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(player), tiers) > 0
+        }
         // A135 家畜官: only the table row matching the owner's current
         // remaining rounds (including current round) exactly resolves.
         CardEffect::OnPlayGainIfRemainingRounds {
@@ -316,6 +330,8 @@ pub(super) fn effect_condition_holds(
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
+        CardEffect::OnPlayReturnStablesForGood { .. } => true,
+        CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => true,
@@ -564,6 +580,50 @@ pub(super) fn effect_condition_holds(
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
         | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => false,
+        CardEffect::PlowField {
+            trigger: plow_trigger,
+            amount,
+            cost,
+            ..
+        } => {
+            if let Some((good, cost_amt)) = cost {
+                if player.supply.get(*good) < *cost_amt {
+                    return false;
+                }
+            }
+            if super::worker::valid_plow_sites_for_player(player).len() < *amount as usize {
+                return false;
+            }
+            match plow_trigger {
+                crate::cards::PlowFieldTrigger::OnPlay => trigger.site == EventKind::CardPlayed,
+                crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.space.is_some_and(|s| spaces.contains(&s))
+                }
+                crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+                    trigger.site == EventKind::WorkerPlaced
+                        && trigger.all_accumulated_animals_accommodated
+                }
+                crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
+            }
+        }
+        CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterOccupationPlayOrderReward { .. } => false,
+        CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+            min_rooms,
+            min_stables,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    player.rooms().saturating_sub(prev.rooms()) >= *min_rooms
+                        && player
+                            .occupied_stables()
+                            .saturating_sub(prev.occupied_stables())
+                            >= *min_stables
+                })
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }

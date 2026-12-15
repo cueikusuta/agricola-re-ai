@@ -34,7 +34,7 @@
           "reed": 1
         }
       },
-      "notes": "Round 4: wood room costs 5 wood + 1 reed"
+      "notes": "Round 4 (rounds 1-5): wood room base cost replaced with 5 wood + 1 reed"
     },
     {
       "id": "C128-round-6",
@@ -56,7 +56,51 @@
           "reed": 1
         }
       },
-      "notes": "Round 6: wood room costs 4 wood + 1 reed"
+      "notes": "Round 6 (rounds 6-7): wood room base cost replaced with 4 wood + 1 reed"
+    },
+    {
+      "id": "C128-round-5",
+      "scope": "effect_only",
+      "setup": {
+        "round": 5,
+        "resources": {
+          "wood": 6,
+          "reed": 2
+        }
+      },
+      "action": {
+        "play": "C128",
+        "then_build_wood_room": true
+      },
+      "expected": {
+        "resources_spent": {
+          "wood": 5,
+          "reed": 1
+        }
+      },
+      "notes": "Round 5 (rounds 1-5): wood room base cost is 5 wood + 1 reed (boundary before transition to round 6)"
+    },
+    {
+      "id": "C128-round-7",
+      "scope": "effect_only",
+      "setup": {
+        "round": 7,
+        "resources": {
+          "wood": 5,
+          "reed": 2
+        }
+      },
+      "action": {
+        "play": "C128",
+        "then_build_wood_room": true
+      },
+      "expected": {
+        "resources_spent": {
+          "wood": 4,
+          "reed": 1
+        }
+      },
+      "notes": "Round 7 (rounds 6-7): wood room base cost is 4 wood + 1 reed (boundary before transition to round 8)"
     },
     {
       "id": "C128-round-8",
@@ -78,7 +122,23 @@
           "reed": 1
         }
       },
-      "notes": "Round 8: wood room costs 3 wood + 1 reed"
+      "notes": "Round 8 (rounds 8-14): wood room base cost replaced with 3 wood + 1 reed"
+    },
+    {
+      "id": "C128-edge",
+      "scope": "effect_only",
+      "setup": {
+        "round": 8,
+        "card_played": true
+      },
+      "action": {
+        "build_wood_room": true
+      },
+      "expected": {
+        "review_status": "needs_resolution",
+        "automatic_effect_execution_allowed": false
+      },
+      "notes": "Base wood-room cost replacement and non-stacking rules are resolved, but V04 cost_override vocabulary is not yet in core."
     }
   ]
 }

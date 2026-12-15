@@ -6,6 +6,7 @@
       "id": "E047-wood-gain",
       "scope": "effect_only",
       "setup": {
+        "round": 5,
         "food_on_next_round_space": 0
       },
       "action": {
@@ -32,6 +33,7 @@
       "id": "E047-no-wood",
       "scope": "effect_only",
       "setup": {
+        "round": 5,
         "food_on_next_round_space": 0
       },
       "action": {
@@ -39,6 +41,33 @@
       },
       "expected": {
         "food_on_next_round_space": 0
+      }
+    },
+    {
+      "id": "E047-double-wood-same-round",
+      "scope": "effect_only",
+      "setup": {
+        "round": 5,
+        "food_on_next_round_space": 0
+      },
+      "action": {
+        "gain_wood_from_action_space_times": 2
+      },
+      "expected": {
+        "food_on_next_round_space": 2
+      }
+    },
+    {
+      "id": "E047-round-14-overflow",
+      "scope": "effect_only",
+      "setup": {
+        "round": 14
+      },
+      "action": {
+        "gain_wood_from_action_space": 3
+      },
+      "expected": {
+        "food_placed": 0
       }
     }
   ]
