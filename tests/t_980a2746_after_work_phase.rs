@@ -25,7 +25,10 @@ fn new_game_with_cards(players: usize, played_p0: &[&str]) -> Game {
     };
     let mut g = Game::with_cards(cfg, full_card_set(players, played_p0)).unwrap();
     for id in played_p0 {
-        g.cards.hands[0].retain(|c| c != id);
+        for hand in g.cards.hands.iter_mut() {
+            hand.retain(|c| c != id);
+        }
+        g.cards.undealt.retain(|c| c != id);
         g.public.players[0].played_cards.push((*id).to_owned());
     }
     g
