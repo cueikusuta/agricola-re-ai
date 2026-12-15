@@ -33,6 +33,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        card(
+            "D139",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster6Card],
+        ),
         // D002 住居計画 (Dwelling Plan): pay 1 food, then optionally
         // renovate at normal cost before passing the card to the left.
         CardDefinition {
