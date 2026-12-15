@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn a092_adoptive_parents_pays_food_and_clears_newborn() {
-        let mut player = Player::new_for_test();
+        let mut player = Player::new(0, 2);
         player.newborns = 1;
         player.supply.set(Good::Food, 2);
         let mut pool = PlayerWorkerPool::new(3);
@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn b094_stock_protector_grants_two_wood_and_consecutive_turn() {
-        let mut player = Player::new_for_test();
+        let mut player = Player::new(0, 2);
         let wood_before = player.supply.get(Good::Wood);
         let mut sched = WorkPhaseTurnScheduler::new(2, 0).expect("scheduler");
 
@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn c125_nightworker_checks_zero_building_resource_and_preempts() {
-        let mut player = Player::new_for_test();
+        let mut player = Player::new(0, 2);
         player.supply.set(Good::Wood, 2);
         player.supply.set(Good::Stone, 0);
         let ledger = SpaceOccupancyLedger::new();
@@ -494,16 +494,13 @@ mod tests {
 
     #[test]
     fn e093_motivator_grants_temp_worker_only_when_farm_full() {
-        let mut player = Player::new_for_test();
+        let mut player = Player::new(0, 2);
         let mut pool = PlayerWorkerPool::new(4);
         assert!(!e093_try_grant_first_turn_worker(&player, &mut pool));
 
         for cell in &mut player.farm {
             if cell.tile == Tile::Empty {
-                cell.tile = Tile::Field {
-                    crop: None,
-                    count: 0,
-                };
+                cell.tile = Tile::Room;
             }
         }
         assert!(e093_try_grant_first_turn_worker(&player, &mut pool));
@@ -513,7 +510,7 @@ mod tests {
 
     #[test]
     fn e125_delayed_wayfarer_grants_building_resource_and_post_all_temp_worker() {
-        let mut player = Player::new_for_test();
+        let mut player = Player::new(0, 2);
         let mut sched = WorkPhaseTurnScheduler::new(2, 0).expect("scheduler");
         let mut pool = PlayerWorkerPool::new(3);
         let mut ledger = SpaceOccupancyLedger::new();
