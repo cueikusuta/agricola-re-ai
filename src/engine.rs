@@ -581,6 +581,8 @@ pub(crate) fn buy_major_for_on_play(
             instant_bake: 0,
             allocation: None,
             mode,
+            card_defs: &game.card_set.definitions,
+            via_minor: false,
         },
     )?;
     let exchanged = if matches!(item, Improvement::Hearth4 | Improvement::Hearth5) {
