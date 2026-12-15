@@ -782,6 +782,7 @@ fn card_priority(
                                 | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
                                 | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                                 | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerRoundGatedGain { .. }
                                 | CardEffect::AfterWorkerChoiceGain { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
@@ -1502,6 +1503,8 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
+                                // No guaranteed gain: the owner needs standing crops and pays once.
+                                CardEffect::HarvestFieldOptionalAddCrop { .. } => 0,
                                 };
     }
     Some(value)

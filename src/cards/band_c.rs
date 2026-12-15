@@ -696,6 +696,7 @@ mod verified_band_c_tests {
     /// `band_e.rs` and Path 2 in `card_events::tests`.
     fn play_via_dispatch(set: &CardSet, player: &mut Player, id: &str, kind: CardKind, round: u8) {
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec![id.to_owned()], vec![]],
             undealt: vec![],
         };
