@@ -234,6 +234,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+        | CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
