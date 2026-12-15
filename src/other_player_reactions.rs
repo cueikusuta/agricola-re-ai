@@ -293,10 +293,176 @@ pub fn d160_first_turn_family_growth_rule(
     }
 }
 
+/// Card-level reaction kinds wired from `src/cards/band_*.rs` (Issue #1642).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OtherPlayerReactionCardKind {
+    /// E160 海藻集め (Kelp Gatherer): when another player uses Fishing,
+    /// the acting player gains 1 Food and the owner gains 1 Vegetable.
+    E160KelpGatherer,
+    /// D160 助産師 (Midwife): when another player performs Family Growth on
+    /// their first worker placement of a round, the owner gains 1 Grain.
+    D160Midwife,
+}
+
+/// Printed E160 (海藻集め / Kelp Gatherer) reaction rules:
+/// whenever another player uses `Space::Fishing`, that acting player gains 1 Food
+/// and the card owner gains 1 Vegetable.
+pub fn e160_kelp_gatherer_rules(owner: usize) -> Vec<OtherPlayerReactionRule> {
+    vec![
+        e160_acting_player_reward_rule(
+            owner,
+            ActorScope::OtherPlayersOnly,
+            vec![Space::Fishing],
+            Good::Food,
+            1,
+        ),
+        OtherPlayerReactionRule {
+            card_id: "E160_owner".to_string(),
+            owner,
+            actor_scope: ActorScope::OtherPlayersOnly,
+            recipient: ReactionRecipient::CardOwner,
+            condition: ReactionCondition::SpaceIn(vec![Space::Fishing]),
+            rewards: vec![ReactionReward {
+                good: Good::Vegetable,
+                amount: 1,
+            }],
+        },
+    ]
+}
+
+/// Printed D160 (助産師 / Midwife) reaction rule:
+/// whenever another player performs Family Growth on their first turn of a round,
+/// the card owner gains 1 Grain (owner's own growth and 2nd+ placements do not fire).
+pub fn d160_midwife_rule(owner: usize) -> OtherPlayerReactionRule {
+    OtherPlayerReactionRule {
+        card_id: "D160".to_string(),
+        owner,
+        actor_scope: ActorScope::OtherPlayersOnly,
+        recipient: ReactionRecipient::CardOwner,
+        condition: ReactionCondition::All(vec![
+            ReactionCondition::FirstTurnOfRound,
+            ReactionCondition::FamilyGrowthPerformed,
+        ]),
+        rewards: vec![ReactionReward {
+            good: Good::Grain,
+            amount: 1,
+        }],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::{Config, Game};
+
+    #[test]
+    fn e160_kelp_gatherer_grants_food_to_actor_and_vegetable_to_owner() {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 1642,
+            ..Config::default()
+        });
+        let p0_veg_before = game.public.players[0].supply.vegetable;
+        let p1_food_before = game.public.players[1].supply.food;
+        let rules = e160_kelp_gatherer_rules(0);
+        let mut guard = ReactionExecutionGuard::new();
+
+        // Owner using Fishing must not fire.
+        let own_ctx = ActionSpaceReactionContext {
+            round: 2,
+            action_seq: 1,
+            acting_player: 0,
+            space: Space::Fishing,
+            is_first_turn_of_round: true,
+            family_growth_performed: false,
+            adjacent_spaces_occupied: false,
+        };
+        let own_grants = apply_action_space_reactions(&mut game, &rules, &own_ctx, &mut guard);
+        assert!(own_grants.is_empty());
+
+        // Other player using Fishing fires both grants.
+        let other_ctx = ActionSpaceReactionContext {
+            round: 2,
+            action_seq: 2,
+            acting_player: 1,
+            space: Space::Fishing,
+            is_first_turn_of_round: false,
+            family_growth_performed: false,
+            adjacent_spaces_occupied: false,
+        };
+        let grants = apply_action_space_reactions(&mut game, &rules, &other_ctx, &mut guard);
+        assert_eq!(grants.len(), 2);
+        assert_eq!(game.public.players[1].supply.food, p1_food_before + 1);
+        assert_eq!(game.public.players[0].supply.vegetable, p0_veg_before + 1);
+    }
+
+    #[test]
+    fn d160_midwife_grants_grain_only_on_other_player_first_turn_family_growth() {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 1643,
+            ..Config::default()
+        });
+        let p0_grain_before = game.public.players[0].supply.grain;
+        let rules = vec![d160_midwife_rule(0)];
+        let mut guard = ReactionExecutionGuard::new();
+
+        // Owner's own first-turn family growth does not trigger.
+        let own_ctx = ActionSpaceReactionContext {
+            round: 5,
+            action_seq: 1,
+            acting_player: 0,
+            space: Space::FamilyGrowthWithRoom,
+            is_first_turn_of_round: true,
+            family_growth_performed: true,
+            adjacent_spaces_occupied: false,
+        };
+        assert!(apply_action_space_reactions(&mut game, &rules, &own_ctx, &mut guard).is_empty());
+
+        // Other player's 2nd turn family growth does not trigger.
+        let second_turn_ctx = ActionSpaceReactionContext {
+            round: 5,
+            action_seq: 2,
+            acting_player: 1,
+            space: Space::FamilyGrowthWithRoom,
+            is_first_turn_of_round: false,
+            family_growth_performed: true,
+            adjacent_spaces_occupied: false,
+        };
+        assert!(
+            apply_action_space_reactions(&mut game, &rules, &second_turn_ctx, &mut guard)
+                .is_empty()
+        );
+
+        // Other player's 1st turn without actual family growth (minor only) does not trigger.
+        let no_growth_ctx = ActionSpaceReactionContext {
+            round: 5,
+            action_seq: 3,
+            acting_player: 1,
+            space: Space::FamilyGrowthWithRoom,
+            is_first_turn_of_round: true,
+            family_growth_performed: false,
+            adjacent_spaces_occupied: false,
+        };
+        assert!(
+            apply_action_space_reactions(&mut game, &rules, &no_growth_ctx, &mut guard).is_empty()
+        );
+
+        // Other player's 1st turn family growth grants 1 Grain to owner.
+        let trigger_ctx = ActionSpaceReactionContext {
+            round: 5,
+            action_seq: 4,
+            acting_player: 1,
+            space: Space::FamilyGrowthWithRoom,
+            is_first_turn_of_round: true,
+            family_growth_performed: true,
+            adjacent_spaces_occupied: false,
+        };
+        let grants = apply_action_space_reactions(&mut game, &rules, &trigger_ctx, &mut guard);
+        assert_eq!(grants.len(), 1);
+        assert_eq!(game.public.players[0].supply.grain, p0_grain_before + 1);
+    }
 
     #[test]
     fn e066_fires_only_for_other_players_and_never_owner() {
