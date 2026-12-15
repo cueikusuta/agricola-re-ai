@@ -181,7 +181,6 @@ fn b059_not_triggered_by_other_spaces() {
     };
     let set = set_with_b059();
     let mut game = Game::with_cards(config, set).unwrap();
-    game.start_round().unwrap();
     relocate_b059(&mut game, true);
     game.public.active_player = 0;
     game.public.players[0].supply.wood = 0;
