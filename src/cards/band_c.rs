@@ -34,6 +34,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
+        // each grant an additional Bake Bread action.
+        card(
+            "C026",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerSpaceBakeBread {
+                    spaces: vec![Space::Farmland, Space::Cultivation],
+                },
+            ],
+        ),
         // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
         // 0 printed points. Once after each Bake Bread action, the owner may
         // exchange exactly 1 remaining grain for 2 food and 1 bonus point.
@@ -464,6 +480,42 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     optional: true,
                     once_per_game: false,
                     cost: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C121 陶土こね (Clay Kneader): no cost, 0 points. On play, gain 1 wood
+        // and 2 clay immediately; each use of the Grain Seeds or Vegetable
+        // Seeds action space grants 1 clay (agricola.cloudfree.jp ?p=2968;
+        // ledger card_text: …アクションスペース「小麦の種」か「野菜の種」を
+        // 使用するたび、レンガ1を得る). The spec JSON's per-use "wood" row
+        // contradicts the original text; the ledger transcription and the
+        // wiki page both print clay, so the definition follows the original
+        // (spec audit PR to follow separately).
+        CardDefinition {
+            use_limit: None,
+            id: "C121".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::GrainSeeds,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::VegetableSeeds,
+                    good: Good::Clay,
+                    amount: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1194,9 +1246,13 @@ mod verified_band_c_tests {
             .map(|c| c.id.clone())
             .collect();
 
-        // Deal up to 7 band-C cards of each kind per seat (keeping `focus` in
-        // seat 0; any excess beyond 14 stays undealt in the CardSet), then top
-        // every seat up to seven of each kind from the generated dummy pool.
+        // Deal the real band-C cards across the seats first, then top every
+        // seat up to seven of each kind from the generated dummy pool. Dummy
+        // ids are taken from the pool instead of being hard-coded: main keeps
+        // adding band-C cards (C083/C147/C026/C020/C161/C061), which shrinks the pool the
+        // top-up in `production_definitions` generates. A two-seat deal only
+        // holds 14 minors, so any band-C minor past that count stays undealt
+        // in the card set instead of breaking the fixture.
         // Limit band-C minors to 14 total (7 per seat) per the two-seat deal design.
         let band_minors: Vec<String> = band_minors.into_iter().take(14).collect();
         let mut minors0: Vec<String> = vec![focus.to_string()];

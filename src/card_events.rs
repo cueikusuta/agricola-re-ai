@@ -74,6 +74,12 @@ pub enum TriggerPhase {
     After,
     // Effects that interrupt and require a player decision (PendingDecision).
     Interrupt,
+    /// Effects that trigger BEFORE the worker's action is executed (the
+    /// "その前に得る" family, e.g. A124/A126/B120/C160/E105). Scanned by
+    /// [`dispatch_before_worker`] only, so the on-play Before scan is
+    /// unaffected; the phase exists so `resolve_phase` can be reused
+    /// without mixing in on-play `Before` effects.
+    BeforeWorker,
 }
 
 // Mapping from CardEffect variant to its TriggerPhase.
@@ -143,7 +149,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Passive effects are continuous — model as Before (no choices)
         CardEffect::Passive { .. } => TriggerPhase::Before,
         // Worker completion triggers — After phase
+        // Before-worker triggers — BeforeWorker phase (scanned by dispatch_before_worker)
+        CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+        | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+        | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
+            TriggerPhase::BeforeWorker
+        }
+        // Worker completion triggers — After phase
         CardEffect::AfterWorkerGain { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
@@ -327,6 +343,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
@@ -1277,6 +1294,10 @@ fn handle_prerequisite(
                 >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
+        crate::cards::CardRequirement::FarmyardAllUsed => p
+            .farm
+            .iter()
+            .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
     };
 
     if !ok {
