@@ -40,6 +40,9 @@ fn a083_and_b124_trigger_on_new_pastures_with_min_spaces() {
     let mut g = setup_game(101, &["A083", "B124"]);
     g.public.players[0].supply.wood = 12;
     g.public.players[0].supply.stone = 0;
+    g.public
+        .revealed
+        .push(agricola_re_ai::model::RoundCard::Fencing);
 
     // Fence a 4-space pasture (cells 1, 2, 6, 7): A083 places 2 sheep, B124 grants 2 stone.
     g.apply(Action {
