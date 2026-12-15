@@ -1,6 +1,6 @@
 //! Priority 4 Hard Cluster 5 card mechanics (D022, D080, D085, D096, D097, D099, D102, D107, D113, D119).
 
-use crate::model::{Good, Player, Tile};
+use crate::model::{Good, Player};
 
 const BUILDING_MATERIALS: [Good; 4] = [Good::Wood, Good::Clay, Good::Stone, Good::Reed];
 
