@@ -1,0 +1,334 @@
+use super::*;
+use crate::cards::verified_basic_card_set;
+use crate::model::{
+    Config, CostSubstitutionEntry, CostSubstitutionPlan, CostSubstitutionRule,
+    CostSubstitutionScope, Game, Good, RoundCard,
+};
+use std::collections::BTreeMap;
+
+fn setup_two_player_game(seed: u64) -> Game {
+    let set = verified_basic_card_set(2).expect("2-player basic card set");
+    let minor_ids: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == crate::cards::CardKind::MinorImprovement)
+        .take(14)
+        .map(|c| c.id.clone())
+        .collect();
+    let occ_ids: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == crate::cards::CardKind::Occupation)
+        .take(14)
+        .map(|c| c.id.clone())
+        .collect();
+    assert_eq!(minor_ids.len(), 14);
+    assert_eq!(occ_ids.len(), 14);
+
+    let mut hands = vec![Vec::new(), Vec::new()];
+    for i in 0..7 {
+        hands[0].push(minor_ids[i].clone());
+        hands[0].push(occ_ids[i].clone());
+        hands[1].push(minor_ids[7 + i].clone());
+        hands[1].push(occ_ids[7 + i].clone());
+    }
+
+    let cfg = Config {
+        players: 2,
+        seed,
+        ..Config::default()
+    };
+    Game::with_cards_and_hands_with_start_player(cfg, set, hands, 0)
+        .expect("game with cards and hands")
+}
+
+#[test]
+fn explicit_substitution_applies_even_when_base_materials_are_sufficient() {
+    // Case (a): player has enough wood for a 4-wood fence, but chooses to
+    // conserve wood by substituting 2 clay for 2 wood via A016 (Rammed Clay).
+    let mut game = setup_two_player_game(101);
+    game.public.revealed.push(RoundCard::Fencing);
+    game.public.players[0].supply.wood = 4;
+    game.public.players[0].supply.clay = 3;
+    game.public.players[0]
+        .cost_substitutions
+        .push(CostSubstitutionRule {
+            scope: CostSubstitutionScope::FenceBuilding,
+            material_from: Good::Wood,
+            material_to: Good::Clay,
+            max_per_action: None,
+        });
+
+    let plan = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+        material_from: Good::Wood,
+        material_to: Good::Clay,
+        amount: 2,
+    }]);
+
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(Detail::Fence {
+                pastures: vec![vec![2]],
+            }),
+            plan,
+        },
+    })
+    .expect("explicit clay substitution should succeed even with 4 wood in supply");
+
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    assert_eq!(game.public.players[0].supply.clay, 1);
+    assert_eq!(game.public.workers_placed[0], 1);
+    assert_eq!(game.public.players[0].fences.len(), 4);
+}
+
+#[test]
+fn explicit_mixed_substitution_across_resource_types_and_caps() {
+    // Case (b) & (c): mixed substitution across two rules (clay unlimited + grain capped at 2)
+    // when building a 4-wood fence.
+    let mut game = setup_two_player_game(202);
+    game.public.revealed.push(RoundCard::Fencing);
+    game.public.players[0].supply.wood = 2;
+    game.public.players[0].supply.clay = 2;
+    game.public.players[0].supply.grain = 2;
+    game.public.players[0]
+        .cost_substitutions
+        .push(CostSubstitutionRule {
+            scope: CostSubstitutionScope::FenceBuilding,
+            material_from: Good::Wood,
+            material_to: Good::Clay,
+            max_per_action: None,
+        });
+    game.public.players[0]
+        .cost_substitutions
+        .push(CostSubstitutionRule {
+            scope: CostSubstitutionScope::FenceBuilding,
+            material_from: Good::Wood,
+            material_to: Good::Grain,
+            max_per_action: Some(2),
+        });
+
+    let mixed_plan = CostSubstitutionPlan::new(vec![
+        CostSubstitutionEntry {
+            material_from: Good::Wood,
+            material_to: Good::Clay,
+            amount: 1,
+        },
+        CostSubstitutionEntry {
+            material_from: Good::Wood,
+            material_to: Good::Grain,
+            amount: 2,
+        },
+    ]);
+
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(Detail::Fence {
+                pastures: vec![vec![2]],
+            }),
+            plan: mixed_plan,
+        },
+    })
+    .expect("mixed 1 clay + 2 grain + 1 wood payment should succeed");
+
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    assert_eq!(game.public.players[0].supply.clay, 1);
+    assert_eq!(game.public.players[0].supply.grain, 0);
+}
+
+#[test]
+fn rejects_over_cap_unaffordable_and_invalid_substitution_plans() {
+    // Case (d): over-cap, unaffordable, wrong-scope, and exceeding-base-cost plans are rejected.
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 5;
+    p.supply.clay = 5;
+    p.supply.grain = 1;
+    p.cost_substitutions.push(CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Clay,
+        max_per_action: Some(2),
+    });
+    p.cost_substitutions.push(CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    });
+
+    let base = BTreeMap::from([(Good::Wood, 4)]);
+
+    // Over-cap: 3 clay exceeds max_per_action = 2.
+    let over_cap = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+        material_from: Good::Wood,
+        material_to: Good::Clay,
+        amount: 3,
+    }]);
+    assert!(p
+        .resolve_cost_with_substitution_plan(
+            CostSubstitutionScope::FenceBuilding,
+            &base,
+            Some(&over_cap),
+        )
+        .is_err());
+
+    // Unaffordable: 2 grain requested when supply only has 1 grain.
+    let unaffordable = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        amount: 2,
+    }]);
+    assert!(p
+        .resolve_cost_with_substitution_plan(
+            CostSubstitutionScope::FenceBuilding,
+            &base,
+            Some(&unaffordable),
+        )
+        .is_err());
+
+    // Wrong scope: ImprovementCost does not authorize FenceBuilding rules.
+    let valid_fence = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+        material_from: Good::Wood,
+        material_to: Good::Clay,
+        amount: 2,
+    }]);
+    assert!(p
+        .resolve_cost_with_substitution_plan(
+            CostSubstitutionScope::ImprovementCost,
+            &base,
+            Some(&valid_fence),
+        )
+        .is_err());
+
+    // Exceeds base cost: cannot substitute 5 wood for a 4-wood cost.
+    let over_base = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+        material_from: Good::Wood,
+        material_to: Good::Clay,
+        amount: 5,
+    }]);
+    assert!(p
+        .resolve_cost_with_substitution_plan(
+            CostSubstitutionScope::FenceBuilding,
+            &base,
+            Some(&over_base),
+        )
+        .is_err());
+}
+
+#[test]
+fn explicit_substitution_works_for_major_improvement_and_rejects_non_cost_actions() {
+    let mut game = setup_two_player_game(303);
+    if !game.public.revealed.contains(&RoundCard::MajorImprovement) {
+        game.public.revealed.push(RoundCard::MajorImprovement);
+    }
+    // Fireplace2 costs 2 clay; grant an ImprovementCost rule allowing food for clay (capped at 1).
+    game.public.players[0].supply.clay = 2;
+    game.public.players[0].supply.food = 2;
+    game.public.players[0]
+        .cost_substitutions
+        .push(CostSubstitutionRule {
+            scope: CostSubstitutionScope::ImprovementCost,
+            material_from: Good::Clay,
+            material_to: Good::Food,
+            max_per_action: Some(1),
+        });
+
+    let plan = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+        material_from: Good::Clay,
+        material_to: Good::Food,
+        amount: 1,
+    }]);
+
+    // Non-cost action (DayLaborer) must reject non-empty substitution plan.
+    let err = game
+        .validate_action(&Action {
+            space: Space::DayLaborer,
+            detail: Detail::WithCostSubstitution {
+                detail: Box::new(Detail::None),
+                plan: plan.clone(),
+            },
+        })
+        .expect_err("DayLaborer must reject non-empty substitution plan");
+    assert!(err.contains("not supported"));
+
+    // MajorImprovement purchase uses explicit substitution even though 2 clay is in supply.
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            }),
+            plan,
+        },
+    })
+    .expect("explicit improvement substitution should succeed");
+
+    assert_eq!(game.public.players[0].supply.clay, 1);
+    assert_eq!(game.public.players[0].supply.food, 1);
+    assert!(game.public.players[0]
+        .improvements
+        .contains(&Improvement::Fireplace2));
+}
+
+#[test]
+fn explicit_substitution_serde_and_state_hash_stability() {
+    let game = setup_two_player_game(404);
+    let baseline_hash = game.state_hash();
+
+    let action = Action {
+        space: Space::Fencing,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(Detail::Fence {
+                pastures: vec![vec![0]],
+            }),
+            plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                material_from: Good::Wood,
+                material_to: Good::Clay,
+                amount: 2,
+            }]),
+        },
+    };
+    let json = serde_json::to_string(&action).expect("serialize WithCostSubstitution");
+    let decoded: Action = serde_json::from_str(&json).expect("deserialize WithCostSubstitution");
+    assert_eq!(decoded, action);
+    assert_eq!(game.state_hash(), baseline_hash);
+}
+
+#[test]
+fn enumerate_cost_substitution_plans_includes_empty_mixed_and_respects_caps() {
+    let mut p = Player::new(0, 0);
+    p.supply.wood = 3;
+    p.supply.clay = 2;
+    p.supply.grain = 1;
+    p.cost_substitutions.push(CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Clay,
+        max_per_action: Some(1),
+    });
+    p.cost_substitutions.push(CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    });
+    let base = BTreeMap::from([(Good::Wood, 3)]);
+    let plans = p.enumerate_cost_substitution_plans(CostSubstitutionScope::FenceBuilding, &base);
+    // Empty + (0 clay, 1 grain) + (1 clay, 0 grain) + (1 clay, 1 grain) = 4 plans.
+    assert_eq!(plans.len(), 4);
+    assert!(plans.contains(&CostSubstitutionPlan::default()));
+    assert!(plans.contains(&CostSubstitutionPlan::new(vec![
+        CostSubstitutionEntry {
+            material_from: Good::Wood,
+            material_to: Good::Clay,
+            amount: 1,
+        },
+        CostSubstitutionEntry {
+            material_from: Good::Wood,
+            material_to: Good::Grain,
+            amount: 1,
+        },
+    ])));
+}
