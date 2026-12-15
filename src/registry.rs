@@ -1536,6 +1536,10 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         // that pool stays projectable whole at two players; its
         // MinimumPlayers(3) guard still derives 3+/4+ eligibility below.
         crate::cards::verified_band_d_three_plus_player_cards(),
+        // D167 (4 players only) lives outside verified_band_d_cards so
+        // that pool stays projectable whole at two players; its
+        // MinimumPlayers(4) guard still derives 4-player eligibility.
+        crate::cards::verified_band_d_four_player_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
         crate::cards::verified_band_b_cards(),

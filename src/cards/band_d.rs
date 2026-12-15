@@ -462,34 +462,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D167 純血種の育成者 (Pure Breeder): no cost, 0 points. On play gain
-        // 1 wood. At the end of each round WITHOUT a harvest, breed exactly
-        // ONE species: the owner keeps 2+ of it and a pasture/stable/home slot
-        // can hold the newborn (BGA wiki D167 p=2754, spec D167.json). The
-        // birth resolves through the shared special-breed helper
-        // (`crate::breeding::breed_one_species_of_pair`) from the
-        // end-of-work-phase site and is NOT a breeding phase: no
-        // breeding-phase trigger fires and the harvest's own breeding plan is
-        // untouched. Spec eligibility (4 players only) is encoded as
-        // `MinimumPlayers(4)`, the same pattern A153/B154 use.
-        CardDefinition {
-            use_limit: None,
-            id: "D167".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkPhaseBreedOneAnimal,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // D040 汚水溜め (Cesspit): minor improvement costing nothing, -1 printed
         // point, requiring 2 fields and 1 occupation. On play, place 1 brick
         // and 1 wild boar alternately on all remaining round spaces (from next
@@ -672,6 +644,46 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
+}
+
+/// D167 純血種の育成者 (Pure Breeder): 4-player occupation, no cost, 0 points.
+/// On play gain 1 wood. At the end of each round WITHOUT a harvest, breed
+/// exactly ONE species: the owner keeps 2+ of it and a pasture/stable/home
+/// slot can hold the newborn (BGA wiki D167 p=2754, spec D167.json). The
+/// birth resolves through the shared special-breed helper
+/// (`crate::breeding::breed_one_species_of_pair`) from the
+/// end-of-work-phase site and is NOT a breeding phase: no breeding-phase
+/// trigger fires and the harvest's own breeding plan is untouched. Spec
+/// eligibility (4 players only) is encoded as `MinimumPlayers(4)`, the same
+/// pattern A153/B154 use.
+///
+/// Kept out of [`verified_band_d_cards`] on purpose, like D141 below: that
+/// pool is projected as a whole at two players by existing consumers
+/// (`tests/d035_fodder_chamber.rs`, the band-D card scenarios), and D167's
+/// leading `MinimumPlayers(4)` run makes a raw two-player projection lose
+/// every effect, which `CardSet::projected_for_players` rejects by design
+/// (PR #368). The registry collects this pool separately, so D167 still
+/// enters the 4-player pool through the player-count eligibility derived
+/// from its guard.
+pub fn verified_band_d_four_player_cards() -> Vec<CardDefinition> {
+    vec![CardDefinition {
+        use_limit: None,
+        id: "D167".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::OnPlayGain {
+                good: Good::Wood,
+                amount: 1,
+            },
+            CardEffect::AfterWorkPhaseBreedOneAnimal,
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }]
 }
 
 /// D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
@@ -1412,20 +1424,15 @@ mod verified_band_d_tests {
             // rejected by both `CardSet::validate` (PR #368) and the
             // game-entry projection - so the two-player game builds on the
             // preset plus the band-D pool, the same shape as
-            // `d007_full_game_with_pass_left_replays_identically`.
-            // D167 純血種の育成者 is 4-player-only, so a pool holding it
-            // cannot project at 2-3 players; the D007 pass-left fixtures
-            // exclude it (its own behaviour lives in tests/d167_pure_breeder.rs).
+            // `d007_full_game_with_pass_left_replays_identically`. D167
+            // (4-player-only) lives in `verified_band_d_four_player_cards`,
+            // outside this pool, so the pool projects whole at 2 players.
             definitions.extend(
                 verified_basic_card_set(2)
                     .expect("verified basic card set")
                     .definitions,
             );
-            definitions.extend(
-                verified_band_d_cards()
-                    .into_iter()
-                    .filter(|c| c.id != "D167"),
-            );
+            definitions.extend(verified_band_d_cards());
         } else {
             definitions.extend(verified_scoring_cards(players));
             definitions.extend(verified_minor_worker_cards(players));
@@ -1444,12 +1451,7 @@ mod verified_band_d_tests {
             definitions.extend(verified_simple_occupations(players));
             definitions.extend(verified_extra_simple_cards());
             definitions.extend(verified_band_c_cards());
-            // D167 is 4-player-only; keep the 3-player fixtures projectable.
-            definitions.extend(
-                verified_band_d_cards()
-                    .into_iter()
-                    .filter(|c| players == 4 || c.id != "D167"),
-            );
+            definitions.extend(verified_band_d_cards());
             definitions.extend(verified_band_e_cards());
         }
         // Drop cards whose MinimumPlayers prerequisite exceeds `players` (e.g.

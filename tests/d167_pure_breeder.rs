@@ -24,7 +24,7 @@
 
 use agricola_re_ai::card_events::dispatch_work_phase_end;
 use agricola_re_ai::cards::{
-    play, verified_band_a_cards, verified_band_b_cards, verified_band_d_cards,
+    play, verified_band_a_cards, verified_band_b_cards, verified_band_d_four_player_cards,
     verified_basic_card_set, CardEffect, CardKind, CardRequirement, CardSet,
 };
 use agricola_re_ai::model::{Animal, Good, Pasture, Player, Tile};
@@ -32,10 +32,12 @@ use agricola_re_ai::pending::PendingDecision;
 use agricola_re_ai::registry::build_default_registry;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The D167 definition alone (registry row, no sibling cards).
+/// The D167 definition alone (registry row, no sibling cards). D167 lives
+/// in the four-player band-D pool (outside `verified_band_d_cards`, like
+/// D141, so that pool stays projectable whole at two players).
 fn d167_set() -> CardSet {
     CardSet {
-        definitions: verified_band_d_cards()
+        definitions: verified_band_d_four_player_cards()
             .into_iter()
             .filter(|card| card.id == "D167")
             .collect(),
@@ -45,7 +47,7 @@ fn d167_set() -> CardSet {
 /// D167 plus A145 綱作り (Ropemaker), whose "end of each harvest" reed gain
 /// pins the not-a-breeding-phase contract.
 fn d167_with_a145_set() -> CardSet {
-    let mut defs: Vec<_> = verified_band_d_cards()
+    let mut defs: Vec<_> = verified_band_d_four_player_cards()
         .into_iter()
         .filter(|card| card.id == "D167")
         .collect();
@@ -60,7 +62,7 @@ fn d167_with_a145_set() -> CardSet {
 /// D167 plus B154 羊持ち (Sheep Keeper), whose after-acquisition bonus pins
 /// the newborn-is-an-acquisition contract.
 fn d167_with_b154_set() -> CardSet {
-    let mut defs: Vec<_> = verified_band_d_cards()
+    let mut defs: Vec<_> = verified_band_d_four_player_cards()
         .into_iter()
         .filter(|card| card.id == "D167")
         .collect();
@@ -380,7 +382,7 @@ fn d167_is_reachable_through_the_default_registry() {
     let registry = build_default_registry().expect("default registry");
     assert!(
         registry.iter().any(|c| c.external_id == "D167"),
-        "D167 must be registered from verified_band_d_cards"
+        "D167 must be registered from verified_band_d_four_player_cards"
     );
 }
 
