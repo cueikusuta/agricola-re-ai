@@ -4510,11 +4510,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 amount,
             } => {
                 let r = round.ok_or("missing current round")?;
-                let amt = if *divisor == 0 {
-                    0
-                } else {
-                    (u32::from(r.saturating_sub(1)) / *divisor) * *amount
-                };
+                let amt = u32::from(r.saturating_sub(1))
+                    .checked_div(*divisor)
+                    .unwrap_or(0)
+                    * *amount;
                 safe_gain(player, *good, amt)?;
             }
             CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }

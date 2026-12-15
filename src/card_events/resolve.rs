@@ -58,6 +58,7 @@ pub(super) fn handle_bake_bread_optional_exchange(
     )))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_effect(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -922,11 +923,10 @@ pub(super) fn resolve_effect(
             divisor,
             amount,
         } => {
-            let amt = if *divisor == 0 {
-                0
-            } else {
-                (u32::from(round_now.saturating_sub(1)) / *divisor) * *amount
-            };
+            let amt = u32::from(round_now.saturating_sub(1))
+                .checked_div(*divisor)
+                .unwrap_or(0)
+                * *amount;
             handle_on_play_gain(ctx, player, good, amt)?
         }
         CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { good, cap } => {
