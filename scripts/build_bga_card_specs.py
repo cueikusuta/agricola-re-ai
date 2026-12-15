@@ -1485,7 +1485,6 @@ CARDS = {
             effect("on_play", [action("major_or_minor_improvement")], order=1),
         ],
         "notes": "Confirmed 2026-12-10. JP: 『このカードを出したとき、すぐに収穫の畑フェイズを行う。その後、「大きいまたは小さい進歩」アクションを得る。』(https://agricola.cloudfree.jp/?p=3017). EN: \"When you play this card, immediately take a field phase of a harvest for your own farm. Afterward, get a \\\"Major or Minor Improvement\\\" action.\" (https://agricola.cloudfree.jp/cardlist_en/). Cost: food x1. Prereq: occupation_count >= 2. Points: 0. On play: run the harvest field phase for your own farm only (only_owner), then grant a Major or Minor Improvement action. Both steps are mandatory and ordered.",
-        "implementation_status": "tested",
         "checked_on": "2026-12-10",
         "tests": [
             case("C072-normal", {"sown_grain": 2}, {"play": "C072"},
