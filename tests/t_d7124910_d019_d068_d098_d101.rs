@@ -145,6 +145,7 @@ fn d101_confectioner_places_food_on_grain_utilization_for_next_user() {
         game.public.revealed.push(card);
         game.public.round = game.public.revealed.len() as u8;
     }
+    game.cards.hands[0].retain(|c| c != "D101");
     game.public.players[0].played_cards.push("D101".into());
     game.public.players[0].supply.food = 3;
     let p1_food_before = game.public.players[1].supply.food;
