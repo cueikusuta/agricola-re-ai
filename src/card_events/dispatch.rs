@@ -2025,9 +2025,13 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
-    // Dispatch bake-triggered effects (`AfterHarvestBakeGain` checks its own
-    // post-harvest round gate in `effect_matches`; `AfterBakeBreadOptionalExchange`
-    // fires on any Bake Bread action regardless of round).
+    // Same gate as the legacy cards::after_harvest_baking: a bake bonus only
+    // exists in the round immediately after a harvest round. Without this the
+    // dispatcher would award bake bonuses in rounds where the legacy path (and
+    // every existing test) awards nothing.
+    if round < 2 || !crate::model::HARVEST_ROUNDS.contains(&(round - 1)) {
+        return Ok(Transition::Completed);
+    }
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
