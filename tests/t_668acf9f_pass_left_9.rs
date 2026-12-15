@@ -36,7 +36,7 @@ fn start_game(
         .map(|(m, o)| {
             let mut combined = Vec::new();
             for id in m.into_iter().chain(o) {
-                if seen_cards.insert(id.clone()) {
+                if set.definition(&id).is_some() && seen_cards.insert(id.clone()) {
                     combined.push(id);
                 }
             }
