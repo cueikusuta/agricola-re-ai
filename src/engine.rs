@@ -208,12 +208,29 @@ pub enum Detail {
         detail: Box<Detail>,
         plan: crate::model::CostSubstitutionPlan,
     },
+    /// Select the extra resource for Day Laborer (A114); no detail
+    /// keeps the printed default. The card rule still decides the amount.
+    DayLaborerGain(Good),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
     pub space: Space,
     pub detail: Detail,
 }
+
+impl Action {
+    pub(crate) fn day_laborer_gain(&self) -> Option<Good> {
+        let detail = match &self.detail {
+            Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+            detail => detail,
+        };
+        match (self.space, detail) {
+            (Space::DayLaborer, Detail::DayLaborerGain(good)) => Some(*good),
+            _ => None,
+        }
+    }
+}
+
 /// Staged detail query for the active player: elementary parameters that are
 /// individually legal right now. It is a *hint*, not a legality definition;
 /// the engine still validates the complete action. Card lists come only from
@@ -1017,7 +1034,7 @@ impl Game {
         }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
-        let sow_detail = if matches!(
+        let worker_detail = if matches!(
             action.space,
             Space::GrainSeeds
                 | Space::VegetableSeeds
@@ -1028,14 +1045,14 @@ impl Game {
         ) {
             Some(action.detail.clone())
         } else {
-            None
+            action.day_laborer_gain().map(Detail::DayLaborerGain)
         };
         let result =
             crate::card_events::dispatch_after_worker_with_board_context_and_accumulations(
                 &self.card_set,
                 player,
                 action.space,
-                sow_detail,
+                worker_detail,
                 &mut self.cards,
                 &mut self.public.players,
                 &mut self.public.card_accumulations,
@@ -3291,6 +3308,9 @@ impl Game {
         detail: &Detail,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     ) -> Result<()> {
+        if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
+            return Err("worker gain requires Day Laborer".into());
+        }
         if let Detail::PlayMinorRoundSpaceOrder {
             card_id,
             first_payload,
@@ -3774,7 +3794,28 @@ impl Game {
                 )?;
             }
             Space::DayLaborer => {
-                require_none(detail)?;
+                if let Detail::DayLaborerGain(good) = detail {
+                    // Validate against actual played cards before changing the
+                    // supply. The normal After phase grants the reward once,
+                    // including when the player first chooses a trigger order.
+                    let allowed = p.played_cards.iter().any(|id| {
+                        self.card_set.definition(id).is_some_and(|card| {
+                            card.effects.iter().any(|effect| {
+                                matches!(
+                                    effect,
+                                    crate::cards::CardEffect::AfterWorkerRoundGatedGain { rule }
+                                        if &rule.card_id == id
+                                            && rule.selected_gain(space, self.public.round, Some(*good)).is_some()
+                                )
+                            })
+                        })
+                    });
+                    if !allowed {
+                        return Err("worker gain not available for this player and round".into());
+                    }
+                } else {
+                    require_none(detail)?;
+                }
                 p.supply.food += 2;
             }
             Space::GrainSeeds => {

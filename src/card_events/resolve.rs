@@ -246,6 +246,12 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { good, amount } => {
             handle_after_worker_gain_if_pre_harvest_revealed(ctx, good, *amount, trigger_data)?
         }
+        CardEffect::AfterWorkerRoundGatedGain { rule } => {
+            let grant = rule
+                .selected_gain(rule.trigger_space, round_now, trigger_data.worker_gain)
+                .ok_or("no matching worker gain for this round")?;
+            gain_good(ctx, grant.good, grant.amount)?
+        }
         CardEffect::AfterWorkerChoiceGain { space, options } => {
             handle_after_worker_choice_gain(ctx, space, options, trigger_data)?
         }
