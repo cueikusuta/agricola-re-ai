@@ -4082,30 +4082,30 @@ pub(crate) fn remove_animals_any(
     if player.animal_count(kind) < count {
         return Err(format!("not enough {kind:?} to pay"));
     }
+    if player.pet == Some(kind) && count > 0 {
+        player.pet = None;
+        count -= 1;
+    }
     for cell in &mut player.farm {
         if count == 0 {
             break;
         }
-        if let Some((k, c)) = cell.pets {
-            if k == kind {
-                let take = c.min(count);
-                let rem = c - take;
-                cell.pets = if rem == 0 { None } else { Some((k, rem)) };
-                count -= take;
-            }
+        if cell.stable_animal == Some(kind) {
+            cell.stable_animal = None;
+            count -= 1;
         }
     }
     for pasture in &mut player.pastures {
         if count == 0 {
             break;
         }
-        if let Some((k, c)) = pasture.animals {
-            if k == kind {
-                let take = c.min(count);
-                let rem = c - take;
-                pasture.animals = if rem == 0 { None } else { Some((k, rem)) };
-                count -= take;
+        if pasture.animal == Some(kind) {
+            let take = pasture.quantity.min(count);
+            pasture.quantity -= take;
+            if pasture.quantity == 0 {
+                pasture.animal = None;
             }
+            count -= take;
         }
     }
     Ok(())
