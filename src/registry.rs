@@ -696,6 +696,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::PersonalActionSpaceHardworkingMan { .. } => continue,
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -787,7 +788,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
-                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
+                        | crate::cards::CardEffect::PersonalActionSpaceHardworkingMan { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }

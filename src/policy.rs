@@ -88,6 +88,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
                 7
             }
         }
+        Space::HardworkingMan => 20,
         Space::FarmExpansion => {
             if p.supply.reed >= 2 && p.supply.wood >= 5 && p.family == p.rooms() as u8 {
                 70
@@ -461,6 +462,7 @@ impl DetailPolicy for SimpleDetails {
             | Space::ReedBank
             | Space::Fishing
             | Space::DayLaborer
+            | Space::HardworkingMan
             | Space::GrainSeeds
             | Space::VegetableSeeds
             | Space::WesternQuarry
@@ -1504,6 +1506,7 @@ fn card_priority(
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. } => 0,
+                                CardEffect::PersonalActionSpaceHardworkingMan { .. } => 8,
                                 };
     }
     Some(value)

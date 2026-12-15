@@ -355,6 +355,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
+        // D127: the personal action space itself is granted by the engine
+        // (Space::HardworkingMan), not by a dispatcher trigger.
+        CardEffect::PersonalActionSpaceHardworkingMan { .. } => TriggerPhase::After,
     }
 }
 

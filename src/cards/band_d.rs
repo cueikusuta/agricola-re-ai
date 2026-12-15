@@ -808,24 +808,47 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 
 /// Player-count-restricted D deck. D141 remains in the base band only.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D152".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(4),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::BeforeOccupationCost(
-                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
-                ),
-            },
-        ],
-        post_play: super::PostPlayDestination::PlayedArea,
-    }]
+    vec![
+        // D127 稼ぎ頭 (Hardworking Man): no cost, 3+ players.
+        // Personal action space only the owner can use. Usable only when every
+        // other player has strictly more rooms than the owner. Grants Day
+        // Laborer (+2 food, without triggering Space::DayLaborer combos),
+        // Build Room, and Major Improvement (major only, not minor).
+        CardDefinition {
+            use_limit: None,
+            id: "D127".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::PersonalActionSpaceHardworkingMan {
+                    space: Space::HardworkingMan,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D152".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+    ]
 }
 
 #[cfg(test)]

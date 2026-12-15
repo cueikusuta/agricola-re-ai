@@ -1678,6 +1678,15 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// D127 稼ぎ頭 (Hardworking Man): this card is an action space (`space`)
+    /// only the owner can use, usable only when every other player has strictly
+    /// more rooms than the owner. Grants Day Laborer (+2 food, without
+    /// triggering `Space::DayLaborer` combos), optional Build Room, and
+    /// optional Major Improvement (major only, not minor) in one worker turn.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    PersonalActionSpaceHardworkingMan {
+        space: Space,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2253,6 +2262,9 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::PersonalActionSpaceHardworkingMan { .. } => {
+                "personal_action_space_hardworking_man"
+            }
         }
     }
 }
@@ -3371,6 +3383,7 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        CardEffect::PersonalActionSpaceHardworkingMan { .. } => 1,
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }

@@ -4,9 +4,11 @@ use super::harness::Scenario;
 use agricola_re_ai::cards::{
     card_set_for_game, verified_band_d_cards, verified_exchange_cards, CardKind,
 };
-use agricola_re_ai::engine::{Action, Detail, Plant};
+use agricola_re_ai::engine::{Action, Detail, Plant, PurchaseMode};
 use agricola_re_ai::harvest::FeedingPlan;
-use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, RoundCard, Space, Tile};
+use agricola_re_ai::model::{
+    Animal, Config, Crop, Game, Good, Improvement, RoundCard, Space, Tile,
+};
 
 // ---------------------------------------------------------------------------
 // D005 畑の粘土 (Field Clay): cost 1 food; gain 1 clay per sown field; pass left.
@@ -526,4 +528,142 @@ fn d070_second_seat_failure_restores_first_seat_and_harvest_window() {
         .unwrap_err();
     assert!(err.contains("requires a played D070"), "{err}");
     assert_eq!(s.game.save_json().unwrap(), paused);
+}
+
+// ---------------------------------------------------------------------------
+// D127 稼ぎ頭 (Hardworking Man): 3+ players occupation. Personal action space
+// only the owner can use. Usable only when every other player has strictly
+// more rooms than the owner. Grants Day Laborer (+2 food, without triggering
+// Space::DayLaborer combos), Build Room, and Major Improvement (major only).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn d127_condition_met_take_all_three() {
+    let mut s = Scenario::new(3);
+    s.set_rooms(0, 2)
+        .set_rooms(1, 3)
+        .set_rooms(2, 3)
+        .set_good(0, Good::Food, 0)
+        .set_good(0, Good::Wood, 5)
+        .set_good(0, Good::Reed, 2)
+        .set_good(0, Good::Clay, 2)
+        .give_hand_card(0, "D127");
+    s.play_occupation("D127").expect("D127 plays");
+    // P1 and P2 take filler actions so turn returns to P0.
+    s.must_apply(Space::Forest, Detail::None);
+    s.must_apply(Space::ClayPit, Detail::None);
+
+    assert!(
+        s.game.legal_spaces().contains(&Space::HardworkingMan),
+        "D127 personal space should be legal when all other players have strictly more rooms"
+    );
+
+    s.must_apply(
+        Space::HardworkingMan,
+        Detail::HardworkingMan {
+            rooms: vec![2],
+            improvement: Some(Improvement::Fireplace2),
+            instant_bake: 0,
+            mode: PurchaseMode::Auto,
+        },
+    );
+
+    assert_eq!(s.good(0, Good::Food), 2, "Day Laborer grants +2 food");
+    assert_eq!(s.player(0).rooms(), 3, "Build Room sub-action adds 1 room");
+    assert_eq!(s.good(0, Good::Wood), 0, "5 wood spent for the wooden room");
+    assert_eq!(s.good(0, Good::Reed), 0, "2 reed spent for the wooden room");
+    assert!(
+        s.player(0).improvements.contains(&Improvement::Fireplace2),
+        "Major Improvement sub-action buys Fireplace2"
+    );
+    assert_eq!(s.good(0, Good::Clay), 0, "2 clay spent for Fireplace2");
+}
+
+#[test]
+fn d127_condition_not_met_and_owner_exclusive() {
+    let mut s = Scenario::new(3);
+    // P0 has 2 rooms, P1 has 3 rooms, P2 has 2 rooms (equal -> not strictly more).
+    s.set_rooms(0, 2)
+        .set_rooms(1, 3)
+        .set_rooms(2, 2)
+        .give_hand_card(0, "D127");
+    s.play_occupation("D127").expect("D127 plays");
+    // P1 and P2 take filler actions.
+    s.must_apply(Space::Forest, Detail::None);
+    s.must_apply(Space::ClayPit, Detail::None);
+
+    assert!(
+        !s.game.legal_spaces().contains(&Space::HardworkingMan),
+        "D127 must not be legal when any other player has equal or fewer rooms"
+    );
+    assert!(
+        s.apply(Space::HardworkingMan, Detail::None).is_err(),
+        "applying D127 when condition is not met must fail"
+    );
+
+    // Owner-exclusive check: even if P1 has fewer rooms than P0 and P2, P1
+    // cannot use P0's D127 personal action space.
+    s.must_apply(Space::GrainSeeds, Detail::None); // P0 finishes turn -> P1 active
+    s.set_rooms(0, 3).set_rooms(1, 2).set_rooms(2, 3);
+    assert!(
+        !s.game.legal_spaces().contains(&Space::HardworkingMan),
+        "non-owner P1 must not see D127 in legal_spaces"
+    );
+    assert!(
+        s.apply(Space::HardworkingMan, Detail::None).is_err(),
+        "non-owner P1 must not be able to use P0's D127 action space"
+    );
+}
+
+#[test]
+fn d127_no_day_laborer_combo_and_rejects_minor_improvement() {
+    let mut s = Scenario::new(3);
+    s.set_rooms(0, 2)
+        .set_rooms(1, 3)
+        .set_rooms(2, 3)
+        .set_good(0, Good::Food, 5)
+        .set_good(0, Good::Reed, 0)
+        .give_hand_card(0, "D127")
+        .give_hand_card(0, "D144") // D144 Water Worker: +1 reed after Space::DayLaborer
+        .give_hand_card(0, "D061"); // D061 minor improvement (0 cost)
+                                    // Round 1: P0 plays D127 (Lessons) and D144 (ExtraLessons); P1 & P2 take
+                                    // non-start-player spaces so P0 remains start player in Round 2.
+    s.play_occupation("D127").expect("D127 plays");
+    s.must_apply(Space::Forest, Detail::None);
+    s.must_apply(Space::ClayPit, Detail::None);
+    s.must_apply(
+        Space::ExtraLessons,
+        Detail::PlayOccupation {
+            card_id: "D144".to_owned(),
+        },
+    );
+    s.must_apply(Space::ReedBank, Detail::None);
+    s.must_apply(Space::Fishing, Detail::None);
+    assert_eq!(s.game.public.round, 2);
+    assert_eq!(s.game.public.active_player, 0);
+
+    // Round 2: P0 is active with D127 + D144 in play and fewer rooms than P1/P2.
+    let food_before = s.good(0, Good::Food);
+    let reed_before = s.good(0, Good::Reed);
+
+    // Minor Improvement is NOT allowed on D127 (Major Improvement only).
+    assert!(
+        s.apply(
+            Space::HardworkingMan,
+            Detail::PlayMinor {
+                card_id: "D061".to_owned(),
+            },
+        )
+        .is_err(),
+        "D127 must reject Minor Improvement plays"
+    );
+
+    // Using D127 grants +2 food without triggering D144's Day Laborer combo.
+    s.must_apply(Space::HardworkingMan, Detail::None);
+    assert_eq!(s.good(0, Good::Food), food_before + 2);
+    assert_eq!(
+        s.good(0, Good::Reed),
+        reed_before,
+        "D127 must not trigger Space::DayLaborer combos such as D144"
+    );
 }

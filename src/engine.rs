@@ -219,6 +219,23 @@ pub enum Detail {
         detail: Box<Detail>,
         payment: ConstructionPayment,
     },
+    /// D127 稼ぎ頭 (Hardworking Man): personal action space granting Day
+    /// Laborer (+2 food, without triggering `Space::DayLaborer` combos),
+    /// optional Build Room (`rooms`), and optional Major Improvement
+    /// (`improvement`, major only — not minor). Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    HardworkingMan {
+        rooms: Vec<usize>,
+        improvement: Option<Improvement>,
+        #[serde(default)]
+        instant_bake: u32,
+        #[serde(default = "default_purchase_mode")]
+        mode: PurchaseMode,
+    },
+}
+
+fn default_purchase_mode() -> PurchaseMode {
+    PurchaseMode::Auto
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -361,6 +378,9 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         }
         | Detail::Renovate {
+            instant_bake: bake, ..
+        }
+        | Detail::HardworkingMan {
             instant_bake: bake, ..
         } => *bake > 0,
         Detail::SowDetailed { baking, .. }
@@ -1149,6 +1169,38 @@ impl Game {
         Ok((Transition::Completed, None))
     }
 
+    /// D127 稼ぎ頭 (Hardworking Man): returns true when `player` owns a played
+    /// card with `PersonalActionSpaceHardworkingMan { space }` AND every other
+    /// player has strictly more rooms than `player`.
+    pub(crate) fn can_use_hardworking_man(&self, player: usize, space: Space) -> bool {
+        let Some(me) = self.public.players.get(player) else {
+            return false;
+        };
+        let owns_card = me.played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|def| {
+                def.effects.iter().any(|e| {
+                    use crate::cards::CardEffect::PersonalActionSpaceHardworkingMan;
+                    matches!(e, PersonalActionSpaceHardworkingMan { space: s } if *s == space)
+                })
+            })
+        });
+        if !owns_card {
+            return false;
+        }
+        let my_rooms = me.rooms();
+        let mut has_other = false;
+        for (idx, other) in self.public.players.iter().enumerate() {
+            if idx == player {
+                continue;
+            }
+            has_other = true;
+            if other.rooms() <= my_rooms {
+                return false;
+            }
+        }
+        has_other
+    }
+
     /// Spaces that exist on the board for the current mode/round, before the
     /// unused/extra-exclusivity and per-space rule filters are applied.
     fn space_pool(&self) -> Vec<Space> {
@@ -1163,6 +1215,9 @@ impl Game {
         list.extend(self.public.revealed.iter().copied().map(Space::from));
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
+        }
+        if self.can_use_hardworking_man(self.public.active_player, Space::HardworkingMan) {
+            list.push(Space::HardworkingMan);
         }
         list
     }
@@ -3622,6 +3677,11 @@ impl Game {
                 return Err("cost substitution is not supported for this action".into());
             }
         }
+        if space == Space::HardworkingMan
+            && !self.can_use_hardworking_man(id, Space::HardworkingMan)
+        {
+            return Err("Hardworking Man (D127) condition not met".into());
+        }
         let p = &mut self.public.players[id];
         match space {
             Space::Forest
@@ -4035,6 +4095,78 @@ impl Game {
                 }
                 p.supply.food += 2;
             }
+            Space::HardworkingMan => match detail {
+                Detail::None => {
+                    p.supply.food += 2;
+                }
+                Detail::HardworkingMan {
+                    rooms,
+                    improvement,
+                    instant_bake,
+                    mode,
+                } => {
+                    if improvement.is_none() && *instant_bake > 0 {
+                        return Err("instant_bake requires a major improvement".into());
+                    }
+                    // Room-build counter cards (E052): rooms built through
+                    // D127's Build Room sub-action count as room builds.
+                    let room_counter_cards: Vec<(String, Good, u32)> = p
+                        .played_cards
+                        .iter()
+                        .filter_map(|card_id| {
+                            self.card_set.definition(card_id).and_then(|def| {
+                                def.effects.iter().find_map(|effect| match effect {
+                                    crate::cards::CardEffect::AfterRoomBuildPlaceOnCard {
+                                        good,
+                                        amount,
+                                    } => Some((card_id.clone(), *good, *amount)),
+                                    _ => None,
+                                })
+                            })
+                        })
+                        .collect();
+                    // 1. Day Laborer (+2 food; does not trigger Space::DayLaborer
+                    //    combos because the used space is Space::HardworkingMan).
+                    p.supply.food += 2;
+                    // 2. Build Room (optional; 0 or more rooms).
+                    for &cell in rooms {
+                        build_room(p, cell)?;
+                    }
+                    if !rooms.is_empty() {
+                        for (card_id, good, amount) in room_counter_cards {
+                            crate::card_events::apply_room_build_counter(
+                                &mut self.public.card_accumulations,
+                                id,
+                                &card_id,
+                                good,
+                                amount,
+                                rooms.len() as u32,
+                            )?;
+                        }
+                    }
+                    // 3. Major Improvement (optional; major only, not minor).
+                    if let Some(imp) = improvement {
+                        let p = &mut self.public.players[id];
+                        buy_improvement(
+                            p,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            self.public.round,
+                            *imp,
+                            PurchaseArgs {
+                                instant_bake: *instant_bake,
+                                allocation: None,
+                                mode: *mode,
+                                substitution_plan,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: false,
+                            },
+                        )?;
+                    }
+                }
+                _ => return Err("Hardworking Man (D127) rejects this detail".into()),
+            },
             Space::GrainSeeds => {
                 require_none(detail)?;
                 p.supply.grain += 1;
