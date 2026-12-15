@@ -5272,32 +5272,30 @@ pub fn compute_cross_player_end_game_bonuses(
         .collect();
 
     // If no player has the card, return all zeros.
-    if !has_card.iter().any(|&x| x) {
-        return bonuses;
-    }
+    if has_card.iter().any(|&x| x) {
+        // Compute total vegetables for each player (field vegetables + supply vegetables).
+        let veg_counts: Vec<u32> = players
+            .iter()
+            .map(|p| {
+                p.total_crop(Crop::Vegetable)
+                    .saturating_add(p.supply.vegetable)
+            })
+            .collect();
 
-    // Compute total vegetables for each player (field vegetables + supply vegetables).
-    let veg_counts: Vec<u32> = players
-        .iter()
-        .map(|p| {
-            p.total_crop(Crop::Vegetable)
-                .saturating_add(p.supply.vegetable)
-        })
-        .collect();
+        // Find the maximum vegetable count only among players who have the card.
+        let max_veg = veg_counts
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| has_card[*i])
+            .map(|(_, &count)| count)
+            .max()
+            .unwrap_or(0);
 
-    // Find the maximum vegetable count only among players who have the card.
-    let max_veg = veg_counts
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| has_card[*i])
-        .map(|(_, &count)| count)
-        .max()
-        .unwrap_or(0);
-
-    // Award 3 points to all players with the card who are tied for maximum.
-    for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
-        if has && count == max_veg {
-            bonuses[i] = 3;
+        // Award 3 points to all players with the card who are tied for maximum.
+        for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
+            if has && count == max_veg {
+                bonuses[i] = 3;
+            }
         }
     }
 
