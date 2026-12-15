@@ -195,6 +195,7 @@ PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A018": [cond("occupation_count", n=2)],
+    "A020": [cond("round_in", values=[1, 2, 3, 4, 5])],
     "A021": [cond("occupation_count", n=1)],
     "A024": [cond("occupation_count", n=2)],
     "A026": [cond("grain_field_count", n=2)],
@@ -3671,16 +3672,23 @@ CARDS = {
     "A020": {
         "post": "played_area",
         "effects": [effect("on_play", [plow(2, max=True)])],
-        "notes": "Immediately plow up to 2 fields.",
         "tests": [
             case("A020-normal", {"empty_farmyard": 3}, {"play": "A020", "plow": 2},
                  {"fields_delta": 2}),
             case("A020-boundary", {"empty_farmyard": 1}, {"play": "A020", "plow": 1},
                  {"fields_delta": 1}),
-        ],
-        "status": "needs_resolution",
-        "unresolved": [
-            "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
+            case("A020-r1-missing-grain", {"round": 1, "grain": 0, "food": 1}, {"play": "A020"},
+                 {"play_legal": False, "grain_delta": 0, "food_delta": 0}, scope="legal_play"),
+            case("A020-r3-grain-only", {"round": 3, "grain": 1, "food": 1}, {"play": "A020"},
+                 {"play_legal": True, "grain_delta": -1, "food_delta": 0}, scope="legal_play"),
+            case("A020-r4-missing-food", {"round": 4, "grain": 1, "food": 0}, {"play": "A020"},
+                 {"play_legal": False, "grain_delta": 0, "food_delta": 0}, scope="legal_play"),
+            case("A020-r4-surcharge", {"round": 4, "grain": 1, "food": 1}, {"play": "A020"},
+                 {"play_legal": True, "grain_delta": -1, "food_delta": -1}, scope="legal_play"),
+            case("A020-r5-last-round", {"round": 5, "grain": 1, "food": 1}, {"play": "A020"},
+                 {"play_legal": True, "grain_delta": -1, "food_delta": -1}, scope="legal_play"),
+            case("A020-r6-too-late", {"round": 6, "grain": 1, "food": 1}, {"play": "A020"},
+                 {"play_legal": False, "grain_delta": 0, "food_delta": 0}, scope="legal_play"),
         ],
     },
     "A022": {
@@ -5685,10 +5693,11 @@ update_cost_spec(
         ],
     },
     unresolved=[
-        "play.cost_expr: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in "
-        "rounds 4-5); the bands are recorded but the printed base resource cost is not stated"
+        "play.cost: the base ledger has cost=unknown. Keep the fixed cost null; the round-specific "
+        "payments are recorded in play.cost_expr (by_round)."
     ],
-    notes="Immediately plow up to 2 fields. Round-dependent cost recorded as play.cost_expr by_round.",
+    notes="Playable only in rounds 1-5. Pay 1 grain in rounds 1-3 or 1 grain and 1 food in rounds 4-5. "
+          "Immediately plow up to 2 fields.",
 )
 update_cost_spec(
     "A064",
