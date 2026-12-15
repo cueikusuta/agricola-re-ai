@@ -479,7 +479,7 @@ pub fn effective_room_reed_cost_for_round(
     {
         1
     } else {
-        2
+        2u32
     };
     let base = default_reed.saturating_sub(one_action_reed_discount);
     apply_cost_waivers(player, CostWaiverScope::RoomBuilding, Good::Reed, base)
