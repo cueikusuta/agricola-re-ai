@@ -5033,7 +5033,7 @@ impl Game {
                     available_minors,
                     ..
                 },
-                PendingResolution::MajorOrMinorImprovementAction(choice),
+                PendingResolution::MajorOrMinorImprovementAction { choice },
             ) => match choice {
                 None => Ok(()),
                 Some(crate::pending::MajorOrMinorChoice::Major { improvement_index }) => {

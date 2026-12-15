@@ -355,11 +355,11 @@ fn c072_runs_field_harvest_and_grants_major_or_minor_improvement_action() {
         .position(|opt| opt.improvement_id == Improvement::Fireplace2.id())
         .expect("Fireplace2 should be payable");
 
-    game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction(Some(
-        MajorOrMinorChoice::Major {
+    game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+        choice: Some(MajorOrMinorChoice::Major {
             improvement_index: fp_idx,
-        },
-    )))
+        }),
+    })
     .unwrap();
 
     assert!(game.public.players[0]

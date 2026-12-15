@@ -452,7 +452,9 @@ pub enum PendingResolution {
         planting: Option<crate::engine::Plant>,
     },
     /// C072: choose a payable Major or Minor Improvement, or decline (`None`).
-    MajorOrMinorImprovementAction(Option<MajorOrMinorChoice>),
+    MajorOrMinorImprovementAction {
+        choice: Option<MajorOrMinorChoice>,
+    },
 }
 
 impl PendingKind {
@@ -519,7 +521,7 @@ impl PendingKind {
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
             Self::MajorOrMinorImprovementAction { .. } => {
-                Some(PendingResolution::MajorOrMinorImprovementAction(None))
+                Some(PendingResolution::MajorOrMinorImprovementAction { choice: None })
             }
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
@@ -685,7 +687,7 @@ impl PendingDecision {
                     available_minors,
                     ..
                 },
-                PendingResolution::MajorOrMinorImprovementAction(choice),
+                PendingResolution::MajorOrMinorImprovementAction { choice },
             ) => match choice {
                 None => Ok(()),
                 Some(MajorOrMinorChoice::Major { improvement_index }) => {
