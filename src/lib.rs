@@ -213,3 +213,4 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
+pub mod pass_left_extra_ops;
