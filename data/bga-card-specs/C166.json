@@ -88,7 +88,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C166-normal"
+      "C166-normal",
+      "C166-overflow-round-14"
     ],
     "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",

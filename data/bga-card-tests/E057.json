@@ -7,6 +7,7 @@
       "scope": "effect_only",
       "setup": {
         "sheep": 1,
+        "cattle": 0,
         "grain": 1
       },
       "action": {
@@ -20,6 +21,7 @@
       "id": "E057-cattle",
       "scope": "effect_only",
       "setup": {
+        "sheep": 0,
         "cattle": 1,
         "grain": 1
       },
@@ -43,6 +45,54 @@
       },
       "expected": {
         "food_delta": 2
+      }
+    },
+    {
+      "id": "E057-multi-grain-once-per-action",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 2,
+        "cattle": 0,
+        "grain": 2
+      },
+      "action": {
+        "bake_bread": 2
+      },
+      "expected": {
+        "food_delta": 1
+      },
+      "notes": "Triggers once per Bake Bread action (not per grain baked and not per sheep)."
+    },
+    {
+      "id": "E057-zero-grain-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 1,
+        "cattle": 1,
+        "grain": 1
+      },
+      "action": {
+        "bake_bread": 0
+      },
+      "expected": {
+        "food_delta": 0
+      },
+      "notes": "Converting 0 grain is not a Bake Bread action and does not trigger E057."
+    },
+    {
+      "id": "E057-no-sheep-or-cattle",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 0,
+        "boar": 2,
+        "cattle": 0,
+        "grain": 1
+      },
+      "action": {
+        "bake_bread": 1
+      },
+      "expected": {
+        "food_delta": 0
       }
     }
   ]

@@ -6,27 +6,71 @@
       "id": "E055-fishing-0",
       "scope": "effect_only",
       "setup": {
-        "fishing_food": 0
+        "fishing_food_before_use": 0
       },
       "action": {
-        "use_fishing": true
+        "use_space": "fishing"
       },
       "expected": {
-        "food_delta": 4
+        "bonus_food_delta": 4,
+        "total_food_gained": 4
       }
     },
     {
       "id": "E055-fishing-3",
       "scope": "effect_only",
       "setup": {
-        "fishing_food": 3
+        "fishing_food_before_use": 3
       },
       "action": {
-        "use_fishing": true
+        "use_space": "fishing"
       },
       "expected": {
-        "food_delta": 1
+        "bonus_food_delta": 1,
+        "total_food_gained": 4
       }
+    },
+    {
+      "id": "E055-fishing-4-no-bonus",
+      "scope": "effect_only",
+      "setup": {
+        "fishing_food_before_use": 4
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "bonus_food_delta": 0,
+        "total_food_gained": 4
+      }
+    },
+    {
+      "id": "E055-reed-bank-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "reed_bank_reed_before_use": 1
+      },
+      "action": {
+        "use_space": "reed_bank"
+      },
+      "expected": {
+        "bonus_food_delta": 0
+      }
+    },
+    {
+      "id": "E055-prereq-occupations",
+      "scope": "legal_play",
+      "setup": {
+        "stone": 1,
+        "occupations_in_play": 1
+      },
+      "action": {
+        "play": "E055"
+      },
+      "expected": {
+        "legal": false
+      },
+      "notes": "Requires at least 2 played occupations and 1 stone."
     }
   ]
 }

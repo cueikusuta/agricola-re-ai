@@ -76,7 +76,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Before each unconditional Sow action: gain 1 grain."
   }
 }
