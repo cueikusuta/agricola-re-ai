@@ -2737,7 +2737,7 @@ mod verified_band_c_tests {
             })
             .unwrap();
             assert_eq!(game.public.players[0].supply.wood, expected_wood);
-            assert_eq!(game.public.players[0].supply.veg, expected_veg);
+            assert_eq!(game.public.players[0].supply.vegetable, expected_veg);
         }
     }
 }
