@@ -3476,6 +3476,7 @@ impl Game {
                                 round: self.public.round,
                                 extra_food: 0,
                                 substitution_plan,
+                                cost_option: None,
                             },
                         )?;
                         let mut ctx = CardMoveCtx {
@@ -3673,6 +3674,7 @@ impl Game {
                     round: self.public.round,
                     extra_food: fee,
                     substitution_plan,
+                    cost_option: None,
                 })?;
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
@@ -3788,6 +3790,7 @@ impl Game {
                         round: self.public.round,
                         extra_food: 0,
                         substitution_plan,
+                        cost_option: None,
                     })?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
@@ -4070,6 +4073,7 @@ impl Game {
                         round: self.public.round,
                         extra_food: 0,
                         substitution_plan,
+                        cost_option: None,
                     })?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
