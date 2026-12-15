@@ -125,6 +125,9 @@ pub fn dispatch_after_sow_with_payload(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: players.len(),
     };
     let trigger = PhaseTriggerData {
         space: sow_payload.and_then(|p| p.action_space),
@@ -224,6 +227,46 @@ pub fn dispatch_work_phase_start_with_accumulations(
     pending: &mut Option<PendingDecision>,
     revealed_round_cards: &[crate::model::RoundCard],
 ) -> Result<Transition, String> {
+    let mut space_extra_goods = BTreeMap::new();
+    dispatch_work_phase_start_with_board_spaces(
+        card_set,
+        players,
+        card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        accumulations,
+        &mut space_extra_goods,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        revealed_round_cards,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_work_phase_start_with_board_spaces(
+    card_set: &CardSet,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    cards: &mut crate::cards::CardState,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    revealed_round_cards: &[crate::model::RoundCard],
+) -> Result<Transition, String> {
     // No cards means no card effects; skip the dispatch entirely so the
     // cardless hot path keeps its cost.
     if !card_set.enabled() {
@@ -231,6 +274,7 @@ pub fn dispatch_work_phase_start_with_accumulations(
     }
     let all_players = players.to_vec();
     let actor = all_players[0].id;
+    let player_count = players.len();
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
             card_set,
@@ -257,6 +301,9 @@ pub fn dispatch_work_phase_start_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            animal_accumulations_mut: None,
+            space_extra_goods: Some(space_extra_goods),
+            player_count,
         };
         let trigger = PhaseTriggerData {
             space: None,
@@ -386,6 +433,9 @@ pub fn dispatch_work_phase_end_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: players.len(),
         };
         resolve_phase(
             &mut ctx,
@@ -517,8 +567,54 @@ pub fn dispatch_play_with_accumulations_and_space(
     is_improvement_action: bool,
     played_on_space: Option<Space>,
 ) -> Result<(), String> {
+    dispatch_play_with_board_spaces(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+        played_on_space,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_play_with_board_spaces(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+    played_on_space: Option<Space>,
+    animal_accumulations_mut: Option<&mut BTreeMap<Space, u32>>,
+    space_extra_goods: Option<&mut BTreeMap<Space, BTreeMap<Good, u32>>>,
+) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    let player_count = players.len();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
@@ -548,6 +644,9 @@ pub fn dispatch_play_with_accumulations_and_space(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut,
+        space_extra_goods,
+        player_count,
     };
 
     let trigger = PhaseTriggerData {
@@ -1289,8 +1388,80 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     all_accumulated_animals_accommodated: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
+    let mut animal_acc = animal_accumulations.clone();
+    let mut space_extra_goods = BTreeMap::new();
+    dispatch_after_worker_with_board_spaces_and_accumulations(
+        card_set,
+        player,
+        space,
+        worker_detail,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        used_by_player,
+        player_count,
+        additional_enabled,
+        accumulations,
+        &mut animal_acc,
+        &mut space_extra_goods,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        well_food_schedule,
+        previous_player,
+        previous_accumulations,
+        previous_animal_accumulations,
+        worker_ordinal,
+        all_accumulated_animals_accommodated,
+        revealed_round_cards,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    worker_detail: Option<Detail>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    used_by_player: &[std::collections::BTreeSet<Space>],
+    player_count: usize,
+    additional_enabled: bool,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    previous_player: Option<Player>,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    worker_ordinal: u8,
+    all_accumulated_animals_accommodated: bool,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
+) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    let animal_accumulations_snapshot = animal_accumulations.clone();
     let (sow_detail, worker_gain) = match worker_detail {
         Some(Detail::DayLaborerGain(good)) => (None, Some(good)),
         other => (other, None),
@@ -1326,7 +1497,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         used_spaces,
         accumulations: Some(accumulations),
         well_food_schedule: Some(well_food_schedule),
-        animal_accumulations: Some(animal_accumulations),
+        animal_accumulations: Some(&animal_accumulations_snapshot),
         event_budget,
         card_uses,
         card_uses_game,
@@ -1339,6 +1510,9 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        animal_accumulations_mut: Some(animal_accumulations),
+        space_extra_goods: Some(space_extra_goods),
+        player_count,
     };
     if let Transition::Paused(p) = resolve_phase(
         &mut ctx,
@@ -1386,7 +1560,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         used_spaces,
         accumulations: Some(accumulations),
         well_food_schedule: Some(well_food_schedule),
-        animal_accumulations: Some(animal_accumulations),
+        animal_accumulations: Some(&animal_accumulations_snapshot),
         event_budget,
         card_uses,
         card_uses_game,
@@ -1399,6 +1573,9 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        animal_accumulations_mut: Some(animal_accumulations),
+        space_extra_goods: Some(space_extra_goods),
+        player_count,
     };
 
     let trigger = PhaseTriggerData {
@@ -1540,6 +1717,9 @@ pub fn dispatch_start_round_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: players.len(),
         };
 
         let trigger = PhaseTriggerData {
@@ -1674,6 +1854,9 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: players.len(),
     };
 
     let trigger = PhaseTriggerData {
@@ -1772,20 +1955,52 @@ pub fn dispatch_harvest_field_with_accumulations(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    let mut harvest_accumulations = accumulations.clone();
+    let mut space_extra_goods = BTreeMap::new();
+    dispatch_harvest_field_with_board_spaces(
+        card_set,
+        player,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        &mut harvest_accumulations,
+        &mut space_extra_goods,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_harvest_field_with_board_spaces(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    let player_count = players.len();
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_harvest_field.
     let mut _card_uses_game = BTreeMap::new();
-    // The harvest-field dispatch reads the public accumulation map (main:
-    // A104 木材収穫者 counts the wood accumulation spaces). The shared
-    // DispatchContext field is mutable because B017 森林鋤's after-worker
-    // return writes through it, but no Harvest-site effect writes
-    // accumulations (B017 requires the WorkerPlaced trigger), so this
-    // read-only path borrows a local snapshot instead of forcing a mutable
-    // borrow of the engine's public map.
-    let mut harvest_accumulations = accumulations.clone();
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -1796,7 +2011,7 @@ pub fn dispatch_harvest_field_with_accumulations(
         round,
         start_player: player,
         used_spaces,
-        accumulations: Some(&mut harvest_accumulations),
+        accumulations: Some(accumulations),
         well_food_schedule: None,
         animal_accumulations: None,
         event_budget,
@@ -1811,6 +2026,9 @@ pub fn dispatch_harvest_field_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: Some(space_extra_goods),
+        player_count,
     };
 
     let trigger = PhaseTriggerData {
@@ -1942,6 +2160,9 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: players.len(),
     };
 
     let trigger = PhaseTriggerData {
@@ -2063,6 +2284,9 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: players.len(),
     };
 
     let trigger = PhaseTriggerData {
@@ -2156,6 +2380,9 @@ pub fn dispatch_before_bake_bread(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: players.len(),
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -2238,6 +2465,9 @@ pub fn dispatch_after_bake_bread(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: players.len(),
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -2365,6 +2595,9 @@ pub fn dispatch_round_end_with_accumulations(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: players.len(),
         };
         resolve_phase(
             &mut ctx,

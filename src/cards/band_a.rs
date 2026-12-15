@@ -1014,6 +1014,103 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "A056".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                cost_good: Good::Wood,
+                cost_amount: 2,
+                place_mode: false,
+                return_to_space_good: true,
+                gain_goods: vec![(Good::Food, 3)],
+                gain_animal: None,
+                gain_bonus_points: 0,
+                plow_fields: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinOccupations(3),
+                },
+                CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial {
+                    min_amount: 4,
+                    take_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A108".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                cost_good: Good::Wood,
+                cost_amount: 1,
+                place_mode: false,
+                return_to_space_good: true,
+                gain_goods: vec![(Good::Food, 2)],
+                gain_animal: None,
+                gain_bonus_points: 0,
+                plow_fields: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A137".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerPairTakeOther {
+                    space_a: Space::SheepMarket,
+                    space_b: Space::ReedBank,
+                    take_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "A164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                    cost_good: Good::Wood,
+                    cost_amount: 1,
+                    place_mode: false,
+                    return_to_space_good: true,
+                    gain_goods: vec![],
+                    gain_animal: Some((Animal::Sheep, 1)),
+                    gain_bonus_points: 0,
+                    plow_fields: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

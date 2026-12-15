@@ -951,6 +951,19 @@ fn card_priority(
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
                 }
+                CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. } => 3 * horizon / 4,
+                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. } => 6,
+                CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => 4,
+                CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                | CardEffect::AfterWorkerPairTakeOther { .. }
+                | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => 2 * horizon / 4,
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.

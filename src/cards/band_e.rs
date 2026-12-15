@@ -503,6 +503,45 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "E015".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerSpacePlaceAndBuildFences {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                place_good: Good::Food,
+                place_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E152".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundPlaceFoodAndPlayMinor {
+                space: Space::TravelingPlayers,
+                food_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E166".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerPairMoveFoodGainCattle {
+                space_a: Space::TravelingPlayers,
+                space_b: Space::Fishing,
+                move_amount: 1,
+                gain_cattle: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -857,3 +857,43 @@ pub(super) fn handle_on_play_place_on_round_spaces(
     *ctx.player = player;
     Ok(EffectResult::Resolved)
 }
+
+pub(super) fn handle_on_play_register_board_space_occ_payment(
+    ctx: &mut DispatchContext<'_>,
+    rule: &crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule,
+) -> Result<EffectResult, String> {
+    crate::field_sow_occ_ops::register_board_space_occupation_payment(ctx.player, rule.clone());
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_add_animal_to_space_and_gain_per_space_animal(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    animal: Animal,
+    add_amount: u32,
+    gain_grain: u32,
+    gain_food_per_animal: u32,
+) -> Result<EffectResult, String> {
+    let mut total_on_space = add_amount;
+    if let Some(animal_accums) = ctx.animal_accumulations_mut.as_deref_mut() {
+        let expected = match space {
+            Space::SheepMarket => Some(Animal::Sheep),
+            Space::PigMarket => Some(Animal::Boar),
+            Space::CattleMarket => Some(Animal::Cattle),
+            _ => None,
+        };
+        if expected == Some(animal) {
+            let entry = animal_accums.entry(space).or_insert(0);
+            *entry = entry.saturating_add(add_amount);
+            total_on_space = *entry;
+        }
+    }
+    if gain_grain > 0 {
+        ctx.player.supply.gain(Good::Grain, gain_grain);
+    }
+    let food = total_on_space.saturating_mul(gain_food_per_animal);
+    if food > 0 {
+        ctx.player.supply.gain(Good::Food, food);
+    }
+    Ok(EffectResult::Resolved)
+}

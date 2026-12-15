@@ -18,8 +18,10 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
-pub use worker::apply_after_worker_optional_decision;
 use worker::*;
+pub use worker::{
+    apply_after_worker_optional_decision, apply_after_worker_optional_decision_with_board,
+};
 mod harvest;
 use harvest::*;
 mod round;
@@ -37,13 +39,14 @@ pub use dispatch::{
     dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload, dispatch_after_worker,
     dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
-    dispatch_after_worker_with_previous, dispatch_before_bake_bread, dispatch_before_work_step,
-    dispatch_harvest_field, dispatch_harvest_field_with_accumulations, dispatch_play,
-    dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
-    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
-    dispatch_start_round_with_accumulations, dispatch_work_phase_end,
+    dispatch_after_worker_with_board_spaces_and_accumulations, dispatch_after_worker_with_previous,
+    dispatch_before_bake_bread, dispatch_before_work_step, dispatch_harvest_field,
+    dispatch_harvest_field_with_accumulations, dispatch_harvest_field_with_board_spaces,
+    dispatch_play, dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
+    dispatch_play_with_board_spaces, dispatch_round_end, dispatch_round_end_with_accumulations,
+    dispatch_start_round, dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
-    dispatch_work_phase_start_with_accumulations,
+    dispatch_work_phase_start_with_accumulations, dispatch_work_phase_start_with_board_spaces,
 };
 
 use crate::card_zones::{move_card, CardMoveCtx, CardZone};
@@ -116,7 +119,20 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus => TriggerPhase::Before,
+        | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+        | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => TriggerPhase::Before,
+        CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+        | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+        | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+        | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+        | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+        | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+        | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+        | CardEffect::AfterWorkerPairTakeOther { .. }
+        | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+        | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before
@@ -391,6 +407,10 @@ pub struct DispatchContext<'a> {
     // count). `None` on every other dispatch path, and a missing entry or
     // zero count grants nothing. Runtime-only borrow, never serialized.
     pub animal_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
+    pub animal_accumulations_mut: Option<&'a mut std::collections::BTreeMap<Space, u32>>,
+    pub space_extra_goods:
+        Option<&'a mut std::collections::BTreeMap<Space, std::collections::BTreeMap<Good, u32>>>,
+    pub player_count: usize,
     pub event_budget: &'a mut u32,
     pub card_uses: &'a mut BTreeMap<String, u32>,
     // Per-game card use counts for "once_per_game" effects.
@@ -740,6 +760,9 @@ fn resolve_phase_scan(
                 accumulations: ctx.accumulations.as_deref_mut(),
                 well_food_schedule: ctx.well_food_schedule.as_deref_mut(),
                 animal_accumulations: ctx.animal_accumulations,
+                animal_accumulations_mut: ctx.animal_accumulations_mut.as_deref_mut(),
+                space_extra_goods: ctx.space_extra_goods.as_deref_mut(),
+                player_count: ctx.player_count,
                 event_budget: ctx.event_budget,
                 card_uses: ctx.card_uses,
                 card_uses_game: ctx.card_uses_game,

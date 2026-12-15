@@ -150,6 +150,126 @@ pub(super) fn resolve_effect(
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
             EffectResult::Resolved
         }
+        CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
+            handle_on_play_register_board_space_occ_payment(ctx, rule)?
+        }
+        CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
+            space,
+            animal,
+            add_amount,
+            gain_grain,
+            gain_food_per_animal,
+        } => handle_on_play_add_animal_to_space_and_gain_per_space_animal(
+            ctx,
+            *space,
+            *animal,
+            *add_amount,
+            *gain_grain,
+            *gain_food_per_animal,
+        )?,
+        CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => {
+            handle_before_final_harvest_take_board_building_resources(ctx)?
+        }
+        CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => {
+            handle_work_phase_start_take_building_material_from_rich_space(ctx)?
+        }
+        CardEffect::StartRoundPlaceFoodAndPlayMinor { space, food_amount } => {
+            handle_start_round_place_food_and_play_minor(ctx, *space, *food_amount)?
+        }
+        CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+            card_id,
+            spaces,
+            give_good,
+            give_amount,
+            place_on_space,
+            place_only_if_min_players,
+            is_extra_good,
+            gain_goods,
+            gain_animal,
+            gain_bonus_points,
+            plow_fields,
+        } => handle_after_worker_space_return_or_place_exchange(
+            ctx,
+            card_id,
+            spaces,
+            *give_good,
+            *give_amount,
+            *place_on_space,
+            *place_only_if_min_players,
+            *is_extra_good,
+            gain_goods,
+            *gain_animal,
+            *gain_bonus_points,
+            *plow_fields,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+            card_id,
+            pair,
+            give_good,
+            give_amount,
+        } => handle_after_worker_space_place_on_other_and_extra_worker(
+            ctx,
+            card_id,
+            *pair,
+            *give_good,
+            *give_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerSpacePlaceAndBuildFences {
+            card_id,
+            spaces,
+            give_good,
+            give_amount,
+        } => handle_after_worker_space_place_and_build_fences(
+            ctx,
+            card_id,
+            spaces,
+            *give_good,
+            *give_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerForestReturnToPlayFreeOcc {
+            card_id,
+            space,
+            give_good,
+            give_amount,
+        } => handle_after_worker_forest_return_to_play_free_occ(
+            ctx,
+            card_id,
+            *space,
+            *give_good,
+            *give_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial {
+            card_id,
+            min_on_space,
+        } => handle_after_worker_any_space_take_building_material(
+            ctx,
+            card_id,
+            *min_on_space,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerPairTakeOther { card_id, pair } => {
+            handle_after_worker_pair_take_other(ctx, card_id, *pair, trigger_data)?
+        }
+        CardEffect::AfterWorkerAnimalSpaceLeaveOne {
+            card_id,
+            spaces,
+            gain_food,
+            gain_grain,
+        } => handle_after_worker_animal_space_leave_one(
+            ctx,
+            card_id,
+            spaces,
+            *gain_food,
+            *gain_grain,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerPairMoveFoodGainCattle { card_id, pair } => {
+            handle_after_worker_pair_move_food_gain_cattle(ctx, card_id, *pair, trigger_data)?
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }

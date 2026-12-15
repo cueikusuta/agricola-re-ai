@@ -399,6 +399,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                | crate::cards::CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -594,8 +596,25 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. } => {
                     EventKind::RoundStart
                 }
-                crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => {
+                crate::cards::CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
+                | crate::cards::CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => {
                     EventKind::RoundStart
+                }
+                crate::cards::CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => {
+                    EventKind::WorkPhaseStart
+                }
+                crate::cards::CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => {
+                    EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                | crate::cards::CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | crate::cards::CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                | crate::cards::CardEffect::AfterWorkerPairTakeOther { .. }
+                | crate::cards::CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                | crate::cards::CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => {
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
                     EventKind::RoundStart
@@ -785,7 +804,20 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
-                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus => 1,
+                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                        | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+                        | crate::cards::CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+                        | crate::cards::CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                        | crate::cards::CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                        | crate::cards::CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | crate::cards::CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                        | crate::cards::CardEffect::AfterWorkerPairTakeOther { .. }
+                        | crate::cards::CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                        | crate::cards::CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }

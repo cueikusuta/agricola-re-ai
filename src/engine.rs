@@ -1103,46 +1103,46 @@ impl Game {
         } else {
             action.day_laborer_gain().map(Detail::DayLaborerGain)
         };
-        let result =
-            crate::card_events::dispatch_after_worker_with_board_context_and_accumulations(
-                &self.card_set,
-                player,
-                action.space,
-                worker_detail,
-                &mut self.cards,
-                &mut self.public.players,
-                &mut self.public.card_accumulations,
-                &mut self.public.improvement_market,
-                &mut self.delayed_well,
-                self.public.round,
-                self.public.start_player,
-                &self.public.used,
-                &self.public.used_by_player,
-                self.config.players,
-                self.config.additional_action_space_enabled,
-                &mut self.public.accumulations,
-                &self.public.animal_accumulations,
-                &mut self.event_budget,
-                &mut self.public.card_uses,
-                &mut self.public.card_uses_game,
-                &self.card_use_limits,
-                &mut self.pending,
-                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-                &mut self.public.well_food_schedule,
-                Some(previous.clone()),
-                // t_128d1f02 pre-placement snapshots: the caller passes the
-                // PRE-action public accumulations (this method runs on the
-                // post-action clone), so the accumulation-count tier cards
-                // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
-                // standing before the action took it. The worker ordinal is the
-                // just-placed worker's position among this player's workers this
-                // round. This dispatch precedes `commit_worker_placement`.
-                Some(previous_accumulations),
-                Some(previous_animal_accumulations),
-                self.public.workers_placed[player] + 1,
-                action_accommodated_all_accumulated_animals(action),
-                self.public.revealed.clone(),
-            )?;
+        let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations(
+            &self.card_set,
+            player,
+            action.space,
+            worker_detail,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            self.public.start_player,
+            &self.public.used,
+            &self.public.used_by_player,
+            self.config.players,
+            self.config.additional_action_space_enabled,
+            &mut self.public.accumulations,
+            &mut self.public.animal_accumulations,
+            &mut self.public.space_extra_goods,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            &mut self.public.well_food_schedule,
+            Some(previous.clone()),
+            // t_128d1f02 pre-placement snapshots: the caller passes the
+            // PRE-action public accumulations (this method runs on the
+            // post-action clone), so the accumulation-count tier cards
+            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
+            // standing before the action took it. The worker ordinal is the
+            // just-placed worker's position among this player's workers this
+            // round. This dispatch precedes `commit_worker_placement`.
+            Some(previous_accumulations),
+            Some(previous_animal_accumulations),
+            self.public.workers_placed[player] + 1,
+            action_accommodated_all_accumulated_animals(action),
+            self.public.revealed.clone(),
+        )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
@@ -3398,6 +3398,14 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
+        if let Some(extra_player) = self.immediate_extra_worker_player.take() {
+            if extra_player < n
+                && self.public.workers_placed[extra_player] < self.public.work_quota[extra_player]
+            {
+                self.public.active_player = extra_player;
+                return Ok(());
+            }
+        }
         let next = expected_active_player(
             self.public.active_player,
             &self.public.workers_placed,
@@ -3948,6 +3956,22 @@ impl Game {
                 } else {
                     1
                 };
+                let mut remaining_fee = fee;
+                let mut board_space_paid = Vec::new();
+                if fee > 0
+                    && !self.public.players[id]
+                        .board_space_occ_payment_rules
+                        .is_empty()
+                    && substitution_plan.is_none_or(|p| p.is_empty())
+                {
+                    let mut avail_accum = self.public.accumulations.clone();
+                    crate::field_sow_occ_ops::spend_board_space_food(
+                        &self.public.players[id].board_space_occ_payment_rules,
+                        &mut avail_accum,
+                        &mut remaining_fee,
+                        &mut board_space_paid,
+                    );
+                }
                 crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
                     set: &self.card_set,
                     hand: &mut self.cards.hands[id],
@@ -3955,9 +3979,14 @@ impl Game {
                     id: card_id,
                     kind: crate::cards::CardKind::Occupation,
                     round: self.public.round,
-                    extra_food: fee,
+                    extra_food: remaining_fee,
                     substitution_plan,
                 })?;
+                for &(pay_space, amount) in &board_space_paid {
+                    if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
+                        *entry = entry.saturating_sub(amount);
+                    }
+                }
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
@@ -3967,7 +3996,7 @@ impl Game {
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
                 // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-                dispatch_play_with_accumulations_and_space(
+                crate::card_events::dispatch_play_with_board_spaces(
                     &self.card_set,
                     id,
                     card_id,
@@ -3985,6 +4014,8 @@ impl Game {
                     &mut self.pending,
                     false, // is_improvement_action
                     Some(space),
+                    Some(&mut self.public.animal_accumulations),
+                    Some(&mut self.public.space_extra_goods),
                 )?;
             }
             Space::DayLaborer => {
