@@ -1750,3 +1750,62 @@ pub(super) fn handle_after_fence_build_exchange(
     );
     Ok(EffectResult::Pending(decision))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::card_events::{effect_is_ready, effect_phase, TriggerPhase};
+    use crate::cards::CardEffect;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn after_fence_build_exchange_trigger_and_handler() {
+        let effect = CardEffect::AfterFenceBuildExchange {
+            wood_amount: 1,
+            fence_amount: 1,
+            food_amount: 1,
+            points: 1,
+        };
+        assert_eq!(effect_phase(&effect), TriggerPhase::After);
+
+        let mut prev_player = Player::new(0, 3);
+        prev_player.played_cards.push("TEST_AFBE".to_string());
+        prev_player.supply.wood = 3;
+
+        let mut player = prev_player.clone();
+        player.fences.insert((0, 0));
+        player.fences.insert((0, 1));
+        player.fences.insert((1, 0));
+        player.fences.insert((1, 1));
+
+        let trigger = PhaseTriggerData {
+            site: EventKind::WorkerPlaced,
+            actor: 0,
+            space: Some(Space::Fencing),
+            round: 1,
+            previous_player: Some(prev_player.clone()),
+            ..Default::default()
+        };
+        assert!(effect_is_ready("TEST_AFBE", &effect, &trigger, &player));
+        assert!(!effect_is_ready(
+            "TEST_AFBE",
+            &effect,
+            &trigger,
+            &prev_player
+        ));
+
+        let mut delayed_well = BTreeMap::new();
+        let mut well_food_schedule = BTreeMap::new();
+        let mut ctx = DispatchContext {
+            card_owner: 0,
+            player: &mut player,
+            delayed_well: &mut delayed_well,
+            well_food_schedule: &mut well_food_schedule,
+            accumulations: None,
+            revealed_round_cards: &[],
+        };
+        let res = handle_after_fence_build_exchange(&mut ctx, "TEST_AFBE", 1, 1, 1, 1, &trigger)
+            .expect("handle_after_fence_build_exchange");
+        assert!(matches!(res, EffectResult::Pending(_)));
+    }
+}

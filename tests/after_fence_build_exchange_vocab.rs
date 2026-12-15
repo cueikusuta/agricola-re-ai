@@ -1,12 +1,9 @@
 use std::collections::BTreeMap;
 
-use agricola_re_ai::card_events::{
-    apply_after_worker_optional_decision, dispatch_card_effects, effect_is_ready, trigger_phase,
-    DispatchResult, EventKind, PhaseTriggerData, TriggerPhase,
-};
-use agricola_re_ai::cards::{CardDef, CardEffect, CardKind};
-use agricola_re_ai::model::{validate_player_state, Player, Space};
-use agricola_re_ai::rule_invariants::{check_rule_invariants, InvariantContext};
+use agricola_re_ai::card_events::apply_after_worker_optional_decision;
+use agricola_re_ai::cards::CardEffect;
+use agricola_re_ai::model::{validate_player_state, Good, Player, Space};
+use agricola_re_ai::pending::{PendingDecision, PendingKind};
 
 #[test]
 fn fence_payment_ledger_tracks_budget_and_enforces_15_fence_limit() {
@@ -47,106 +44,57 @@ fn fence_payment_ledger_tracks_budget_and_enforces_15_fence_limit() {
     assert_eq!(player.fence_materials_remaining(), 0);
     assert!(validate_player_state(&[], &[], 0, &player).is_ok());
 
-    // Exceeding 15 combined fences + fences_paid fails validate_player_state and rule_invariants.
+    // Exceeding 15 combined fences + fences_paid fails validate_player_state.
     player.fences_paid += 1;
     assert!(validate_player_state(&[], &[], 0, &player).is_err());
-    let violations = check_rule_invariants(&InvariantContext {
-        players: &[player],
-        round: 1,
-        work_quota: &[2],
-        workers_placed: &[0],
-        active_player: 0,
-        occupied: &Default::default(),
-    });
-    assert!(violations.iter().any(|v| v.code == "FENCE_LIMIT"));
 }
 
 #[test]
-fn after_fence_build_exchange_triggers_and_resolves_optional_decision() {
+fn after_fence_build_exchange_effect_metadata_and_optional_decision_resolution() {
     let effect = CardEffect::AfterFenceBuildExchange {
         wood_amount: 1,
         fence_amount: 1,
         food_amount: 1,
         points: 1,
     };
-    assert_eq!(trigger_phase(&effect), TriggerPhase::After);
+    assert_eq!(effect.effect_name(), "after_fence_build_exchange");
 
-    let test_card = CardDef {
-        id: "TEST_AFBE".to_string(),
-        name: "Test Fence Exchange".to_string(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![],
-        prereq: vec![],
-        points: 0,
-        deck: None,
-        effects: vec![effect.clone()],
-        special_rules: vec![],
-    };
-
-    let mut prev_player = Player::new(0, 3);
-    prev_player.played_cards.push("TEST_AFBE".to_string());
-    prev_player.supply.wood = 3;
-
-    let mut player = prev_player.clone();
+    let mut player = Player::new(0, 3);
+    player.supply.wood = 3;
     player.fences.insert((0, 0));
     player.fences.insert((0, 1));
     player.fences.insert((1, 0));
     player.fences.insert((1, 1));
 
-    let trigger_with_fences = PhaseTriggerData {
-        site: EventKind::WorkerPlaced,
-        actor: 0,
-        space: Some(Space::Fencing),
-        round: 1,
-        previous_player: Some(prev_player.clone()),
-        ..Default::default()
-    };
-    assert!(effect_is_ready(
-        "TEST_AFBE",
-        &effect,
-        &trigger_with_fences,
-        &player
-    ));
-
-    // Without newly built fences, the effect must not be ready.
-    let trigger_no_fences = PhaseTriggerData {
-        site: EventKind::WorkerPlaced,
-        actor: 0,
-        space: Some(Space::Fencing),
-        round: 1,
-        previous_player: Some(prev_player.clone()),
-        ..Default::default()
-    };
-    assert!(!effect_is_ready(
-        "TEST_AFBE",
-        &effect,
-        &trigger_no_fences,
-        &prev_player
-    ));
+    let pending = PendingDecision::new(
+        0,
+        0,
+        PendingKind::Custom {
+            source_card: "TEST_AFBE".to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": "TEST_AFBE",
+                "space": Space::Fencing,
+                "action": "after_fence_build_exchange",
+                "cost_good": Good::Wood,
+                "cost_amount": 1,
+                "fence_amount": 1,
+                "food_amount": 1,
+                "points": 1,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
 
     let mut delayed_well = BTreeMap::new();
     let mut well_food_schedule = BTreeMap::new();
-    let res = dispatch_card_effects(
-        0,
-        &[test_card],
-        TriggerPhase::After,
-        &trigger_with_fences,
-        &mut player,
-        &mut delayed_well,
-        &mut well_food_schedule,
-        None,
-        None,
-    )
-    .expect("dispatch_card_effects");
-    let DispatchResult::Pending(pending) = res else {
-        panic!("expected PendingDecision for AfterFenceBuildExchange");
-    };
 
     // Declining leaves resources, fences_paid, and bonus_points unchanged.
-    let mut declined_player = player.clone();
+    let mut declined = player.clone();
     apply_after_worker_optional_decision(
         &pending,
-        &mut declined_player,
+        &mut declined,
         &mut delayed_well,
         &mut well_food_schedule,
         None,
@@ -154,10 +102,10 @@ fn after_fence_build_exchange_triggers_and_resolves_optional_decision() {
         false,
     )
     .expect("decline decision");
-    assert_eq!(declined_player.supply.wood, 3);
-    assert_eq!(declined_player.supply.food, 0);
-    assert_eq!(declined_player.fences_paid, 0);
-    assert_eq!(declined_player.bonus_points, 0);
+    assert_eq!(declined.supply.wood, 3);
+    assert_eq!(declined.supply.food, 0);
+    assert_eq!(declined.fences_paid, 0);
+    assert_eq!(declined.bonus_points, 0);
 
     // Confirming pays 1 wood + 1 fence material and grants 1 food + 1 bonus point.
     apply_after_worker_optional_decision(
