@@ -211,6 +211,7 @@
       "C147",
       "C148",
       "C161",
+      "D002",
       "D004",
       "D005",
       "D007",
@@ -323,7 +324,7 @@
       "C002",
       "D020",
       "D012",
-      "D004",
+      "D002",
       "E031"
     ],
     "with_findings": [
@@ -337,7 +338,7 @@
       "C002",
       "C016",
       "C075",
-      "D004",
+      "D002",
       "D012",
       "D020",
       "E031"
@@ -12173,6 +12174,68 @@
       }
     },
     {
+      "card_id": "D002",
+      "name_ja": "住居計画",
+      "name_en": "Dwelling Plan",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D004",
       "name_ja": "横挽きの木材",
       "name_en": "Cross-Cut Wood",
@@ -13495,7 +13558,9 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "after_worker_space"
+      ],
       "players_code": null,
       "players_spec": [
         2,

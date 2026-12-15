@@ -131,3 +131,22 @@
 - 10節の旧E2E条件「職業left・小進歩right」は**2026-11-08時点の履歴**であり、新しいルールの受け入れ記録ではない。最新E2Eはright/rightを要求し、ドラフト前に公開された初回プレイヤーがゲーム開始の`public.start_player`と一致することを検証する。
 - 旧API/構造体の`Direction::Right`が減算方向だった問題を修正し、今後は席番号が増える順序を時計回りとする。意味を変更したため、過去のv1ドラフト状態との機械的互換は保証しない。
 - 新ルールの試験はテスト用フィクスチャを使用可能。ただし4人の正式カードプール40+40は#105/#115が完了するまで受け入れ済みとしない。
+
+## 12. #676: 検証済み2人用プールでの対戦比較
+
+`paired_eval --cards verified --draft 10_7` は、ゲーム中の方策だけを比較する。両席のドラフト方策は `card_value` に固定する。1シードにつき1回、開始前に先手を決め、職業10枚と小進歩10枚を各席に配る。各巡で両方を1枚ずつ選び、全員の確定後に右回りで渡す。7巡で各席が7+7枚を確保し、両方の残り3枚ずつは非公開で除外する。同じ手札・先手の初期局面から、候補と基準をそれぞれ両席で測る。通常配布のまま比較する場合は `--draft` を省略する。
+
+```sh
+mkdir -p target/paired-107/shard-0
+cargo run --locked --bin paired_eval -- \
+  --players 2 --cards verified --draft 10_7 --draft-pick-budget-ms 10000 \
+  --seed-start 778 --block-start 0 --blocks 1 --candidate greedy --baseline random \
+  --opponent random --additional-action-space false --output target/paired-107/shard-0/matches.jsonl
+python3 scripts/paired_eval_stats.py --root target/paired-107 --players 2 \
+  --cards verified_basic_2p --draft 10_7 --seed-start 778 --blocks 1 \
+  --candidate greedy --baseline random --opponent random --output target/paired-107/report.json
+```
+
+- `--draft-pick-budget-ms` は1席の1巡分（職業＋小進歩）の選択期限。既定10,000ms、1〜60,000ms。対戦中の `--decision-budget-ms` とは別。選択が返った時点で期限を超えていた場合、返答を破棄し、本人の各提示束からIDの辞書順最小の1枚ずつを選ぶ。処理の強制中断や実時間上限を保証するものではない。
+- `draft_timeouts` は席・巡・期限のみを記録する。再演時は時計を参照せず、同じ提示束から代行選択を復元する。集計では同一ブロックの両陣営・両席でドラフト記録と初期局面ハッシュの一致を求め、時間切れをブロックごとに一度だけ数える。通常配布や異なる期限の結果とは混ぜない。
+- [Lookout 2016 基本ルール p.3](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=3) の人数適格・初期手札・先手と食料に従う。[公式付録 pp.8–9](https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=8) の変則例と、[プロジェクト決定 #155](rule-decisions.md) の同時ドラフトを区別する。右回りと期限超過時の代行はプロジェクトの仕様で、後者は暫定。4人戦の正式な強さの計測や非パス式の10枚中7枚選択は対象外。
