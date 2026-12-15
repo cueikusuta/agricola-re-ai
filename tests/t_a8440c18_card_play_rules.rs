@@ -3,7 +3,8 @@ use agricola_re_ai::alt_action_access::{
 };
 use agricola_re_ai::card_special_ops::{DeclineImprovementChoice, ImprovementActionTier};
 use agricola_re_ai::cards::{
-    major_via_minor_allowed, verified_band_b_cards, verified_band_c_cards, verified_band_d_cards,
+    major_via_minor_allowed, verified_b_afterworker_simple_cards, verified_band_b_cards,
+    verified_band_c_cards, verified_band_d_cards, verified_band_d_three_plus_player_cards,
     verified_band_e_cards, verified_basic_card_set, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
@@ -15,8 +16,10 @@ fn full_card_set() -> CardSet {
     defs.extend(
         verified_band_b_cards()
             .into_iter()
+            .chain(verified_b_afterworker_simple_cards())
             .chain(verified_band_c_cards())
             .chain(verified_band_d_cards())
+            .chain(verified_band_d_three_plus_player_cards())
             .chain(verified_band_e_cards())
             .filter(|c| {
                 !existing.contains(&c.id)
