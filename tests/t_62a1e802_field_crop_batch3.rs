@@ -233,15 +233,23 @@ fn d072_harvests_extra_crops_up_to_unfenced_stables() {
 #[test]
 fn e017_reduces_sow_yield_by_one_and_grants_bonus_plow() {
     let mut game = setup_game(&["E017"]);
-    game.public.players[0].played_cards.push("A001".into());
-    game.public.players[0].played_cards.push("A002".into());
+    game.public.players[0].played_cards.push("A099".into());
+    game.public.players[0].played_cards.push("A101".into());
     game.public.players[0].supply.wood = 1;
     game.public.players[0].supply.grain = 1;
     game.public.players[0].farm[1].tile = Tile::Field {
         crop: None,
         remaining: 0,
     };
-    game.public.revealed.push(RoundCard::GrainUtilization);
+    if let Some(pos) = game
+        .hidden_round_deck
+        .iter()
+        .position(|&c| c == RoundCard::GrainUtilization)
+    {
+        let card = game.hidden_round_deck.remove(pos);
+        game.public.revealed.push(card);
+        game.public.round = game.public.revealed.len() as u8;
+    }
 
     game.apply(Action {
         space: Space::MeetingPlace,
