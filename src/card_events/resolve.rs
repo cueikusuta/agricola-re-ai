@@ -218,6 +218,36 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
             handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
         }
+        CardEffect::BeforeWorkerGainIfRevealedInRounds {
+            rounds,
+            good,
+            amount,
+        } => handle_before_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good, amount } => {
+            handle_before_worker_gain_if_most_recent(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+            options,
+            bonus_good,
+            bonus_amount,
+        } => handle_before_worker_choice_and_gain_if_most_recent(
+            ctx,
+            options,
+            bonus_good,
+            *bonus_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerGainIfRevealedInRounds {
+            rounds,
+            good,
+            amount,
+        } => handle_after_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { good, amount } => {
+            handle_after_worker_gain_if_pre_harvest_revealed(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::AfterWorkerChoiceGain { space, options } => {
+            handle_after_worker_choice_gain(ctx, space, options, trigger_data)?
+        }
         CardEffect::AfterWorkerGain {
             space,
             good,
