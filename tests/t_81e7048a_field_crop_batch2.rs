@@ -141,6 +141,7 @@ fn b165_exchanges_grain_fields_for_boar_before_harvest() {
 
     // Advance to end of round 4 (first harvest).
     game.public.round = 4;
+    game.public.revealed.resize(4, RoundCard::GrainSeeds);
     game.public.workers_placed = vec![2, 1];
     game.public.active_player = 1;
 
