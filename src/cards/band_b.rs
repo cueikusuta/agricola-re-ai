@@ -1,7 +1,8 @@
 //! B-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
+    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
+    ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
