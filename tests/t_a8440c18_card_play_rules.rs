@@ -101,7 +101,10 @@ fn c027_allows_workshops_via_minor_with_stone_discount() {
 fn c096_allows_extra_major_improvement_for_one_food() {
     let mut g = new_game_with_hand_p0(&["C096"]);
     g.public.players[0].played_cards.push("C096".into());
-    g.public.used.insert(Space::MajorImprovement, 0);
+    g.public.used.insert(Space::MajorImprovement);
+    g.public
+        .space_occupant_owner
+        .insert(Space::MajorImprovement, 0);
     g.public.players[0].supply.food = 1;
     g.public.players[0].supply.clay = 2;
     g.apply_c096_extra_major_improvement(0, Improvement::Fireplace2)
