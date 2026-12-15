@@ -66,6 +66,7 @@ pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
 pub mod harvest_window_and_adjacency;
 pub mod hints;
+pub mod housing_family_exceptions_ops;
 pub mod improvement_acquisition_rules;
 pub mod infoset_card_tracker;
 pub mod interrupt_decision_queue;
