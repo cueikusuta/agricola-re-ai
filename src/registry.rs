@@ -675,6 +675,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::LazybonesReserveStables { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -1146,6 +1149,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
                         } => 1,
+                        crate::cards::CardEffect::LazybonesReserveStables { spaces } => {
+                            spaces.len() as u32
+                        }
                     };
                     amount == 0 || amount > 30
                 })
@@ -1509,6 +1515,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_e_high_count_cards(players),
         );
     }
 

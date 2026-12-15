@@ -9,10 +9,10 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::TriggerPhase;
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
-use crate::model::{Good, Player};
+use crate::model::{Good, Player, Space};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Unique ID for a pending decision (monotonically increasing).
 pub type DecisionId = u64;
@@ -311,6 +311,24 @@ pub enum PendingKind {
     /// Virtuoso): optionally discard resources down to `keep_max` and/or take
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
+    /// E148 怠け者 (Lazybones): on play, choose up to `max_stables` distinct
+    /// spaces from `candidate_spaces` (`GrainSeeds`, `Farmland`, `DayLaborer`,
+    /// `FarmExpansion`) on which to place unbuilt stables from personal supply.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    ReserveStablesOnActionSpaces {
+        source_card: String,
+        candidate_spaces: Vec<Space>,
+        max_stables: usize,
+    },
+    /// E148 怠け者 (Lazybones): when another player uses one of the reserved
+    /// action spaces while the owner has at least one legal stable site
+    /// (`Empty` or unstabled `Pasture`), place that stable onto a chosen site
+    /// in `valid_sites` at 0 wood cost (mandatory).
+    PlaceTriggeredReservedStable {
+        source_card: String,
+        trigger_space: Space,
+        valid_sites: Vec<usize>,
+    },
 }
 
 /// A single gain option.
@@ -430,6 +448,16 @@ pub enum PendingResolution {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sites: Vec<usize>,
     },
+    /// Resolution for `ReserveStablesOnActionSpaces` (E148): subset of distinct
+    /// spaces from `candidate_spaces` (size `0..=max_stables`).
+    ReserveStablesOnActionSpaces {
+        spaces: Vec<Space>,
+    },
+    /// Resolution for `PlaceTriggeredReservedStable` (E148): position into
+    /// `valid_sites` where the free stable is placed (mandatory).
+    PlaceTriggeredReservedStable {
+        site_index: usize,
+    },
 }
 
 impl PendingKind {
@@ -493,6 +521,24 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            // E148: on the headless one-shot path, reserve up to `max_stables`
+            // candidate spaces in canonical order.
+            Self::ReserveStablesOnActionSpaces {
+                candidate_spaces,
+                max_stables,
+                ..
+            } => Some(PendingResolution::ReserveStablesOnActionSpaces {
+                spaces: candidate_spaces
+                    .iter()
+                    .copied()
+                    .take(*max_stables)
+                    .collect(),
+            }),
+            // E148: mandatory free stable placement when legal sites exist;
+            // default to the first legal site.
+            Self::PlaceTriggeredReservedStable { .. } => {
+                Some(PendingResolution::PlaceTriggeredReservedStable { site_index: 0 })
+            }
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -768,6 +814,45 @@ impl PendingDecision {
                         }
                     }
                     Some(_) => {}
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ReserveStablesOnActionSpaces {
+                    candidate_spaces,
+                    max_stables,
+                    ..
+                },
+                PendingResolution::ReserveStablesOnActionSpaces { spaces },
+            ) => {
+                if spaces.len() > *max_stables {
+                    return Err(format!(
+                        "reserve_stables_on_action_spaces selected {} spaces, max is {}",
+                        spaces.len(),
+                        max_stables
+                    ));
+                }
+                let mut seen = BTreeSet::new();
+                for space in spaces {
+                    if !candidate_spaces.contains(space) {
+                        return Err(format!(
+                            "reserve_stables_on_action_spaces space {space:?} not in candidate_spaces"
+                        ));
+                    }
+                    if !seen.insert(*space) {
+                        return Err(format!(
+                            "reserve_stables_on_action_spaces duplicate space {space:?}"
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::PlaceTriggeredReservedStable { valid_sites, .. },
+                PendingResolution::PlaceTriggeredReservedStable { site_index },
+            ) => {
+                if *site_index >= valid_sites.len() {
+                    return Err("place_triggered_reserved_stable site_index out of range".into());
                 }
                 Ok(())
             }
