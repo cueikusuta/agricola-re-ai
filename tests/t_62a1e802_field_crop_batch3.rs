@@ -2,7 +2,7 @@ use agricola_re_ai::cards::{
     verified_band_c_cards, verified_band_d_cards, verified_band_e_cards, verified_basic_card_set,
     CardKind,
 };
-use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::harvest::{FeedingPlan, HarvestDetailPolicy};
 use agricola_re_ai::model::{Config, Crop, Game, Observation, RoundCard, Space, Tile};
 
@@ -77,7 +77,7 @@ fn c108_skips_next_harvest_then_disarms() {
     game.public.players[0].supply.food = 0;
 
     game.apply(Action {
-        space: Space::LessonA,
+        space: Space::Lessons,
         detail: Detail::PlayOccupation {
             card_id: "C108".into(),
         },
@@ -250,7 +250,11 @@ fn e017_reduces_sow_yield_by_one_and_grants_bonus_plow() {
     game.apply(Action {
         space: Space::GrainUtilization,
         detail: Detail::SowDetailed {
-            plantings: vec![(1, Crop::Grain)],
+            plantings: vec![Plant {
+                cell: 1,
+                crop: Crop::Grain,
+                extra: false,
+            }],
             baking: vec![],
         },
     })
