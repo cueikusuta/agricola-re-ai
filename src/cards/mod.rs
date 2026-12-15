@@ -2506,6 +2506,8 @@ pub enum PassiveRule {
         min_source_remaining: u8,
         amount: u8,
     },
+    /// Active in the played area; settle at the actual field placement boundary.
+    OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4652,6 +4654,7 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::AllowMajorViaMinor { .. }
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
+                | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_) => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,

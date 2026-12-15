@@ -2036,7 +2036,7 @@ impl Game {
                 );
             }
         }
-        next.execute_work(player, &action)?;
+        next.execute_worker_with_field_gains(&self.public.players[player], &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &action,
@@ -2439,7 +2439,7 @@ impl Game {
         let pre_work_player = next.public.players[player].clone();
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
-        next.execute_work(player, &completion.action)?;
+        next.execute_worker_with_field_gains(&pre_work_player, &completion.action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &completion.action,
@@ -2615,7 +2615,7 @@ impl Game {
         let mut next = self.clone();
         let id = next.public.active_player;
         let action = &action.clone().canonical_market_detail();
-        next.execute_work(id, action)?;
+        next.execute_worker_with_field_gains(&self.public.players[id], action)?;
         // The D002 renovation or decline must precede harvest. Preserve the
         // old headless default only when no explicit Web choice was supplied.
         let has_dwelling_plan = |p: &Player| p.played_cards.iter().any(|id| id == "D002");
@@ -3421,6 +3421,25 @@ impl Game {
         }
         Ok(())
     }
+    /// Regular, resumed and harvest-preview work share this boundary. A
+    /// reservation calls execute_work directly: its decision owns the delta.
+    fn execute_worker_with_field_gains(&mut self, before: &Player, action: &Action) -> Result<()> {
+        use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+        self.execute_work(before.id, action)?;
+        let source = match action.space {
+            Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
+            _ => FieldGainSource::CardPlow,
+        };
+        settle_field_gains(
+            &self.card_set,
+            &mut self.public.players,
+            before,
+            self.public.round,
+            source,
+            &[],
+        )
+    }
+
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         if let Detail::WithCostSubstitution {
             detail: inner,
@@ -4873,6 +4892,10 @@ pub fn auto_plow_fields(
 /// Never marks vegetable-only fields (A020 has no such printed
 /// restriction). Returns the number of fields actually placed.
 pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<u32> {
+    Ok(place_auto_fields(p, fields, adjacent)?.len() as u32)
+}
+
+pub(crate) fn place_auto_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<Vec<usize>> {
     let mut preview = p.clone();
     let mut planned_cells = Vec::new();
     let mut excluded = [false; FARM_CELLS];
@@ -4898,7 +4921,7 @@ pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Re
     for cell in &planned_cells {
         plow_at(p, *cell, adjacent)?;
     }
-    Ok(planned_cells.len() as u32)
+    Ok(planned_cells)
 }
 
 fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
