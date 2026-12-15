@@ -214,6 +214,15 @@ fn b165_exchanges_grain_fields_for_boar_before_harvest() {
 #[test]
 fn c018_and_c069_anytime_field_actions() {
     let mut game = setup_game(&["C018", "C069"]);
+    if let Some(pos) = game
+        .hidden_round_deck
+        .iter()
+        .position(|&c| c == RoundCard::MajorImprovement)
+    {
+        let card = game.hidden_round_deck.remove(pos);
+        game.public.revealed.push(card);
+        game.public.round = game.public.revealed.len() as u8;
+    }
     game.public.players[0].supply.wood = 2;
     game.public.players[0].farm[1].tile = Tile::Field {
         crop: Some(Crop::Grain),
@@ -289,7 +298,15 @@ fn c018_and_c069_anytime_field_actions() {
 #[test]
 fn c072_runs_field_harvest_and_grants_major_or_minor_improvement_action() {
     let mut game = setup_game(&["C072"]);
-    game.public.revealed.push(RoundCard::MajorImprovement);
+    if let Some(pos) = game
+        .hidden_round_deck
+        .iter()
+        .position(|&c| c == RoundCard::MajorImprovement)
+    {
+        let card = game.hidden_round_deck.remove(pos);
+        game.public.revealed.push(card);
+        game.public.round = game.public.revealed.len() as u8;
+    }
     game.public.players[0].played_cards.push("A001".into());
     game.public.players[0].played_cards.push("A002".into());
     game.public.players[0].supply.food = 1;
