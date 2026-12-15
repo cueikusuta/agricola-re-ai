@@ -221,10 +221,10 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
-pub mod cd_special_and_renovate_ops;
 pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;
 pub mod card_action_space_ops;
+pub mod cd_special_and_renovate_ops;
 pub mod end_scoring_c031_c033_ops;
 pub mod future_round_goods_ops;
 pub mod multi_type_hearth_ops;

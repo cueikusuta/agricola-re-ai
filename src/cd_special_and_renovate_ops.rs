@@ -3,9 +3,9 @@
 //! Covered cards:
 //! - `C113` 冬場の管理人 (Winter Caretaker): Immediately gain 1 grain when played; at the end of
 //!   each harvest, you may pay exactly 2 food to buy 1 vegetable.
-//! - `C119` 熟練改築屋 (Skilled Renovator): Immediately gain 1 wood and 1 clay when played; after
+//! - `C119` 熟練改築屋 (Skillful Renovator): Immediately gain 1 wood and 1 clay when played; after
 //!   each renovation, gain wood equal to the number of family members you placed this round.
-//! - `D023` 開拓者の魂 (Pioneer Spirit): Owner-only action space that grants "Renovate" in
+//! - `D023` 開拓者の魂 (Pioneering Spirit): Owner-only action space that grants "Renovate" in
 //!   rounds 3–5 and a choice of 1 vegetable, 1 boar, or 1 cattle in rounds 6–8.
 //! - `D037` 彫像 (Sculpture): May only be played when the number of unplayed rounds exceeds the
 //!   number of unused farmyard spaces.
@@ -35,13 +35,13 @@ pub fn apply_winter_caretaker_harvest_end(
     Ok(1)
 }
 
-/// Applies the immediate play reward for `C119` 熟練改築屋 (Skilled Renovator): +1 wood, +1 clay.
+/// Applies the immediate play reward for `C119` 熟練改築屋 (Skillful Renovator): +1 wood, +1 clay.
 pub fn apply_skilled_renovator_on_play(supply: &mut Supply) {
     supply.gain(Good::Wood, 1);
     supply.gain(Good::Clay, 1);
 }
 
-/// Applies the post-renovation trigger for `C119` 熟練改築屋 (Skilled Renovator): gains wood equal
+/// Applies the post-renovation trigger for `C119` 熟練改築屋 (Skillful Renovator): gains wood equal
 /// to the number of family members placed so far in the current round. Returns wood gained.
 pub fn apply_skilled_renovator_after_renovation(
     supply: &mut Supply,
@@ -53,7 +53,7 @@ pub fn apply_skilled_renovator_after_renovation(
     family_placed_this_round
 }
 
-/// Active mode of the owner-only action space `D023` 開拓者の魂 (Pioneer Spirit).
+/// Active mode of the owner-only action space `D023` 開拓者の魂 (Pioneering Spirit).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PioneerSpiritMode {
     /// Outside rounds 3–8: action space has no effect.
@@ -73,7 +73,7 @@ pub fn pioneer_spirit_mode(current_round: u8) -> PioneerSpiritMode {
     }
 }
 
-/// Returns `true` if `actor` may use `D023` 開拓者の魂 (Pioneer Spirit) during `current_round`.
+/// Returns `true` if `actor` may use `D023` 開拓者の魂 (Pioneering Spirit) during `current_round`.
 pub fn pioneer_spirit_can_use(owner: usize, actor: usize, current_round: u8) -> bool {
     owner == actor && pioneer_spirit_mode(current_round) != PioneerSpiritMode::Inactive
 }
