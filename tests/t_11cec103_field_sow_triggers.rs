@@ -6,7 +6,7 @@ use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Pasture, RoundCard, Space, Tile};
 
 fn full_card_set() -> CardSet {
-    let mut defs = verified_basic_card_set().definitions;
+    let mut defs = verified_basic_card_set(2).unwrap().definitions;
     defs.extend(verified_band_c_cards().into_iter().filter(|c| {
         !matches!(
             c.id.as_str(),
