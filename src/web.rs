@@ -286,6 +286,7 @@ impl Session {
             Some("deal_7") => DraftMode::Deal7,
             Some("draft_7_7") => DraftMode::Draft77,
             Some("draft_10_7_simultaneous") => DraftMode::Draft10_7Simultaneous,
+            Some("draft_10_7_sequential") => DraftMode::Draft10_7Sequential,
             Some("choose_10_7") => DraftMode::Choose10_7,
             _ => return Err("unknown draft mode".into()),
         };
@@ -601,7 +602,9 @@ impl Session {
         *self = next;
         Ok(())
     }
-    pub fn play(&mut self, input: &Value) -> Result<(), String> {
+    /// Apply only the human part of a turn to a working copy. The same
+    /// checks and engine path serve both confirmation and the read-only probe.
+    fn stage_human_work(&mut self, input: &Value) -> Result<(), String> {
         if self.pending.is_some()
             || self.game.has_pending()
             || self.game.public.finished
@@ -624,34 +627,32 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         self.game.validate_action(&action)?;
-        let mut next = self.clone();
-        if next.game.will_harvest_after_work() {
-            // The existing web harvest preview intentionally postpones the
-            // worker action until feeding and breeding are specified.
-            next.queue_or_apply(action)?;
-            next.advance_cpu()?;
-        } else if action.space == Space::TravelingPlayers
-            && next.game.public.players[0]
+        if !self.game.will_harvest_after_work()
+            && action.space == Space::TravelingPlayers
+            && self.game.public.players[0]
                 .played_cards
                 .iter()
                 .any(|card_id| card_id == "A149")
         {
-            // A149's optional room-building follow-up is a real pending engine
-            // decision. Keep the normal one-shot path (and its deterministic
-            // defaults) for all other actions and cards.
-            match next.game.apply_with_decisions(action)? {
-                Transition::Completed => next.advance_cpu()?,
-                Transition::Paused(_) => {}
-            }
+            // Keep the existing interactive follow-up; all other work uses
+            // the normal engine or the already-existing staged harvest.
+            self.game.apply_with_decisions(action)?;
+            Ok(())
         } else {
-            next.queue_or_apply(action)?;
-            next.advance_cpu()?;
+            self.queue_or_apply(action)
         }
+    }
+
+    pub fn play(&mut self, input: &Value) -> Result<(), String> {
+        let mut next = self.clone();
+        next.stage_human_work(input)?;
+        // No CPU move occurs if work is waiting for a card/harvest choice.
+        next.advance_cpu()?;
         *self = next;
         Ok(())
     }
 
-    pub fn free(&mut self, input: &Value) -> Result<(), String> {
+    fn stage_human_free(&mut self, input: &Value) -> Result<(), String> {
         if self.game.public.finished || self.pending.is_some() || self.game.has_pending() {
             return Err(
                 "free action unavailable while a harvest/card decision is pending or after game end"
@@ -665,10 +666,27 @@ impl Session {
                 .ok_or("free action is required")?,
         )
         .map_err(|e| e.to_string())?;
+        self.game.apply_free(0, action)
+    }
+
+    pub fn free(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
-        next.game.apply_free(0, action)?;
+        next.stage_human_free(input)?;
         *self = next;
         Ok(())
+    }
+
+    fn preview_action(&self, input: &Value) -> Result<Value, String> {
+        // No candidate sets, projected supplies, errors from the engine, or
+        // resulting game state cross this boundary. The probe is discarded
+        // even on success; it never runs a following CPU turn.
+        let mut probe = self.clone();
+        let legal = match input.get("kind").and_then(Value::as_str) {
+            Some("work") => probe.stage_human_work(input).is_ok(),
+            Some("free") => probe.stage_human_free(input).is_ok(),
+            _ => return Err("invalid preview request".into()),
+        };
+        Ok(json!({ "legal": legal }))
     }
 
     /// A human approves food/workshop choices first, then sees the exact
@@ -1044,6 +1062,10 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
     }
     let result: Result<Value, String> = (|| match (method, path) {
         ("GET", "/api/state") => Ok(session.view()),
+        ("POST", "/api/preview") => {
+            let input = serde_json::from_slice(&bytes).map_err(|_| "invalid preview request")?;
+            session.preview_action(&input)
+        }
         ("GET", "/api/draft/state") => session.draft_view(),
         ("POST", "/api/draft/new")
         | ("POST", "/api/draft/pick")
@@ -1154,6 +1176,100 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::evaluation::EvaluationPolicy;
+
+    #[test]
+    fn action_preview_matches_the_existing_web_actions_without_changing_the_save() {
+        let session = Session::new(Config::default()).unwrap();
+        let before = session.export_save().unwrap();
+        for (kind, payload, legal) in [
+            (
+                "work",
+                json!({"space": "farmland", "detail": {"Plow": {"cell": 2}}}),
+                true,
+            ),
+            (
+                "work",
+                json!({"space": "farmland", "detail": {"Plow": {"cell": 0}}}),
+                false,
+            ),
+            (
+                "free",
+                json!({"action": {"DiscardGood": {"good": "food", "quantity": 1}}}),
+                true,
+            ),
+            (
+                "free",
+                json!({"action": {"DiscardGood": {"good": "food", "quantity": 999}}}),
+                false,
+            ),
+        ] {
+            let mut preview = payload.clone();
+            preview["kind"] = json!(kind);
+            assert_eq!(
+                session.preview_action(&preview).unwrap(),
+                json!({"legal": legal})
+            );
+            let mut committing = session.clone();
+            let result = if kind == "work" {
+                committing.play(&payload)
+            } else {
+                committing.free(&payload)
+            };
+            assert_eq!(result.is_ok(), legal, "{payload}");
+            assert_eq!(session.export_save().unwrap(), before);
+            assert_eq!(committing.export_save().unwrap() != before, legal);
+        }
+    }
+
+    #[test]
+    fn action_preview_shares_turn_and_pending_rules_and_cannot_authorize_later_play() {
+        let mut session = Session::new(Config::default()).unwrap();
+        let payload = json!({"kind": "work", "space": "farmland", "detail": {"Plow": {"cell": 2}}});
+        assert_eq!(
+            session.preview_action(&payload).unwrap(),
+            json!({"legal": true})
+        );
+
+        let mut cpu_turn = session.clone();
+        cpu_turn.game.public.active_player = 1;
+        assert_eq!(
+            cpu_turn.preview_action(&payload).unwrap(),
+            json!({"legal": false})
+        );
+        assert!(cpu_turn.play(&payload).is_err());
+
+        let mut resolving = session.clone();
+        resolving.pending = Some(PendingHarvest::Feeding(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: 2 },
+        }));
+        let free =
+            json!({"kind": "free", "action": {"DiscardGood": {"good": "food", "quantity": 1}}});
+        let unresolved_save = resolving.game.save_json().unwrap();
+        assert_eq!(
+            resolving.preview_action(&payload).unwrap(),
+            json!({"legal": false})
+        );
+        assert_eq!(
+            resolving.preview_action(&free).unwrap(),
+            json!({"legal": false})
+        );
+        assert!(resolving.free(&free).is_err());
+        assert_eq!(resolving.game.save_json().unwrap(), unresolved_save);
+
+        session.play(&payload).unwrap();
+        let after = session.export_save().unwrap();
+        assert_eq!(
+            session.preview_action(&payload).unwrap(),
+            json!({"legal": false})
+        );
+        assert!(
+            session.play(&payload).is_err(),
+            "a preview never grants permission"
+        );
+        assert_eq!(session.export_save().unwrap(), after);
+        Game::load_json(&session.game.save_json().unwrap()).unwrap();
+    }
 
     #[test]
     fn local_api_rejects_cross_site_and_simple_form_posts() {

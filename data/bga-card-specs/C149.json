@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 C149 entry; confirmed clay room at no additional material cost and wood-to-stone renovation also triggers"
       }
     ]
   },
@@ -46,10 +52,9 @@
           "params": {}
         },
         {
-          "predicate": "room_type_is",
+          "predicate": "renovation_target_is",
           "params": {
-            "type": "stone",
-            "scope": "renovating_player"
+            "house": "stone"
           }
         },
         {
@@ -69,26 +74,23 @@
           }
         },
         {
-          "operation": "other",
+          "operation": "build_room",
           "target": "owner",
           "params": {
-            "kind": "build_room_with_discount",
-            "room_type": "clay",
-            "discount": {
-              "reed": 1,
-              "clay": 1
-            },
-            "description": "build 1 clay room paying no build materials"
-          }
+            "amount": 1,
+            "house": "clay",
+            "free": true
+          },
+          "notes": "Build 1 clay room at no additional building-material cost (requires legal adjacent empty farmyard space)"
         }
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time another player renovates to stone, if you live in a clay house you may pay 2 food to build a clay room paying no materials (renovation-scope predicate flagged in unresolved; A128 build_room_with_discount pattern)."
+      "notes": "Each time another player renovates to stone (including directly from wood to stone), if you live in a clay house you may pay 2 food to build 1 clay room at no additional material cost."
     }
   ],
   "post_play": {
@@ -97,16 +99,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.renovation_to_stone: observing that another player renovated to stone needs the room type of another player's renovation event; room_type_is (B111) covers only the owner's own build, so the renovating-player scope has no established predicate"
+      "effects[0].conditions: cross-player after_renovation with other_player_only and renovation_target_is(house=stone) (V01/V02 proposals, including direct wood-to-stone renovation) is not yet implemented in the engine",
+      "effects[0].steps: out-of-turn optional build_room decision window (non-active player paying 2 food and choosing an adjacent empty cell at zero material cost, V05/B5) is not yet registered or implemented"
     ],
     "test_case_ids": [
       "C149-normal",
+      "C149-wood-to-stone-triggers",
       "C149-not-clay-house",
+      "C149-other-renovates-to-clay",
       "C149-scope-pending"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Each time another player renovates to stone, if you live in a clay house you can pay 2 food to build a clay room at no additional cost."
+    "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2940): each time another player renovates to stone (including wood-to-stone), if owner lives in a clay house, owner may pay 2 food to build 1 clay room at no additional cost (fixed prior bogus discount:{reed:1,clay:1} and duration:instant). Kept needs_resolution pending V01/V02 cross-player renovation target predicate and out-of-turn room-build decision window."
   }
 }

@@ -18,6 +18,30 @@
     },
     "references": [
       {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout 2016 Revised Edition Appendix (p.3); defines traveling minor improvements (arrow next to illustration) passed to the left neighbor's hand after play"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms Cost 1F, 0 VP, no prerequisite, immediate gain of 1 clay per 2 clay in supply, and that cards 001-009 are passing minor improvements"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=7383",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "PlayAgricola card DB (id=7383); confirms Cost=1F, Vps=0, Prereq=none and immediate 1 clay per 2 clay already in supply"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3420",
+        "language": "ja",
+        "checked_on": "2026-12-14",
+        "note": "Third-party BGA wiki card page; confirms cost 1 food, no prerequisite, 0 VP, floor(clay/2) gain, and transfer to left neighbor's hand"
+      },
+      {
         "url": "https://agricola.cloudfree.jp/cardlist/",
         "language": "ja",
         "checked_on": "2026-11-09",
@@ -27,15 +51,20 @@
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-09",
-        "note": "English row has clay gain, but does not mention hand transfer"
+        "note": "English list page row used to cross-check the card id and name"
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": null,
-    "prerequisites": null,
-    "printed_points": null
+    "cost": [
+      {
+        "good": "food",
+        "amount": 1
+      }
+    ],
+    "prerequisites": [],
+    "printed_points": 0
   },
   "effects": [
     {
@@ -69,28 +98,24 @@
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Uses clay count before this gain; exact engine mapping needs review"
+      "notes": "Evaluates clay in owner's supply before adding the gained clay (floor(clay / 2))."
     }
   ],
   "post_play": {
     "destination": "left_neighbor_hand",
-    "notes": "Based on Japanese community-wiki description; independent from the resource grant"
+    "notes": "Traveling (passing) minor improvement (001-009 series; Lookout Appendix EN p.3): after resolving on_play, pass to the left neighbor's hand rather than placing in owner's played area."
   },
   "review": {
-    "status": "partial",
-    "unresolved_fields": [
-      "bga.eligibility",
-      "play.cost",
-      "play.prerequisites",
-      "play.printed_points",
-      "effects.0.engine_mapping"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "A005-basic-6-clay"
+      "A005-basic-6-clay",
+      "A005-odd-5-clay-floor",
+      "A005-cost-1-food-and-pass-left"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-14",
     "implementation_status": "implemented",
-    "notes": "Illustrative incomplete entry only. Not approved for standard pool and not official verification."
+    "notes": "Lane-C Batch C0 (2026-12-14): BGA/Compendium/PlayAgricola/Appendix semantics resolved (cost 1 food, no prereq, 0 VP, immediate floor(clay/2) gain, traveling card passed to left neighbor's hand). Known Rust discrepancy (out of scope for spec PR): src/cards/presets.rs:705 currently sets post_play to PlayedArea instead of LeftNeighborHand. Official physical printed card check (2016 base A005) remains required before promoting docs/card-catalog-ae-audit.csv from unverified."
   }
 }
