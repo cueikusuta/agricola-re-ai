@@ -1,6 +1,7 @@
 //! Loopback-only, single-user web UI. No external services or accounts.
 use crate::breeding::BreedingPlan;
 use crate::cards::{CardDefinition, CardSet};
+use crate::decision_budget::{DecisionBudget, DecisionBudgetSpec};
 use crate::draft::{
     CardKind, Direction, DraftCardInfo, DraftMode, DraftPhase, DraftPool, DraftRuleset, DraftSetup,
     DraftState,
@@ -14,7 +15,10 @@ use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
 use crate::model::{Config, Game, Observation, Space};
 use crate::pending::{PendingKind, PendingResolution, Transition};
-use crate::policy::{CardChoiceDetails, DetailPolicy, SimpleDetails, SpacePolicy};
+use crate::policy::{
+    fallback_detail, resolve_decision_with_clock, CardChoiceDetails, DetailPolicy, SimpleDetails,
+    SpacePolicy,
+};
 use crate::score::standings_with_cards;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
@@ -41,6 +45,60 @@ const SAVE_FORMAT: &str = "agricola-web-save";
 /// On-disk version of the save envelope. Bumped when the envelope changes; the
 /// inner `Game` save has its own version checks in `Game::load_json`.
 const SAVE_SCHEMA_VERSION: u32 = 1;
+/// Cooperative CPU decision budget, not a hard limit on an HTTP request.
+const WEB_CPU_DECISION_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+struct WebCpuPolicies<'a> {
+    space: &'a dyn SpacePolicy,
+    detail: &'a dyn DetailPolicy,
+}
+
+fn deadline_reached(deadline: Option<std::time::Instant>) -> bool {
+    deadline.is_some_and(|at| std::time::Instant::now() >= at)
+}
+
+impl SpacePolicy for WebCpuPolicies<'_> {
+    fn select(&self, obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
+        self.space.select(obs, legal, rng)
+    }
+
+    fn select_with_deadline(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        if deadline_reached(deadline) {
+            return None;
+        }
+        self.space.select_with_deadline(obs, legal, rng, deadline)
+    }
+}
+
+impl DetailPolicy for WebCpuPolicies<'_> {
+    fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+        self.detail.produce(obs, space)
+    }
+
+    fn produce_with_deadline(
+        &self,
+        obs: &Observation,
+        space: Space,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Action> {
+        if deadline_reached(deadline) {
+            return None;
+        }
+        let candidate = self.detail.produce_with_deadline(obs, space, deadline);
+        // A synchronous detail call may overrun. Never start a second detailed
+        // search after that; use the same cheap engine-checked fallback.
+        if deadline_reached(deadline) {
+            return None;
+        }
+        candidate
+    }
+}
 
 #[derive(Clone)]
 pub struct Session {
@@ -112,6 +170,10 @@ impl Session {
     }
 
     pub fn advance_cpu(&mut self) -> Result<(), String> {
+        self.advance_cpu_with_budget(DecisionBudgetSpec::new(WEB_CPU_DECISION_LIMIT))
+    }
+
+    fn advance_cpu_with_budget(&mut self, spec: DecisionBudgetSpec) -> Result<(), String> {
         let details: &dyn DetailPolicy = if self.game.card_set.enabled() {
             &CardChoiceDetails
         } else {
@@ -124,6 +186,11 @@ impl Session {
             },
             details,
         };
+        let mcts = MctsPolicy {
+            simulations: self.budget,
+            tree_depth: 2,
+        };
+        let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
             if self.pending.is_some()
                 || self.game.has_pending()
@@ -132,29 +199,66 @@ impl Session {
             {
                 return Ok(());
             }
-            let obs = self.game.observation(self.game.public.active_player)?;
-            let legal = self.game.legal_spaces();
-            let event_index = self.game.log.events.len() as u64;
-            let mut rng = ChaCha8Rng::seed_from_u64(
-                self.game.config.seed ^ event_index.wrapping_mul(0x9e37_79b9_7f4a_7c15),
-            );
-            let space = if self.mcts {
-                MctsPolicy {
-                    simulations: self.budget,
-                    tree_depth: 2,
-                }
-                .select(&obs, &legal, &mut rng)
-            } else {
-                evaluation.select(&obs, &legal, &mut rng)
+            let clock = spec.resolve();
+            let used_fallback = self.take_cpu_turn(space, details, clock)?;
+            let elapsed = clock.elapsed();
+            if elapsed > clock.limit() {
+                eprintln!(
+                    "Web CPU decision exceeded {} ms: elapsed={} ms, fallback={used_fallback}",
+                    clock.limit_ms(),
+                    elapsed.as_millis()
+                );
             }
-            .ok_or("CPU could not select an action")?;
-            let action = details
-                .produce(&obs, space)
-                .ok_or("CPU could not make action details")?;
-            self.queue_or_apply(action)?;
         }
         Err("CPU turn count exceeded".into())
     }
+
+    fn take_cpu_turn(
+        &mut self,
+        space: &dyn SpacePolicy,
+        detail: &dyn DetailPolicy,
+        clock: DecisionBudget,
+    ) -> Result<bool, String> {
+        let obs = self.game.observation(self.game.public.active_player)?;
+        let legal = self.game.legal_spaces();
+        let event_index = self.game.log.events.len() as u64;
+        let mut rng = ChaCha8Rng::seed_from_u64(
+            self.game.config.seed ^ event_index.wrapping_mul(0x9e37_79b9_7f4a_7c15),
+        );
+        let policies = WebCpuPolicies { space, detail };
+        let mut attempted = None;
+        if let Ok((action, outcome)) =
+            resolve_decision_with_clock(&obs, &legal, &policies, &policies, &mut rng, Some(clock))
+        {
+            if self.try_cpu_candidate(&action) {
+                return Ok(outcome.used_fallback());
+            }
+            attempted = Some(action);
+        }
+
+        // "Legal spaces" are candidate hints, not a proof for specific
+        // details. If the chosen action fails, try inexpensive candidates in
+        // board order. A failed attempt must not commit any part of a turn.
+        for space in self.game.available_spaces() {
+            if let Some(action) = fallback_detail(&obs, space) {
+                if attempted.as_ref() != Some(&action) && self.try_cpu_candidate(&action) {
+                    return Ok(true);
+                }
+            }
+        }
+        // Do not return private information about the CPU's rejected actions.
+        Err("CPU could not produce a legal action".into())
+    }
+
+    fn try_cpu_candidate(&mut self, action: &Action) -> bool {
+        let mut trial = self.clone();
+        if trial.queue_or_apply(action.clone()).is_err() {
+            return false;
+        }
+        *self = trial;
+        true
+    }
+
     pub fn view(&self) -> Value {
         let human_turn = self.pending.is_none()
             && !self.game.has_pending()
@@ -1176,6 +1280,144 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::evaluation::EvaluationPolicy;
+
+    fn ready_cpu_session(players: usize, mcts: bool) -> Session {
+        let mut session = Session::new(Config {
+            players,
+            seed: 42,
+            ..Config::default()
+        })
+        .unwrap();
+        let available = session.game.available_spaces();
+        let space = [
+            Space::DayLaborer,
+            Space::Forest,
+            Space::GrainSeeds,
+            Space::ReedBank,
+        ]
+        .into_iter()
+        .find(|space| available.contains(space))
+        .expect("an opening work space is available");
+        session
+            .stage_human_work(&json!({"space": space, "detail": Detail::None}))
+            .unwrap();
+        assert_ne!(session.game.public.active_player, 0);
+        session.mcts = mcts;
+        session
+    }
+
+    struct ClockProbe {
+        search: std::cell::Cell<Option<std::time::Instant>>,
+        details: std::cell::Cell<Option<std::time::Instant>>,
+        bad_detail: bool,
+    }
+
+    impl SpacePolicy for ClockProbe {
+        fn select(&self, _: &Observation, _: &[Space], _: &mut ChaCha8Rng) -> Option<Space> {
+            panic!("Web CPU must use the timed selection entry point");
+        }
+
+        fn select_with_deadline(
+            &self,
+            _: &Observation,
+            legal: &[Space],
+            _: &mut ChaCha8Rng,
+            deadline: Option<std::time::Instant>,
+        ) -> Option<Space> {
+            assert!(self.search.replace(deadline).is_none());
+            legal.first().copied()
+        }
+    }
+
+    impl DetailPolicy for ClockProbe {
+        fn produce(&self, _: &Observation, _: Space) -> Option<Action> {
+            panic!("Web CPU must use the timed details entry point");
+        }
+
+        fn produce_with_deadline(
+            &self,
+            obs: &Observation,
+            space: Space,
+            deadline: Option<std::time::Instant>,
+        ) -> Option<Action> {
+            assert!(self.details.replace(deadline).is_none());
+            if self.bad_detail {
+                // Cell 0 is the initial house, never a valid plow target.
+                return Some(Action {
+                    space,
+                    detail: Detail::Plow { cell: 0 },
+                });
+            }
+            SimpleDetails.produce(obs, space)
+        }
+    }
+
+    #[test]
+    fn cpu_passes_one_absolute_clock_to_search_and_details() {
+        let mut session = ready_cpu_session(2, false);
+        let probe = ClockProbe {
+            search: Default::default(),
+            details: Default::default(),
+            bad_detail: false,
+        };
+        let clock = DecisionBudgetSpec::with_reserve(
+            std::time::Duration::from_secs(2),
+            std::time::Duration::from_millis(87),
+        )
+        .resolve();
+        let before = session.game.log.events.len();
+        assert!(!session.take_cpu_turn(&probe, &probe, clock).unwrap());
+        assert_eq!(probe.search.get(), Some(clock.search_deadline()));
+        assert_eq!(probe.details.get(), Some(clock.deadline()));
+        assert_eq!(session.game.log.events.len(), before + 1);
+        assert_eq!(session.game.public.active_player, 0);
+    }
+
+    #[test]
+    fn cpu_expiry_or_rejected_detail_does_not_run_a_second_detailed_search() {
+        for (limit, bad_detail) in [
+            (std::time::Duration::ZERO, false),
+            (std::time::Duration::from_secs(2), true),
+        ] {
+            let mut session = ready_cpu_session(2, false);
+            let probe = ClockProbe {
+                search: Default::default(),
+                details: Default::default(),
+                bad_detail,
+            };
+            let before = session.game.log.events.len();
+            assert!(session
+                .take_cpu_turn(&probe, &probe, DecisionBudgetSpec::new(limit).resolve())
+                .unwrap());
+            assert_eq!(probe.search.get().is_some(), bad_detail);
+            assert_eq!(probe.details.get().is_some(), bad_detail);
+            assert_eq!(session.game.log.events.len(), before + 1);
+            assert_eq!(session.game.public.active_player, 0);
+            session.game.validate().unwrap();
+            let restored = Game::load_json(&session.game.save_json().unwrap()).unwrap();
+            assert_eq!(restored.log.events, session.game.log.events);
+            assert_eq!(restored.state_hash(), session.game.state_hash());
+        }
+    }
+
+    #[test]
+    fn expired_web_cpu_turns_still_complete_for_both_builtin_policies() {
+        for players in [2, 4] {
+            for mcts in [false, true] {
+                let mut session = ready_cpu_session(players, mcts);
+                let before = session.game.log.events.len();
+                session.budget = 100_000;
+                session
+                    .advance_cpu_with_budget(DecisionBudgetSpec::new(std::time::Duration::ZERO))
+                    .unwrap();
+                assert!(session.game.log.events.len() > before);
+                assert_eq!(session.game.public.active_player, 0);
+                session.game.validate().unwrap();
+                let restored = Game::load_json(&session.game.save_json().unwrap()).unwrap();
+                assert_eq!(restored.state_hash(), session.game.state_hash());
+            }
+        }
+    }
 
     #[test]
     fn action_preview_matches_the_existing_web_actions_without_changing_the_save() {
