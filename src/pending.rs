@@ -129,6 +129,8 @@ pub enum Continuation {
     },
     /// Continue resolving reservations due at this round's start.
     RoundSpace,
+    /// Resume queued round-boundary optional choices / action grants (Issue #712).
+    RoundBoundary(Box<crate::round_boundary::RoundBoundaryContinuation>),
     /// Resume before-work card triggers from `next_card_index`, then execute
     /// the paused work action (`completion.action`) and its post-work chain.
     BeforeWork {
@@ -136,6 +138,9 @@ pub enum Continuation {
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume queued harvest-phase decision windows and finish the remaining
+    /// harvest, round-end dispatch, and round transition (Issue #871).
+    HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
 }
 
 /// The kind of decision pending.
@@ -223,9 +228,9 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
-    /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
+    /// Choose a payable improvement offered by a card (A023 or A139).
     ImprovementAction {
-        /// Source card ID (always "A023").
+        /// Source card ID.
         source_card: String,
         /// Available improvements with their indices and costs.
         available_improvements: Vec<ImprovementOption>,
@@ -282,6 +287,32 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target_house: Option<crate::model::House>,
     },
+    /// D066: before baking, choose whether to make one printed exchange.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    BeforeBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// C061: after baking, choose whether to make one printed exchange.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    AfterBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// Harvest-phase optional decision window (Issue #871, e.g. D129 Lumber
+    /// Virtuoso): optionally discard resources down to `keep_max` and/or take
+    /// an exclusive follow-up action at normal cost.
+    HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
+    /// D003: legal choices for one optional planting.
+    FurrowsSow { options: Vec<crate::engine::Plant> },
 }
 
 /// A single gain option.
@@ -297,7 +328,7 @@ pub struct PaymentOption {
     pub cost: BTreeMap<Good, u32>,
 }
 
-/// An available improvement option for A023.
+/// An available improvement option for a card-triggered purchase.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementOption {
     /// Index in the improvement market.
@@ -387,6 +418,24 @@ pub enum PendingResolution {
     Renovate {
         confirmed: bool,
     },
+    BeforeBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
+    AfterBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
+    /// Resolution for `PendingKind::HarvestDecisionWindow` (Issue #871).
+    HarvestDecisionWindow {
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chosen_follow_up: Option<crate::harvest_window_and_adjacency::HarvestFollowUpAction>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sites: Vec<usize>,
+    },
+    /// Choose one offered planting or decline Furrows without spending seed.
+    FurrowsSow {
+        planting: Option<crate::engine::Plant>,
+    },
 }
 
 impl PendingKind {
@@ -418,8 +467,8 @@ impl PendingKind {
             Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
                 site_indices: (0..*amount as usize).collect(),
             }),
-            // A023: the handler only lists stone-affordable improvements; take
-            // the first candidate.
+            // A023/A139: only currently payable improvements are offered;
+            // choose the first in headless play.
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
             }),
@@ -437,12 +486,28 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            // Optional bakery exchanges decline on the one-shot AI path.
+            Self::BeforeBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
+            }
+            Self::AfterBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false })
+            }
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            // No player input: decline rather than choose a crop or field.
+            Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
+                Some(PendingResolution::HarvestDecisionWindow {
+                    choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
+                    chosen_follow_up: None,
+                    sites: Vec::new(),
+                })
+            }
             _ => None,
         }
     }
@@ -584,6 +649,16 @@ impl PendingDecision {
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
+            (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
+                if planting
+                    .as_ref()
+                    .is_none_or(|plant| options.contains(plant))
+                {
+                    Ok(())
+                } else {
+                    Err("planting was not offered by Furrows".into())
+                }
+            }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
@@ -614,6 +689,103 @@ impl PendingDecision {
                         return Err("duplicate room site in A149 action".into());
                     }
                     seen.push(site);
+                }
+                Ok(())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up,
+                    sites,
+                },
+            ) => {
+                let offer = &payload.offer;
+                let follow_up_choices = &payload.follow_up_choices;
+                let valid_room_sites = &payload.valid_room_sites;
+                let valid_stable_sites = &payload.valid_stable_sites;
+                use crate::harvest_window_and_adjacency::{
+                    HarvestDecisionChoice, HarvestFollowUpAction,
+                };
+                if *choice == HarvestDecisionChoice::Decline {
+                    if !offer.optional {
+                        return Err(format!(
+                            "harvest decision offer '{}' ({}) is mandatory and cannot be declined",
+                            offer.offer_id, offer.card_id
+                        ));
+                    }
+                    if chosen_follow_up.is_some() || !sites.is_empty() {
+                        return Err(
+                            "declined harvest decision cannot specify a follow-up or sites".into(),
+                        );
+                    }
+                    return Ok(());
+                }
+                let effective_follow_up = if !follow_up_choices.is_empty() {
+                    let Some(chosen) = chosen_follow_up.as_ref() else {
+                        return Err(
+                            "accepted harvest decision must choose one follow-up action".into()
+                        );
+                    };
+                    if !follow_up_choices.contains(chosen) {
+                        return Err("chosen harvest follow-up action was not offered".into());
+                    }
+                    Some(chosen)
+                } else if let Some(chosen) = chosen_follow_up.as_ref() {
+                    if offer.follow_up.as_ref() != Some(chosen) {
+                        return Err("chosen harvest follow-up action does not match offer".into());
+                    }
+                    Some(chosen)
+                } else {
+                    offer.follow_up.as_ref()
+                };
+                let mut seen = Vec::with_capacity(sites.len());
+                for &site in sites {
+                    if seen.contains(&site) {
+                        return Err("duplicate site in harvest decision follow-up".into());
+                    }
+                    seen.push(site);
+                }
+                match effective_follow_up {
+                    None => {
+                        if !sites.is_empty() {
+                            return Err(
+                                "harvest decision without follow-up action cannot specify sites"
+                                    .into(),
+                            );
+                        }
+                    }
+                    Some(HarvestFollowUpAction::BuildStables) => {
+                        if sites.is_empty() {
+                            return Err(
+                                "BuildStables follow-up requires at least one stable site".into()
+                            );
+                        }
+                        for site in sites {
+                            if !valid_stable_sites.contains(site) {
+                                return Err(
+                                    "chosen stable site was not offered by the harvest decision"
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                    Some(HarvestFollowUpAction::BuildRoom) => {
+                        if sites.is_empty() {
+                            return Err(
+                                "BuildRoom follow-up requires at least one room site".into()
+                            );
+                        }
+                        for site in sites {
+                            if !valid_room_sites.contains(site) {
+                                return Err(
+                                    "chosen room site was not offered by the harvest decision"
+                                        .into(),
+                                );
+                            }
+                        }
+                    }
+                    Some(_) => {}
                 }
                 Ok(())
             }
@@ -1273,6 +1445,7 @@ mod tests {
             .filter_map(|c| c.use_limit.map(|l| (c.id.clone(), l)))
             .collect();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };
@@ -1332,6 +1505,7 @@ mod tests {
             .filter_map(|c| c.use_limit.map(|l| (c.id.clone(), l)))
             .collect();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };
@@ -1642,6 +1816,7 @@ mod tests {
         game.card_set = std::sync::Arc::new(set.clone());
         game.card_use_limits = std::collections::BTreeMap::new();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };

@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2807",
         "language": "ja",
-        "checked_on": "2026-11-20",
-        "note": "BGA wiki card page; effect: on play stack 2 grain + 2 veg on card; anytime buy grain for 2 food, veg for 3 food"
+        "checked_on": "2026-12-14",
+        "note": "BGA wiki card page; effect: on play place 2 grain and 2 vegetables on card; buy anytime at 2 food per grain, 3 food per vegetable"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 D114 entry: place 2 grain and 2 vegetables on this card; buy them at any time (grain = 2 food, vegetable = 3 food)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=55375",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #55375 noting end-of-final-harvest anytime window interaction for Seed Trader"
       }
     ]
   },
@@ -44,17 +56,20 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: anytime free action trigger window undefined (like A071/D106); on_play stacking goods on card expressible but anytime purchase requires free action API; classification stage 4 P6 accumulation + retrieval"
+      "vocabulary/V10: anytime free-action trigger window (allowed windows including final harvest pre-scoring, consecutive execution, cancellation boundary, replay hash) is not yet finalized in engine contract",
+      "vocabulary/V07: unordered per-good card-local stock storage and purchase (add_to_card_storage / take_from_card_storage) is a V07 proposal and not yet finalized in core vocabulary"
     ],
     "test_case_ids": [
       "D114-on-play-stack",
       "D114-buy-grain",
       "D114-buy-veg",
-      "D114-stock-exhausted"
+      "D114-stock-exhausted",
+      "D114-insufficient-food",
+      "D114-unbought-crops-not-scored"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Classification: stage 4 P6 (accumulation + retrieval). Uses PS, TR-SITE, STACK. On play: stack 2 grain + 2 veg on card. Anytime: spend 2 food -> take 1 grain from card (max 2), spend 3 food -> take 1 veg from card (max 2). Anytime trigger unresolved per vocabulary."
+    "notes": "Rule semantics confirmed via Compendium v4.1, Official Rules 2016 (crops on non-field cards do not count for scoring), and BGA wiki (?p=2807): on play place 2 grain + 2 vegetables from general supply on card; anytime spend 2 food to take 1 grain from card (max 2) or 3 food to take 1 vegetable from card (max 2). Remains needs_resolution solely due to V10 (anytime free-action window) and V07 (unordered card-local stock purchase) vocabulary/engine blockers. See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }

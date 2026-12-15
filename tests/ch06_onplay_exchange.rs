@@ -24,7 +24,7 @@
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{verified_exchange_cards, CardSet};
-use agricola_re_ai::model::{Animal, Good, Pasture, Player};
+use agricola_re_ai::model::{pasture_border, Animal, Good, Pasture, Player, Tile};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn exchange_set() -> CardSet {
@@ -42,16 +42,19 @@ fn pasture(id: u8, cells: Vec<usize>, animal: Option<Animal>, quantity: u32) -> 
     }
 }
 
-/// 2 sheep in one pasture, plus room to receive 1 boar and 1 cattle: two
-/// occupied holding pastures keep their slot (an empty pasture with quantity
-/// 0 would be dropped when the sheep are removed), and two stables hold the
-/// incoming animals. Stables survive every removal, so placement is real.
+/// 2 sheep in one pasture and two empty stables. Returning the sheep frees
+/// the pasture for the first incoming animal; a stable can house the second.
 fn d009_board() -> Player {
     let mut player = Player::new(0, 0);
+    let cells = [6, 7];
+    for &cell in &cells {
+        player.farm[cell].tile = Tile::Pasture { id: 1 };
+    }
+    player.fences = pasture_border(&cells);
     player
         .pastures
-        .push(pasture(1, vec![0, 1], Some(Animal::Sheep), 2));
-    // Two empty stables on empty farm cells receive the animals.
+        .push(pasture(1, cells.to_vec(), Some(Animal::Sheep), 2));
+    // Both stables are on real farm cells and start empty.
     player.farm[2].stable = true;
     player.farm[3].stable = true;
     player
@@ -75,6 +78,7 @@ fn dispatch_card_with_zones(
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         ..Default::default()
     };
@@ -314,48 +318,31 @@ fn d009_with_four_sheep_exchanges_twice() {
 fn d009_gained_animals_land_in_real_pastures() {
     let set = exchange_set();
     let mut player = d009_board();
+    let original_fences = player.fences.clone();
 
     let (players, _hands) =
         dispatch_card_with_zones(&set, &mut player, "D009", 5).expect("D009 play must succeed");
+    let player = &players[0];
 
-    for pasture in &players[0].pastures {
-        assert!(
-            !pasture.cells.is_empty(),
-            "pasture {} must cover at least one farm cell",
-            pasture.id
-        );
-        assert!(
-            pasture.quantity <= 2 * pasture.cells.len() as u32,
-            "pasture {} quantity {} exceeds its 2-per-cell capacity",
-            pasture.id,
-            pasture.quantity
-        );
-    }
-    let boar_in_stable = players[0]
-        .farm
-        .iter()
-        .filter(|c| c.stable_animal == Some(Animal::Boar))
-        .count();
+    assert_eq!(player.fences, original_fences);
     assert_eq!(
-        boar_in_stable, 1,
-        "boar placed in a stable (a real cell, not a cell-less pasture)"
+        player.pastures,
+        vec![pasture(1, vec![6, 7], Some(Animal::Boar), 1)],
+        "boar reuses the original pasture"
     );
-    let cattle_in_stable = players[0]
-        .farm
-        .iter()
-        .filter(|c| c.stable_animal == Some(Animal::Cattle))
-        .count();
-    assert_eq!(
-        cattle_in_stable, 1,
-        "cattle placed in a stable (a real cell, not a cell-less pasture)"
-    );
-    for pasture in &players[0].pastures {
-        assert!(
-            !pasture.cells.is_empty(),
-            "pasture {} must cover at least one farm cell",
-            pasture.id
-        );
+    for cell in [6, 7] {
+        assert_eq!(player.farm[cell].tile, Tile::Pasture { id: 1 });
     }
+    assert_eq!(
+        player.farm[2].stable_animal,
+        Some(Animal::Cattle),
+        "cattle goes into the first empty stable"
+    );
+    assert_eq!(player.farm[3].stable_animal, None);
+    assert_eq!(player.pet, None);
+    assert_eq!(player.animal_count(Animal::Sheep), 0);
+    assert_eq!(player.animal_count(Animal::Boar), 1);
+    assert_eq!(player.animal_count(Animal::Cattle), 1);
 }
 
 /// Good-typed sanity for the A036 cost: the printed 2-clay cost is paid by the

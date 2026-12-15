@@ -14,7 +14,7 @@
       "expected": {
         "card_stock": {"grain": 2, "vegetable": 2}
       },
-      "notes": "On play, stack 2 grain and 2 vegetable on card"
+      "notes": "On play, place 2 grain and 2 vegetable from general supply on card"
     },
     {
       "id": "D114-buy-grain",
@@ -71,6 +71,42 @@
         "grain_delta": 0,
         "effect_not_triggered": true,
         "notes": "Card stock exhausted, cannot buy"
+      }
+    },
+    {
+      "id": "D114-insufficient-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "vegetable": 0,
+        "card_stock": {"grain": 2, "vegetable": 2}
+      },
+      "action": {
+        "use_free_action": "D114",
+        "buy": "vegetable"
+      },
+      "expected": {
+        "food_delta": 0,
+        "vegetable_delta": 0,
+        "effect_not_triggered": true,
+        "notes": "Buying vegetable requires 3 food; 2 food is insufficient"
+      }
+    },
+    {
+      "id": "D114-unbought-crops-not-scored",
+      "scope": "integration",
+      "setup": {
+        "grain": 0,
+        "vegetable": 0,
+        "card_stock": {"grain": 2, "vegetable": 2}
+      },
+      "action": {
+        "trigger": "end_scoring"
+      },
+      "expected": {
+        "scored_grain_count": 0,
+        "scored_vegetable_count": 0,
+        "notes": "Unbought crops remaining on D114 do not belong to player supply and do not count toward end-game scoring"
       }
     }
   ]

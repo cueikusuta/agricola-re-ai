@@ -47,48 +47,25 @@
     "printed_points": 1,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "after_return_home",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "plow_field",
-          "target": "owner",
-          "params": {
-            "cost": {
-              "wood": 2,
-              "food": 1
-            },
-            "without_person": true
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_round",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner",
-      "notes": "After the returning home phase, may pay 2 wood and 1 food to plow 1 field without placing a person. Once per round."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
-    "notes": "Persistent after-return-home plow-without-person ability"
+    "notes": "Persistent optional ability after each returning home phase."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V01/V05: trigger 'after_return_home' and operation 'plow_field' with cost and without_person params not in confirmed vocabulary; engine hook for returning-home-phase timing unresolved"
+      "effects: V01 after_returning_home and V05 grant_action without_person / Farmland space use are not implemented; effects remains null rather than approximating the ability. The base ledger and vocabulary describe payment of 2 wood and 1 food immediately after returning home; see issue #1315 and PR #1205 for the once-per-round interpretation.",
+      "source verification: PR #1205 reports Unofficial Compendium v4.1 pp. 28–29 and BGA bug #198495 as supporting repeatability; neither the printed card nor those external pages could be independently accessed in this session. Confirm the once-per-round interpretation against a primary card source before marking bga_checked.",
+      "test coverage: existing D018-normal and D018-not-triggered contracts do not isolate payment, round frequency, or harvest timing; executable coverage is needed when the vocabulary is implemented."
     ],
     "test_case_ids": [
       "D018-normal",
       "D018-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
+    "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost: wood1 food1. Effect: after the returning home phase, may pay wood2 food1 to use the plow-field action space without placing a person. Once per round. Meaning resolved per Compendium v4.1 and BGA wiki; vocabulary/engine gaps (V01/V05) keep it at needs_resolution."
+    "notes": "Issue #1315 and prior PR #1205 describe an optional use once after each returning home phase, before harvest if any: pay 2 wood and 1 food to use Farmland without placing a person. The existing ledger and docs/bga-card-effect-vocabulary.md support the timing and cost; the once-per-round reading is attributed to the prior research, not independently verified here. Existing test IDs are retained because tests are outside this issue scope."
   }
 }

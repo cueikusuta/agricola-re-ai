@@ -16,6 +16,20 @@
         "wood_gained_round_4": 1,
         "wood_gained_round_6": 1
       }
+    },
+    {
+      "id": "B074-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "clay": 4
+      },
+      "action": {
+        "play": "B074"
+      },
+      "expected": {
+        "play_legal": false
+      },
+      "notes": "Prerequisite requires at least 5 clay in hand."
     }
   ]
 }
