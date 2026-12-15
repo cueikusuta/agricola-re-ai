@@ -11,9 +11,14 @@ use agricola_re_ai::model::{Config, Game, Improvement, Space, Tile};
 
 fn full_card_set() -> CardSet {
     let mut defs = verified_basic_card_set(2).unwrap().definitions;
-    defs.extend(verified_band_c_cards());
-    defs.extend(verified_band_d_cards());
-    defs.extend(verified_band_e_cards());
+    let existing: std::collections::HashSet<String> = defs.iter().map(|d| d.id.clone()).collect();
+    defs.extend(
+        verified_band_c_cards()
+            .into_iter()
+            .chain(verified_band_d_cards())
+            .chain(verified_band_e_cards())
+            .filter(|c| !existing.contains(&c.id) && c.min_players <= 2),
+    );
     CardSet { definitions: defs }
 }
 
