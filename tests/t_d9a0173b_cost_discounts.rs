@@ -27,8 +27,6 @@ fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
             "missing card {id} in verified card sets ({players} players)"
         );
     }
-    base.definitions
-        .retain(|d| extra_ids.contains(&d.id.as_str()));
     base
 }
 
