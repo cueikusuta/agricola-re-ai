@@ -20,6 +20,124 @@ pub(super) fn handle_after_worker_gain(
     Ok(EffectResult::Resolved)
 }
 
+// Unconditional gain shared by the round-card-conditional handlers below
+// (t_45273004). The caller decides WHEN it fires; main's `gain_good`
+// (card_events.rs) only moves the goods.
+pub(super) fn handle_before_worker_gain_if_reveal(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    rounds: &[u8],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds) {
+        gain_good(ctx, *good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_before_worker_gain_if_most_recent(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger) {
+        gain_good(ctx, *good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_before_worker_choice_and_gain_if_most_recent(
+    ctx: &mut DispatchContext<'_>,
+    options: &[crate::cards::ChoiceGainOption],
+    bonus_good: &Good,
+    bonus_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || !used_space_is_most_recent_round_card(trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    // The fixed bonus rides along with the choice, granted up-front; the
+    // chosen building material is granted when the player resolves the
+    // decision (before the work action executes).
+    gain_good(ctx, *bonus_good, bonus_amount)?;
+    let kind = crate::pending::PendingKind::ChooseGain {
+        source_card: "E105".to_string(),
+        options: options
+            .iter()
+            .map(|o| crate::pending::GainOption {
+                good: o.good,
+                amount: o.amount,
+            })
+            .collect(),
+    };
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.actor,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "E105" }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_gain_if_reveal(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    rounds: &[u8],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds) {
+        gain_good(ctx, *good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_after_worker_gain_if_pre_harvest_revealed(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site == EventKind::WorkerPlaced
+        && used_space_is_pre_harvest_revealed_card(trigger, ctx.round)
+    {
+        gain_good(ctx, *good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_after_worker_choice_gain(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    options: &[crate::cards::ChoiceGainOption],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::ChooseGain {
+        source_card: "B156".to_string(),
+        options: options
+            .iter()
+            .map(|o| crate::pending::GainOption {
+                good: o.good,
+                amount: o.amount,
+            })
+            .collect(),
+    };
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.actor,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "B156" }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 pub(super) fn handle_after_worker_gain_if_used(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -1075,36 +1193,9 @@ pub(super) fn handle_after_worker_space_plow_fields(
     Ok(EffectResult::Pending(decision))
 }
 
-/// All farm indices where `player` may legally plow a field (empty, no stable,
-/// and orthogonally adjacent to an existing field if the player already owns one).
+/// All farm indices where `player` may legally plow a field (delegates to `crate::sow_hooks`).
 pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
-    let mut valid_sites = Vec::new();
-    let has_fields = player
-        .farm
-        .iter()
-        .any(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }));
-    for i in 0..crate::model::FARM_CELLS {
-        if matches!(player.farm[i].tile, crate::model::Tile::Empty)
-            && !player.farm[i].stable
-            && (!has_fields
-                || crate::model::neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Field { .. })))
-        {
-            valid_sites.push(i);
-        }
-    }
-    valid_sites
-}
-
-/// True when `action` performs an unconditional Sow action (Grain Utilization
-/// with at least one planting, or Cultivation with at least one planting).
-pub(super) fn is_unconditional_sow_action(action: &crate::engine::Action) -> bool {
-    match (action.space, &action.detail) {
-        (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
-        (Space::Cultivation, Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
-        _ => false,
-    }
+    crate::sow_hooks::valid_plow_sites_for_player(player)
 }
 
 /// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
