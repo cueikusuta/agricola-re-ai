@@ -429,6 +429,79 @@ pub fn apply_emergency_seller_exchange(
     Ok(food_gained)
 }
 
+/// Payment option for C040 Canvas Sack (ズタ袋).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CanvasSackPayment {
+    /// Pay 1 grain -> immediately gain 1 vegetable.
+    Grain,
+    /// Pay 1 reed -> immediately gain 4 wood.
+    Reed,
+}
+
+/// Validation and payment errors for C040 Canvas Sack (ズタ袋).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CanvasSackError {
+    /// Requires exactly 0 played occupations.
+    PrerequisiteNotMet {
+        played_occupations: u32,
+    },
+    InsufficientResource {
+        good: Good,
+    },
+}
+
+/// Applies C040 Canvas Sack (ズタ袋) `on_play` alternative cost + immediate gain:
+/// requires 0 played occupations; pay 1 grain -> +1 vegetable, or pay 1 reed -> +4 wood.
+pub fn apply_canvas_sack_on_play(
+    supply: &mut Supply,
+    played_occupations: u32,
+    payment: CanvasSackPayment,
+) -> Result<(Good, u32), CanvasSackError> {
+    if played_occupations != 0 {
+        return Err(CanvasSackError::PrerequisiteNotMet { played_occupations });
+    }
+    let (cost_good, gain_good, gain_amount) = match payment {
+        CanvasSackPayment::Grain => (Good::Grain, Good::Vegetable, 1),
+        CanvasSackPayment::Reed => (Good::Reed, Good::Wood, 4),
+    };
+    if supply.get(cost_good) < 1 {
+        return Err(CanvasSackError::InsufficientResource { good: cost_good });
+    }
+    let _ = supply.pay(cost_good, 1);
+    supply.set(gain_good, supply.get(gain_good).saturating_add(gain_amount));
+    Ok((gain_good, gain_amount))
+}
+
+/// Resource choice for E145 Parvenu (成金) `on_play` supply doubling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParvenuResource {
+    Clay,
+    Reed,
+}
+
+/// Applies E145 Parvenu (成金) `on_play` conditional doubling:
+/// if played in round 1..=7, doubles current personal supply of Clay or Reed;
+/// if played in round 8..=14, no resource is gained (returns `Ok(0)`).
+pub fn apply_parvenu_on_play(
+    supply: &mut Supply,
+    current_round: u8,
+    choice: ParvenuResource,
+) -> Result<u32, String> {
+    if !(1..=14).contains(&current_round) {
+        return Err(format!("invalid round for E145 Parvenu: {current_round}"));
+    }
+    if current_round > 7 {
+        return Ok(0);
+    }
+    let good = match choice {
+        ParvenuResource::Clay => Good::Clay,
+        ParvenuResource::Reed => Good::Reed,
+    };
+    let current = supply.get(good);
+    supply.set(good, current.saturating_add(current));
+    Ok(current)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
