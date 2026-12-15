@@ -378,7 +378,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayFirstOccupationImprovementBonus
         | CardEffect::OnPlayUnstartedStageBonus => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainPerCount { .. } => true,
-        CardEffect::OnPlayGainAmountEqualRound { .. } => trigger.site == EventSite::PlayCard,
+        CardEffect::OnPlayGainAmountEqualRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainEachOtherPlayer { .. } => false,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,
         // so exactly one table entry (the current round's) is ever triggerable

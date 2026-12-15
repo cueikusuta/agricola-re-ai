@@ -713,7 +713,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
 }
