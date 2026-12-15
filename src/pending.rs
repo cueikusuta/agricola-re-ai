@@ -289,6 +289,26 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target_house: Option<crate::model::House>,
     },
+    /// D066: before baking, choose whether to make one printed exchange.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    BeforeBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// C061: after baking, choose whether to make one printed exchange.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    AfterBakeBreadOptionalExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// Harvest-phase optional decision window (Issue #871, e.g. D129 Lumber
     /// Virtuoso): optionally discard resources down to `keep_max` and/or take
     /// an exclusive follow-up action at normal cost.
@@ -398,6 +418,12 @@ pub enum PendingResolution {
     Renovate {
         confirmed: bool,
     },
+    BeforeBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
+    AfterBakeBreadOptionalExchange {
+        confirmed: bool,
+    },
     /// Resolution for `PendingKind::HarvestDecisionWindow` (Issue #871).
     HarvestDecisionWindow {
         choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
@@ -456,6 +482,13 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            // Optional bakery exchanges decline on the one-shot AI path.
+            Self::BeforeBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
+            }
+            Self::AfterBakeBreadOptionalExchange { .. } => {
+                Some(PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false })
+            }
             Self::BuildRooms { default_sites, .. } => Some(PendingResolution::BuildRooms {
                 sites: default_sites.clone(),
             }),
