@@ -1674,6 +1674,11 @@ pub enum CardEffect {
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
     OnPlayUnstartedStageBonus,
+    /// Pay `amount` of `animal` from anywhere on the player's farm on play (e.g., E021).
+    OnPlayPayAnimal {
+        animal: Animal,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2162,6 +2167,7 @@ impl CardEffect {
                 "on_play_first_occupation_improvement_bonus"
             }
             CardEffect::OnPlayUnstartedStageBonus => "on_play_unstarted_stage_bonus",
+            CardEffect::OnPlayPayAnimal { .. } => "on_play_pay_animal",
             CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
             CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
                 "start_round_buy_crops_if_harvest_round"
@@ -2479,6 +2485,23 @@ pub enum PassiveRule {
     OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
     /// After this card enters the played area, its owner cannot play another occupation.
     ForbidOccupationPlay,
+    /// A028 Forest School: ignore occupation on Lessons / ExtraLessons.
+    IgnoreOccupationLessons,
+    /// B129 Seatmate: ignore occupation on round 13 space if occupied by neighbors only.
+    IgnoreOccupationNeighborRound13,
+    /// C129 Second Spouse: ignore occupation on Urgent Wish for Children if occupied only
+    /// by other players' first person placed this round and owner is not present.
+    IgnoreOccupationUrgentWishFirstPerson,
+    /// E021 Sheep Rug: ignore occupation on Basic Wish for Children if occupied by others.
+    IgnoreOccupationWishForChildren,
+    /// E129 Imitator: in rounds 1..=9, if owner has a person on Day Laborer, ignore
+    /// occupation by others on any non-accumulating action space.
+    IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+    /// E150 Rock Beater: ignore occupation by others on spaces providing Stone + another
+    /// building resource (`Space::ResourceMarket`).
+    IgnoreOccupationStoneAndBuildingResource,
+    /// E150 Rock Beater: stone room construction costs `n` fewer stone.
+    StoneRoomDiscount(u32),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -2796,6 +2819,9 @@ pub enum CardRequirement {
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
+    /// Prerequisite `has_person_on_action_space`: owner must currently have a
+    /// person placed on `Space` (enforced by engine board checks, e.g., E129).
+    HasPersonOnActionSpace(Space),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3083,6 +3109,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -4237,6 +4264,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                 .farm
                 .iter()
                 .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
+            CardRequirement::HasPersonOnActionSpace(_) => true,
         }
     })
 }
@@ -4467,6 +4495,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             CardEffect::OnPlayUnstartedStageBonus => {
                 award_unstarted_stage_bonus(player, round.ok_or("missing current round")?)?;
             }
+            CardEffect::OnPlayPayAnimal { animal, amount } => {
+                crate::field_sow_occ_ops::remove_animals_from_any_location(
+                    player, *animal, *amount,
+                )?;
+            }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4666,7 +4699,14 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
-                | PassiveRule::ForbidOccupationPlay => {}
+                | PassiveRule::ForbidOccupationPlay
+                | PassiveRule::IgnoreOccupationLessons
+                | PassiveRule::IgnoreOccupationNeighborRound13
+                | PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+                | PassiveRule::IgnoreOccupationWishForChildren
+                | PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+                | PassiveRule::IgnoreOccupationStoneAndBuildingResource => {}
+                PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
