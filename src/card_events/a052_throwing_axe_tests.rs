@@ -500,6 +500,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
     resolve_phase(
