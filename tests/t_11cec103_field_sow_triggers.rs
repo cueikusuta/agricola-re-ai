@@ -1,60 +1,24 @@
 use agricola_re_ai::cards::{
-    verified_band_c_cards, verified_band_d_cards, verified_band_e_cards, verified_basic_card_set,
-    CardSet,
+    verified_band_a_cards, verified_band_c_cards, verified_band_d_cards, verified_band_e_cards,
+    verified_basic_card_set, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Pasture, RoundCard, Space, Tile};
 
 fn full_card_set() -> CardSet {
+    let target_ids = [
+        "A073", "A079", "A105", "C037", "C048", "C073", "C080", "D058", "D104", "E071", "E079",
+        "E164",
+    ];
     let mut defs = verified_basic_card_set(2).unwrap().definitions;
-    defs.extend(verified_band_c_cards().into_iter().filter(|c| {
-        !matches!(
-            c.id.as_str(),
-            "C028"
-                | "C029"
-                | "C067"
-                | "C068"
-                | "C069"
-                | "C107"
-                | "C108"
-                | "C109"
-                | "C147"
-                | "C148"
-                | "C149"
-        )
-    }));
-    defs.extend(verified_band_d_cards().into_iter().filter(|c| {
-        !matches!(
-            c.id.as_str(),
-            "D028"
-                | "D029"
-                | "D067"
-                | "D068"
-                | "D069"
-                | "D107"
-                | "D108"
-                | "D109"
-                | "D147"
-                | "D148"
-                | "D149"
-        )
-    }));
-    defs.extend(verified_band_e_cards().into_iter().filter(|c| {
-        !matches!(
-            c.id.as_str(),
-            "E028"
-                | "E029"
-                | "E067"
-                | "E068"
-                | "E069"
-                | "E107"
-                | "E108"
-                | "E109"
-                | "E147"
-                | "E148"
-                | "E149"
-        )
-    }));
+    defs.extend(
+        verified_band_a_cards()
+            .into_iter()
+            .chain(verified_band_c_cards())
+            .chain(verified_band_d_cards())
+            .chain(verified_band_e_cards())
+            .filter(|c| target_ids.contains(&c.id.as_str())),
+    );
     CardSet { definitions: defs }
 }
 
