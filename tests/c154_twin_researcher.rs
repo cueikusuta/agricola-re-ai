@@ -10,7 +10,7 @@
 //! (data/bga-card-tests/C154.json).
 //!
 //! Coverage:
-//! - the dispatch offers the optional spend_resource decision exactly when a
+//! - the dispatch offers the optional after-worker decision exactly when a
 //!   same-good sibling held an equal NON-ZERO count before the use
 //! - the comparison runs on the pre-take snapshot, not the post-take map
 //! - the one-shot headless apply auto-declines the offer yet still completes
@@ -22,8 +22,7 @@
 use agricola_re_ai::card_events::dispatch_after_worker_with_previous;
 use agricola_re_ai::card_pool::Eligibility;
 use agricola_re_ai::cards::{
-    verified_band_c_high_count_cards, verified_basic_card_set, CardEffect, CardSet, ResourceSpend,
-    SpendDestination, SpendOption, SpendReward,
+    verified_band_c_high_count_cards, verified_basic_card_set, CardEffect, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::SimpleHarvestDetails;
@@ -38,17 +37,18 @@ fn c154_set() -> CardSet {
     }
 }
 
-/// The printed C154 deal as one spend option: pay `(Good::Food, 1)` for
-/// `points` bonus points.
-fn c154_option(points: u32) -> SpendOption {
-    SpendOption {
-        costs: vec![ResourceSpend {
-            good: agricola_re_ai::model::Good::Food,
-            amount: 1,
-            destination: SpendDestination::Supply,
-        }],
-        reward: SpendReward::Points { amount: points },
-    }
+/// The printed C154 deal payload carried by the optional after-worker
+/// decision: pay 1 food to buy 1 bonus point.
+fn c154_payload(points: u32) -> serde_json::Value {
+    serde_json::json!({
+        "type": "after_worker_optional",
+        "card": "C154",
+        "space": Space::Forest,
+        "action": "buy_bonus_point",
+        "cost_good": agricola_re_ai::model::Good::Food,
+        "cost_amount": 1,
+        "points": points,
+    })
 }
 
 /// Dispatch the after-worker chain for `actor` using `space`, with `owner`
@@ -76,10 +76,25 @@ fn dispatch(
     let mut pending = None;
     let used = BTreeSet::new();
     let animal_accumulations = BTreeMap::new();
+    // The pre-take snapshot the handler reads (`previous_accumulations`):
+    // the used space's count before the take. `None` keeps the offer
+    // dormant, exactly like a dispatch path that cannot supply evidence.
+    let mut previous_snapshot = BTreeMap::new();
+    if let Some(count) = before {
+        previous_snapshot.insert(space, count);
+    }
+    let previous_accumulations = if before.is_some() {
+        Some(&previous_snapshot)
+    } else {
+        None
+    };
+    let mut live_accumulations = accumulations.clone();
+    let mut well_food_schedule = BTreeMap::new();
     let transition = dispatch_after_worker_with_previous(
         &set,
         actor,
         space,
+        None,
         &mut cards,
         &mut players,
         &mut market,
@@ -87,7 +102,7 @@ fn dispatch(
         1,
         actor,
         &used,
-        accumulations,
+        &mut live_accumulations,
         &animal_accumulations,
         &mut budget,
         &mut uses,
@@ -95,11 +110,11 @@ fn dispatch(
         &limits,
         &mut pending,
         false,
+        &mut well_food_schedule,
         None,
-        before,
+        previous_accumulations,
         None,
-        &[],
-        false,
+        1,
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     (transition, pending)
@@ -111,26 +126,23 @@ fn map(pairs: &[(Space, u32)]) -> BTreeMap<Space, u32> {
 
 fn assert_spend_points_offer(pending: &Option<PendingDecision>) {
     let Some(decision) = pending else {
-        panic!("expected an optional spend_resource decision");
+        panic!("expected an optional after-worker decision");
     };
-    let PendingKind::SpendResource {
+    let PendingKind::Custom {
         source_card,
-        options,
-        optional,
-        ..
+        payload,
     } = &decision.kind
     else {
-        panic!("expected SpendResource pending, got {:?}", decision.kind);
+        panic!(
+            "expected Custom after_worker_optional pending, got {:?}",
+            decision.kind
+        );
     };
     assert_eq!(source_card, "C154");
-    assert!(*optional, "the printed purchase is optional");
-    assert_eq!(options.len(), 1, "exactly one printed deal");
-    assert_eq!(options[0].costs.len(), 1);
-    assert_eq!(options[0].costs[0].good, agricola_re_ai::model::Good::Food);
-    assert_eq!(options[0].costs[0].amount, 1);
-    assert!(
-        matches!(options[0].reward, SpendReward::Points { amount: 1 }),
-        "1 food buys 1 bonus point"
+    assert_eq!(
+        payload,
+        &c154_payload(1),
+        "the printed deal: pay 1 food for 1 bonus point"
     );
 }
 
@@ -272,7 +284,7 @@ fn game_with_c154(seed: u64, food: u32) -> Game {
 }
 
 /// C154-offer-created: the full engine run captures the pre-take count,
-/// creates the optional spend_resource decision, auto-declines it in the
+/// creates the optional after-worker decision, auto-declines it in the
 /// one-shot API (headless default), and still completes the take — proving
 /// the whole capture -> dispatch -> commit -> resume threading end to end.
 #[test]
@@ -286,15 +298,17 @@ fn c154_one_shot_apply_offers_and_auto_declines() {
         &SimpleHarvestDetails,
     )
     .expect("the headless default resolves the optional offer inline and completes");
-    // The offer really happened: a pending_resolution event for the
-    // spend_resource decline is on the log (absent when no offer fires).
+    // The offer really happened: a pending_resolution event carrying the
+    // headless decline (`confirmed: false`) is on the log (absent when no
+    // offer fires). Only player 0 holds a played card (C154), so this
+    // decline can only be the C154 offer.
     assert!(
         game.log
             .events
             .iter()
             .any(|e| e.kind == "pending_resolution"
-                && e.payload.to_string().contains("spend_resource")),
-        "the optional spend_resource decision must be offered then auto-declined"
+                && e.payload.to_string().contains("\"confirmed\":false")),
+        "the optional after-worker decision must be offered then auto-declined"
     );
     // Declined: no food paid, no point bought.
     assert_eq!(
@@ -341,8 +355,7 @@ fn c154_one_shot_apply_without_food_never_offers() {
             .log
             .events
             .iter()
-            .any(|e| e.kind == "pending_resolution"
-                && e.payload.to_string().contains("spend_resource")),
+            .any(|e| e.kind == "pending_resolution"),
         "no food means no decision is ever created"
     );
     assert_eq!(game.public.players[0].supply.food, 0);
@@ -351,19 +364,16 @@ fn c154_one_shot_apply_without_food_never_offers() {
     game.validate().expect("game stays valid");
 }
 
-/// Build the C154 spend_resource decision exactly as the handler emits it,
-/// stamped with the current state hash so it is resolvable.
+/// Build the C154 after-worker optional decision exactly as the handler
+/// emits it, stamped with the current state hash so it is resolvable.
 fn c154_decision(state_hash_before: &str) -> PendingDecision {
-    let kind = PendingKind::SpendResource {
+    let kind = PendingKind::Custom {
         source_card: "C154".to_string(),
-        options: vec![c154_option(1)],
-        optional: true,
-        trigger_space: Some(Space::Forest),
-        valid_plow_sites: vec![],
+        payload: c154_payload(1),
     };
     let context = serde_json::json!({
         "card": "C154",
-        "type": "spend_resource",
+        "type": "after_worker_optional",
         "space": "forest",
     });
     PendingDecision::new(0, 0, kind, state_hash_before.to_string(), context)
@@ -380,10 +390,8 @@ fn c154_accept_pays_food_and_gains_one_point() {
     game.public.players[0].supply.food = 2;
     let decision = c154_decision(&game.state_hash());
     game.pending = Some(decision);
-    game.resolve_pending(PendingResolution::SpendResource {
-        option_index: Some(0),
-        plow_site_indices: vec![],
-        animal_plan: None,
+    game.resolve_pending(PendingResolution::Custom {
+        payload: serde_json::json!({ "confirmed": true }),
     })
     .expect("accepting the purchase must resolve");
     assert!(!game.has_pending(), "decision clears on accept");
@@ -407,10 +415,8 @@ fn c154_declined_pays_nothing() {
     game.public.players[0].supply.food = 2;
     let decision = c154_decision(&game.state_hash());
     game.pending = Some(decision);
-    game.resolve_pending(PendingResolution::SpendResource {
-        option_index: None,
-        plow_site_indices: vec![],
-        animal_plan: None,
+    game.resolve_pending(PendingResolution::Custom {
+        payload: serde_json::json!({ "confirmed": false }),
     })
     .expect("declining the purchase must resolve");
     assert!(!game.has_pending(), "decision clears on decline");
@@ -439,10 +445,8 @@ fn c154_pending_survives_save_load_and_resolves_once() {
     restored.public.players[0].supply.food = 2;
     restored.pending = Some(c154_decision(&restored.state_hash()));
     restored
-        .resolve_pending(PendingResolution::SpendResource {
-            option_index: Some(0),
-            plow_site_indices: vec![],
-            animal_plan: None,
+        .resolve_pending(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
         })
         .expect("resumed decision must resolve");
     assert!(!restored.has_pending());
@@ -450,10 +454,8 @@ fn c154_pending_survives_save_load_and_resolves_once() {
     assert_eq!(restored.public.players[0].bonus_points, 1);
     // Re-resolving is rejected: the purchase applies exactly once.
     let err = restored
-        .resolve_pending(PendingResolution::SpendResource {
-            option_index: Some(0),
-            plow_site_indices: vec![],
-            animal_plan: None,
+        .resolve_pending(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
         })
         .unwrap_err();
     assert!(

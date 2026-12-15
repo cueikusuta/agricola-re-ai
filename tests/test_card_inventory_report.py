@@ -62,7 +62,7 @@ class LedgerShapeTests(unittest.TestCase):
     def test_implemented_share_is_reported_per_type(self):
         report = inventory(load_rows(LEDGER))
         share = report["implemented_share_by_type"]
-        self.assertAlmostEqual(share["職業"], 19 / 420)  # C154 双子の研究者で +1
+        self.assertAlmostEqual(share["職業"], 19 / 420)
         self.assertAlmostEqual(share["小進歩"], 16 / 416)
         self.assertEqual(share["multi_type"], 0.0)
 

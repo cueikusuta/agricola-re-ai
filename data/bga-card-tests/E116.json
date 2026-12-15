@@ -27,14 +27,32 @@
       },
       "action": {
         "trigger": "after_worker_space",
-        "space": "sheep_accumulation"
+        "space": "sheep_market"
       },
       "expected": {
         "gains": {
           "wood": 1
         }
       },
-      "notes": "1st worker on animal accumulation space gains 1 wood."
+      "notes": "1st worker on animal accumulation space (sheep_market) gains 1 wood."
+    },
+    {
+      "id": "E116-second-worker-wood",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "worker_ordinal": 2
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "sheep_market"
+      },
+      "expected": {
+        "gains": {
+          "wood": 1
+        }
+      },
+      "notes": "2nd worker on animal accumulation space (sheep_market) gains 1 wood."
     },
     {
       "id": "E116-third-worker-two-wood",
@@ -45,14 +63,32 @@
       },
       "action": {
         "trigger": "after_worker_space",
-        "space": "boar_accumulation"
+        "space": "boar_market"
       },
       "expected": {
         "gains": {
           "wood": 2
         }
       },
-      "notes": "3rd worker on animal accumulation space gains 2 wood."
+      "notes": "3rd worker on animal accumulation space (boar_market) gains 2 wood."
+    },
+    {
+      "id": "E116-fourth-worker-two-wood",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "worker_ordinal": 4
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "boar_market"
+      },
+      "expected": {
+        "gains": {
+          "wood": 2
+        }
+      },
+      "notes": "4th worker on animal accumulation space (boar_market) gains 2 wood."
     },
     {
       "id": "E116-fifth-worker-three-wood",
@@ -63,14 +99,14 @@
       },
       "action": {
         "trigger": "after_worker_space",
-        "space": "cattle_accumulation"
+        "space": "cattle_market"
       },
       "expected": {
         "gains": {
           "wood": 3
         }
       },
-      "notes": "5th worker on animal accumulation space gains 3 wood."
+      "notes": "5th worker on animal accumulation space (cattle_market) gains 3 wood."
     },
     {
       "id": "E116-non-animal-space-no-wood",
@@ -81,12 +117,12 @@
       },
       "action": {
         "trigger": "after_worker_space",
-        "space": "wood_accumulation"
+        "space": "forest"
       },
       "expected": {
         "gains": {}
       },
-      "notes": "Non-animal accumulation spaces do not trigger the effect."
+      "notes": "Non-animal accumulation spaces (e.g., forest) do not trigger the effect."
     }
   ]
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Compendium v4.1 confirms printed English text: each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food"
       }
     ]
   },
@@ -64,7 +70,7 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": 1
+            "points": 1
           }
         }
       ],
@@ -74,7 +80,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Printed EN: each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food. Human decisions 2026-12-08: (1) any one equal-count pair triggers, a three-way tie qualifies too; (2) the goods type and count actually placed BEFORE the take are compared (snapshot: before_event), not a nominal expectation. Engine encoding: CardEffect::AfterWorkerAccumulationPairBuyPoints feeding an optional PendingKind::SpendResource with SpendReward::Points."
+      "notes": "Printed EN: each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food. Human decisions 2026-12-08: (1) any one equal-count pair triggers, a three-way tie qualifies too; (2) the goods type and count actually placed BEFORE the take are compared (snapshot: before_event), not a nominal expectation. Engine encoding: CardEffect::AfterWorkerAccumulationPairBuyPoints feeding an optional after-worker decision (pay 1 food, gain 1 bonus point)."
     }
   ],
   "post_play": {
@@ -99,6 +105,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
     "implementation_status": "implemented",
-    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる（任意・毎回・恒久）。人間決定2026-12-08: (1) 同数のペアが1つでもあれば発動し、3つ同数でも発動する; (2) 使用直前（take前）の各スペースに実際に置かれている品物の種類と数で比較する（snapshot: before_event）。実装は CardEffect::AfterWorkerAccumulationPairBuyPoints + 任意の PendingKind::SpendResource（SpendReward::Points）。"
+    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる（任意・毎回・恒久）。人間決定2026-12-08: (1) 同数のペアが1つでもあれば発動し、3つ同数でも発動する; (2) 使用直前（take前）の各スペースに実際に置かれている品物の種類と数で比較する（snapshot: before_event）。実装は CardEffect::AfterWorkerAccumulationPairBuyPoints + 任意の after-worker 決定（食料1を払いボーナス1点を得る）。"
   }
 }
