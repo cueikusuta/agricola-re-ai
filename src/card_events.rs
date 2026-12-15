@@ -94,7 +94,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Optional before/after-bake-bread exchanges need a player decision
         // (2016 Lookout p.8): Interrupt phase, like the probe above.
         CardEffect::BeforeBakeBreadOptionalExchange { .. }
-        | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
+        | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::After,
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
