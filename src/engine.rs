@@ -10,7 +10,8 @@ pub(crate) use construction::{
 mod fencing;
 use fencing::*;
 pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_specified_pasture, free_single_cell_pasture_candidates,
+    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture,
+    free_single_cell_pasture_candidates,
 };
 pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
@@ -219,6 +220,22 @@ pub struct Action {
 }
 
 impl Action {
+    /// Empty payment wrappers do not change animal placement. Remove exactly
+    /// one on new accumulation-market submissions so the A017 trigger and
+    /// the recorded work detail see the same plan as the core action.
+    fn canonical_market_detail(self) -> Self {
+        match self {
+            Self {
+                space: space @ (Space::SheepMarket | Space::PigMarket | Space::CattleMarket),
+                detail: Detail::WithCostSubstitution { detail, plan },
+            } if plan.is_empty() && matches!(*detail, Detail::Animals(_)) => Self {
+                space,
+                detail: *detail,
+            },
+            other => other,
+        }
+    }
+
     pub(crate) fn day_laborer_gain(&self) -> Option<Good> {
         let detail = match &self.detail {
             Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
@@ -1689,7 +1706,7 @@ impl Game {
         action: Action,
         policy: &dyn HarvestDetailPolicy,
     ) -> Result<()> {
-        self.apply_with_plans_impl(action, None, None, policy, false)
+        self.apply_with_plans_impl(action.canonical_market_detail(), None, None, policy, false)
             .map(|_| ())
     }
 
@@ -1697,10 +1714,13 @@ impl Game {
     /// `apply`. Human input and AI selections share this validator; it never
     /// modifies `self` and rejects illegal details before any state change.
     pub fn validate_action(&self, action: &Action) -> Result<()> {
-        let mut probe = self.search_clone();
-        probe
+        self.probe_action(action).map(|_| ())
+    }
+
+    /// The same read-only check, with the transition for an interactive caller.
+    pub(crate) fn probe_action(&self, action: &Action) -> Result<Transition> {
+        self.search_clone()
             .apply_with_plans(action.clone(), None, None, &SimpleHarvestDetails)
-            .map(|_| ())
     }
 
     /// Staged detail query for the active player. See [`DetailHints`].
@@ -1930,7 +1950,13 @@ impl Game {
         forced_breeding: Option<Vec<BreedingPlan>>,
         policy: &dyn HarvestDetailPolicy,
     ) -> std::result::Result<Transition, String> {
-        self.apply_with_plans_impl(action, forced, forced_breeding, policy, true)
+        self.apply_with_plans_impl(
+            action.canonical_market_detail(),
+            forced,
+            forced_breeding,
+            policy,
+            true,
+        )
     }
 
     /// Shared implementation of the transactional apply. `allow_pause` selects
@@ -1939,6 +1965,11 @@ impl Game {
     /// BEFORE any state is committed, leaving the game untouched (the one-shot
     /// `apply`/`apply_with_harvest_policy` API, which cannot represent a paused
     /// state). See [`Self::apply`].
+    ///
+    /// New requests canonicalize empty market payments before this point.
+    /// Replay passes the recorded detail unchanged: wrapped v5 events could
+    /// have completed without firing A017. Keep validating the original
+    /// transition and its hashes, never retry a mismatched replay.
     fn apply_with_plans_impl(
         &mut self,
         action: Action,
@@ -2564,6 +2595,17 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
+        self.preview_harvest_with_furrows(action, feeding, None)
+    }
+
+    /// Preview final-worker harvest with an explicit D003 planting already
+    /// chosen by the player. None preserves the existing headless decline.
+    pub(crate) fn preview_harvest_with_furrows(
+        &self,
+        action: &Action,
+        feeding: Option<&[FeedingPlan]>,
+        planting: Option<&Plant>,
+    ) -> Result<PublicState> {
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
             || (!self.available_spaces().contains(&action.space)
@@ -2573,6 +2615,7 @@ impl Game {
         }
         let mut next = self.clone();
         let id = next.public.active_player;
+        let action = &action.clone().canonical_market_detail();
         next.execute_work(id, action)?;
         // Preview the same default as the headless apply path. On the preview
         // clone the D002 choice must be completed before harvest is computed;
@@ -2586,15 +2629,24 @@ impl Game {
         {
             crate::on_play_real_actions::finish_dwelling_plan(&mut next, id, true)?;
         }
-        // Headless Furrows declines. A preview never chooses a field or seed.
+        // A preview never chooses a field or seed. It can project a given
+        // Furrows choice only when this action produced that exact grant.
         let has_furrows = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "D003");
-        if !has_furrows(&self.public.players[id])
+        let grants_furrows = !has_furrows(&self.public.players[id])
             && has_furrows(&next.public.players[id])
             && next.card_set.definition("D003").is_some_and(|card| {
                 crate::on_play_real_actions::can_defer_furrows(card, &next.public.players[id])
-            })
-        {
-            crate::on_play_real_actions::finish_furrows(&mut next, id, None)?;
+            });
+        if let Some(planting) = planting {
+            if !grants_furrows
+                || !crate::on_play_real_actions::furrows_sow_options(&next.public.players[id])
+                    .contains(planting)
+            {
+                return Err("planting is not a legal Furrows choice for this work action".into());
+            }
+        }
+        if grants_furrows {
+            crate::on_play_real_actions::finish_furrows(&mut next, id, planting)?;
         }
         let (transition, _) = next.apply_post_work_card_effects(
             id,
@@ -2813,11 +2865,10 @@ impl Game {
                             .collect()
                     });
                     let policy = ReplayHarvestPolicy { feeding, breeding };
-                    self.apply_with_harvest_policy(action, &policy)?;
+                    self.apply_with_plans_impl(action, None, None, &policy, false)?;
                 } else {
-                    // Non-harvest turn: the original game used apply (one-shot).
-                    // Use apply_with_harvest_policy with SimpleHarvestDetails to match.
-                    self.apply_with_harvest_policy(action, &SimpleHarvestDetails)?;
+                    // Replay the original one-shot detail, including pre-fix v5 wrappers.
+                    self.apply_with_plans_impl(action, None, None, &SimpleHarvestDetails, false)?;
                 }
             }
             RecordedAction::Free { player, action } => {
@@ -2893,12 +2944,13 @@ impl Game {
                 {
                     return Err("replay work metadata/player mismatch".into());
                 }
-                // Use apply_with_plans which allows pauses (allow_pause=true)
-                let transition = self.apply_with_plans(
+                // Preserve the submitted detail and original pause contract.
+                let transition = self.apply_with_plans_impl(
                     action,
                     harvest_plans.clone(),
                     breeding_plans.clone(),
                     &SimpleHarvestDetails,
+                    true,
                 )?;
                 // The work event's `after` hash should be the paused state (if paused)
                 // or the final state (if completed). Since we detected a pending_resolution
@@ -2985,11 +3037,10 @@ impl Game {
                             .collect()
                     });
                     let policy = ReplayHarvestPolicy { feeding, breeding };
-                    self.apply_with_harvest_policy(action, &policy)?;
+                    self.apply_with_plans_impl(action, None, None, &policy, false)?;
                 } else {
-                    // Non-harvest turn: the original game used apply (one-shot).
-                    // Use apply_with_harvest_policy with SimpleHarvestDetails to match.
-                    self.apply_with_harvest_policy(action, &SimpleHarvestDetails)?;
+                    // Replay the original one-shot detail, including pre-fix v5 wrappers.
+                    self.apply_with_plans_impl(action, None, None, &SimpleHarvestDetails, false)?;
                 }
             }
             RecordedAction::Free { player, action } => {
@@ -5243,6 +5294,8 @@ mod renovation_followup_tests {
 #[cfg(test)]
 mod b095_major_stone_discount_boundary_tests;
 
+#[cfg(test)]
+mod a017_market_detail_tests;
 #[cfg(test)]
 mod explicit_cost_substitution_tests;
 
