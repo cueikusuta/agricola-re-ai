@@ -80,9 +80,10 @@ fn a009_young_animal_market_exchanges_sheep_for_cattle_and_passes_left() {
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
     );
     game.public.players[0].pastures.push(Pasture {
+        id: 0,
         cells: vec![1],
-        capacity: 2,
-        animals: Some((Animal::Sheep, 1)),
+        animal: Some(Animal::Sheep),
+        quantity: 1,
     });
     game.apply(Action {
         space: Space::MeetingPlace,
