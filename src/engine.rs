@@ -5163,6 +5163,91 @@ impl Game {
         crate::card_special_ops::apply_decline_improvement_grants(player, choice)
     }
 
+    /// D021 男児希望 (Wish for a Son): when declining a minor improvement action
+    /// and having an empty room, take a Family Growth (with room) action.
+    pub fn apply_d021_after_minor_declined(&mut self, player_id: usize) -> Result<()> {
+        let owns_d021 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|cid| {
+                self.card_set.definition(cid).is_some_and(|def| {
+                    def.effects.iter().any(|e| {
+                        matches!(
+                            e,
+                            crate::cards::CardEffect::AfterImprovementDeclinedFamilyGrowth
+                        )
+                    })
+                })
+            })
+        });
+        if !owns_d021 {
+            return Err("player does not own D021".into());
+        }
+        let round = self.public.round;
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        grow(player, true, round)
+    }
+
+    /// C096 販売人 (Salesperson): after using Major Improvement space, pay 1 food
+    /// to take an additional Major Improvement action (atomic).
+    pub fn apply_c096_extra_major_improvement(
+        &mut self,
+        player_id: usize,
+        item: Improvement,
+    ) -> Result<()> {
+        let food_cost = self
+            .public
+            .players
+            .get(player_id)
+            .and_then(|p| {
+                p.played_cards.iter().find_map(|cid| {
+                    self.card_set.definition(cid).and_then(|def| {
+                        def.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::AfterWorkerOptionalExtraImprovement {
+                                space,
+                                food_cost,
+                            } if *space == Space::MajorImprovement => Some(*food_cost),
+                            _ => None,
+                        })
+                    })
+                })
+            })
+            .ok_or_else(|| "player does not own C096".to_string())?;
+        if self.public.used.get(&Space::MajorImprovement) != Some(&player_id) {
+            return Err("C096 requires owner to have used MajorImprovement this round".into());
+        }
+        let mut working = self.clone();
+        let p = working
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        if p.supply.food < food_cost {
+            return Err("insufficient food for C096".into());
+        }
+        p.supply.food -= food_cost;
+        buy_improvement(
+            p,
+            &mut working.public.improvement_market,
+            &mut working.delayed_well,
+            &mut working.public.well_food_schedule,
+            working.public.round,
+            item,
+            PurchaseArgs {
+                instant_bake: 0,
+                allocation: None,
+                mode: PurchaseMode::Auto,
+                substitution_plan: None,
+                card_defs: &working.card_set.definitions,
+                via_minor: false,
+            },
+        )?;
+        *self = working;
+        Ok(())
+    }
+
     /// Pay an occupation food fee using accumulated space food + supply (B155 pattern).
     pub fn pay_occupation_cost_with_accumulated_space(
         &mut self,

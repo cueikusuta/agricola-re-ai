@@ -668,6 +668,68 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "C027".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: PassiveRule::AllowMajorViaMinorScoped {
+                        scope: MajorViaMinorScope::Only(vec![
+                            Improvement::Joinery,
+                            Improvement::Pottery,
+                            Improvement::Basketry,
+                        ]),
+                        cost_override: None,
+                        cost_mode: None,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ScopedMajorDiscount {
+                        scope: MajorViaMinorScope::Only(vec![
+                            Improvement::Joinery,
+                            Improvement::Pottery,
+                            Improvement::Basketry,
+                        ]),
+                        discounts: vec![(Good::Stone, 1)],
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C096".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerOptionalExtraImprovement {
+                space: Space::MajorImprovement,
+                food_cost: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::AlternativeAction(
+                        crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
+                    ),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

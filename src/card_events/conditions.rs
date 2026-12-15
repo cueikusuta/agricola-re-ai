@@ -721,6 +721,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        CardEffect::AfterImprovementDeclinedFamilyGrowth
+        | CardEffect::AfterWorkerOptionalExtraImprovement { .. } => false,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
             min_rooms,
             min_stables,

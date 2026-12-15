@@ -1497,6 +1497,8 @@ fn card_priority(
                                     good, other_amount, ..
                                 } => card_good_value(*good) * i64::from(*other_amount),
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
+                                CardEffect::AfterImprovementDeclinedFamilyGrowth
+                                | CardEffect::AfterWorkerOptionalExtraImprovement { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,

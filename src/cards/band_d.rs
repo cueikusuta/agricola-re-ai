@@ -808,24 +808,67 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 
 /// Player-count-restricted D deck. D141 remains in the base band only.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D152".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(4),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::BeforeOccupationCost(
-                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
-                ),
-            },
-        ],
-        post_play: super::PostPlayDestination::PlayedArea,
-    }]
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "D152".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D021".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterImprovementDeclinedFamilyGrowth],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D131".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::AllowMajorViaMinorScoped {
+                        scope: MajorViaMinorScope::Only(vec![
+                            Improvement::ClayOven,
+                            Improvement::StoneOven,
+                            Improvement::Joinery,
+                            Improvement::Pottery,
+                            Improvement::Basketry,
+                        ]),
+                        cost_override: None,
+                        cost_mode: None,
+                    },
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::MajorAccess(
+                        crate::alt_action_access::MajorAccessRule::d131_craftsmanship_promoter(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+    ]
 }
 
 #[cfg(test)]

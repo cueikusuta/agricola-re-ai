@@ -350,6 +350,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
+        CardEffect::AfterImprovementDeclinedFamilyGrowth
+        | CardEffect::AfterWorkerOptionalExtraImprovement { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. } => TriggerPhase::Interrupt,
     }
@@ -1417,6 +1419,25 @@ fn handle_passive(
         | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
         | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
         | crate::cards::PassiveRule::BeforeOccupationCost(_) => {}
+        crate::cards::PassiveRule::DeclineImprovementGrant(rule) => {
+            if !p
+                .special_ops
+                .decline_improvement_grants
+                .iter()
+                .any(|r| r.card_id == rule.card_id)
+            {
+                p.special_ops.decline_improvement_grants.push(rule.clone());
+            }
+        }
+        crate::cards::PassiveRule::AlternativeAction(rule) => {
+            crate::alt_action_access::register_alternative_action_rule(p, rule.clone());
+        }
+        crate::cards::PassiveRule::MajorAccess(rule) => {
+            crate::alt_action_access::register_major_access_rule(p, rule.clone());
+        }
+        crate::cards::PassiveRule::OccupationCostSubstitution(rule) => {
+            crate::alt_action_access::register_occupation_cost_substitution(p, rule.clone());
+        }
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,

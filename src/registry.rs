@@ -1177,6 +1177,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                         | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | crate::cards::CardEffect::AfterImprovementDeclinedFamilyGrowth
+                        | crate::cards::CardEffect::AfterWorkerOptionalExtraImprovement { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
                         } => 1,
