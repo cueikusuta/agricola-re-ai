@@ -158,7 +158,7 @@ pub(super) fn resolve_effect(
             *pay_amount,
             animal,
         )?,
-        CardEffect::Passive { rule } => handle_passive(ctx, player, rule)?,
+        CardEffect::Passive { rule } => handle_passive(ctx, player, card_id, rule)?,
         CardEffect::OnPlayGainEachWithAtLeast {
             goods,
             threshold,
@@ -793,10 +793,10 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
             handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
         }
-        CardEffect::OnPlayChoiceGain { .. } => {
-            // Resolved by the engine's PlayMinorChoice arm (choice index
-            // is action data): keep the scan a no-op so plain PlayMinor
-            // cannot double-resolve it.
+        CardEffect::OnPlayChoiceGain { .. } | CardEffect::OnPlayReturnStablesForGood { .. } => {
+            // Resolved by the engine's PlayMinorChoice arm (choice index /
+            // stable return count is action data): keep the scan a no-op so
+            // plain PlayMinor cannot double-resolve it.
             EffectResult::Resolved
         }
         CardEffect::PostPlayPassLeft => {
@@ -1068,6 +1068,7 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainBySpace {
             space,
             good,

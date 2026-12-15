@@ -319,6 +319,7 @@ pub(super) fn effect_condition_holds(
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
+        CardEffect::OnPlayReturnStablesForGood { .. } => true,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
@@ -595,6 +596,7 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
