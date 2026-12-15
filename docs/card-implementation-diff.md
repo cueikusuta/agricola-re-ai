@@ -21,10 +21,10 @@ python3 scripts/card_impl_diff.py \
 | `src/cards/*.rs` が定義するカードID | 291 |
 | 同・定義の総数（人数別バリアントを含む） | 297 |
 | 一次台帳が「実装済み」と主張するID | 34 |
-|| 差分が1件以上あるカード | 264 |
-|| うち**重い差分**（下記3節） | 18 |
-|| 情報提供の差分だけのカード | 245 |
-|| パーサ限界だけのカード（効果を判定していない） | 1 |
+| 差分が1件以上あるカード | 264 |
+| うち**重い差分**（下記3節） | 7 |
+| 情報提供の差分だけのカード | 256 |
+| パーサ限界だけのカード（効果を判定していない） | 1 |
 
 「実装」はコードに `CardDefinition` があることを指す。**配布可能でも公式照合済みでもない。**
 `build_default_registry()` から到達できない定義は `not-in-default-registry` として別に数える。
@@ -68,10 +68,10 @@ Issue #115 が名指しした高リスクカードの在処:
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
 | `not-in-default-registry` | 情報提供 | 2 |
-|| `player-count-variants` | 情報提供 | 1 |
-|| `points-differ-from-spec` | **重い** | 5 |
-|| `preliminary-says-unimplemented` | 情報提供 | 257 |
-|| `spec-cost-unrecorded` | **重い** | 1 |
+| `player-count-variants` | 情報提供 | 1 |
+| `points-differ-from-spec` | **重い** | 1 |
+| `preliminary-says-unimplemented` | 情報提供 | 257 |
+| `spec-cost-not-comparable` | 情報提供 | 1 |
 
 ### 3.1 重い差分の全件
 
