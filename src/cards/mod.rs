@@ -1674,6 +1674,11 @@ pub enum CardEffect {
     HarvestFieldOptionalAddCrop {
         rule: crate::field_crop_batch3_ops::PaidCropAddition,
     },
+    /// Owner's single resource gain after using the rule's action space.
+    /// A recorded choice can replace the first legal (default) option.
+    AfterWorkerRoundGatedGain {
+        rule: crate::vocab_ext_ops::RoundGatedGainRule,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2157,6 +2162,7 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => {
                 "after_worker_gain_if_revealed_in_rounds"
             }
+            CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
             CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
             CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
                 "start_round_buy_crops_if_harvest_round"
@@ -3085,6 +3091,7 @@ impl CardSet {
                         // Choice-based single grants: option lists are bounded,
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                        | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,

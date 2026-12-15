@@ -3814,6 +3814,7 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
+                            worker_gain: None,
                             all_accumulated_animals_accommodated: false,
                         };
                         // After phase. If THIS is the paused step and the pause
@@ -3966,6 +3967,7 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail: None,
+                        worker_gain: None,
                         all_accumulated_animals_accommodated: false,
                     };
                     // After phase. If THIS is the paused step and the pause was
@@ -4111,6 +4113,7 @@ impl Game {
                         revealed_round_cards: next.public.revealed.clone(),
                         c066_take_food_instead: false,
                         sow_detail,
+                        worker_gain: completion.action.day_laborer_gain(),
                         all_accumulated_animals_accommodated:
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,

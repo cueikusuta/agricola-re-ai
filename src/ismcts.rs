@@ -13,7 +13,9 @@
 use crate::cards::{CardKind, CardSet, CardState};
 use crate::draft::DraftHistoryEvent;
 use crate::evaluation::{action_value_with_details, evaluate_player, WeightedEvaluationPolicy};
-use crate::mcts::rollout;
+use crate::mcts::{
+    rollout, short_hand_kind_counts, unshortened_hand_kind_counts, INITIAL_HAND_PER_KIND,
+};
 use crate::mcts_puct::LeafMode;
 use crate::model::{
     default_event_budget, validate_search_public, Config, Game, Observation, RngStreams, RoundCard,
@@ -28,8 +30,6 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
-
-const INITIAL_HAND_PER_KIND: usize = 7;
 
 /// Canonical, privacy-safe identity for a player's information set.
 ///
@@ -531,22 +531,36 @@ impl DeterminizationSampler {
                 continue;
             }
             let total_hand = obs.hand_counts[seat];
-            let played_occ = played_per_kind[seat][0];
-            let played_minor = played_per_kind[seat][1];
-            let (target_occ, target_minor) = compute_target_kind_counts(
-                total_hand,
-                played_occ,
-                played_minor,
-                pool_occ.len(),
-                pool_minor.len(),
-            )?;
-
             let preferred = if self.prefer_draft_passed_cards {
                 belief.draft_passed_to_seat.get(&seat)
             } else {
                 None
             };
             let excluded = belief.draft_excluded_from_seat.get(&seat);
+            let expected = played_per_kind[seat].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n));
+            let stock = [pool_occ.len(), pool_minor.len()];
+            let (target_occ, target_minor) = if total_hand < expected[0] + expected[1] {
+                let eligible_count = |pool: &[String]| {
+                    pool.iter()
+                        .filter(|id| excluded.is_none_or(|excluded| !excluded.contains(*id)))
+                        .count()
+                };
+                let eligible = [eligible_count(&pool_occ), eligible_count(&pool_minor)];
+                let later: Vec<_> = ((seat + 1)..players)
+                    .filter(|&later| later != obs.player_id)
+                    .map(|later| {
+                        (
+                            played_per_kind[later].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n)),
+                            obs.hand_counts[later],
+                        )
+                    })
+                    .collect();
+                short_hand_kind_counts(total_hand, expected, stock, eligible, &later)
+                    .ok_or_else(|| format!("no feasible kind mix for seat {seat}'s shorter hand"))?
+            } else {
+                unshortened_hand_kind_counts(total_hand, expected, stock)
+                    .ok_or_else(|| format!("insufficient unknown pool capacity for seat {seat}"))?
+            };
 
             let occ_cards = draw_constrained_cards(&mut pool_occ, target_occ, preferred, excluded)?;
             let minor_cards =
@@ -578,53 +592,6 @@ impl DeterminizationSampler {
         cards.validate_in_game(&set, &obs.public.players)?;
         Ok((set, cards))
     }
-}
-
-fn compute_target_kind_counts(
-    total_hand: usize,
-    played_occ: usize,
-    played_minor: usize,
-    pool_occ_len: usize,
-    pool_minor_len: usize,
-) -> Result<(usize, usize), String> {
-    let expected_occ = INITIAL_HAND_PER_KIND.saturating_sub(played_occ);
-    let expected_minor = INITIAL_HAND_PER_KIND.saturating_sub(played_minor);
-    let expected_total = expected_occ + expected_minor;
-
-    let (target_occ, target_minor) = if expected_total == total_hand {
-        (expected_occ, expected_minor)
-    } else if expected_total < total_hand {
-        let extra = total_hand - expected_total;
-        let mut occ = expected_occ;
-        let mut minor = expected_minor;
-        let occ_cap = pool_occ_len.saturating_sub(occ);
-        let minor_cap = pool_minor_len.saturating_sub(minor);
-        if occ_cap > 0 && minor_cap > 0 {
-            let total_cap = occ_cap + minor_cap;
-            let add_occ = (extra * occ_cap / total_cap).min(occ_cap);
-            let add_minor = extra - add_occ;
-            occ += add_occ;
-            minor += add_minor.min(minor_cap);
-        } else if occ_cap > 0 {
-            occ += extra.min(occ_cap);
-        } else if minor_cap > 0 {
-            minor += extra.min(minor_cap);
-        } else {
-            return Err("insufficient unknown pool capacity for extra hand cards".to_string());
-        }
-        (occ, minor)
-    } else {
-        return Err(format!(
-            "expected hand total {expected_total} exceeds observed hand count {total_hand}"
-        ));
-    };
-
-    if pool_occ_len < target_occ || pool_minor_len < target_minor {
-        return Err(format!(
-            "insufficient unknown pool cards: need ({target_occ}, {target_minor}), have ({pool_occ_len}, {pool_minor_len})"
-        ));
-    }
-    Ok((target_occ, target_minor))
 }
 
 fn draw_constrained_cards(

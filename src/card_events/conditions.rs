@@ -142,6 +142,11 @@ pub(super) fn effect_condition_holds(
         | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
             trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger)
         }
+        CardEffect::AfterWorkerRoundGatedGain { rule } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(rule.trigger_space)
+                && rule.card_id == card_id
+        }
         CardEffect::AfterWorkerChoiceGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
