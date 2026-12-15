@@ -319,6 +319,7 @@ pub(super) fn effect_condition_holds(
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
+        CardEffect::OnPlayReturnStablesForGood { .. } => true,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
@@ -596,6 +597,20 @@ pub(super) fn effect_condition_holds(
             }
         }
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+            min_rooms,
+            min_stables,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    player.rooms().saturating_sub(prev.rooms()) >= *min_rooms
+                        && player
+                            .occupied_stables()
+                            .saturating_sub(prev.occupied_stables())
+                            >= *min_stables
+                })
+        }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
     }
