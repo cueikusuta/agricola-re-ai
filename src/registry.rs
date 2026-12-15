@@ -680,7 +680,12 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
-                crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterFenceBuildStable { .. }
+                | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
+                | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
+                | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
+                | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
+                | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1146,6 +1151,17 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
+                        | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal {
+                            amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,

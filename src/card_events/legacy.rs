@@ -199,6 +199,7 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
+                crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
                 crate::cards::PassiveRule::LawnFertilizerSizeOne => {
                     player.lawn_fertilizer_size_one = true
                 }
