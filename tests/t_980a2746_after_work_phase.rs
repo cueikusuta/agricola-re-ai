@@ -114,7 +114,7 @@ fn b158_gains_five_food_when_forest_and_copse_both_occupied_in_4p() {
 #[test]
 fn d142_gains_vegetable_when_owner_on_clay_pit_and_reed_bank_unoccupied() {
     let mut g = new_game_with_cards(2, &["D142"]);
-    let before = g.public.players[0].supply.veg;
+    let before = g.public.players[0].supply.vegetable;
     finish_2p_round(
         &mut g,
         [
@@ -136,7 +136,7 @@ fn d142_gains_vegetable_when_owner_on_clay_pit_and_reed_bank_unoccupied() {
             },
         ],
     );
-    assert_eq!(g.public.players[0].supply.veg, before + 1);
+    assert_eq!(g.public.players[0].supply.vegetable, before + 1);
 }
 
 #[test]
