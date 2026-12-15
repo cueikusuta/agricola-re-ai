@@ -376,6 +376,8 @@ fn e002_and_e009_play_and_pass_left() {
         .revealed
         .contains(&agricola_re_ai::model::RoundCard::MajorImprovement)
     {
+        game.hidden_round_deck
+            .retain(|&c| c != agricola_re_ai::model::RoundCard::MajorImprovement);
         game.public
             .revealed
             .push(agricola_re_ai::model::RoundCard::MajorImprovement);
