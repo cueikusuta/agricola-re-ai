@@ -136,8 +136,11 @@ fn c028_plays_extra_occupation_after_major_improvement_or_declines() {
     })
     .unwrap();
 
-    // Advance to round 2 so MajorImprovement space is revealed.
+    // Advance to round 2 and reveal MajorImprovement space.
     game.public.round = 2;
+    if !game.public.round_cards.contains(&Space::MajorImprovement) {
+        game.public.round_cards.push(Space::MajorImprovement);
+    }
     game.public.workers_placed = vec![0, 0];
     game.public.used.clear();
     game.public.active_player = 0;
