@@ -575,7 +575,20 @@ impl CardRegistryBuilder {
                 }
                 // B054 肥料運搬車: the per-stable food gain fires when the
                 // owner's Sow action resolves.
-                crate::cards::CardEffect::AfterSowGainPerStable { .. } => EventKind::AfterSow,
+                crate::cards::CardEffect::AfterSowGainPerStable { .. }
+                | crate::cards::CardEffect::AfterUnusedSpacesUsedGrantSow { .. }
+                | crate::cards::CardEffect::AfterUnconditionalSowVegetableGain { .. }
+                | crate::cards::CardEffect::AfterFieldGainedPerField { .. }
+                | crate::cards::CardEffect::OnFieldPlacedPayCost { .. }
+                | crate::cards::CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                | crate::cards::CardEffect::AfterUnconditionalSowRoundGatedGain { .. }
+                | crate::cards::CardEffect::AfterFieldGainedOptionalExchange { .. }
+                | crate::cards::CardEffect::AfterSowVegetableGainPerVegField { .. }
+                | crate::cards::CardEffect::AfterFieldGainedOnce { .. }
+                | crate::cards::CardEffect::AfterSowPastureAdjacentBonusCrop { .. }
+                | crate::cards::CardEffect::AfterFieldGainedGainAnimalPerField { .. } => {
+                    EventKind::AfterSow
+                }
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }

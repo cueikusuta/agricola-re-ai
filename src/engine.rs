@@ -3635,17 +3635,17 @@ impl Game {
         }
         for (animal, count) in animals {
             let mut rem = count;
-            for pasture in &mut p.pastures {
+            for idx in 0..p.pastures.len() {
                 if rem == 0 {
                     break;
                 }
-                if pasture.animal.is_none() || pasture.animal == Some(animal) {
-                    let cap = pasture.capacity(p);
-                    let free = cap.saturating_sub(pasture.count);
+                if p.pastures[idx].animal.is_none() || p.pastures[idx].animal == Some(animal) {
+                    let cap = p.pasture_capacity(&p.pastures[idx]);
+                    let free = cap.saturating_sub(p.pastures[idx].quantity);
                     if free > 0 {
                         let put = rem.min(free);
-                        pasture.animal = Some(animal);
-                        pasture.count += put;
+                        p.pastures[idx].animal = Some(animal);
+                        p.pastures[idx].quantity += put;
                         rem -= put;
                     }
                 }
@@ -3684,7 +3684,7 @@ impl Game {
             .get_mut(player_id)
             .ok_or_else(|| format!("invalid player id {player_id}"))?;
         sow(p, plantings)?;
-        let payload = crate::sow_hooks::SowPayload::from_plantings(p, None, true, plantings);
+        let payload = crate::sow_hooks::SowPayload::from_plantings(p, None, true, plantings, &[]);
         self.dispatch_after_sow_with_payload(player_id, payload)
     }
 
