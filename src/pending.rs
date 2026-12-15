@@ -313,6 +313,13 @@ pub enum PendingKind {
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
     /// D003: legal choices for one optional planting.
     FurrowsSow { options: Vec<crate::engine::Plant> },
+    /// A wood-for-reed option is affordable. Never spend wood as a default.
+    RenovationPayment {
+        source_card: String,
+        cost: crate::cards::RenovateCost,
+        target_house: Option<crate::model::House>,
+        ordinary: bool,
+    },
 }
 
 /// A single gain option.
@@ -436,6 +443,11 @@ pub enum PendingResolution {
     FurrowsSow {
         planting: Option<crate::engine::Plant>,
     },
+    BuildRoomsWithWood {
+        sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
+    RenovateWithWood,
 }
 
 impl PendingKind {
@@ -499,6 +511,9 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            Self::RenovationPayment { ordinary, .. } => Some(PendingResolution::Renovate {
+                confirmed: *ordinary,
+            }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
@@ -649,6 +664,15 @@ impl PendingDecision {
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
+            (
+                PendingKind::RenovationPayment { .. },
+                PendingResolution::RenovateWithWood
+                | PendingResolution::Renovate { confirmed: false },
+            )
+            | (
+                PendingKind::RenovationPayment { ordinary: true, .. },
+                PendingResolution::Renovate { confirmed: true },
+            ) => Ok(()),
             (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
                 if planting
                     .as_ref()
@@ -675,7 +699,8 @@ impl PendingDecision {
             }
             (
                 PendingKind::BuildRooms { valid_sites, .. },
-                PendingResolution::BuildRooms { sites },
+                PendingResolution::BuildRooms { sites }
+                | PendingResolution::BuildRoomsWithWood { sites, .. },
             ) => {
                 // The empty list is the player's optional decline. A nonempty
                 // list must use offered farm cells exactly once each; the

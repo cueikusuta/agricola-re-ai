@@ -2932,11 +2932,16 @@ impl Game {
             return Err("saved game differs from logged action replay".into());
         }
         // The v5 hashes omit the running bonus balance. For sets including
-        // Prodigy's new snapshot effect, verify each seat's entire balance
-        // against normal play, including points earned from other cards.
+        // these snapshot effects, verify each seat's entire balance against
+        // normal play, including points earned from other cards.
         if result.card_set.definitions.iter().any(|card| {
-            card.effects
-                .contains(&crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus)
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                )
+            })
         }) && result
             .public
             .players
@@ -3050,6 +3055,25 @@ impl Game {
         // reservation is about to add. Pinned by tests/c111_well_food_timing.rs.
         if self.card_set.enabled() {
             self.event_budget = default_event_budget();
+            // A019/B020 deliver tiles automatically; explicit choices settle
+            // separately on resume. Snapshot only players with a due field.
+            let due_fields: Vec<_> = self
+                .public
+                .players
+                .iter()
+                .filter(|player| {
+                    player
+                        .round_space_deliveries
+                        .get(&self.public.round)
+                        .is_some_and(|entries| {
+                            entries.iter().any(|entry| {
+                                entry.action.is_none()
+                                    && matches!(entry.payload, RoundSpacePayload::FieldTile)
+                            })
+                        })
+                })
+                .cloned()
+                .collect();
             // dispatch_start_round already walks every player, so one call covers them all.
             let _ = crate::card_events::dispatch_start_round_with_accumulations(
                 &self.card_set,
@@ -3075,6 +3099,17 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // Keep pre-round stock checks (e.g. C111) ahead of field income.
+            for before in &due_fields {
+                crate::field_sow_occ_ops::settle_field_gains(
+                    &self.card_set,
+                    &mut self.public.players,
+                    before,
+                    self.public.round,
+                    crate::field_sow_occ_ops::FieldGainSource::RoundSpaceFieldDelivery,
+                    &[],
+                )?;
+            }
             // Work-phase-start triggers (A076 わら粘土「各労働フェイズのはじめに」):
             // a distinct, later point than the round-start dispatch. The
             // preparation phase (round card reveal + accumulation refill) is
@@ -3406,17 +3441,17 @@ impl Game {
                     .into(),
             );
         }
-        // Only now remove the decision. The steps below are individually
-        // atomic (see `apply_pending_resolution`); if one still fails the
-        // decision is put back so it stays resolvable.
+        // Field rewards can touch other seats. Keep standalone decisions as
+        // atomic as the normal resume path, including any invalid payment.
+        let previous = self.clone();
         let pending = self.pending.take().expect("checked above");
-        match self.apply_pending_resolution(&pending, &decision) {
-            Ok(()) => self.record_pending_resolution(&pending, &decision, false),
-            Err(err) => {
-                self.pending = Some(pending);
-                Err(err)
-            }
+        let result = self
+            .apply_pending_with_field_gains(&pending, &decision, &previous)
+            .and_then(|()| self.record_pending_resolution(&pending, &decision, false));
+        if result.is_err() {
+            *self = previous;
         }
+        result
     }
 
     /// Resolve the pending decision AND run its continuation (if any).
@@ -3551,7 +3586,7 @@ impl Game {
         // must chain from the paused state to the FINAL state (after the
         // continuation), so it is appended at the end of this method.
         let apply_result = self
-            .apply_pending_resolution(&pending, &resolution)
+            .apply_pending_with_field_gains(&pending, &resolution, &state_snapshot)
             .and_then(|()| {
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
@@ -3778,19 +3813,17 @@ impl Game {
                                     target_house,
                                 } = effect
                                 {
-                                    if crate::engine::can_renovate_with_cost(
+                                    if let Some(kind) = crate::engine::renovation_offer(
                                         &players[player],
+                                        &next.card_set,
+                                        card_id,
                                         *cost,
                                         *target_house,
                                     ) {
                                         let mut dec = crate::pending::PendingDecision::new(
                                             next.next_decision_id,
                                             player,
-                                            crate::pending::PendingKind::Renovate {
-                                                source_card: card_id.clone(),
-                                                cost: *cost,
-                                                target_house: *target_house,
-                                            },
+                                            kind,
                                             String::new(),
                                             serde_json::json!({
                                                 "card_index": card_index,
@@ -4530,6 +4563,45 @@ impl Game {
         Ok(())
     }
 
+    fn apply_pending_with_field_gains(
+        &mut self,
+        pending: &PendingDecision,
+        resolution: &PendingResolution,
+        previous: &Game,
+    ) -> Result<(), String> {
+        use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+        self.apply_pending_resolution(pending, resolution)?;
+        let mut chosen = Vec::new();
+        let source = match (&pending.kind, resolution) {
+            (
+                PendingKind::PlowFields { valid_sites, .. },
+                PendingResolution::PlowFields { site_indices },
+            ) => {
+                chosen.extend(site_indices.iter().map(|&i| valid_sites[i]));
+                FieldGainSource::CardPlow
+            }
+            (
+                PendingKind::RoundSpace { .. },
+                PendingResolution::RoundSpace {
+                    detail: Some(crate::engine::Detail::Plow { .. }),
+                    ..
+                },
+            ) => FieldGainSource::RoundSpacePlow,
+            (PendingKind::RoundSpace { .. } | PendingKind::Custom { .. }, _) => {
+                FieldGainSource::CardPlow
+            }
+            _ => return Ok(()),
+        };
+        settle_field_gains(
+            &self.card_set,
+            &mut self.public.players,
+            &previous.public.players[pending.player],
+            self.public.round,
+            source,
+            &chosen,
+        )
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -4940,12 +5012,29 @@ impl Game {
                     reed_discount_per_room,
                     ..
                 },
-                PendingResolution::BuildRooms { sites },
+                choice @ (PendingResolution::BuildRooms { sites }
+                | PendingResolution::BuildRoomsWithWood { sites, .. }),
             ) => {
+                let wood_sites = match choice {
+                    PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
+                        crate::engine::check_wood_sites(sites, wood_sites)?;
+                        wood_sites.as_slice()
+                    }
+                    _ => &[][..],
+                };
                 let mut projected = self.public.players[pending.player].clone();
                 for &site in sites {
                     if !valid_sites.contains(&site) {
                         return Err("chosen room site was not offered by the A149 action".into());
+                    }
+                    if wood_sites.contains(&site) {
+                        crate::engine::build_room_with_payment(
+                            &mut projected,
+                            site,
+                            *reed_discount_per_room,
+                            Some(&self.card_set),
+                        )?;
+                        continue;
                     }
                     if !crate::engine::can_build_room_with_reed_discount(
                         &projected,
@@ -5005,8 +5094,14 @@ impl Game {
                     source_card,
                     cost,
                     target_house,
+                }
+                | PendingKind::RenovationPayment {
+                    source_card,
+                    cost,
+                    target_house,
+                    ..
                 },
-                PendingResolution::Renovate { confirmed },
+                choice @ (PendingResolution::Renovate { .. } | PendingResolution::RenovateWithWood),
             ) => {
                 if source_card == "D002"
                     && self
@@ -5017,15 +5112,17 @@ impl Game {
                     return crate::on_play_real_actions::finish_dwelling_plan(
                         self,
                         pending.player,
-                        *confirmed,
+                        choice,
                     );
                 }
-                if *confirmed {
-                    let player = &mut self.public.players[pending.player];
-                    crate::engine::renovate_with_cost(player, *cost, *target_house)
-                        .map_err(|e| format!("card renovation failed: {e}"))?;
-                }
-                Ok(())
+                crate::engine::settle_renovation_decision(
+                    &mut self.public.players[pending.player],
+                    &self.card_set,
+                    *cost,
+                    *target_house,
+                    choice,
+                )
+                .map_err(|e| format!("card renovation failed: {e}"))
             }
             (PendingKind::FurrowsSow { .. }, PendingResolution::FurrowsSow { planting }) => {
                 if !crate::on_play_real_actions::is_furrows_pending(self, pending, pending.player) {
