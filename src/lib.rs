@@ -43,6 +43,7 @@ pub mod eval_harness;
 pub mod evaluation;
 pub mod exit_student;
 pub mod exit_teacher_dataset;
+pub mod farm_accum_vocab_ops;
 pub mod farm_geometry;
 pub mod fence_and_stable_triggers;
 pub mod fence_mixed_payment_ops;
@@ -65,6 +66,7 @@ pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
 pub mod harvest_window_and_adjacency;
 pub mod hints;
+pub mod housing_family_exceptions_ops;
 pub mod improvement_acquisition_rules;
 pub mod infoset_card_tracker;
 pub mod interrupt_decision_queue;
@@ -214,4 +216,3 @@ pub mod counting {
 
 pub use model::{Config, Game, Observation};
 pub mod b137_wholesaler_ops;
-pub mod farm_accum_vocab_ops;
