@@ -527,10 +527,12 @@ pub(super) fn can_build(p: &Player) -> bool {
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
 }
 
+#[allow(dead_code)]
 pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
     build_room_paid(p, i, None)
 }
 
+#[allow(dead_code)]
 pub(super) fn build_room_paid(
     p: &mut Player,
     i: usize,

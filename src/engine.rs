@@ -526,6 +526,7 @@ fn payable_major_cost_with_cards(
     ))
 }
 
+#[allow(dead_code)]
 fn payable_major_cost_with_plan(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
