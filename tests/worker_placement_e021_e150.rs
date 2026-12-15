@@ -1,19 +1,13 @@
 use agricola_re_ai::model::Space;
 use agricola_re_ai::worker_placement_ops::{
     can_play_e021_sheep_rug, e021_can_ignore_occupation, e150_can_ignore_occupation,
-    e150_stone_room_cost, PlacedWorkerToken, SpaceOccupancyLedger, WorkerTokenKind,
-    E021_PRINTED_POINTS,
+    e150_stone_room_cost, SpaceOccupancyLedger, WorkerTokenKind, E021_PRINTED_POINTS,
 };
 
 fn place_regular(ledger: &mut SpaceOccupancyLedger, space: Space, player: usize) {
-    ledger.place_worker(
-        space,
-        PlacedWorkerToken {
-            player,
-            kind: WorkerTokenKind::Regular,
-        },
-        true,
-    );
+    ledger
+        .place_worker(space, player, WorkerTokenKind::RegularFamily, true)
+        .unwrap();
 }
 
 #[test]
