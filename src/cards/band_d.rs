@@ -601,24 +601,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D055 新しい市場 (New Market): minor improvement, cost 1 wood + 1 clay, 1 VP,
-        // no prerequisite. Each time you use an action space card on round spaces 8-11
-        // (Stage 3: VegetableSeeds / PigMarket; Stage 4: CattleMarket / EasternQuarry),
-        // gain 1 additional food.
-        CardDefinition {
-            use_limit: None,
-            id: "D055".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
-            points: 1,
-            effects: vec![
-                gain(Space::VegetableSeeds, Good::Food, 1),
-                gain(Space::PigMarket, Good::Food, 1),
-                gain(Space::CattleMarket, Good::Food, 1),
-                gain(Space::EasternQuarry, Good::Food, 1),
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // D042 教育手当 (Education Bonus): minor improvement, cost 1 food, 0 VP,
         // prerequisite 2 improvements. Non-retroactive: when you play your
         // 1st/2nd/3rd/4th/5th/6th occupation of the game, immediately gain
