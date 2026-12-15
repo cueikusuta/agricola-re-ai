@@ -4920,6 +4920,28 @@ impl Game {
                 }
             }
             (
+                PendingKind::PlayOccupation {
+                    available_occupations,
+                    food_cost,
+                    trigger_space,
+                    ..
+                },
+                PendingResolution::PlayOccupation { card_id },
+            ) => {
+                if let Some(id) = card_id {
+                    if !available_occupations.contains(id) {
+                        return Err("chosen occupation is not available".into());
+                    }
+                    self.play_occupation_from_pending(
+                        pending.player,
+                        id,
+                        *food_cost,
+                        *trigger_space,
+                    )?;
+                }
+                Ok(())
+            }
+            (
                 PendingKind::BuildRooms {
                     valid_sites,
                     reed_discount_per_room,

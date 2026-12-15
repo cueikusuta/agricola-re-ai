@@ -481,8 +481,13 @@ pub(super) fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
-        // A024 脱穀板: after Farmland/Cultivation
+        // A024 脱穀板 / B108 かまど焚き: after specified space, grant Bake Bread
         CardEffect::AfterWorkerSpaceBakeBread { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // C028 教師机 / D028 書き机: after specified space, optionally play occupation
+        CardEffect::AfterWorkerSpacePlayOccupation { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }

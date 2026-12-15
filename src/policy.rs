@@ -1205,6 +1205,10 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                CardEffect::AfterWorkerSpacePlayOccupation { .. } => {
+                                    // Optional extra occupation play; useful when hand has occupations
+                                    horizon * 5
+                                }
                                 CardEffect::AfterWorkerSpaceBuildRooms {
                                     reed_discount_per_room,
                                     ..

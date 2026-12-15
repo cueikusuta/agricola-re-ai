@@ -454,6 +454,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -1069,7 +1070,8 @@ impl CardRegistryBuilder {
                             ..
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

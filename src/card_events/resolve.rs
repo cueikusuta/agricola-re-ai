@@ -376,9 +376,19 @@ pub(super) fn resolve_effect(
             *must_spend_stone,
             trigger_data,
         )?,
-        // A024 脱穀板
+        // A024 脱穀板 / B108 かまど焚き
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
-            handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+            handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
+        }
+        // C028 教師机 / D028 書き机
+        CardEffect::AfterWorkerSpacePlayOccupation { spaces, food_cost } => {
+            handle_after_worker_space_play_occupation(
+                ctx,
+                card_id,
+                spaces,
+                *food_cost,
+                trigger_data,
+            )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {

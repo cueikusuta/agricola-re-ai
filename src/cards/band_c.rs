@@ -668,6 +668,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C028 教師机 (Teacher's Desk): 1 wood, prereq 1 occupation, 0 pts.
+        // After using Major Improvement or House Redevelopment, may pay 1 food
+        // to play 1 additional occupation from hand.
+        CardDefinition {
+            use_limit: None,
+            id: "C028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerSpacePlayOccupation {
+                    spaces: vec![Space::MajorImprovement, Space::HouseRedevelopment],
+                    food_cost: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

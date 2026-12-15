@@ -1434,6 +1434,7 @@ pub(super) fn handle_after_worker_space_improvement_action(
 // grant an additional Bake Bread action.
 pub(super) fn handle_after_worker_space_bake_bread(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     spaces: &[Space],
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
@@ -1476,7 +1477,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
     // to apply. The actual bake (grain -> food) is performed by the typed
     // `BakeBread` resolution in `Game::apply_pending_resolution`.
     let kind = crate::pending::PendingKind::BakeBread {
-        source_card: "A024".to_string(),
+        source_card: card_id.to_string(),
         trigger_space: space,
     };
     let decision = PendingDecision::new(
@@ -1484,7 +1485,61 @@ pub(super) fn handle_after_worker_space_bake_bread(
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A024", "space": space }),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+// C028 教師机 / D028 書き机: after using a matching action space, optionally
+// pay `food_cost` food to play 1 additional occupation from hand.
+pub(super) fn handle_after_worker_space_play_occupation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.food < food_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let available: Vec<String> = ctx
+        .cards
+        .hands
+        .get(ctx.card_owner)
+        .into_iter()
+        .flatten()
+        .filter(|occ_id| {
+            ctx.card_set.definition(occ_id).is_some_and(|def| {
+                def.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play(ctx.card_set, def, ctx.player, ctx.round, food_cost)
+            })
+        })
+        .cloned()
+        .collect();
+    if available.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::PlayOccupation {
+        source_card: card_id.to_string(),
+        available_occupations: available,
+        food_cost,
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "food_cost": food_cost }),
     );
     Ok(EffectResult::Pending(decision))
 }

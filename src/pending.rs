@@ -313,6 +313,13 @@ pub enum PendingKind {
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
     /// D003: legal choices for one optional planting.
     FurrowsSow { options: Vec<crate::engine::Plant> },
+    /// C028/D028: optionally play 1 additional occupation from hand for `food_cost` food.
+    PlayOccupation {
+        source_card: String,
+        available_occupations: Vec<String>,
+        food_cost: u32,
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -436,6 +443,10 @@ pub enum PendingResolution {
     FurrowsSow {
         planting: Option<crate::engine::Plant>,
     },
+    /// C028/D028: chosen occupation card ID to play (`None` to decline).
+    PlayOccupation {
+        card_id: Option<String>,
+    },
 }
 
 impl PendingKind {
@@ -474,6 +485,9 @@ impl PendingKind {
             }),
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
+            Self::PlayOccupation { .. } => {
+                Some(PendingResolution::PlayOccupation { card_id: None })
+            }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
             // `pause_permitted = false` dispatcher behavior. The decline
@@ -648,6 +662,17 @@ impl PendingDecision {
                 }
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (
+                PendingKind::PlayOccupation {
+                    available_occupations,
+                    ..
+                },
+                PendingResolution::PlayOccupation { card_id },
+            ) => match card_id {
+                None => Ok(()),
+                Some(id) if available_occupations.contains(id) => Ok(()),
+                Some(_) => Err("chosen occupation is not available".into()),
+            },
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
                 if planting
