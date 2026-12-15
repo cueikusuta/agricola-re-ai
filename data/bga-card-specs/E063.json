@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2690",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page (rev. 2024/10/10); confirmed cost 3 stone, no prerequisite, 2 VP, baking role, 1x grain->6 food per Bake Bread action, immediate Bake Bread on play"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 E063 entry confirms 2 VP, cost 3 stone, baking conversion of 1 grain to 6 food per Bake Bread action, and optional immediate Bake Bread on play"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix p.2 (Major Improvements / Bake Bread): multiple baking improvements may be combined in one Bake Bread action up to each improvement's per-action grain limit"
       }
     ]
   },
@@ -40,8 +52,7 @@
       }
     ],
     "prerequisites": [],
-    "printed_points": 2,
-    "alternative_cost_notes": "3 石"
+    "printed_points": 2
   },
   "effects": [
     {
@@ -52,8 +63,7 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "bake_bread",
-            "free": true
+            "action": "bake_bread"
           }
         }
       ],
@@ -63,16 +73,18 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "On play, may immediately take a free Bake Bread action."
+      "notes": "When built, the owner may immediately take a Bake Bread action (using this oven and/or any other owned baking improvements)."
     },
     {
-      "trigger": "before_bake_bread",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "modify_cooking_or_baking",
+            "mode": "bake_bread",
             "give": [
               {
                 "good": "grain",
@@ -84,17 +96,19 @@
                 "good": "food",
                 "amount": 6
               }
-            ]
+            ],
+            "max_uses_per_action": 1,
+            "counts_as_baking_improvement": true
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 1,
-      "decision_owner": "none",
-      "notes": "Bake Bread action: 1 grain -> 6 food (instead of normal conversion)."
+      "decision_owner": "owner",
+      "notes": "Adds a baking improvement slot: during any Bake Bread action, the owner may convert at most 1 grain into 6 food (combinable with other baking improvements, not replacing them)."
     }
   ],
   "post_play": {
@@ -103,17 +117,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'before_bake_bread' needs formal definition to intercept bake bread action",
-      "exchange operation replaces normal bake bread conversion - needs engine to recognize this card modifies the bake bread action",
-      "wiki: 'パンを焼く アクション:小麦 =1x=> 6食料' - this modifies the bake bread action permanently while card is in play"
+      "effects[1].steps[0] (V04): baking-improvement capability registration (modify_cooking_or_baking with max_uses_per_action=1, minor-improvement slot in BakeAllocation, and counts_as_baking_improvement tag for E062/E067/C137) is proposed V04 vocabulary not yet finalized in the confirmed core vocabulary/engine"
     ],
     "test_case_ids": [
       "E063-on-play-bake",
-      "E063-normal-bake"
+      "E063-normal-bake",
+      "E063-cap-one-grain-per-action"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI primary-source verification (C4-4)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Rule semantics resolved via BGA wiki (?p=2690), Compendium v4.1, and 2016 Appendix p.2: 3 stone cost, 2 VP, no prereq, counts as a baking improvement; optional immediate Bake Bread on play; adds an optional 1 grain -> 6 food baking slot (max 1x per Bake Bread action, combinable with other ovens rather than replacing them). Removed stale V01/V05 tags; stays needs_resolution solely for V04 baking-capability vocabulary/BakeAllocation engine support."
   }
 }

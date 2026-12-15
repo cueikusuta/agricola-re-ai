@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 E094 entry: immediately take a Renovation action (mandatory), afterward you can take a Build Fences action (optional)."
       }
     ]
   },
@@ -50,12 +56,12 @@
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner",
+      "decision_owner": "none",
       "notes": "When played, immediately do renovation action at normal cost."
     },
     {
@@ -87,11 +93,10 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E094-renovate-only",
-      "E094-fences-only",
       "E094-both"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "When played, immediately do renovation action at normal cost, then may do fence building action at normal cost. Stays in played area."
   }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 語彙・基盤不足 — 各収穫に1回までの任意変換（once_per_harvest: 1木→1食料+1小麦）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D155-harvest-exchange"
@@ -52,6 +58,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Per-harvest conversion of 1 wood -> 1 food + 1 grain. Optional, once per harvest. Exact timing unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "解釈確定（Compendium v4.1）: 各収穫中に1回、木1を食料1と小麦1に変換できる。残課題は収穫ごと回数制限付き複合変換の語彙不足のみ。"
   }
 }
