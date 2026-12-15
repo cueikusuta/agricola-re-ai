@@ -135,7 +135,7 @@ pub enum Detail {
         first_payload: crate::model::RoundSpacePayload,
     },
     /// Play a minor improvement whose on-play effect offers a choice
-    /// (`OnPlayChoiceGain`, e.g. C007 刈り鋁E: `option` is the index into the
+    /// (`OnPlayChoiceGain`, e.g. C007 刈り鋏): `option` is the index into the
     /// card's option list. Kept as a separate detail so plain `PlayMinor`
     /// keeps applying the first option for legacy callers and validation can
     // fail closed on out-of-range choices.
@@ -267,7 +267,7 @@ pub enum FreeAction {
         stables: Vec<(usize, Animal)>,
         pet: Option<Animal>,
         /// Extra animals held in each unfenced stable beyond the first
-        /// (`Cell::stable_extra`, raised by E012 家畜�E寝庁E. Empty for saves
+        /// (`Cell::stable_extra`, raised by E012 家畜の寝床). Empty for saves
         /// written before multi-animal stables.
         #[serde(default)]
         stable_extras: Vec<(usize, u32)>,
@@ -1171,7 +1171,7 @@ impl Game {
             self.public.active_player,
             crate::cards::PassiveRule::BassinetFirstOccupied,
         );
-        // A025 Bassinet: at most one space per round  Ethe first
+        // A025 Bassinet: at most one space per round — the first
         // non-accumulating space used CHRONOLOGICALLY this work phase, while
         // it is occupied by exactly one person. The owner may enter that space
         // even though it is already used.
@@ -1180,11 +1180,11 @@ impl Game {
         } else {
             None
         };
-        // A026 Sleeping Corner: the "Wish for Children" space  E
+        // A026 Sleeping Corner: the "Wish for Children" space —
         // FamilyGrowthWithRoom (Basic Wish for Children, room required) only.
         // "Urgent Wish for Children" / ModestFamilyGrowth is a different action
-        // space and is not covered by 「子供がほしい、E The single occupant must
-        // be ANOTHER player (occupied_by_others: true)  Ere-entering a space
+        // space and is not covered by 「子供がほしい」. The single occupant must
+        // be ANOTHER player (occupied_by_others: true) — re-entering a space
         // the owner's own worker occupies is the base rule's double use.
         let sleeping_target = me.has_sleeping_corner
             && self
@@ -1207,8 +1207,8 @@ impl Game {
                 list.push(target);
             }
         }
-        // B151 小百姁E every USED space except the Meeting Place is enterable
-        // while the owner lives in a 2-room wooden house  Eadd them back so
+        // B151 小百姓: every USED space except the Meeting Place is enterable
+        // while the owner lives in a 2-room wooden house — add them back so
         // the AI candidates see them (the apply gate accepts them through
         // `passive_shared_space_allowed`).
         let little_peasant_open = self.little_peasant_active(self.public.active_player);
@@ -1230,7 +1230,7 @@ impl Game {
             let bassinet_allows = Some(s) == bassinet_target && !is_accumulating && occupied == 1;
             // A026 Sleeping Corner: the Wish-for-Children space with one occupant.
             let sleeping_corner_allows = Some(s) == sleeping_target && occupied == 1;
-            // B151 小百姁E any used space except the Meeting Place.
+            // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
             if (self.public.used.contains(&s)
                 && !bassinet_allows
@@ -1298,7 +1298,7 @@ impl Game {
         list
     }
 
-    /// A025 Bassinet: the single space this player may enter this round  E
+    /// A025 Bassinet: the single space this player may enter this round —
     /// the first non-accumulating space used CHRONOLOGICALLY in the work
     /// phase (recorded in [`PublicState::first_non_accum_space_used`]), while
     /// it is occupied by exactly one person. Returns `None` when the player
@@ -1332,8 +1332,8 @@ impl Game {
         }
         // The occupant must be ANOTHER player: the Bassinet covers a space
         // "occupied by exactly one other player"; the owner's own first
-        // placement can never qualify (official text: 他�EプレイヤーぁE人で
-        // 使ってぁE��場吁E.
+        // placement can never qualify (official text: 他のプレイヤーが1人で
+        // 使っている場合).
         if self
             .public
             .space_occupant_owner
@@ -1370,7 +1370,7 @@ impl Game {
     /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`): if
     /// this placement enters an already-used space through the Bassinet
     /// exception, consume the once-per-round ability. Must run BEFORE
-    // [`Self::commit_worker_placement`] increments the occupant count  Ethe
+    // [`Self::commit_worker_placement`] increments the occupant count — the
     /// exception requires exactly one occupant BEFORE the sharer arrives.
     pub(crate) fn consume_bassinet_share(&mut self, player: usize, space: Space) {
         if self.public.players[player].bassinet_first_occupied_used {
@@ -1459,9 +1459,9 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
-        // B151 小百姁E(Little Peasant): every action space EXCEPT the Meeting
+        // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
         // Place counts as unoccupied for the owner while they live in a
-        // 2-room wooden house  Eno exactly-one-occupant condition (unlike
+        // 2-room wooden house — no exactly-one-occupant condition (unlike
         // A025/A026 below). The additional-space mutual-exclusion rule stays
         // engine-level data and is enforced separately by every caller, so
         // it is not part of this gate.
@@ -1479,9 +1479,9 @@ impl Game {
             return false;
         }
         // The single occupant must be a DIFFERENT player: both official texts
-        // cover a space "another player is using alone" (A025: 他�Eプレイヤー
-        // ぁE人で使ってぁE��最初�E累積でなぁE��クションスペ�Eス, A026: 他�Eプレイ
-        // ヤーの労働老E��ぁE��), and the base rule (2016 Lookout p.8) already
+        // cover a space "another player is using alone" (A025: 他のプレイヤー
+        // が1人で使っている最初の累積でないアクションスペース, A026: 他のプレイ
+        // ヤーの労働者がいる), and the base rule (2016 Lookout p.8) already
         // forbids using one space twice in a work phase. A re-entry by the
         // first occupant themselves is therefore never a share.
         if self.public.space_occupant_owner.get(&space).copied() == Some(player) {
@@ -1496,8 +1496,8 @@ impl Game {
             && Some(space) == self.bassinet_first_shared_space(player)
     }
 
-    /// B151 小百姁E(Little Peasant): true when `player` owns the card and
-    /// lives in a 2-room wooden house  Ethe live condition of the printed
+    /// B151 小百姓 (Little Peasant): true when `player` owns the card and
+    /// lives in a 2-room wooden house — the live condition of the printed
     /// occupancy rule. The Meeting Place exception is checked by the callers.
     fn little_peasant_active(&self, player: usize) -> bool {
         let me = &self.public.players[player];
@@ -1540,7 +1540,7 @@ impl Game {
         Ok(())
     }
 
-    /// C084 ライ麦飼斁Efamily (A084/C084/D167): dispatch the round-end
+    /// C084 ライ麦飼料 family (A084/C084/D167): dispatch the round-end
     /// trigger for every player (`card_events::dispatch_round_end`). Called by
     /// `next_worker_or_round` after the harvest (if any) resolved and before
     /// the round counter advances; each card's own condition (non-harvest
@@ -1564,7 +1564,7 @@ impl Game {
         Ok(())
     }
 
-    /// B117 惁E��屁E/ B160 飲み屋�E亭主: dispatch the end-of-work-phase trigger
+    /// B117 情報屋 / B160 飲み屋の亭主: dispatch the end-of-work-phase trigger
     /// for every player (`card_events::dispatch_work_phase_end`). Called by
     /// `next_worker_or_round` once the round's quota is filled, before the
     /// harvest begins.
@@ -1913,7 +1913,7 @@ impl Game {
                 if !allow_pause {
                     let Some(default) = before_decision.kind.default_resolution() else {
                         return Err(
-                            "action paused on a pending decision; apply cannot represent an                              interrupt  Euse apply_with_plans and Game::resolve_pending_and_resume"
+                            "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                 .into(),
                         );
                     };
@@ -1935,7 +1935,7 @@ impl Game {
                         };
                         let Some(next_default) = second.kind.default_resolution() else {
                             return Err(
-                                "action paused on a pending decision; apply cannot represent an                                  interrupt  Euse apply_with_plans and Game::resolve_pending_and_resume"
+                                "action paused on a pending decision; apply cannot represent an                                  interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                     .into(),
                             );
                         };
@@ -1973,7 +1973,7 @@ impl Game {
                 // A decision with a deterministic, legal default (the A-deck
                 // after_worker_space cards, whose handlers only offer legal
                 // options) is instead committed and resolved with that default
-                // inside this same transaction  Eso the AI, headless runners
+                // inside this same transaction — so the AI, headless runners
                 // and batch simulations never stall on it. The default travels
                 // as a real `pending_resolution` event, so replay and the
                 // re-run hash stay exact. Every other decision keeps the
@@ -1982,7 +1982,7 @@ impl Game {
                 let Some(default) = pending.kind.default_resolution() else {
                     return Err(
                         "action paused on a pending decision; apply cannot represent an \
-                         interrupt  Euse apply_with_plans and Game::resolve_pending_and_resume"
+                         interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                             .into(),
                     );
                 };
@@ -2010,7 +2010,7 @@ impl Game {
                     let Some(next_default) = second.kind.default_resolution() else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an \
-                             interrupt  Euse apply_with_plans and Game::resolve_pending_and_resume"
+                             interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                 .into(),
                         );
                     };
@@ -2516,7 +2516,7 @@ impl Game {
         // UI preview stays usable for games that play those cards. A decision
         // that genuinely needs a player choice keeps the precise error: the
         // preview never guesses a player's choice. The pending hash is stamped
-        // here because the preview commits nothing  Ethe same stamp
+        // here because the preview commits nothing — the same stamp
         // `commit_pause_decision` writes on the committed path.
         let mut transition = transition;
         while let Transition::Paused(ref pending) = transition {
@@ -3237,8 +3237,8 @@ impl Game {
             self.public.active_player = next;
             return Ok(());
         }
-        // B117 惁E��屁E/ B160 飲み屋�E亭主: the work phase ends here  Eevery
-        // player placed their quota  Eand the printed trigger resolves
+        // B117 情報屋 / B160 飲み屋の亭主: the work phase ends here — every
+        // player placed their quota — and the printed trigger resolves
         // BEFORE the harvest starts. `public.used` still holds this round's
         // occupied spaces for B160's all-spaces-occupied condition.
         if self.card_set.enabled() {
@@ -3255,7 +3255,7 @@ impl Game {
                 return Ok(());
             }
         }
-        // C084 ライ麦飼斁Efamily (A084/C084/D167): the round has fully
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
         // resolved (workers placed, harvest done). The dispatch fires in
         // every round; each card's own condition (non-harvest rounds only)
         // gates whether anything happens.
@@ -3457,7 +3457,7 @@ impl Game {
                         };
                         play_from_hand(&mut ctx, id, card_id)?;
                         // Dispatch Replace/Before phases for the new card only
-                        // MeetingPlace + PlayMinor is a "Minor Improvement" action ↁEimprovement action path
+                        // MeetingPlace + PlayMinor is a "Minor Improvement" action → improvement action path
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             id,
@@ -3712,7 +3712,7 @@ impl Game {
             }
             Space::Lessons | Space::ExtraLessons => {
                 // Occupation play: Lessons requires an occupation selection.
-                // (2016 Lookout p.8: multiple card effects ↁEactive player's
+                // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
                 let Detail::PlayOccupation { card_id } = detail else {
                     return Err("occupation selection required".into());
@@ -3751,7 +3751,7 @@ impl Game {
                 };
                 play_from_hand(&mut ctx, id, card_id)?;
                 // Dispatch Replace/Before phases for the new card only
-                // Lessons/ExtraLessons + PlayOccupation is an occupation action ↁENOT improvement action path
+                // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
                 dispatch_play_with_accumulations_and_space(
                     &self.card_set,
                     id,
@@ -3866,7 +3866,7 @@ impl Game {
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
-                    // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action ↁENOT improvement action path
+                    // FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor is a family growth action → NOT improvement action path
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
@@ -3998,7 +3998,7 @@ impl Game {
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } if self.card_set.enabled() => {
                     // Fail closed: choice-requiring OnPlayChoiceGain cards
-                    // (C007 刈り鋁E must be played through PlayMinorChoice so
+                    // (C007 刈り鋏) must be played through PlayMinorChoice so
                     // the chosen option is action data, never auto-resolved.
                     if let Some(card) = self.card_set.definition(card_id) {
                         let choice_effects =
@@ -4043,7 +4043,7 @@ impl Game {
                     };
                     play_from_hand(&mut ctx, id, card_id)?;
                     // Dispatch Replace/Before phases
-                    // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) ↁEimprovement action path
+                    // MajorImprovement + PlayMinor is a "Minor Improvement" action (on Major Improvement space) → improvement action path
                     dispatch_play_with_accumulations_and_space(
                         &self.card_set,
                         id,
@@ -4083,7 +4083,7 @@ impl Game {
                     }
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
-                    // Choice-requiring cards (C007 刈り鋁E: validate the option
+                    // Choice-requiring cards (C007 刈り鋏): validate the option
                     // index against the card's OnPlayChoiceGain options first,
                     // then run the same play chain; the chosen option is
                     // applied after the dispatcher's Before scan (which is a
@@ -4395,7 +4395,7 @@ impl Game {
                         self.public.animal_accumulations.remove(&space).unwrap_or(0)
                     };
                     place_animals(p, plan, quantity, &self.card_set.definitions)?;
-                    // A153/B154: market/accumulation acquisition completed  E
+                    // A153/B154: market/accumulation acquisition completed —
                     // the spec trigger `after_animal_acquisition` evaluates
                     // after every acquisition route.
                     crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p)?;
@@ -4616,7 +4616,7 @@ fn plow(p: &mut Player, i: usize) -> Result<()> {
 
 /// Place one field tile on cell `i`. `adjacent` keeps the Farmland
 /// action's adjacency rule (a new field must touch an existing one once the
-/// player has any); `false` allows a detached field, which C017 新しい畁E
+/// player has any); `false` allows a detached field, which C017 新しい畑
 /// (Newly-Plowed Field) prints ("it need not be adjacent to another field").
 fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
@@ -4642,18 +4642,18 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
 }
 
 /// Deterministic on-play field placement for `CardEffect::OnPlayPlowField`
-/// (A002 移動耕佁E/ B068 マメ畁E/ C017 新しい畁E. Cells are scanned in index
-/// order and the first legal one is used: empty, no stable, and  Eunless
-/// `adjacent` is false  Eadjacent to an existing field whenever the
+/// (A002 移動耕作 / B068 マメ畑 / C017 新しい畑). Cells are scanned in index
+/// order and the first legal one is used: empty, no stable, and — unless
+/// `adjacent` is false — adjacent to an existing field whenever the
 /// player already has one (the same placement vocabulary the Farmland action
 /// uses). `vegetable_only` records the placed field in
-/// `Player::vegetable_only_fields` (B068 マメ畁E the card becomes a field
+/// `Player::vegetable_only_fields` (B068 マメ畑: the card becomes a field
 /// where only vegetables can be planted). The play executor cannot represent
 /// a play-time pause (the same constraint `auto_animal_plan` works around),
 /// so the cell choice is derived from the board instead of asked for; if no
 /// legal cell remains before all `fields` are placed, the whole operation
 /// fails with `Err("no empty cell available for plowing")`: fields already
-/// placed stand (partial placement  Ethe caller owns transaction/rollback,
+/// placed stand (partial placement — the caller owns transaction/rollback,
 /// and the play path aborts the play on error).
 /// Returns the number of fields actually placed (equals `fields` on `Ok`).
 pub fn auto_plow_fields(
@@ -4684,12 +4684,12 @@ pub fn auto_plow_fields(
     Ok(placed)
 }
 
-/// Up-to variant of [`auto_plow_fields`] for 「畑2つまで耕せる、Estyle
+/// Up-to variant of [`auto_plow_fields`] for 「畑2つまで耕せる」-style
 /// effects (A020) and the action-less round-start field deliveries
 /// (A019/B020, `RoundSpacePayload::FieldTile`): places fields in farm
 /// order while legal cells remain and stops early instead of failing
 /// when the farm cannot take all `fields`. The printed cards are
-/// permissive (置ける / 耕せめE, so a full farm simply places fewer
+/// permissive (置ける / 耕せる), so a full farm simply places fewer
 /// fields. Planning runs on a copy first: a candidate cell that
 /// [`plow_at`] rejects (e.g. a future building site lock) is skipped
 /// rather than aborting the placement, and the planned cells are then
@@ -4755,8 +4755,8 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
         {
             return Err("invalid empty field".into());
         }
-        // B068 マメ畁E(Beanfield): the field the card becomes accepts only
-        // vegetables, so grain is rejected here  Ethe same choke point the
+        // B068 マメ畑 (Beanfield): the field the card becomes accepts only
+        // vegetables, so grain is rejected here — the same choke point the
         // GrainUtilization / Cultivation sow actions go through.
         if a.crop == Crop::Grain && p.vegetable_only_fields.contains(&a.cell) {
             return Err("only vegetables may be planted on this field".into());
@@ -5006,9 +5006,9 @@ mod m6_passive_engine_tests;
 
 /// Boundary tests for the B013/B126 room-cost ruling (2026-11-20 static
 /// review #386/#387, implementation-side card): both cards are a FIXED
-/// REPLACEMENT of the room material count  EB013 makes wooden rooms cost
+/// REPLACEMENT of the room material count — B013 makes wooden rooms cost
 /// exactly 2 wood + 2 reeds, B126 makes a room cost exactly 3 of the current
-/// house material + 2 reeds  Enever a discount of the base value. The tests
+/// house material + 2 reeds — never a discount of the base value. The tests
 /// pin the payment at two different base room costs (2 wood / 3 wood), the
 /// clay-room exclusion for B013, the payer (owner's own supply), the card
 /// destination (played area, passive persists) and the firing point (from
