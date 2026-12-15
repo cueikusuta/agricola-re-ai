@@ -3859,17 +3859,27 @@ pub(crate) fn card_costs(
         .collect()
 }
 
+pub(crate) fn payable_costs_with_plan(
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<std::collections::BTreeMap<Good, u32>, String> {
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+    };
+    let costs =
+        card_costs(card, player, extra_food).ok_or_else(|| "cannot pay card costs".to_string())?;
+    player.resolve_cost_with_substitution_plan(scope, &costs, plan)
+}
+
 pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    let scope = match card.kind {
-        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
-        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
-    };
-    card_costs(card, player, extra_food)
-        .and_then(|costs| player.resolve_cost_with_substitutions(scope, &costs))
+    payable_costs_with_plan(card, player, extra_food, None).ok()
 }
 
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
@@ -4162,6 +4172,17 @@ pub fn play(
     update_card_points_on_play(player, card.points)
 }
 
+pub(crate) struct PlayValidatePayArgs<'a> {
+    pub set: &'a CardSet,
+    pub hand: &'a mut [String],
+    pub player: &'a mut Player,
+    pub id: &'a str,
+    pub kind: CardKind,
+    pub round: u8,
+    pub extra_food: u32,
+    pub substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
+}
+
 /// Internal: validate and pay costs only (no effects, no move, no points).
 /// Used by the engine path which then routes through card_zones and dispatch_play.
 pub(crate) fn play_validate_pay(
@@ -4173,13 +4194,37 @@ pub(crate) fn play_validate_pay(
     round: u8,
     extra_food: u32,
 ) -> Result<(), String> {
+    play_validate_pay_with_plan(PlayValidatePayArgs {
+        set,
+        hand,
+        player,
+        id,
+        kind,
+        round,
+        extra_food,
+        substitution_plan: None,
+    })
+}
+
+pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Result<(), String> {
+    let PlayValidatePayArgs {
+        set,
+        hand,
+        player,
+        id,
+        kind,
+        round,
+        extra_food,
+        substitution_plan,
+    } = args;
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    let costs = payable_costs(card, player, extra_food)
-        .filter(|_| prerequisites_met(set, card, player, round))
-        .ok_or("cannot pay card costs or prerequisites are unmet")?;
+    if !prerequisites_met(set, card, player, round) {
+        return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    let costs = payable_costs_with_plan(card, player, extra_food, substitution_plan)?;
     for (good, amount) in costs {
         player.supply.pay(good, amount)?;
     }
