@@ -218,8 +218,8 @@ fn d130_builds_room_when_meeting_place_not_used_by_owner() {
     let mut g = new_game_with_cards(2, &["D130"]);
     g.public.players[0].supply.wood = 5;
     g.public.players[0].supply.reed = 2;
-    g.apply_d130_recreational_carpenter(0, &[2]).unwrap();
-    assert_eq!(g.public.players[0].farm[2].tile, Tile::Room);
+    g.apply_d130_recreational_carpenter(0, &[1]).unwrap();
+    assert_eq!(g.public.players[0].farm[1].tile, Tile::Room);
     assert_eq!(g.public.players[0].supply.wood, 0);
     assert_eq!(g.public.players[0].supply.reed, 0);
 
@@ -235,6 +235,9 @@ fn d130_builds_room_when_meeting_place_not_used_by_owner() {
 fn e020_plows_when_owner_occupies_grain_and_vegetable_seeds() {
     let mut g = new_game_with_cards(2, &["E020"]);
     assert!(g.apply_e020_iron_hoe(0).is_err());
+    if g.public.used_by_player.len() < 2 {
+        g.public.used_by_player.resize_with(2, Default::default);
+    }
     g.public.used.insert(Space::GrainSeeds);
     g.public.used_by_player[0].insert(Space::GrainSeeds);
     g.public.used.insert(Space::VegetableSeeds);
