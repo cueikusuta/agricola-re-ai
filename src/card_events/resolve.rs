@@ -138,6 +138,18 @@ pub(super) fn resolve_effect(
         } => {
             handle_on_play_gain_if_remaining_rounds(ctx, player, *remaining_rounds, good, *amount)?
         }
+        CardEffect::OnPlayFirstOccupationImprovementBonus => {
+            crate::cards::award_first_occupation_improvement_bonus(
+                ctx.card_set,
+                ctx.player,
+                card_id,
+            )?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayUnstartedStageBonus => {
+            crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }

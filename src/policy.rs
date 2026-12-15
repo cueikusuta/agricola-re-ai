@@ -956,6 +956,10 @@ fn card_priority(
                                         .sum();
                                     (owner_value + card_good_value(*others_good) * i64::from(*others_amount)) * horizon / 4
                                 }
+                CardEffect::OnPlayFirstOccupationImprovementBonus
+                | CardEffect::OnPlayUnstartedStageBonus => {
+                    (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
+                }
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.
