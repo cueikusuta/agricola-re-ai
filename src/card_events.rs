@@ -207,8 +207,6 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Harvest/baking — After phase
         CardEffect::AfterHarvestBakeGain { .. } => TriggerPhase::After,
         // A030 optional exchange after Bake Bread — Interrupt phase (requires player decision)
-        CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
-        CardEffect::HarvestFieldGain { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => TriggerPhase::After,

@@ -3418,11 +3418,6 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 1,
-                        CardEffect::AfterBakeBreadOptionalExchange {
-                            gain_amount,
-                            bonus_points,
-                            ..
-                        } => (*gain_amount).max(*bonus_points),
                     };
                     amount == 0 || amount > 30
                 })

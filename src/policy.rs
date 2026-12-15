@@ -1049,17 +1049,6 @@ fn card_priority(
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
-                                CardEffect::AfterBakeBreadOptionalExchange {
-                                    gain_good,
-                                    gain_amount,
-                                    bonus_points,
-                                    ..
-                                } => {
-                                    (card_good_value(*gain_good) * i64::from(*gain_amount)
-                                        + i64::from(*bonus_points) * 5)
-                                        * horizon
-                                        / 2
-                                }
                                                                 CardEffect::AfterHarvestGain { good, amount, .. }
                                 | CardEffect::AfterHarvestGainIfAtLeast { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
