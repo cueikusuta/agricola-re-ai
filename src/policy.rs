@@ -1443,6 +1443,16 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::OnPlayGainPerRemainingRound {
+                                    good,
+                                    amount,
+                                    bonus_points,
+                                } => {
+                                    let remaining = i64::from(14u8.saturating_sub(round));
+                                    remaining
+                                        * (card_good_value(*good) * i64::from(*amount)
+                                            + i64::from(*bonus_points) * 6)
+                                }
                                 CardEffect::AfterOccupationPlayOrderReward { rewards } => {
                                     let played_occ = crate::cards::occupation_count(set, player);
                                     let upcoming = rewards.get(played_occ..).unwrap_or(&[]);
@@ -1468,7 +1478,7 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
-                            };
+                                };
     }
     Some(value)
 }
