@@ -2,29 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 310,
-    "code_definitions": 316,
+    "code_cards": 319,
+    "default_registry_cards": 303,
+    "code_definitions": 325,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
-    "cards_with_findings": 283,
+    "cards_with_findings": 292,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 264,
+    "cards_with_informational_findings_only": 273,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 84,
+      "effect-hook-differs-from-spec": 93,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 2,
+      "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 276,
+      "preliminary-says-unimplemented": 285,
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
@@ -103,6 +104,7 @@
       "A140",
       "A145",
       "A146",
+      "A148",
       "A149",
       "A151",
       "A152",
@@ -120,6 +122,7 @@
       "B008",
       "B009",
       "B011",
+      "B012",
       "B016",
       "B017",
       "B019",
@@ -146,6 +149,7 @@
       "B070",
       "B071",
       "B073",
+      "B086",
       "B089",
       "B097",
       "B100",
@@ -181,6 +185,8 @@
       "C005",
       "C006",
       "C007",
+      "C011",
+      "C012",
       "C013",
       "C016",
       "C017",
@@ -254,6 +260,7 @@
       "D070",
       "D081",
       "D084",
+      "D086",
       "D089",
       "D100",
       "D105",
@@ -267,6 +274,7 @@
       "D143",
       "D144",
       "D146",
+      "D148",
       "D152",
       "D158",
       "D164",
@@ -274,6 +282,7 @@
       "E006",
       "E007",
       "E008",
+      "E011",
       "E012",
       "E016",
       "E020",
@@ -299,6 +308,7 @@
       "E074",
       "E076",
       "E084",
+      "E086",
       "E087",
       "E096",
       "E098",
@@ -321,7 +331,27 @@
     ],
     "code_ids_not_in_default_registry": [
       "A036",
-      "D009"
+      "A040",
+      "B030",
+      "B038",
+      "B100",
+      "B149",
+      "C016",
+      "C035",
+      "C117",
+      "C132",
+      "D009",
+      "D036",
+      "E016",
+      "E033",
+      "E036",
+      "E096"
+    ],
+    "two_player_ab_only": [
+      "A040",
+      "B030",
+      "B038",
+      "B100"
     ],
     "high_risk_cards": {
       "A005": "in-code",
@@ -343,7 +373,7 @@
       "B002",
       "B121",
       "C075",
-      "C016",
+      "C011",
       "C002",
       "D020",
       "D012",
@@ -359,7 +389,7 @@
       "B021",
       "B121",
       "C002",
-      "C016",
+      "C011",
       "C075",
       "D002",
       "D012",
@@ -1884,12 +1914,14 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -4911,6 +4943,59 @@
       }
     },
     {
+      "card_id": "A148",
+      "name_ja": "綿羊飼い",
+      "name_en": "Woolgrower",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_feeding",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A149",
       "name_ja": "塗装美術家",
       "name_en": "House Artist",
@@ -5984,6 +6069,78 @@
       }
     },
     {
+      "card_id": "B012",
+      "name_ja": "家畜収容所",
+      "name_en": "Stockyard",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "stone",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "stone",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B013",
       "name_ja": "家具職人小屋",
       "name_en": "Carpenter's Parlor",
@@ -6429,12 +6586,14 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -6534,12 +6693,14 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -7992,6 +8153,60 @@
       }
     },
     {
+      "card_id": "B086",
+      "name_ja": "トリュフ探し",
+      "name_en": "Truffle Searcher",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B089",
       "name_ja": "馬手",
       "name_en": "Groom",
@@ -8282,12 +8497,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -9552,7 +9769,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -9561,12 +9778,14 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -10390,6 +10609,134 @@
       }
     },
     {
+      "card_id": "C011",
+      "name_ja": "動物園",
+      "name_en": "Wildlife Reserve",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C012",
+      "name_ja": "Cattle Farm",
+      "name_en": "Cattle Farm",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C013",
       "name_ja": "木製スライドハンマー",
       "name_en": "Wood Slide Hammer",
@@ -10493,7 +10840,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -10502,12 +10849,14 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -10813,7 +11162,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -10821,12 +11170,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -12271,7 +12622,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -12280,6 +12631,7 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "kind-differs-from-audit-ledger",
         "kind-differs-from-preliminary-ledger",
         "kind-differs-from-spec",
@@ -12293,6 +12645,7 @@
         ],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -12502,7 +12855,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -12510,12 +12863,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -13833,7 +14188,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -13842,12 +14197,14 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -14842,6 +15199,60 @@
       }
     },
     {
+      "card_id": "D086",
+      "name_ja": "羊仲介者",
+      "name_en": "Sheep Agent",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D089",
       "name_ja": "厩番",
       "name_en": "Stablehand",
@@ -15530,6 +15941,58 @@
       }
     },
     {
+      "card_id": "D148",
+      "name_ja": "屋内飼育の専門家",
+      "name_en": "Domestician Expert",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D152",
       "name_ja": "パトロン",
       "name_en": "Patron",
@@ -15912,6 +16375,66 @@
       }
     },
     {
+      "card_id": "E011",
+      "name_ja": "ふれあい動物園",
+      "name_en": "Petting Zoo",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E012",
       "name_ja": "家畜の寝床",
       "name_en": "Animal Bedding",
@@ -15990,7 +16513,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -15998,12 +16521,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -16438,7 +16963,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -16446,12 +16971,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -16610,7 +17137,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -16618,12 +17145,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -17313,6 +17842,56 @@
       }
     },
     {
+      "card_id": "E086",
+      "name_ja": "檻作り",
+      "name_en": "Pen Builder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_animal_holding_cards"
+      ],
+      "enclosing_functions": [
+        "verified_animal_holding_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E087",
       "name_ja": "改築名人",
       "name_en": "Master Renovator",
@@ -17390,7 +17969,7 @@
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/mod.rs"
       ],
@@ -17398,12 +17977,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -18290,9 +18871,7 @@
     ],
     "reachable_pool_functions": [
       "card",
-      "def",
       "minor",
-      "new_mechanism_card_definitions",
       "occupation",
       "scoring",
       "verified_after_worker_space_cards",
@@ -18309,7 +18888,6 @@
       "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
-      "verified_basic_card_set",
       "verified_build_stable_cards",
       "verified_extra_simple_cards",
       "verified_immediate_resource_cards",
