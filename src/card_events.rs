@@ -1421,7 +1421,8 @@ fn handle_passive(
         | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
         | crate::cards::PassiveRule::OtherFieldGain(_)
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
-        | crate::cards::PassiveRule::ForbidOccupationPlay => {}
+        | crate::cards::PassiveRule::ForbidOccupationPlay
+        | crate::cards::PassiveRule::ConstructionReedForWood => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
