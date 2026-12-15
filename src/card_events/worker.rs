@@ -1778,10 +1778,18 @@ mod tests {
         player.fences.insert((1, 1));
 
         let trigger = PhaseTriggerData {
-            site: EventKind::WorkerPlaced,
             space: Some(Space::Fencing),
+            improvement: None,
+            baked: false,
             previous_player: Some(prev_player.clone()),
-            ..Default::default()
+            used_spaces: std::collections::BTreeSet::new(),
+            site: EventKind::WorkerPlaced,
+            event_kind: EventKind::WorkerPlaced,
+            revealed_round_cards: Vec::new(),
+            c066_take_food_instead: false,
+            sow_detail: None,
+            worker_gain: None,
+            all_accumulated_animals_accommodated: false,
         };
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));
