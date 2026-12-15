@@ -1466,6 +1466,7 @@ fn card_priority(
                                         * (2i64 - i64::from(*wood_cost)).max(0);
                                     net * i64::from(*amount) * horizon / 4
                                 }
+                                CardEffect::OtherPlayerInterruptBatchBCard { .. } => 10,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,

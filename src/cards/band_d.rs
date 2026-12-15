@@ -825,6 +825,39 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             },
         ],
         post_play: super::PostPlayDestination::PlayedArea,
+    },
+    CardDefinition {
+        use_limit: None,
+        id: "D128".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::OtherPlayerInterruptBatchBCard {
+            kind: crate::other_player_interrupt_t3_b_ops::OtherPlayerInterruptBatchBCardKind::D128BuildingTycoon,
+        }],
+        post_play: super::PostPlayDestination::PlayedArea,
+    },
+    CardDefinition {
+        use_limit: None,
+        id: "D149".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::OtherPlayerInterruptBatchBCard {
+            kind: crate::other_player_interrupt_t3_b_ops::OtherPlayerInterruptBatchBCardKind::D149CasualWorker,
+        }],
+        post_play: super::PostPlayDestination::PlayedArea,
+    },
+    CardDefinition {
+        use_limit: None,
+        id: "D161".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::OtherPlayerInterruptBatchBCard {
+            kind: crate::other_player_interrupt_t3_b_ops::OtherPlayerInterruptBatchBCardKind::D161CabbageBuyer,
+        }],
+        post_play: super::PostPlayDestination::PlayedArea,
     }]
 }
 

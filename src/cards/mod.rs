@@ -1588,6 +1588,11 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
+    /// Tier-3 optional other-player action interrupts, trades, and reactions
+    /// (Kanban `t_bcf3ae94` Batch B / `other_player_interrupt_t3_b_ops`).
+    OtherPlayerInterruptBatchBCard {
+        kind: crate::other_player_interrupt_t3_b_ops::OtherPlayerInterruptBatchBCardKind,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2238,6 +2243,9 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::OtherPlayerInterruptBatchBCard { .. } => {
+                "other_player_interrupt_batch_b_card"
+            }
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
@@ -3374,6 +3382,7 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::OtherPlayerInterruptBatchBCard { .. } => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
