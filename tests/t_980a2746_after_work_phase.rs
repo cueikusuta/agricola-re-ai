@@ -31,6 +31,8 @@ fn new_game_with_cards(players: usize, played_p0: &[&str]) -> Game {
         g.cards.undealt.retain(|c| c != id);
         g.public.players[0].played_cards.push((*id).to_owned());
     }
+    g.public.start_player = 0;
+    g.public.active_player = 0;
     g
 }
 
