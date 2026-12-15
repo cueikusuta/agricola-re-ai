@@ -140,6 +140,7 @@ fn acquire_one_boar_via_market(game: &mut Game) {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .expect("one boar via AnimalMarket");
@@ -157,6 +158,7 @@ fn acquire_one_sheep_via_market(game: &mut Game) {
             pet: false,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .expect("one sheep via AnimalMarket");

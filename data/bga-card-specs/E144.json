@@ -20,38 +20,38 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2609",
         "language": "ja",
-        "checked_on": "2026-12-09",
-        "note": "BGA card wiki E144 page: printed effect, qualifying A–E card list, and one-of choice for multi-material converters"
+        "checked_on": "2026-12-08",
+        "note": "BGA card wiki page; lists all 27 BGA qualifying cards (3 base major improvements + 24 A-E cards, including Bellfounder after update) and confirms owner chooses 1 building resource when a card converts multiple types"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-09",
-        "note": "English list row cross-checks E144 identity and name"
+        "checked_on": "2026-12-08",
+        "note": "English list page row used to cross-check the card id and name"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
         "checked_on": "2026-12-08",
-        "note": "Agricola Revised Edition Unofficial Compendium v4.1, E144 entry (0 printed points)"
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E144; occupation with 0 printed points)"
       },
       {
         "url": "https://br.boardgamearena.com/bug?id=168281",
         "language": "en",
         "checked_on": "2026-12-08",
-        "note": "BGA bug #168281 developer ruling confirms E054 Contraband triggers E144 and the owner selects one building material plus one reed"
+        "note": "BGA bug #168281 (closed Not a bug, Jul 2026 developer reply): confirms E054 Contraband triggers Wares Salesman and owner chooses 1 of the 4 building resources plus 1 reed"
       },
       {
         "url": "https://gl.boardgamearena.com/bug?id=197486",
         "language": "en",
         "checked_on": "2026-12-08",
-        "note": "BGA bug #197486 confirms a mixed food-and-points converter (Beer Tent Operator) triggers E144"
+        "note": "BGA bug #197486 (Fixed Jul 2026): confirms Beer Tent Operator (mixed food+VP converter) triggers Wares Salesman"
       },
       {
         "url": "https://br.boardgamearena.com/bug?id=113482",
         "language": "en",
         "checked_on": "2026-12-08",
-        "note": "BGA bug #113482 confirms E039 Paintbrush and Pottery trigger E144"
+        "note": "BGA bug #113482 (Fixed Oct 2025): confirms E039 Paintbrush and Pottery trigger Wares Salesman"
       }
     ]
   },
@@ -99,7 +99,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Whenever any player (including the owner) plays an occupation or minor improvement, or builds a major improvement, that can convert a building material to food, the owner gains exactly one eligible building material and one reed. This includes conditional/action-linked conversions and mixed food-plus-points/crop rewards. When multiple building-material types are eligible, the owner chooses exactly one."
+      "notes": "When any player (including owner) plays or builds a card (major improvement, minor improvement, or occupation) that lets them turn building resources into food—including conditional/action-linked converters (e.g. E054 Contraband) and mixed food+VP/crop converters (e.g. E153 Stone Sculptor, Beer Tent Operator, Bellfounder, E039 Paintbrush), matching the 27-card BGA list on agricola.cloudfree.jp/?p=2609—owner gains exactly 1 corresponding building resource (choosing 1 of the card's eligible building resources when multiple types apply, per BGA wiki and BGA bug #168281 developer ruling) and 1 reed."
     }
   ],
   "post_play": {
@@ -124,6 +124,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
     "implementation_status": "implemented",
-    "notes": "Effect and printed points reconciled with PR #859, the current BGA card wiki, Compendium v4.1, and the cited BGA bug rulings. The 24 listed A–E converters were checked against their printed descriptions; conditional/action-linked and mixed-reward converters are included. C054 Market Stall (grain plus fence to food) was excluded because fences are not building materials, despite a legacy model approximation that represents a fence as wood. Engine coverage is explicit by card ID for the verified list, with structural matching for future typed exchange effects."
+    "notes": "Resolved all semantics from Compendium v4.1, BGA card wiki (?p=2609, 27-card qualifying list and single-choice rule for multi-resource converters), and BGA bug #168281 (Not a bug, Jul 2026 developer confirmation on E054 Contraband). Other-player-triggered effects are treated as AI-executable. Implemented per PR #859: the engine fires for the verified building-material-to-food converters (explicit audited list with a structural typed-exchange scan for future definitions); C054 Market Stall (grain plus fence to food) is excluded because fences are not building materials, despite a legacy model approximation that represents a fence as wood."
   }
 }

@@ -346,10 +346,20 @@ fn fence(
         edges.extend(pasture_boundary(group));
     }
     let added = edges.difference(&p.fences).count() as u32;
-    p.supply.wood = p
-        .supply
-        .wood
-        .saturating_sub(added.saturating_sub(p.free_fence_wood));
+    let effective_wood = added.saturating_sub(p.free_fence_wood);
+    if p.cost_substitutions.is_empty() {
+        p.supply.wood = p.supply.wood.saturating_sub(effective_wood);
+    } else if let Some(resolved) = p.resolve_cost_with_substitutions(
+        crate::model::CostSubstitutionScope::FenceBuilding,
+        &std::collections::BTreeMap::from([(Good::Wood, effective_wood)]),
+    ) {
+        for (good, amount) in resolved {
+            let stock = p.supply.get(good);
+            p.supply.set(good, stock.saturating_sub(amount));
+        }
+    } else {
+        p.supply.wood = p.supply.wood.saturating_sub(effective_wood);
+    }
 
     let mut next_id = p
         .pastures
@@ -425,7 +435,7 @@ fn project_play_card(
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
-    crate::cards::play(&set, &mut hand, player, id, kind, fee, obs.public.round).ok()?;
+    crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
     Some(())
 }
 
@@ -473,7 +483,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 fee,
             )?;
         }
-        (Space::MeetingPlace | Space::MajorImprovement, Detail::PlayMinor { card_id }) => {
+        (
+            Space::MeetingPlace | Space::MajorImprovement,
+            Detail::PlayMinor { card_id } | Detail::PlayMinorRoundSpaceOrder { card_id, .. },
+        ) => {
             project_play_card(
                 obs,
                 &mut p,
@@ -589,6 +602,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             if let Some(index) = exchange {
                 p.improvements.remove(index);
             } else {
+                let mut base = std::collections::BTreeMap::<Good, u32>::new();
                 for (good, n) in improvement.cost() {
                     let cost = match good {
                         Good::Wood => n.saturating_sub(p.improvement_wood_discount),
@@ -602,6 +616,15 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                         }
                         _ => n,
                     };
+                    *base.entry(good).or_default() += cost;
+                }
+                let resolved = p
+                    .resolve_cost_with_substitutions(
+                        crate::model::CostSubstitutionScope::ImprovementCost,
+                        &base,
+                    )
+                    .unwrap_or(base);
+                for (good, cost) in resolved {
                     let stock = p.supply.get(good);
                     p.supply.set(good, stock.saturating_sub(cost));
                 }
