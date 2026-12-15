@@ -81,7 +81,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Printed text (JA/EN) confirms the trigger ('immediately before each time you play an occupation after this one'), the snapshot (BEFORE paying that occupation's cost) and the scope (every later occupation played by the owner from any legal source; minor improvements and occupations played before this card do not trigger). The JA commentary's 'MAX 12 food' is an example, not a printed cap. Resolves all four unresolved fields. New vocabulary: trigger before_play_occupation with snapshot=before_event and predicate occupation_played_after_this."
   }
 }
