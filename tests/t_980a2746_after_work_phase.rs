@@ -7,15 +7,13 @@ use agricola_re_ai::model::{Config, Crop, Game, House, Space, Tile};
 fn full_card_set(players: usize, extra_ids: &[&str]) -> CardSet {
     let mut defs = card_set_for_game(players, true).definitions;
     let existing: std::collections::HashSet<String> = defs.iter().map(|c| c.id.clone()).collect();
-    for card in verified_band_c_cards()
-        .into_iter()
-        .chain(verified_band_d_cards())
-        .chain(verified_band_e_cards())
-    {
-        if extra_ids.contains(&card.id.as_str()) && !existing.contains(&card.id) {
-            defs.push(card);
-        }
-    }
+    defs.extend(
+        verified_band_c_cards()
+            .into_iter()
+            .chain(verified_band_d_cards())
+            .chain(verified_band_e_cards())
+            .filter(|c| extra_ids.contains(&c.id.as_str()) && !existing.contains(&c.id)),
+    );
     CardSet { definitions: defs }
 }
 
