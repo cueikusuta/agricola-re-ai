@@ -88,7 +88,8 @@ pub fn d099_after_final_harvest_score(
     if !marked_early {
         return 0;
     }
-    let max_spend = player.people.min(player.supply.get(Good::Clay));
+    let people = u32::from(player.family).saturating_add(u32::from(player.newborns));
+    let max_spend = people.min(player.supply.get(Good::Clay));
     let spend = requested_clay.min(max_spend);
     if spend > 0 {
         let _ = player.supply.pay(Good::Clay, spend);
@@ -274,7 +275,7 @@ mod tests {
         assert!(d099_is_marked_early(4));
         assert!(!d099_is_marked_early(5));
         let mut p = Player::new(0, 0);
-        p.people = 3;
+        p.family = 3;
         p.supply.set(Good::Clay, 5);
         assert_eq!(d099_after_final_harvest_score(&mut p, true, 4), 3);
         assert_eq!(p.supply.get(Good::Clay), 2);
