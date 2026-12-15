@@ -3541,6 +3541,16 @@ impl Game {
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
+                    // A child must finish before its siblings can run. Never
+                    // overwrite a separate decision queued by its handler.
+                    if self.pending.is_some()
+                        || !matches!(
+                            pending.continuation,
+                            crate::pending::Continuation::PostWork { .. }
+                        )
+                    {
+                        return Err("cannot resume an ordered suffix over another decision".into());
+                    }
                     let order: OrderedEffects =
                         serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
                     self.run_ordered_effects(&pending, order)?;
@@ -3579,13 +3589,6 @@ impl Game {
                     return Err(err);
                 }
             },
-            // Log this successful resolution below, but leave the worker
-            // uncommitted until the last decision in the order is answered.
-            crate::pending::Continuation::PostWork { .. } if self.pending.is_some() => {
-                Transition::Paused(Box::new(
-                    self.pending.as_ref().expect("child decision").clone(),
-                ))
-            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -3596,13 +3599,23 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                match self.resume_post_work(player, resume, *completion) {
-                    Err(err) => {
-                        // Restore all state on error
-                        *self = state_snapshot;
-                        return Err(err);
+                if let Some(child) = self
+                    .pending
+                    .as_ref()
+                    .filter(|decision| decision.context.get("ordered_effects").is_some())
+                {
+                    // Only a decision from this chosen group suspends the
+                    // original work step. Record that resolution below.
+                    Transition::Paused(Box::new(child.clone()))
+                } else {
+                    match self.resume_post_work(player, resume, *completion) {
+                        Err(err) => {
+                            // Restore all state on error
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
                     }
-                    Ok(t) => t,
                 }
             }
             crate::pending::Continuation::BeforeWork {

@@ -12,7 +12,7 @@ fn simple(space: Space) -> Action {
     }
 }
 
-fn ready(players: usize, played: [&str; 2], harvest: bool, cards: CardSet) -> Game {
+fn ready(players: usize, played: [&str; 2], target: u8, cards: CardSet) -> Game {
     // Find a real 7+7 hand containing the two occupations. Nothing is added
     // to a running game, and every work action is replayable.
     let (seed, hands) = (0..4_096)
@@ -24,6 +24,7 @@ fn ready(players: usize, played: [&str; 2], harvest: bool, cards: CardSet) -> Ga
                 .then_some((seed, deal.hands))
         })
         .unwrap();
+    let harvest = target == 4;
     let mut g = Game::with_cards_and_hands_with_start_player(
         Config {
             players,
@@ -36,7 +37,6 @@ fn ready(players: usize, played: [&str; 2], harvest: bool, cards: CardSet) -> Ga
     )
     .unwrap();
     // Starting player 1 puts player 0's second worker last in round 4.
-    let target = if harvest { 4 } else { 2 };
     for round in 1..=target {
         for second in [false, true] {
             for _ in 0..players {
@@ -120,9 +120,64 @@ fn rejected(g: &mut Game, answer: PendingResolution) {
 }
 
 #[test]
+fn single_bundle_resumes_work_without_an_ordered_suffix() {
+    // C121 is still in hand: only C142 can trigger in the first round.
+    let mut g = ready(3, ["C142", "C121"], 1, card_set_for_game(3, true));
+    let before = g.public.players[0].supply.clone();
+    let Transition::Paused(child) = g.apply_with_decisions(simple(Space::GrainSeeds)).unwrap()
+    else {
+        panic!("no bundle")
+    };
+    assert!(matches!(&child.kind,PendingKind::Custom{source_card,..} if source_card=="C142"));
+    assert!(child.context.get("ordered_effects").is_none());
+    for confirm in [false, true] {
+        let mut done = restore(&g);
+        assert_eq!(
+            done.resolve_pending_and_resume(bundle(confirm)).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(done.public.workers_placed[0], 2);
+        assert_eq!(
+            done.public.players[0].supply.grain,
+            before.grain + 1 + u32::from(confirm)
+        );
+        assert_eq!(
+            done.public.players[0].supply.vegetable,
+            before.vegetable + u32::from(confirm)
+        );
+        replay(&restore(&done));
+    }
+}
+
+#[test]
+fn simultaneous_immediate_gains_still_finish_on_the_order_answer() {
+    let mut g = ready(3, ["B142", "C121"], 2, card_set_for_game(3, true));
+    let mut expected = g.public.players[0].supply.clone();
+    expected.grain += 1;
+    expected.vegetable += 1;
+    expected.clay += 1;
+    let Transition::Paused(order) = g.apply_with_decisions(simple(Space::GrainSeeds)).unwrap()
+    else {
+        panic!("no order")
+    };
+    assert!(matches!(order.kind, PendingKind::ChooseTriggerOrder { .. }));
+    for selection in [[0, 1], [1, 0]] {
+        let mut done = restore(&g);
+        assert_eq!(
+            done.resolve_pending_and_resume(choose(&selection)).unwrap(),
+            Transition::Completed
+        );
+        assert!(done.pending().is_none());
+        assert_eq!(done.public.players[0].supply, expected);
+        assert_eq!(done.public.workers_placed[0], 2);
+        replay(&restore(&done));
+    }
+}
+
+#[test]
 fn both_worker_orders_keep_the_prefix_and_apply_the_suffix_once() {
     for (n, played) in [(3, ["C142", "C121"]), (4, ["C121", "C142"])] {
-        let mut g = ready(n, played, false, card_set_for_game(n, true));
+        let mut g = ready(n, played, 2, card_set_for_game(n, true));
         let before = g.public.clone();
         let log = g.log.events.len();
         let Transition::Paused(order) = g.apply_with_decisions(simple(Space::GrainSeeds)).unwrap()
@@ -199,7 +254,7 @@ fn both_worker_orders_keep_the_prefix_and_apply_the_suffix_once() {
 
 #[test]
 fn last_worker_waits_before_harvest_and_starts_the_next_round_once() {
-    let mut g = ready(3, ["C142", "C121"], true, card_set_for_game(3, true));
+    let mut g = ready(3, ["C142", "C121"], 4, card_set_for_game(3, true));
     let clay = g.public.players[0].supply.clay;
     let workers = g.public.workers_placed.clone();
     g.apply_with_decisions(simple(Space::GrainSeeds)).unwrap();
@@ -247,7 +302,7 @@ fn two_children_transfer_the_remaining_order_and_work_continuation() {
             once_per_game: false,
             cost: None,
         });
-    let mut g = ready(3, ["C142", "C121"], false, cards);
+    let mut g = ready(3, ["C142", "C121"], 2, cards);
     let clay = g.public.players[0].supply.clay;
     let workers = g.public.workers_placed.clone();
     let Transition::Paused(order) = g.apply_with_decisions(simple(Space::GrainSeeds)).unwrap()
