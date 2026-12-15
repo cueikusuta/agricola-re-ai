@@ -1780,6 +1780,8 @@ pub enum RoundSpaceTargets {
     ChooseFutureOdd { min: u8, max: u8 },
     /// The first `count` odd-numbered rounds after the current round.
     NextOdd { count: u8 },
+    /// Every remaining even-numbered round after the current round (up to 14).
+    RemainingEven,
 }
 
 impl RoundSpaceTargets {
@@ -1817,6 +1819,10 @@ impl RoundSpaceTargets {
             Self::NextOdd { count } => ((u16::from(current) + 1)..=14)
                 .filter(|round| round % 2 == 1)
                 .take(usize::from(*count))
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::RemainingEven => ((u16::from(current) + 1)..=14)
+                .filter(|round| round % 2 == 0)
                 .map(|round| Some(round as u8))
                 .collect(),
             // These must first be resolved by the play detail supplied by the
