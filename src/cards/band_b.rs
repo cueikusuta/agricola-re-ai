@@ -856,7 +856,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Food, 2)],
             points: 0,
-            effects: vec![CardEffect::AfterWorkerForestReturnToPlayFreeOcc { cost_wood: 2 }],
+            effects: vec![CardEffect::AfterWorkerForestReturnToPlayFreeOcc {
+                card_id: "B028".to_owned(),
+                space: Space::Forest,
+                give_good: Good::Wood,
+                give_amount: 2,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {

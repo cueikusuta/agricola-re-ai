@@ -1765,6 +1765,10 @@ pub enum CardEffect {
         card_id: String,
         pair: crate::accum_hetero_ops::SpacePair,
     },
+    /// Offer one optional exchange after field effects and before feeding.
+    HarvestFieldBonusExchange {
+        rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2376,6 +2380,7 @@ impl CardEffect {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
+            CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
         }
     }
 }
@@ -3226,6 +3231,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerPairTakeOther { .. }
                         | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
                         | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
+                        | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,

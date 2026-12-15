@@ -510,9 +510,10 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Reed, 1)],
             points: 1,
             effects: vec![CardEffect::AfterWorkerSpacePlaceAndBuildFences {
+                card_id: "E015".to_owned(),
                 spaces: vec![Space::Forest, Space::Copse, Space::Grove],
-                place_good: Good::Food,
-                place_amount: 1,
+                give_good: Good::Food,
+                give_amount: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -535,10 +536,11 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterWorkerPairMoveFoodGainCattle {
-                space_a: Space::TravelingPlayers,
-                space_b: Space::Fishing,
-                move_amount: 1,
-                gain_cattle: 1,
+                card_id: "E166".to_owned(),
+                pair: crate::accum_hetero_ops::SpacePair::Custom(
+                    Space::TravelingPlayers,
+                    Space::Fishing,
+                ),
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
