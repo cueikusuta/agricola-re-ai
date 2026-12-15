@@ -34,6 +34,20 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C145 森林評論家 (Forest Reviewer): whenever any player uses Grove
+        // or Forest while the other of the pair is already occupied, owner
+        // gains 1 reed.
+        card(
+            "C145",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterAnyWorkerPairOccupiedGain {
+                space_a: Space::Grove,
+                space_b: Space::Forest,
+                good: Good::Reed,
+                amount: 1,
+            }],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -2680,5 +2694,112 @@ mod verified_band_c_tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c145_forest_reviewer_gains_reed_when_other_of_grove_forest_pair_occupied() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(3).unwrap();
+        let def = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C145")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "C145");
+        let mut hands = vec![Vec::new(); 3];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+
+        // Round 1: seat 0 plays C145 on Lessons (1st occupation is free).
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C145".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.reed, 0);
+
+        // Seat 1 uses Grove alone -> Forest is not occupied yet -> 0 reed.
+        game.apply(Action {
+            space: Space::Grove,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.reed, 0);
+
+        // Seat 2 uses Forest while Grove is occupied -> seat 0 gains +1 reed.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.reed, 1);
+        assert_eq!(game.public.players[2].supply.reed, 0);
+
+        // Finish Round 1 without touching Grove/Forest.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.reed, 1);
+
+        // Round 2: seat 0 uses Forest first -> Grove not occupied -> still 1 reed.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.reed, 1);
+
+        // Seat 1 uses ClayPit, seat 2 uses DayLaborer -> unrelated spaces.
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.reed, 1);
+
+        // Seat 0 (owner) uses Grove while Forest is occupied -> seat 0 gains +1 reed (total 2).
+        game.apply(Action {
+            space: Space::Grove,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.reed, 2);
     }
 }

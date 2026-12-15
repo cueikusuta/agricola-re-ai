@@ -902,7 +902,7 @@ fn dispatch_after_worker_any_player(
     _improvement_market: &mut Vec<crate::model::Improvement>,
     _delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     _round: u8,
-    _used_spaces: &std::collections::BTreeSet<Space>,
+    used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
@@ -923,6 +923,17 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
+                    CardEffect::AfterAnyWorkerPairOccupiedGain {
+                        space_a, space_b, ..
+                    } => {
+                        if space == *space_a && used_spaces.contains(space_b) {
+                            *space_a
+                        } else if space == *space_b && used_spaces.contains(space_a) {
+                            *space_b
+                        } else {
+                            continue;
+                        }
+                    }
                     _ => continue,
                 };
 
@@ -940,7 +951,8 @@ fn dispatch_after_worker_any_player(
 
                 // Apply effect based on variant
                 match effect {
-                    CardEffect::AfterAnyWorkerGain { good, amount, .. } => {
+                    CardEffect::AfterAnyWorkerGain { good, amount, .. }
+                    | CardEffect::AfterAnyWorkerPairOccupiedGain { good, amount, .. } => {
                         // Grant to card owner
                         let p = &mut players[card_owner];
                         let next = p

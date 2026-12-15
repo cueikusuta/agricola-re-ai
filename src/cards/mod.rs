@@ -276,6 +276,16 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C145 森林評論家 (Forest Reviewer): each time ANY player (including the
+    /// owner) uses either space of the `(space_a, space_b)` pair while the
+    /// other space of the pair is already occupied, the card owner gains
+    /// `amount` of `good`.
+    AfterAnyWorkerPairOccupiedGain {
+        space_a: Space,
+        space_b: Space,
+        good: Good,
+        amount: u32,
+    },
     /// D061 わらのたわら (Bale of Straw): at the start of each harvest, if the
     /// card owner has at least `threshold` fields sown with `crop`, gain
     /// `amount` of `good`. The condition is evaluated in the handler because
@@ -2015,6 +2025,9 @@ impl CardEffect {
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
+            CardEffect::AfterAnyWorkerPairOccupiedGain { .. } => {
+                "after_any_worker_pair_occupied_gain"
+            }
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
             CardEffect::HarvestStartGain { .. } => "harvest_start_gain",
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
@@ -3205,6 +3218,7 @@ impl CardSet {
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerPairOccupiedGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
