@@ -653,6 +653,9 @@ pub enum CardEffect {
         wood_cost: u32,
         scope: StablePlacementScope,
     },
+    /// A139: immediately choose a Fireplace using the normal major-improvement
+    /// market and payment (post-play decision, not another worker placement).
+    OnPlayBuildFireplace,
     /// Card-triggered `operation: renovate` on play (e.g., A013 Renovation
     /// Company, B088 Established Person, E002 Renovation Materials, E094
     /// Prophet). Mandatory (`optional: false`) renovations execute immediately
@@ -1785,6 +1788,8 @@ pub enum RoundSpaceTargets {
     ChooseFutureOdd { min: u8, max: u8 },
     /// The first `count` odd-numbered rounds after the current round.
     NextOdd { count: u8 },
+    /// Every remaining even-numbered round after the current round (up to 14).
+    RemainingEven,
 }
 
 impl RoundSpaceTargets {
@@ -1822,6 +1827,10 @@ impl RoundSpaceTargets {
             Self::NextOdd { count } => ((u16::from(current) + 1)..=14)
                 .filter(|round| round % 2 == 1)
                 .take(usize::from(*count))
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::RemainingEven => ((u16::from(current) + 1)..=14)
+                .filter(|round| round % 2 == 0)
                 .map(|round| Some(round as u8))
                 .collect(),
             // These must first be resolved by the play detail supplied by the
@@ -2067,6 +2076,7 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
+            CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -3132,7 +3142,7 @@ impl CardSet {
                             }
                         }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
-                        CardEffect::OnPlayRenovate { .. } => 1,
+                        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the

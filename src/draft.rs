@@ -140,6 +140,10 @@ pub struct DraftRuleset {
     pub direction_minor: Direction,
     /// For 7-7 only: occupations are drafted before minor improvements.
     pub occupation_phase_first: bool,
+    /// Optional host-enforced limit for a simultaneous 10-7 pick. Omission
+    /// keeps existing untimed v2 saves and their hashes byte-compatible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_time_limit_ms: Option<u64>,
 }
 
 impl DraftRuleset {
@@ -154,7 +158,17 @@ impl DraftRuleset {
             direction_occupation,
             direction_minor,
             occupation_phase_first,
+            decision_time_limit_ms: None,
         }
+    }
+
+    fn validate_pick_limit(&self, mode: DraftMode) -> Result<(), String> {
+        if let Some(ms) = self.decision_time_limit_ms {
+            if ms == 0 || mode != DraftMode::Draft10_7Simultaneous {
+                return Err("a positive pick limit requires a simultaneous 10-7 draft".into());
+            }
+        }
+        Ok(())
     }
 
     /// Official 4-player 10-7 draft convention confirmed in Issue #155 /
@@ -252,6 +266,7 @@ pub struct DraftSetup {
 impl DraftSetup {
     pub fn validate(&self) -> Result<(), String> {
         self.pool.check_supply(self.mode, self.player_count)?;
+        self.ruleset.validate_pick_limit(self.mode)?;
         if self.mode.uses_clockwise_passing()
             && (self.ruleset.direction_occupation != Direction::Right
                 || self.ruleset.direction_minor != Direction::Right)
@@ -391,10 +406,20 @@ pub struct DraftCommit {
     pub minor: Option<String>,
 }
 
+/// Public timeout evidence: neither private card IDs nor a wall-clock
+/// reading is needed to replay the deterministic replacement pick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftTimeout {
+    pub seat: usize,
+    pub round: u8,
+    pub limit_ms: u64,
+}
+
 /// Authoritative record of one accepted change, kept for replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DraftAction {
+    TimeoutPick(DraftTimeout),
     Pick {
         seat: usize,
         occupation: Option<String>,
@@ -756,8 +781,47 @@ impl DraftState {
         occupation: Option<String>,
         minor: Option<String>,
     ) -> Result<(), String> {
+        self.commit_round_pick(viewer, token, DraftCommit { occupation, minor }, None)
+    }
+
+    /// The host detects lateness; the engine derives both replacement cards
+    /// from the seat's own offer, never from the late or another seat's pick.
+    pub fn commit_timeout_pick(
+        &mut self,
+        viewer: usize,
+        token: u64,
+    ) -> Result<DraftCommit, String> {
+        let limit_ms = self.ruleset.decision_time_limit_ms.ok_or("untimed draft")?;
+        let obs = self.observe(viewer, token)?;
+        let pick = DraftCommit {
+            occupation: obs.offered_occupation.into_iter().min(),
+            minor: obs.offered_minor.into_iter().min(),
+        };
+        let timeout = DraftTimeout {
+            seat: viewer,
+            round: self.round,
+            limit_ms,
+        };
+        self.commit_round_pick(viewer, token, pick.clone(), Some(timeout))?;
+        Ok(pick)
+    }
+
+    pub fn timeouts(&self) -> impl Iterator<Item = DraftTimeout> + '_ {
+        self.actions.iter().filter_map(|action| match action {
+            DraftAction::TimeoutPick(timeout) => Some(*timeout),
+            _ => None,
+        })
+    }
+
+    fn commit_round_pick(
+        &mut self,
+        viewer: usize,
+        token: u64,
+        pick: DraftCommit,
+        timeout: Option<DraftTimeout>,
+    ) -> Result<(), String> {
         let mut next = self.clone();
-        next.commit_pick_inner(viewer, token, occupation, minor)?;
+        next.commit_pick_inner(viewer, token, pick, timeout)?;
         next.validate_invariants()?;
         *self = next;
         Ok(())
@@ -767,9 +831,10 @@ impl DraftState {
         &mut self,
         viewer: usize,
         token: u64,
-        occupation: Option<String>,
-        minor: Option<String>,
+        pick: DraftCommit,
+        timeout: Option<DraftTimeout>,
     ) -> Result<(), String> {
+        let DraftCommit { occupation, minor } = pick;
         self.check_token(token)?;
         if self.phase != DraftPhase::Drafting {
             return Err("draft is not in the picking phase".into());
@@ -830,11 +895,16 @@ impl DraftState {
             }
             _ => return Err("this mode does not use round picks".into()),
         }
-        let committed = self.commitments[viewer].clone().expect("just set");
-        self.actions.push(DraftAction::Pick {
-            seat: viewer,
-            occupation: committed.occupation,
-            minor: committed.minor,
+        self.actions.push(match timeout {
+            Some(timeout) => DraftAction::TimeoutPick(timeout),
+            None => {
+                let committed = self.commitments[viewer].clone().expect("just set");
+                DraftAction::Pick {
+                    seat: viewer,
+                    occupation: committed.occupation,
+                    minor: committed.minor,
+                }
+            }
         });
         if self.commitments.iter().all(Option::is_some) {
             self.resolve_round()?;
@@ -1104,6 +1174,18 @@ impl DraftState {
         {
             return Err("draft packet direction is not clockwise".into());
         }
+        self.ruleset.validate_pick_limit(self.mode)?;
+        for (index, action) in self.actions.iter().enumerate() {
+            if let DraftAction::TimeoutPick(timeout) = action {
+                if timeout.seat >= self.player_count
+                    || usize::from(timeout.round) != index / self.player_count + 1
+                    || timeout.round > self.round
+                    || Some(timeout.limit_ms) != self.ruleset.decision_time_limit_ms
+                {
+                    return Err("inconsistent draft timeout record".into());
+                }
+            }
+        }
         // Re-derive the public draw from the server-only seed. Reject a
         // superficially valid but forged starter in a restored draft state.
         let mut starter_rng = ChaCha8Rng::seed_from_u64(self.seed ^ 0x5354_4152_545F_5031);
@@ -1210,6 +1292,14 @@ pub fn replay_draft(setup: &DraftSetup, actions: &[DraftAction]) -> Result<Draft
     for action in actions {
         let token = state.event_index;
         match action {
+            DraftAction::TimeoutPick(timeout) => {
+                if state.round != timeout.round
+                    || state.ruleset.decision_time_limit_ms != Some(timeout.limit_ms)
+                {
+                    return Err("draft timeout does not match the round or limit".into());
+                }
+                state.commit_timeout_pick(timeout.seat, token)?;
+            }
             DraftAction::Pick {
                 seat,
                 occupation,
