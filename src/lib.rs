@@ -215,3 +215,4 @@ pub mod v05_v10_turn_flow_guard;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub use model::{Config, Game, Observation};
+pub mod housing_family_exceptions_ops;
