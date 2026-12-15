@@ -1107,7 +1107,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                 crate::action_timing_ops::place_received_animals_default(player, animal, amt)?;
             }
             if gain_bonus_points > 0 {
-                player.bonus_points += i32::from(gain_bonus_points);
+                player.bonus_points += gain_bonus_points as i32;
             }
             for _ in 0..plow_fields {
                 player

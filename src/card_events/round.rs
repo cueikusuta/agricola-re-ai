@@ -909,7 +909,7 @@ pub(super) fn handle_start_round_place_food_and_play_minor(
             ctx.player,
             &cid,
             crate::cards::CardKind::MinorImprovement,
-            Some(round_now),
+            round_now,
             0,
         )?;
     }

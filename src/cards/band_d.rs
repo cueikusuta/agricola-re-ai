@@ -832,7 +832,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::MinOccupations(2),
+                    rule: CardRequirement::MinimumOccupations(2),
                 },
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
                     card_id: "D068".to_owned(),

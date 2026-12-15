@@ -3359,7 +3359,7 @@
         4
       ],
       "requirements": [
-        "MinOccupations"
+        "MinimumOccupations"
       ],
       "registered_pools": [
         "verified_band_a_cards"
@@ -11593,7 +11593,7 @@
         4
       ],
       "requirements": [
-        "MinOccupations"
+        "MinimumOccupations"
       ],
       "registered_pools": [
         "verified_band_c_cards"
@@ -15868,7 +15868,7 @@
         4
       ],
       "requirements": [
-        "MinOccupations"
+        "MinimumOccupations"
       ],
       "registered_pools": [
         "verified_band_d_cards"

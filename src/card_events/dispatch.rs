@@ -276,8 +276,8 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     let all_players = players.to_vec();
     let actor = all_players[0].id;
     let player_count = players.len();
+    let _player_count = players.len();
     for (player, p_ref) in players.iter_mut().enumerate() {
-        let _player_count = players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: p_ref,
@@ -1697,8 +1697,8 @@ pub fn dispatch_start_round_with_accumulations(
     let all_players = players.to_vec();
     // Get actor (start player) ID before the loop to avoid borrow checker issues
     let actor = all_players[0].id;
+    let _player_count = players.len();
     for (player, p_ref) in players.iter_mut().enumerate() {
-        let _player_count = players.len();
         let mut ctx = DispatchContext {
             card_set,
             player: p_ref,

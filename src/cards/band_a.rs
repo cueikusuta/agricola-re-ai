@@ -1043,7 +1043,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::MinOccupations(3),
+                    rule: CardRequirement::MinimumOccupations(3),
                 },
                 CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial {
                     card_id: "A082".to_owned(),
