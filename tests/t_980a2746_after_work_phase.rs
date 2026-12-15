@@ -155,11 +155,30 @@ fn d142_gains_vegetable_when_owner_on_clay_pit_and_reed_bank_unoccupied() {
 #[test]
 fn e143_gains_stone_and_food_from_round_3_when_clay_spaces_unoccupied() {
     let mut g = new_game_with_cards(2, &["E143"]);
-    g.public.round = 3;
-    while g.public.revealed.len() < 3 {
-        let next_card = g.public.deck.remove(0);
-        g.public.revealed.push(next_card);
+    for _ in 0..2 {
+        finish_2p_round(
+            &mut g,
+            [
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                },
+                Action {
+                    space: Space::ReedBank,
+                    detail: Detail::None,
+                },
+                Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                },
+                Action {
+                    space: Space::Fishing,
+                    detail: Detail::None,
+                },
+            ],
+        );
     }
+    assert_eq!(g.public.round, 3);
     let stone_before = g.public.players[0].supply.stone;
     let food_before = g.public.players[0].supply.food;
     finish_2p_round(
