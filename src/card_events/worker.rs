@@ -1088,9 +1088,7 @@ pub fn apply_after_worker_optional_decision_with_board(
             player.supply.pay(cost_good, cost_amount)?;
             if place_on_space && place_only_if_min_players.is_none_or(|min| player_count >= min) {
                 if is_extra_good {
-                    let extra = space_extra_goods
-                        .as_deref_mut()
-                        .ok_or("space_extra_goods required")?;
+                    let extra = space_extra_goods.ok_or("space_extra_goods required")?;
                     let space_map = extra.entry(space).or_default();
                     *space_map.entry(cost_good).or_insert(0) += cost_amount;
                 } else {
@@ -1128,7 +1126,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .ok_or("space_extra_goods required")?;
             let space_map = extra.entry(other_space).or_default();
             *space_map.entry(cost_good).or_insert(0) += cost_amount;
-            if let Some(slot) = immediate_extra_worker.as_deref_mut() {
+            if let Some(slot) = immediate_extra_worker {
                 *slot = Some(beneficiary);
             }
             Ok(())
@@ -1161,7 +1159,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .get("space")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .ok_or("after-worker optional decision missing space")?;
-            let cards_state = cards.as_deref_mut().ok_or("cards state required")?;
+            let cards_state = cards.ok_or("cards state required")?;
             let set = card_set.ok_or("card set required")?;
             let occ_id: String =
                 if let Some(cid) = res_payload.get("card_id").and_then(|v| v.as_str()) {
@@ -1177,9 +1175,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                         .ok_or("no occupation in hand")?
                 };
             player.supply.pay(cost_good, cost_amount)?;
-            let accums = accumulations
-                .as_deref_mut()
-                .ok_or("accumulations required")?;
+            let accums = accumulations.ok_or("accumulations required")?;
             *accums.entry(space).or_insert(0) += cost_amount;
             crate::cards::play(
                 set,
@@ -1348,9 +1344,7 @@ pub fn apply_after_worker_optional_decision_with_board(
             {
                 return Err("player does not hold the animal to leave on space".into());
             }
-            let animal_accums = animal_accumulations
-                .as_deref_mut()
-                .ok_or("animal_accumulations required")?;
+            let animal_accums = animal_accumulations.ok_or("animal_accumulations required")?;
             *animal_accums.entry(space).or_insert(0) += 1;
             crate::action_timing_ops::place_received_animals_default(player, animal, 1)?;
             player.supply.gain(Good::Food, gain_food);
