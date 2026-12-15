@@ -1018,6 +1018,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         // At the end of each non-harvest round, pay 1 grain (from supply or sown
         // field) to breed 1 eligible animal type (not a breeding phase).
         CardDefinition {
+            use_limit: None,
             id: "A084".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![],

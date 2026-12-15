@@ -830,6 +830,7 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
         // D064 焼き菓子教室 (Baking Course): minor improvement, free, prereq 1 occupation, 0 VP.
         // At the end of each non-harvest round, take 1 Bake Bread action.
         CardDefinition {
+            use_limit: None,
             id: "D064".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
@@ -846,6 +847,7 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
         // On play: +1 wood. At the end of each non-harvest round, breed 1 eligible
         // animal type for free (not a breeding phase).
         CardDefinition {
+            use_limit: None,
             id: "D167".into(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -854,8 +856,9 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
-                CardEffect::OnPlay {
-                    gains: vec![(Good::Wood, 1)],
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
                 },
                 CardEffect::SpecialBreed {
                     grain: 0,

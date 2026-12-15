@@ -1135,6 +1135,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         // At the end of each non-harvest round, exchange 1 wood -> 2 food or
         // 1 stone -> 4 food.
         CardDefinition {
+            use_limit: None,
             id: "B053".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Grain, 1)],
