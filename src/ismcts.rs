@@ -34,8 +34,8 @@ const INITIAL_HAND_PER_KIND: usize = 7;
 /// Canonical, privacy-safe identity for a player's information set.
 ///
 /// Two game states that are indistinguishable to `seat` (same public state,
-/// same own hand, same opponent hand counts, and same draft observation
-/// history) produce the exact same [`InformationSetKey`].
+/// same own hand and discard history, same public hand/discard counts, and
+/// same draft observation history) produce the exact same [`InformationSetKey`].
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct InformationSetKey {
     pub seat: usize,
@@ -82,6 +82,14 @@ impl InformationSetKey {
             draft_history,
         )) {
             hasher.update(bytes);
+        }
+        // Preserve the previous digest exactly when there have been no
+        // discards. Only the observer's ordered IDs may enter this key.
+        if !obs.own_discarded.is_empty() || obs.discard_counts.iter().any(|&n| n != 0) {
+            hasher.update(b"\0hand-discard-v1\0");
+            let discard_material = serde_json::to_vec(&(&obs.own_discarded, &obs.discard_counts))
+                .expect("observation discard serialization");
+            hasher.update(discard_material);
         }
         let digest = format!("{:x}", hasher.finalize());
 
@@ -380,6 +388,11 @@ impl DeterminizationSampler {
         belief: &HiddenBeliefState,
         rng: &mut ChaCha8Rng,
     ) -> Result<DeterminizedWorld, String> {
+        // This sampler does not yet reconstruct private discard zones. Refuse
+        // such worlds even when optional observation verification is disabled.
+        if !obs.own_discarded.is_empty() || obs.discard_counts.iter().any(|&n| n != 0) {
+            return Err("discard observations are not yet supported by ISMCTS".into());
+        }
         if !belief.is_consistent_with_observation(obs) {
             return Err("belief state is not consistent with observation".to_string());
         }
@@ -486,6 +499,7 @@ impl DeterminizationSampler {
             return Ok((
                 set,
                 CardState {
+                    discarded: Default::default(),
                     hands: vec![Vec::new(); players],
                     undealt: Vec::new(),
                 },
@@ -556,7 +570,11 @@ impl DeterminizationSampler {
             }
         }
 
-        let cards = CardState { hands, undealt };
+        let cards = CardState {
+            hands,
+            undealt,
+            ..CardState::default()
+        };
         cards.validate_in_game(&set, &obs.public.players)?;
         Ok((set, cards))
     }

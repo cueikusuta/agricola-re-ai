@@ -142,6 +142,11 @@ pub(super) fn effect_condition_holds(
         | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
             trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger)
         }
+        CardEffect::AfterWorkerRoundGatedGain { rule } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(rule.trigger_space)
+                && rule.card_id == card_id
+        }
         CardEffect::AfterWorkerChoiceGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -703,6 +708,8 @@ pub(super) fn effect_condition_holds(
             }
             (0..crate::model::FARM_CELLS).any(|i| crate::engine::stable_site_available(player, i))
         }
+        // D070 is executed plan-driven by `Game::harvest` before `harvest_fields`.
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
