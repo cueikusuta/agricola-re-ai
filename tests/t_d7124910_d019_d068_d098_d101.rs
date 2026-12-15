@@ -1,7 +1,15 @@
 use agricola_re_ai::accum_hetero_ops::good_on_space;
 use agricola_re_ai::cards::{verified_band_d_cards, verified_basic_card_set, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Good, Space};
+use agricola_re_ai::model::{Config, Game, Good, Space, Tile};
+
+fn field_count(game: &Game, player_id: usize) -> usize {
+    game.public.players[player_id]
+        .farm
+        .iter()
+        .filter(|c| matches!(c.tile, Tile::Field { .. }))
+        .count()
+}
 
 fn setup_game(players: usize, target_ids: &[&str]) -> Game {
     let mut set = verified_basic_card_set(players).unwrap();
@@ -56,12 +64,12 @@ fn d019_crusher_plow_places_clay_and_plows_field_atomically() {
     game.public.players[0].supply.clay = 2;
     game.public.accumulations.insert(Space::ClayPit, 0);
     game.public.accumulations.insert(Space::Hollow, 0);
-    let fields_before = game.public.players[0].field_count();
+    let fields_before = field_count(&game, 0);
 
     // Works on ClayPit.
     game.apply_d019_crusher_plow(0, Space::ClayPit).unwrap();
     assert_eq!(game.public.players[0].supply.clay, 1);
-    assert_eq!(game.public.players[0].field_count(), fields_before + 1);
+    assert_eq!(field_count(&game, 0), fields_before + 1);
     assert_eq!(
         good_on_space(&game.public, 4, Space::ClayPit, Good::Clay),
         1
@@ -70,7 +78,7 @@ fn d019_crusher_plow_places_clay_and_plows_field_atomically() {
     // Works on Hollow (4-player clay accumulation space).
     game.apply_d019_crusher_plow(0, Space::Hollow).unwrap();
     assert_eq!(game.public.players[0].supply.clay, 0);
-    assert_eq!(game.public.players[0].field_count(), fields_before + 2);
+    assert_eq!(field_count(&game, 0), fields_before + 2);
     assert_eq!(good_on_space(&game.public, 4, Space::Hollow, Good::Clay), 1);
 
     // Rejects non-clay space and insufficient clay without mutating state.
@@ -133,7 +141,7 @@ fn d101_confectioner_places_food_on_grain_utilization_for_next_user() {
     );
 
     // Next player using GrainUtilization receives the placed food automatically.
-    game.public.turn = 1;
+    game.public.active_player = 1;
     game.apply(Action {
         space: Space::GrainUtilization,
         detail: Detail::None,
