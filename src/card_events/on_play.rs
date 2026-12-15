@@ -585,15 +585,23 @@ pub fn handle_moonshine(
             .card_set
             .definition(&chosen)
             .ok_or("unknown occupation")?;
-        let mut supply =
-            crate::cards::payer_before_card_cost(&ctx.card_set.definitions, card, ctx.player)?
-                .supply
-                .clone();
-        if matches!(decision, MoonshineDecision::Auto) && supply.food < food_cost {
-            None
-        } else {
-            supply.pay(Good::Food, food_cost)?;
-            Some(supply)
+        match crate::cards::payer_before_card_cost(&ctx.card_set.definitions, card, ctx.player) {
+            Err(crate::cards::BeforeCardCostError::OccupationForbidden)
+                if matches!(decision, MoonshineDecision::Auto) =>
+            {
+                None
+            }
+            Err(error) => return Err(error.into()),
+            Ok(payer)
+                if matches!(decision, MoonshineDecision::Auto) && payer.supply.food < food_cost =>
+            {
+                None
+            }
+            Ok(payer) => {
+                let mut supply = payer.supply.clone();
+                supply.pay(Good::Food, food_cost)?;
+                Some(supply)
+            }
         }
     };
     if let Some(supply) = payment {
@@ -602,7 +610,12 @@ pub fn handle_moonshine(
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
             .map_err(|e| e.to_string())?;
         ctx.player.supply = supply;
-        crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+        crate::cards::apply_on_play_effects_at_round(
+            ctx.card_set,
+            ctx.player,
+            &chosen,
+            Some(ctx.round),
+        )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
         }
