@@ -502,6 +502,65 @@ pub fn apply_parvenu_on_play(
     Ok(current)
 }
 
+/// Outcome of A054 Credit (信用貸し) at the end of a round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CreditRoundEndOutcome {
+    /// Harvest round: no repayment due.
+    HarvestRoundExempt,
+    /// Non-harvest round: paid 1 food.
+    PaidOneFood,
+    /// Non-harvest round with 0 food: took 1 begging marker.
+    TookBeggingMarker,
+}
+
+/// Applies A054 Credit (信用貸し) `on_play`: immediately gain 5 food.
+pub fn apply_credit_on_play(supply: &mut Supply) {
+    supply.set(Good::Food, supply.get(Good::Food).saturating_add(5));
+}
+
+/// Applies A054 Credit (信用貸し) end-of-round upkeep:
+/// at the end of each non-harvest round, pay 1 food or take 1 begging marker.
+pub fn apply_credit_non_harvest_round_end(
+    supply: &mut Supply,
+    round: u8,
+) -> Result<CreditRoundEndOutcome, String> {
+    if !(1..=14).contains(&round) {
+        return Err(format!("invalid round for A054 Credit: {round}"));
+    }
+    if HARVEST_ROUNDS.contains(&round) {
+        return Ok(CreditRoundEndOutcome::HarvestRoundExempt);
+    }
+    if supply.get(Good::Food) >= 1 {
+        let _ = supply.pay(Good::Food, 1);
+        Ok(CreditRoundEndOutcome::PaidOneFood)
+    } else {
+        Ok(CreditRoundEndOutcome::TookBeggingMarker)
+    }
+}
+
+/// Action space trigger for C121 Clay Kneader (レンガこね) passive clay gain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClayKneaderTriggerSpace {
+    GrainSeeds,
+    VegetableSeeds,
+}
+
+/// Applies C121 Clay Kneader (レンガこね) `on_play`: immediately gain 1 wood and 2 clay.
+pub fn apply_clay_kneader_on_play(supply: &mut Supply) {
+    supply.set(Good::Wood, supply.get(Good::Wood).saturating_add(1));
+    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(2));
+}
+
+/// Applies C121 Clay Kneader (レンガこね) passive trigger after using Grain Seeds or Vegetable Seeds:
+/// immediately gain 1 clay (confirmed via Compendium v4.1).
+pub fn apply_clay_kneader_after_seeds_space(
+    supply: &mut Supply,
+    _space: ClayKneaderTriggerSpace,
+) -> u32 {
+    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(1));
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

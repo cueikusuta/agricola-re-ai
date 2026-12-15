@@ -1459,6 +1459,11 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+                                    let net = card_good_value(Good::Wood)
+                                        * (2i64 - i64::from(*wood_cost)).max(0);
+                                    net * i64::from(*amount) * horizon / 4
+                                }
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,

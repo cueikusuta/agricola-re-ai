@@ -203,6 +203,11 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// Execute an inner action detail with an explicit player-chosen cost substitution plan.
+    WithCostSubstitution {
+        detail: Box<Detail>,
+        plan: crate::model::CostSubstitutionPlan,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -321,6 +326,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_baking: baking,
             ..
         } => !baking.is_empty(),
+        Detail::WithCostSubstitution { detail, .. } => is_bake_bread_detail(detail),
         _ => false,
     }
 }
@@ -441,6 +447,23 @@ fn payable_major_cost_with_cards(
         crate::model::CostSubstitutionScope::ImprovementCost,
         &base,
     ))
+}
+
+fn payable_major_cost_with_plan(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<BTreeMap<Good, u32>> {
+    let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
+        .into_iter()
+        .collect();
+    p.resolve_cost_with_substitution_plan(
+        crate::model::CostSubstitutionScope::ImprovementCost,
+        &base,
+        plan,
+    )
 }
 
 pub(crate) fn payable_major_cost(p: &Player, i: Improvement) -> Option<BTreeMap<Good, u32>> {
@@ -2996,7 +3019,16 @@ impl Game {
                 plow(p, *cell)
             }
             (RoundSpaceAction::ChooseAction { options }, detail) => {
-                let (required, space) = match detail {
+                let effective_detail = match detail {
+                    Detail::WithCostSubstitution { detail: inner, .. } => {
+                        if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
+                            return Err("nested cost substitution details are not allowed".into());
+                        }
+                        inner.as_ref()
+                    }
+                    other => other,
+                };
+                let (required, space) = match effective_detail {
                     Detail::Sow { bake: 0, .. } => {
                         (RoundSpaceGrantedAction::Sow, Space::GrainUtilization)
                     }
@@ -3005,6 +3037,59 @@ impl Game {
                     }
                     Detail::Fence { .. } | Detail::FenceDetailed { .. } => {
                         (RoundSpaceGrantedAction::Fence, Space::Fencing)
+                    }
+                    Detail::PlayMinor { card_id }
+                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                    {
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[player],
+                            &mut self.public.players[player],
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        play_from_hand(&mut ctx, player, card_id)?;
+                        dispatch_play_with_accumulations_and_space(
+                            &self.card_set,
+                            player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            true,
+                            None,
+                        )?;
+                        let num_players = self.public.players.len();
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &self.card_set,
+                            player,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())?;
+                        return Ok(());
                     }
                     Detail::PlayMinor { .. }
                     | Detail::PlayMinorChoice { .. }
@@ -3197,6 +3282,26 @@ impl Game {
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         let space = act.space;
         let detail = &act.detail;
+        if let Detail::WithCostSubstitution {
+            detail: inner,
+            plan,
+        } = detail
+        {
+            if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
+                return Err("nested cost substitution details are not allowed".into());
+            }
+            return self.execute_work_with_substitution(id, space, inner, Some(plan));
+        }
+        self.execute_work_with_substitution(id, space, detail, None)
+    }
+
+    fn execute_work_with_substitution(
+        &mut self,
+        id: usize,
+        space: Space,
+        detail: &Detail,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    ) -> Result<()> {
         if let Detail::PlayMinorRoundSpaceOrder {
             card_id,
             first_payload,
@@ -3208,15 +3313,11 @@ impl Game {
             let temporary =
                 selected_round_space_order_card_set(&self.card_set, card_id, *first_payload)?;
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
-            let result = self.execute_work(
-                id,
-                &Action {
-                    space,
-                    detail: Detail::PlayMinor {
-                        card_id: card_id.clone(),
-                    },
-                },
-            );
+            let ordinary = Detail::PlayMinor {
+                card_id: card_id.clone(),
+            };
+            let result =
+                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
             self.card_set = original;
             return result;
         }
@@ -3243,15 +3344,57 @@ impl Game {
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
             let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
-            let result = self.execute_work(
-                id,
-                &Action {
-                    space,
-                    detail: ordinary,
-                },
-            );
+            let result =
+                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
             self.card_set = original;
             return result;
+        }
+        if substitution_plan.is_some_and(|plan| !plan.is_empty()) {
+            let supports_substitution = matches!(
+                (space, detail),
+                (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor { .. }
+                        | Detail::PlayMinorChoice { .. }
+                        | Detail::Buy { .. }
+                        | Detail::BuyDetailed { .. }
+                        | Detail::BuyWithMode { .. }
+                ) | (
+                    Space::Lessons | Space::ExtraLessons,
+                    Detail::PlayOccupation { .. }
+                ) | (
+                    Space::Fencing,
+                    Detail::Fence { .. } | Detail::FenceDetailed { .. }
+                ) | (
+                    Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
+                    Detail::GrowWithMinor { .. }
+                ) | (
+                    Space::MajorImprovement,
+                    Detail::PlayMinor { .. }
+                        | Detail::PlayMinorChoice { .. }
+                        | Detail::Buy { .. }
+                        | Detail::BuyDetailed { .. }
+                        | Detail::BuyWithMode { .. }
+                ) | (
+                    Space::HouseRedevelopment,
+                    Detail::Renovate {
+                        bonus_improvement: Some(_),
+                        ..
+                    } | Detail::RenovateDetailed {
+                        bonus_improvement: Some(_),
+                        ..
+                    }
+                )
+            ) || matches!(
+                (space, detail),
+                (
+                    Space::FarmRedevelopment,
+                    Detail::Renovate { pastures, .. } | Detail::RenovateDetailed { pastures, .. }
+                ) if !pastures.is_empty()
+            );
+            if !supports_substitution {
+                return Err("cost substitution is not supported for this action".into());
+            }
         }
         let p = &mut self.public.players[id];
         match space {
@@ -3306,14 +3449,17 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[id],
-                            &mut self.public.players[id],
-                            card_id,
-                            crate::cards::CardKind::MinorImprovement,
-                            self.public.round,
-                            0,
+                        crate::cards::play_validate_pay_with_plan(
+                            crate::cards::PlayValidatePayArgs {
+                                set: &self.card_set,
+                                hand: &mut self.cards.hands[id],
+                                player: &mut self.public.players[id],
+                                id: card_id,
+                                kind: crate::cards::CardKind::MinorImprovement,
+                                round: self.public.round,
+                                extra_food: 0,
+                                substitution_plan,
+                            },
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -3401,14 +3547,17 @@ impl Game {
                         } else {
                             return Err("card does not offer an on-play choice".into());
                         }
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[id],
-                            &mut self.public.players[id],
-                            card_id,
-                            crate::cards::CardKind::MinorImprovement,
-                            self.public.round,
-                            0,
+                        crate::cards::play_validate_pay_with_plan(
+                            crate::cards::PlayValidatePayArgs {
+                                set: &self.card_set,
+                                hand: &mut self.cards.hands[id],
+                                player: &mut self.public.players[id],
+                                id: card_id,
+                                kind: crate::cards::CardKind::MinorImprovement,
+                                round: self.public.round,
+                                extra_food: 0,
+                                substitution_plan,
+                            },
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -3503,6 +3652,7 @@ impl Game {
                                 instant_bake: *instant_bake,
                                 allocation: None,
                                 mode: PurchaseMode::Auto,
+                                substitution_plan,
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
@@ -3532,6 +3682,7 @@ impl Game {
                                 instant_bake: 0,
                                 allocation: Some(instant_baking),
                                 mode: PurchaseMode::Auto,
+                                substitution_plan,
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
@@ -3562,6 +3713,7 @@ impl Game {
                                 instant_bake: 0,
                                 allocation: Some(instant_baking),
                                 mode: *mode,
+                                substitution_plan,
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
@@ -3597,15 +3749,16 @@ impl Game {
                 } else {
                     1
                 };
-                crate::cards::play_validate_pay(
-                    &self.card_set,
-                    &mut self.cards.hands[id],
-                    &mut self.public.players[id],
-                    card_id,
-                    crate::cards::CardKind::Occupation,
-                    self.public.round,
-                    fee,
-                )?;
+                crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+                    set: &self.card_set,
+                    hand: &mut self.cards.hands[id],
+                    player: &mut self.public.players[id],
+                    id: card_id,
+                    kind: crate::cards::CardKind::Occupation,
+                    round: self.public.round,
+                    extra_food: fee,
+                    substitution_plan,
+                })?;
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
@@ -3683,11 +3836,13 @@ impl Game {
                 }
             }
             Space::Fencing => match detail {
-                Detail::Fence { pastures } => build_pastures(p, pastures, None)?,
+                Detail::Fence { pastures } => {
+                    build_pastures_with_plan(p, pastures, None, substitution_plan)?
+                }
                 Detail::FenceDetailed {
                     pastures,
                     occupancy,
-                } => build_pastures(p, pastures, Some(occupancy))?,
+                } => build_pastures_with_plan(p, pastures, Some(occupancy), substitution_plan)?,
                 _ => return Err("pasture details required".into()),
             },
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
@@ -3709,15 +3864,16 @@ impl Game {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
                     // Validate and pay costs
-                    crate::cards::play_validate_pay(
-                        &self.card_set,
-                        &mut self.cards.hands[id],
-                        &mut self.public.players[id],
-                        card_id,
-                        crate::cards::CardKind::MinorImprovement,
-                        self.public.round,
-                        0,
-                    )?;
+                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+                        set: &self.card_set,
+                        hand: &mut self.cards.hands[id],
+                        player: &mut self.public.players[id],
+                        id: card_id,
+                        kind: crate::cards::CardKind::MinorImprovement,
+                        round: self.public.round,
+                        extra_food: 0,
+                        substitution_plan,
+                    })?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -3891,15 +4047,16 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    crate::cards::play_validate_pay(
-                        &self.card_set,
-                        &mut self.cards.hands[id],
-                        &mut self.public.players[id],
-                        card_id,
-                        crate::cards::CardKind::MinorImprovement,
-                        self.public.round,
-                        0,
-                    )?;
+                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+                        set: &self.card_set,
+                        hand: &mut self.cards.hands[id],
+                        player: &mut self.public.players[id],
+                        id: card_id,
+                        kind: crate::cards::CardKind::MinorImprovement,
+                        round: self.public.round,
+                        extra_food: 0,
+                        substitution_plan,
+                    })?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -3988,15 +4145,16 @@ impl Game {
                         return Err("card does not offer an on-play choice".into());
                     }
                     // Validate and pay costs
-                    crate::cards::play_validate_pay(
-                        &self.card_set,
-                        &mut self.cards.hands[id],
-                        &mut self.public.players[id],
-                        card_id,
-                        crate::cards::CardKind::MinorImprovement,
-                        self.public.round,
-                        0,
-                    )?;
+                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+                        set: &self.card_set,
+                        hand: &mut self.cards.hands[id],
+                        player: &mut self.public.players[id],
+                        id: card_id,
+                        kind: crate::cards::CardKind::MinorImprovement,
+                        round: self.public.round,
+                        extra_food: 0,
+                        substitution_plan,
+                    })?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -4078,6 +4236,7 @@ impl Game {
                             instant_bake: *instant_bake,
                             allocation: None,
                             mode: PurchaseMode::Auto,
+                            substitution_plan,
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
@@ -4102,6 +4261,7 @@ impl Game {
                             instant_bake: 0,
                             allocation: Some(instant_baking),
                             mode: PurchaseMode::Auto,
+                            substitution_plan,
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
@@ -4127,6 +4287,7 @@ impl Game {
                             instant_bake: 0,
                             allocation: Some(instant_baking),
                             mode: *mode,
+                            substitution_plan,
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
@@ -4160,6 +4321,7 @@ impl Game {
                                 instant_bake: *instant_bake,
                                 allocation: None,
                                 mode: PurchaseMode::Auto,
+                                substitution_plan,
                                 card_defs: &self.card_set.definitions,
                                 via_minor: false,
                             },
@@ -4195,6 +4357,7 @@ impl Game {
                                 instant_bake: 0,
                                 allocation: Some(instant_baking),
                                 mode: *purchase_mode,
+                                substitution_plan,
                                 card_defs: &self.card_set.definitions,
                                 via_minor: false,
                             },
@@ -4218,7 +4381,7 @@ impl Game {
                     }
                     renovate(p)?;
                     if !pastures.is_empty() {
-                        build_pastures(p, pastures, None)?;
+                        build_pastures_with_plan(p, pastures, None, substitution_plan)?;
                     }
                 }
                 Detail::RenovateDetailed {
@@ -4237,7 +4400,12 @@ impl Game {
                     }
                     renovate(p)?;
                     if !pastures.is_empty() {
-                        build_pastures(p, pastures, occupancy.as_deref())?;
+                        build_pastures_with_plan(
+                            p,
+                            pastures,
+                            occupancy.as_deref(),
+                            substitution_plan,
+                        )?;
                     }
                 }
                 _ => return Err("renovation details required".into()),
@@ -4660,6 +4828,7 @@ struct PurchaseArgs<'a> {
     instant_bake: u32,
     allocation: Option<&'a [BakeAllocation]>,
     mode: PurchaseMode,
+    substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
     card_defs: &'a [crate::cards::CardDefinition],
     via_minor: bool,
 }
@@ -4682,6 +4851,7 @@ impl Game {
                 instant_bake: 0,
                 allocation: None,
                 mode: PurchaseMode::Pay,
+                substitution_plan: None,
                 card_defs: &self.card_set.definitions,
                 via_minor: false,
             },
@@ -4702,6 +4872,7 @@ fn buy_improvement(
         instant_bake,
         allocation,
         mode,
+        substitution_plan,
         card_defs,
         via_minor,
     } = options;
@@ -4729,6 +4900,12 @@ fn buy_improvement(
         }
     };
     if let Some(old) = exchange {
+        if substitution_plan.is_some_and(|plan| !plan.is_empty()) {
+            return Err(
+                "cost substitution is not applicable when exchanging a Fireplace for a Hearth"
+                    .into(),
+            );
+        }
         let index = p
             .improvements
             .iter()
@@ -4737,8 +4914,7 @@ fn buy_improvement(
         p.improvements.remove(index);
         market.push(old);
     } else {
-        let costs = payable_major_cost_with_cards(card_defs, p, item, via_minor)?
-            .ok_or_else(|| "cannot pay major improvement cost".to_string())?;
+        let costs = payable_major_cost_with_plan(card_defs, p, item, via_minor, substitution_plan)?;
         for (good, n) in costs {
             p.supply.pay(good, n)?;
         }
@@ -4913,6 +5089,9 @@ mod renovation_followup_tests {
 /// supply while the improvement lands in the owner's improvements.
 #[cfg(test)]
 mod b095_major_stone_discount_boundary_tests;
+
+#[cfg(test)]
+mod explicit_cost_substitution_tests;
 
 pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bool {
     matches!(
