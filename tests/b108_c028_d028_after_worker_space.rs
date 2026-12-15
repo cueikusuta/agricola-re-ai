@@ -3,7 +3,7 @@ use agricola_re_ai::cards::{
     verified_basic_card_set, CardKind,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Good, Improvement, Space};
+use agricola_re_ai::model::{Config, Game, Good, Improvement, RoundCard, Space};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
 fn setup_game(target_id: &str, extra_defs: Vec<agricola_re_ai::cards::CardDefinition>) -> Game {
@@ -138,8 +138,8 @@ fn c028_plays_extra_occupation_after_major_improvement_or_declines() {
 
     // Advance to round 2 and reveal MajorImprovement space.
     game.public.round = 2;
-    if !game.public.round_cards.contains(&Space::MajorImprovement) {
-        game.public.round_cards.push(Space::MajorImprovement);
+    if !game.public.revealed.contains(&RoundCard::MajorImprovement) {
+        game.public.revealed.push(RoundCard::MajorImprovement);
     }
     game.public.workers_placed = vec![0, 0];
     game.public.used.clear();
