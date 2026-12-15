@@ -48,6 +48,7 @@ pub mod evaluation;
 pub mod exit_student;
 pub mod exit_teacher_dataset;
 pub mod farm_accum_vocab_ops;
+pub mod farm_and_bake_ops;
 pub mod farm_geometry;
 pub mod fence_and_stable_triggers;
 pub mod fence_mixed_payment_ops;
@@ -221,7 +222,6 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
-pub mod farm_and_bake_ops;
 pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;
 pub mod card_action_space_ops;
