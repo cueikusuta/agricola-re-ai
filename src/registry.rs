@@ -377,6 +377,19 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // t_45273004 action-space trigger chapter 2: the after-worker
+                // round-card/choice rows scan the same worker-placement site;
+                // the before-worker rows are indexed here too so their cards
+                // register against WorkerPlaced (their dedicated dispatcher
+                // ships with the follow-up before-worker chapter).
+                crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
+                | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+                | crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
@@ -667,6 +680,7 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -778,6 +792,15 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                // t_45273004: fixed-amount before/after rows carry their
+                                                // printed amount; choice rows are bounded option
+                                                // lists reported as one unit.
+                                                | crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
+                                                | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => *amount,
+                                                crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. } => 1,
@@ -1115,7 +1138,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard {
                             amount, ..
                         }
-                        | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        | crate::cards::CardEffect::PlowField { amount, .. }
+                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -1536,9 +1560,10 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_d_cards(),
-        // D141 (3+ players only) lives outside verified_band_d_cards so
-        // that pool stays projectable whole at two players; its
-        // MinimumPlayers(3) guard still derives 3+/4+ eligibility below.
+        // D141 is defined (without a player-count guard) in
+        // verified_band_d_cards after the PR #630 merge resolution
+        // (see the note there); this pool is now empty and kept for
+        // collectors.
         crate::cards::verified_band_d_three_plus_player_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),

@@ -194,12 +194,22 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
+    "A018": [cond("occupation_count", n=2)],
     "A021": [cond("occupation_count", n=1)],
     "A024": [cond("occupation_count", n=2)],
     "A026": [cond("grain_field_count", n=2)],
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    # A044 池の小屋: 条件「ちょうど職業2」 (base ledger `prerequisite` column and
+    # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
+    # bound; PR #409 carried the same fix on a stale stack.
+    "A044": [cond("occupation_count", n=2, max=2)],
+    # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
+    # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
+    # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051
+    # 採掘シャベル carries the same printed condition as `round_in [7..14]`.
+    "A052": [cond("round_gte", n=7)],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
     "A069": [
@@ -1315,6 +1325,9 @@ CARDS = {
             case("C002-normal", {"stables": 0, "wood": 0}, {"play": "C002"},
                  {"stables_delta": 1, "wood_delta": 0,
                   "post_play": "left_neighbor_hand"}),
+            case("C002-cost-check", {"wood": 0, "stables": 0}, {"play": "C002"},
+                 {"play_legal": False, "stables_delta": 0},
+                 "legal_play", "Costs 1 wood to play."),
         ],
     },
     "C005": {
@@ -1378,6 +1391,9 @@ CARDS = {
         "tests": [
             case("C017-normal", {"fields": 3}, {"play": "C017"},
                  {"fields_delta": 1, "adjacency_required": False}),
+            case("C017-prereq-fail", {"fields": 2}, {"play": "C017"},
+                 {"play_legal": False, "fields_delta": 0},
+                 "legal_play", "Prerequisite requires at least 3 fields."),
         ],
     },
     "C026": {
@@ -1806,14 +1822,22 @@ CARDS = {
     },
     "D002": {
         "post": "left_neighbor_hand",
-        "effects": [effect("on_play", [action("renovation")])],
-        "notes": "Immediately take a Renovation action; pass left.",
+        "implementation_status": "implemented",
+        "effects": [effect("on_play", [action("renovation")], optional=True, decision="owner")],
+        "notes": "May immediately take a normal-cost Renovation action, then pass left.",
         "tests": [
-            case("D002-normal", {"house": "wood", "clay": 2, "reed": 1},
+            case("D002-normal", {"house": "wood", "food": 2, "clay": 2, "reed": 1},
                  {"play": "D002", "renovate": True},
-                 {"house": "clay", "renovation_granted": True}),
-            case("D002-declined", {"house": "wood"}, {"play": "D002", "renovate": False},
-                 {"house": "wood", "renovation_granted": True}),
+                 {"house": "clay", "renovation_granted": True, "food_delta": -1,
+                  "clay_delta": -2, "reed_delta": -1, "post_play": "left_neighbor_hand"}),
+            case("D002-declined", {"house": "wood", "food": 2, "clay": 2, "reed": 1},
+                 {"play": "D002", "renovate": False},
+                 {"house": "wood", "renovation_granted": True, "food_delta": -1,
+                  "clay_delta": 0, "reed_delta": 0, "post_play": "left_neighbor_hand"}),
+            case("D002-unaffordable", {"house": "wood", "food": 2, "clay": 0, "reed": 0},
+                 {"play": "D002"},
+                 {"house": "wood", "renovation_granted": False, "food_delta": -1,
+                  "post_play": "left_neighbor_hand"}),
         ],
     },
     "D003": {
@@ -2230,6 +2254,34 @@ CARDS = {
                  {"food_delta": 0}),
         ],
     },
+    "D055": {
+        "post": "played_area",
+        "effects": [
+            effect("after_worker_space", [gain("food", 1)],
+                   cond=[cond("worker_space_used",
+                              spaces=["vegetable_seeds", "pig_market", "cattle_market", "eastern_quarry"])],
+                   freq="every_use", dur="permanent"),
+        ],
+        "checked_on": "2026-12-14",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-14",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            },
+        ],
+        "notes": "Each time you use an action space card on round spaces 8-11 (vegetable_seeds, pig_market, cattle_market, eastern_quarry), gain 1 additional food.",
+        "implementation_status": "tested",
+        "tests": [
+            case("D055-normal", {"food": 0}, {"use_space": "vegetable_seeds"},
+                 {"food_delta": 1}),
+            case("D055-accumulation", {"food": 0}, {"use_space": "eastern_quarry"},
+                 {"food_delta": 1}),
+            case("D055-not-triggered", {"food": 0}, {"use_space": "western_quarry"},
+                 {"food_delta": 0}),
+        ],
+    },
     "D057": {
         "post": "played_area",
         "effects": [
@@ -2351,6 +2403,10 @@ CARDS = {
         "notes": "Gain 4 food; pass left.",
         "tests": [
             case("E007-normal", {"food": 0}, {"play": "E007"}, {"food_delta": 4}),
+            case("E007-cost-and-pass", {"grain": 1, "food": 0}, {"play": "E007"},
+                 {"play_legal": True, "grain_delta": -1, "food_delta": 4,
+                  "post_play": "left_neighbor_hand"},
+                 "legal_play"),
         ],
     },
     "E008": {
@@ -2361,6 +2417,10 @@ CARDS = {
         "tests": [
             case("E008-normal", {"vegetable": 0}, {"play": "E008"},
                  {"vegetable_delta": 1}),
+            case("E008-cost-and-pass", {"food": 2, "vegetable": 0}, {"play": "E008"},
+                 {"play_legal": True, "food_delta": -2, "vegetable_delta": 1,
+                  "post_play": "left_neighbor_hand"},
+                 "legal_play"),
         ],
     },
     "E009": {
@@ -2553,6 +2613,9 @@ CARDS = {
         "tests": [
             case("E029-normal", {"points": 0}, {"play": "E029"},
                  {"points_delta": 2}),
+            case("E029-prereq-fail", {"worker_on_day_laborer": False},
+                 {"play": "E029"}, {"play_legal": False},
+                 "legal_play", "Prerequisite requires a worker on Day Laborer."),
         ],
     },
     "E031": {
@@ -4901,6 +4964,11 @@ CARDS = {
             case("A162-normal", {"forest_occupied": True, "clay_pit_occupied": True},
                  {"use_space": "combined_forest_clay"},
                  {"clay_delta": 2, "wood_delta": 3}),
+            case("A162-not-triggered", {"card_played": True, "forest_occupied": False,
+                                        "clay_pit_occupied": True},
+                 {"use_space": "forest"}, {"extra_clay_delta": 0},
+                 "effect_only",
+                 "Normal Forest use does not trigger combined space bonus."),
         ],
     },
     "A163": {
