@@ -668,6 +668,18 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C108 居候 (Layabout): occupation, cost 0, 0 points. On play, arm a
+        // one-shot skip of the player's next harvest (field, feeding, and
+        // breeding phases). Spec: data/bga-card-specs/C108.json.
+        CardDefinition {
+            use_limit: None,
+            id: "C108".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SkipNextHarvest],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

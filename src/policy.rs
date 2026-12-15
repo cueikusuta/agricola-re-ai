@@ -1500,7 +1500,11 @@ fn card_priority(
                                     ..
                                 } => 2,
                                 // No guaranteed gain: the owner needs standing crops and pays once.
-                                CardEffect::HarvestFieldOptionalAddCrop { .. } => 0,
+                                CardEffect::HarvestFieldOptionalAddCrop { .. }
+                                | CardEffect::SkipNextHarvest
+                                | CardEffect::ReplantLastCropAfterHarvest
+                                | CardEffect::StableFertilizerExtraHarvest
+                                | CardEffect::SowYieldDelta { .. } => 0,
                                 };
     }
     Some(value)

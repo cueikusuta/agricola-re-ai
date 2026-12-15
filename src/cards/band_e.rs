@@ -476,6 +476,34 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E017 地ならし鋤 (Skimmer Plow): minor improvement, cost 1 wood,
+        // prerequisite 2 occupations, 0 points. Each time you use Farmland or
+        // Cultivation, optionally plow 1 additional field; each sow places 1
+        // fewer good (`sow_yield_delta -= 1`). Spec:
+        // data/bga-card-specs/E017.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::SowYieldDelta { delta: -1 },
+                CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                        spaces: vec![Space::Farmland, Space::Cultivation],
+                    },
+                    amount: 1,
+                    optional: true,
+                    once_per_game: false,
+                    cost: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

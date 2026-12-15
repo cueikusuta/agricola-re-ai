@@ -33,7 +33,12 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": null,
+    "cost": [
+      {
+        "good": "stone",
+        "amount": 99
+      }
+    ],
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": "2 飯/1 小麦",
