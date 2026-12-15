@@ -134,14 +134,29 @@ fn observation_has_hidden_cards(obs: &Observation) -> bool {
         || obs.discard_counts.iter().any(|&n| n != 0)
 }
 
-fn discard_observation_is_valid(obs: &Observation) -> bool {
-    (obs.discard_counts.is_empty() || obs.discard_counts.len() == obs.public.players.len())
-        && obs.own_discarded.len() == obs.discard_counts.get(obs.player_id).copied().unwrap_or(0)
-        && obs
-            .discard_counts
+/// Older records omit zero discards. An explicit zero for each seat has the
+/// same meaning, but any other length must not be repaired.
+fn normalize_discard_counts(counts: &[usize], players: usize) -> Option<&[usize]> {
+    if counts.is_empty() {
+        Some(&[])
+    } else if counts.len() != players {
+        None
+    } else if counts.iter().all(|&count| count == 0) {
+        Some(&[])
+    } else {
+        Some(counts)
+    }
+}
+
+fn observed_discard_counts(obs: &Observation) -> Option<&[usize]> {
+    let counts = normalize_discard_counts(&obs.discard_counts, obs.public.players.len())?;
+    let own = counts.get(obs.player_id).copied().unwrap_or(0);
+    (obs.own_discarded.len() == own
+        && counts
             .iter()
             .zip(&obs.public.players)
-            .all(|(&count, player)| count == 0 || player.has_discarded_from_hand)
+            .all(|(&count, player)| count == 0 || player.has_discarded_from_hand))
+    .then_some(counts)
 }
 
 impl HiddenBeliefState {
@@ -162,9 +177,8 @@ impl HiddenBeliefState {
             ));
         }
 
-        if !discard_observation_is_valid(obs) {
-            return Err("discard counts do not match the observation".into());
-        }
+        let discard_counts =
+            observed_discard_counts(obs).ok_or("discard counts do not match the observation")?;
         let set = CardSet {
             definitions: obs.card_definitions.clone(),
         };
@@ -248,7 +262,7 @@ impl HiddenBeliefState {
             own_discarded: obs.own_discarded.clone(),
             public_played_by_seat,
             hand_counts: obs.hand_counts.clone(),
-            discard_counts: obs.discard_counts.clone(),
+            discard_counts: discard_counts.to_vec(),
             remaining_round_cards_by_stage,
             unknown_occupations,
             unknown_minors,
@@ -305,7 +319,7 @@ impl HiddenBeliefState {
         }
     }
 
-    /// Exclude `card_id` from the hidden zones of `seat` in this belief.
+    /// Exclude `card_id` from the hidden hand of `seat`, not its discard pile.
     pub fn exclude_card_from_seat(&mut self, seat: usize, card_id: impl Into<String>) {
         if seat < self.player_count && seat != self.seat {
             let id = card_id.into();
@@ -351,9 +365,15 @@ impl HiddenBeliefState {
             || obs.hand_counts.len() != self.player_count
             || obs.hand.len() != obs.hand_counts[obs.player_id]
             || self.hand_counts != obs.hand_counts
-            || self.discard_counts != obs.discard_counts
             || self.own_discarded != obs.own_discarded
-            || !discard_observation_is_valid(obs)
+        {
+            return false;
+        }
+        let Some(observed_discards) = observed_discard_counts(obs) else {
+            return false;
+        };
+        if normalize_discard_counts(&self.discard_counts, self.player_count)
+            != Some(observed_discards)
         {
             return false;
         }
@@ -405,10 +425,16 @@ impl DeterminizationSampler {
         Self::default()
     }
 
-    /// Verify that a determinized [`Game`] produces the exact same
-    /// [`Observation`] for the observing seat as `obs`.
+    /// Verify the same observation. Omitted and explicit all-seat zero discard
+    /// counts are equivalent; every other field must match exactly.
     pub fn verify_consistency(obs: &Observation, sampled: &Game) -> Result<(), String> {
-        let reconstructed = sampled.observation(obs.player_id)?;
+        let mut reconstructed = sampled.observation(obs.player_id)?;
+        if reconstructed.discard_counts.is_empty()
+            && !obs.discard_counts.is_empty()
+            && observed_discard_counts(obs).is_some_and(<[usize]>::is_empty)
+        {
+            reconstructed.discard_counts.clone_from(&obs.discard_counts);
+        }
         if reconstructed != *obs {
             return Err(format!(
                 "sampled world observation mismatch for seat {}",
@@ -678,7 +704,7 @@ impl DeterminizationSampler {
         }
 
         // Card type and remembered passes rank candidates, but only public
-        // totals and exclusions constrain these unobserved slots. No true
+        // totals and existing hand exclusions constrain the hidden slots. No
         // opponent IDs are read. Allocate hands and discards together: choosing
         // separately could consume the only legal card for another seat.
         let mut slots = Vec::with_capacity(hidden_slots);
@@ -710,15 +736,15 @@ impl DeterminizationSampler {
                 .get(&seat)
                 .filter(|_| self.prefer_draft_passed_cards);
             let excluded = belief.draft_excluded_from_seat.get(&seat);
-            let eligible: Vec<_> = candidates
+            let eligible_hand: Vec<_> = candidates
                 .iter()
                 .enumerate()
                 .filter(|(_, (id, _))| excluded.is_none_or(|excluded| !excluded.contains(*id)))
                 .map(|(index, _)| index)
                 .collect();
-            if eligible.len() < total {
+            if eligible_hand.len() < hand {
                 return Err(format!(
-                    "insufficient eligible hidden cards for seat {seat}"
+                    "insufficient eligible hidden hand cards for seat {seat}"
                 ));
             }
             for index in 0..total {
@@ -731,7 +757,13 @@ impl DeterminizationSampler {
                     if let Some(existing) = choices.iter().position(|(key, _)| *key == group) {
                         existing
                     } else {
-                        let mut ranked = eligible.clone();
+                        // A card known not to be in hand can still have been
+                        // discarded. This is the existing hand-only exclusion.
+                        let mut ranked = if is_discard {
+                            (0..candidates.len()).collect()
+                        } else {
+                            eligible_hand.clone()
+                        };
                         ranked.sort_by_key(|&id| {
                             let (card, occ) = candidates[id];
                             let was_passed = preferred.is_some_and(|ids| ids.contains(card));
