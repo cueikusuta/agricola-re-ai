@@ -2,7 +2,7 @@ use agricola_re_ai::cards::{
     verified_band_c_cards, verified_band_d_cards, verified_basic_card_set, CardKind,
 };
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
-use agricola_re_ai::model::{Animal, Config, Game, Good, Improvement, Pasture, RoundCard, Space};
+use agricola_re_ai::model::{Animal, Config, Game, Good, Improvement, RoundCard, Space};
 
 fn setup_game(target_id: &str, extra_defs: Vec<agricola_re_ai::cards::CardDefinition>) -> Game {
     let mut set = verified_basic_card_set(2).unwrap();
@@ -58,16 +58,11 @@ fn c052_requires_cooking_improvement_and_grants_food_per_new_boar() {
     });
     assert!(err.is_err(), "C052 must require a cooking improvement");
 
-    // Grant Fireplace2 and a pasture holding up to 2 boars.
+    // Grant Fireplace2 and an unfenced stable (holds 1 boar) + pet slot (holds 1 boar).
     game.public.players[0]
         .improvements
         .push(Improvement::Fireplace2);
-    game.public.players[0].pastures.push(Pasture {
-        id: 0,
-        cells: vec![2],
-        animal: Some(Animal::Boar),
-        quantity: 0,
-    });
+    game.public.players[0].farm[2].stable = true;
 
     game.apply(Action {
         space: Space::MeetingPlace,
@@ -89,7 +84,8 @@ fn c052_requires_cooking_improvement_and_grants_food_per_new_boar() {
     game.public.animal_accumulations.insert(Space::PigMarket, 2);
     let food_before = game.public.players[0].supply.food;
     let mut plan = AnimalPlan::discard_all(Animal::Boar, 0);
-    plan.to_pastures.push((0, 2));
+    plan.to_stables.push(2);
+    plan.pet = true;
     game.apply(Action {
         space: Space::PigMarket,
         detail: Detail::Animals(plan),
