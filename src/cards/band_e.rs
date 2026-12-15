@@ -499,7 +499,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::OccupationCostSubstitution(
+                    rule: super::PassiveRule::OccupationCostSubstitution(
                         crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     ),
                 },

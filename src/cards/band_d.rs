@@ -848,13 +848,13 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::AllowMajorViaMinorScoped {
-                        scope: MajorViaMinorScope::Only(vec![
-                            Improvement::ClayOven,
-                            Improvement::StoneOven,
-                            Improvement::Joinery,
-                            Improvement::Pottery,
-                            Improvement::Basketry,
+                    rule: super::PassiveRule::AllowMajorViaMinorScoped {
+                        scope: super::MajorViaMinorScope::Only(vec![
+                            crate::model::Improvement::ClayOven,
+                            crate::model::Improvement::StoneOven,
+                            crate::model::Improvement::Joinery,
+                            crate::model::Improvement::Pottery,
+                            crate::model::Improvement::Basketry,
                         ]),
                         cost_override: None,
                         cost_mode: None,

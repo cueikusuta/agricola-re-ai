@@ -676,22 +676,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![
                 CardEffect::Passive {
-                    rule: PassiveRule::AllowMajorViaMinorScoped {
-                        scope: MajorViaMinorScope::Only(vec![
-                            Improvement::Joinery,
-                            Improvement::Pottery,
-                            Improvement::Basketry,
+                    rule: super::PassiveRule::AllowMajorViaMinorScoped {
+                        scope: super::MajorViaMinorScope::Only(vec![
+                            crate::model::Improvement::Joinery,
+                            crate::model::Improvement::Pottery,
+                            crate::model::Improvement::Basketry,
                         ]),
                         cost_override: None,
                         cost_mode: None,
                     },
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::ScopedMajorDiscount {
-                        scope: MajorViaMinorScope::Only(vec![
-                            Improvement::Joinery,
-                            Improvement::Pottery,
-                            Improvement::Basketry,
+                    rule: super::PassiveRule::ScopedMajorDiscount {
+                        scope: super::MajorViaMinorScope::Only(vec![
+                            crate::model::Improvement::Joinery,
+                            crate::model::Improvement::Pottery,
+                            crate::model::Improvement::Basketry,
                         ]),
                         discounts: vec![(Good::Stone, 1)],
                     },
@@ -723,7 +723,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::AlternativeAction(
+                    rule: super::PassiveRule::AlternativeAction(
                         crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
                     ),
                 },

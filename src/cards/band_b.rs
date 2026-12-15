@@ -1127,7 +1127,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::DeclineImprovementGrant(
+                    rule: super::PassiveRule::DeclineImprovementGrant(
                         crate::card_special_ops::DeclineImprovementGrantRule::field_merchant_b103(),
                     ),
                 },
