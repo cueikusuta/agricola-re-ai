@@ -23,8 +23,8 @@ python3 scripts/card_impl_diff.py \
 | 既定レジストリに登録されたID | 300 |
 | 一次台帳が「実装済み」と主張するID | 34 |
 | 差分が1件以上あるカード | 289 |
-| うち**重い差分**（下記3節） | 19 |
-| 情報提供の差分だけのカード | 269 |
+| うち**重い差分**（下記3節） | 18 |
+| 情報提供の差分だけのカード | 270 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -64,7 +64,7 @@ Issue #115 が名指しした高リスクカードの在処:
 
 | 差分 | 種別 | 件数 |
 |---|---|---:|
-| `cost-differs-from-spec` | **重い** | 10 |
+| `cost-differs-from-spec` | **重い** | 9 |
 | `cost-modelled-as-requirement` | 情報提供 | 1 |
 | `duplicate-id-across-builders` | **重い** | 4 |
 | `effect-hook-differs-from-spec` | 情報提供 | 88 |
@@ -96,7 +96,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | C120 | 農作業従事者 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
 | D020 | 折り返し鋤 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_d_counter_cards |
 | D043 | ウサギ小屋 | `points-differ-from-spec` | band_d.rs / pool=verified_band_d_cards |
-| E021 | 羊皮の絨毯 | `cost-differs-from-spec` | band_e.rs / pool=verified_band_e_cards |
 | E031 | 室内装飾品 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E038 | 釣竿集め | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E051 | 鯨油 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
@@ -392,7 +391,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E011 | ふれあい動物園 | Petting Zoo | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/passive | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E012 | 家畜の寝床 | Animal Bedding | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | passive, prerequisite/passive | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented` |
 | E016 | 茨の垣根 | Briar Hedge | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive/passive | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
-| E021 | 羊皮の絨毯 | Sheep Rug | minor_improvement/minor_improvement/minor_improvement | 0/sheep1 | 1/1 | on_play, passive, prerequisite/passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
+| E021 | 羊皮の絨毯 | Sheep Rug | minor_improvement/minor_improvement/minor_improvement | sheep1/sheep1 | 1/1 | on_play, passive, prerequisite/passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E024 | 野心 | Ambition | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive, prerequisite/passive | 未記録/未記録 | resolved | presets.rs; pool=verified_extra_simple_cards | `preliminary-says-unimplemented` |
 | E027 | 貯金箱 | Piggy Bank | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_harvest, other/end_work_phase, passive | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E031 | 室内装飾品 | Upholstery | minor_improvement/minor_improvement/minor_improvement | reed1/0 | 0/0 | other/after_improvement | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
@@ -436,7 +435,7 @@ Issue #115 が名指しした高リスクカードの在処:
 ## 5. 層化サンプルの整合性
 
 - 対象: 16 件（deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids）
-- 差分あり: 14 件 → A001, A011, A037, B002, B011, B021, B121, C002, C011, C075, D002, D012, D020, E021
+- 差分あり: 14 件 → A001, A011, A037, B002, B011, B021, B121, C002, C011, C075, D002, D012, D020, E031
 - 差分なし: 2 件 → A005, B010
 
 | ID | 種別 | 重い差分 | 情報提供の差分 |
@@ -456,7 +455,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D020 | hard | `cost-differs-from-spec` | `preliminary-says-unimplemented` |
 | D012 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D002 | informational | — | `preliminary-says-unimplemented` |
-| E021 | hard | `cost-differs-from-spec` | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E031 | hard | `cost-differs-from-spec` | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 
 これは**仕様JSON・台帳・コードの三者一致率**であり、公式カードとの
 偽陽性・偽陰性ではない。公式一次資料がないため、公式に対する誤り率は本環境では測れない。

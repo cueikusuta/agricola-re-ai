@@ -9,11 +9,11 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
     "cards_with_findings": 289,
-    "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 269,
+    "cards_with_hard_findings": 18,
+    "cards_with_informational_findings_only": 270,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 10,
+      "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 88,
@@ -29,7 +29,7 @@
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 10,
+      "cost-differs-from-spec": 9,
       "duplicate-id-across-builders": 4,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -375,7 +375,7 @@
       "D020",
       "D012",
       "D002",
-      "E021"
+      "E031"
     ],
     "with_findings": [
       "A001",
@@ -391,7 +391,7 @@
       "D002",
       "D012",
       "D020",
-      "E021"
+      "E031"
     ],
     "without_findings": [
       "A005",
@@ -16553,7 +16553,12 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [],
+      "cost_code": [
+        {
+          "good": "sheep",
+          "amount": 1
+        }
+      ],
       "cost_spec": [
         {
           "good": "sheep",
@@ -16594,13 +16599,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
