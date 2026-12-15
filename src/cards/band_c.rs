@@ -2137,6 +2137,9 @@ mod verified_band_c_tests {
             .filter(|c| matches!(c.tile, Tile::Field { .. }))
             .count();
         assert_eq!(field_count, 4, "2 base plows + 2 C020 bonus plows");
+    }
+
+    #[test]
     fn c074_requires_one_occupation_and_schedules_wood_on_remaining_even_rounds() {
         let mut set = set();
         set.definitions.push(CardDefinition {
