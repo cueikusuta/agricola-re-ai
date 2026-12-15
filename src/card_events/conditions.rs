@@ -51,6 +51,60 @@ pub(super) fn a068_fence_count_reaches_round(
     }
 }
 
+// Round-card (Stage) reveal bookkeeping shared by the before/after-worker
+// round-card predicates. `revealed[i]` is the card revealed in round `i + 1`.
+pub(super) fn space_is_revealed_in(
+    trigger: &PhaseTriggerData,
+    space: Space,
+    rounds: &[u8],
+) -> bool {
+    rounds.iter().any(|&round| {
+        round >= 1
+            && trigger
+                .revealed_round_cards
+                .get((round - 1) as usize)
+                .is_some_and(|card| Space::from(*card) == space)
+    })
+}
+
+pub(super) fn used_space_is_revealed_in(trigger: &PhaseTriggerData, rounds: &[u8]) -> bool {
+    match trigger.space {
+        Some(space) => space_is_revealed_in(trigger, space, rounds),
+        None => false,
+    }
+}
+
+pub(super) fn used_space_is_most_recent_round_card(trigger: &PhaseTriggerData) -> bool {
+    match (trigger.space, trigger.revealed_round_cards.last()) {
+        (Some(space), Some(latest)) => space == Space::from(*latest),
+        _ => false,
+    }
+}
+
+/// B112 サイロ番: the card revealed immediately before the most recent
+/// completed harvest. Harvests end rounds 4/7/9/11/13/14, so the trigger card
+/// is revealed in rounds 4/7/9/11/13 (round 14 is the final harvest and is
+/// never "completed" while the game is still running). `round` is the round
+/// the action is played in; no completed harvest (round <= 4) means no
+/// trigger.
+pub(super) fn pre_harvest_revealed_round(round: u8) -> Option<u8> {
+    crate::model::HARVEST_ROUNDS
+        .iter()
+        .rev()
+        .find(|&&h| h < round)
+        .copied()
+}
+
+pub(super) fn used_space_is_pre_harvest_revealed_card(
+    trigger: &PhaseTriggerData,
+    round: u8,
+) -> bool {
+    match (trigger.space, pre_harvest_revealed_round(round)) {
+        (Some(space), Some(h)) => space_is_revealed_in(trigger, space, &[h]),
+        _ => false,
+    }
+}
+
 // Check if an effect's trigger condition holds, without consuming budget or card uses.
 // This is the "condition evaluation first" pass (EventTrigger integration / Issue #270).
 // Only effects whose condition holds proceed to budget/use consumption and execution.
@@ -65,6 +119,21 @@ pub(super) fn effect_condition_holds(
 ) -> bool {
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::BeforeWorkerGainIfRevealedInRounds { rounds, .. }
+        | CardEffect::AfterWorkerGainIfRevealedInRounds { rounds, .. } => {
+            trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds)
+        }
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && used_space_is_pre_harvest_revealed_card(trigger, round)
+        }
+        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+        | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger)
+        }
+        CardEffect::AfterWorkerChoiceGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerGainIfUsed {
@@ -226,6 +295,13 @@ pub(super) fn effect_condition_holds(
                 && round >= 2
                 && crate::model::HARVEST_ROUNDS.contains(&(round - 1))
         }
+        // D066/C061 optional bake-bread exchanges: own before/after sites.
+        CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::BeforeBakeBread && trigger.baked
+        }
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+            trigger.site == EventKind::AfterBakeBread && trigger.baked
+        }
         CardEffect::HarvestFieldGain { .. } => trigger.site == EventKind::Harvest,
         // A107 待ち構え / A163 熟練建築家: the ordinal tier and the matcher
         // live in the handler (the scan cannot see the ordinal), so the
@@ -312,6 +388,11 @@ pub(super) fn effect_condition_holds(
         // room count exactly resolves; rows for other room counts grant
         // nothing (no double grant, no rounding).
         CardEffect::OnPlayGainIfRoomCount { rooms, .. } => player.rooms() == usize::from(*rooms),
+        // C161 芋掘り: fires when the owner's empty (unplanted, stone-free) field
+        // tile count meets at least one threshold tier.
+        CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+            crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(player), tiers) > 0
+        }
         // A135 家畜官: only the table row matching the owner's current
         // remaining rounds (including current round) exactly resolves.
         CardEffect::OnPlayGainIfRemainingRounds {
@@ -325,6 +406,7 @@ pub(super) fn effect_condition_holds(
         // legal site when the farm cannot take the stable, so the scan always
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
+        CardEffect::OnPlayReturnStablesForGood { .. } => true,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
@@ -609,6 +691,23 @@ pub(super) fn effect_condition_holds(
         // the owner's optional decision, so this gate only fixes the event.
         CardEffect::AfterBakeOptionalExchange { .. } => {
             trigger.site == EventKind::Bake && trigger.baked
+        }
+        CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AfterOccupationPlayOrderReward { .. } => false,
+        CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+            min_rooms,
+            min_stables,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    player.rooms().saturating_sub(prev.rooms()) >= *min_rooms
+                        && player
+                            .occupied_stables()
+                            .saturating_sub(prev.occupied_stables())
+                            >= *min_stables
+                })
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,

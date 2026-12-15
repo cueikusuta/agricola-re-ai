@@ -3,7 +3,7 @@
   "card_id": "D122",
   "cases": [
     {
-      "id": "D122-on-play-gain-brick",
+      "id": "D122-on-play-gain-clay",
       "scope": "effect_only",
       "setup": {},
       "action": {
@@ -16,7 +16,7 @@
       "notes": "On play, gain 2 clay"
     },
     {
-      "id": "D122-exchange-food-for-brick",
+      "id": "D122-exchange-food-for-clay",
       "scope": "effect_only",
       "setup": {
         "food": 2,
