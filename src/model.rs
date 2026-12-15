@@ -4941,10 +4941,24 @@ impl Game {
             }
             (
                 PendingKind::Renovate {
-                    cost, target_house, ..
+                    source_card,
+                    cost,
+                    target_house,
                 },
                 PendingResolution::Renovate { confirmed },
             ) => {
+                if source_card == "D002"
+                    && self
+                        .card_set
+                        .definition(source_card)
+                        .is_some_and(crate::on_play_real_actions::is_dwelling_plan)
+                {
+                    return crate::on_play_real_actions::finish_dwelling_plan(
+                        self,
+                        pending.player,
+                        *confirmed,
+                    );
+                }
                 if *confirmed {
                     let player = &mut self.public.players[pending.player];
                     crate::engine::renovate_with_cost(player, *cost, *target_house)
