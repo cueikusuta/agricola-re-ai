@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3071",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-10",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-10",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "anytime",
+      "trigger": "any_time",
       "conditions": [
         {
           "predicate": "cultivated_fields_at_least",
@@ -61,11 +61,7 @@
             "kind": "discard_field_goods_plow_one",
             "requires_cultivated_fields": 3,
             "fields_to_clear": 1,
-            "plow_amount": 1,
-            "window": "anytime",
-            "frequency": "unlimited",
-            "source_is_cultivated_field": true,
-            "plowed_field_any_empty_farmyard_space": true
+            "plow_amount": 1
           }
         }
       ],
@@ -75,7 +71,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At any time while no PendingDecision is open (V10 anytime free action): with at least 3 cultivated fields, discard every good on one of those cultivated fields and plow 1 field."
+      "notes": "At any time, if you have at least 3 planted fields, you may discard all goods from one of those planted fields and plow 1 field."
     }
   ],
   "post_play": {
