@@ -7,6 +7,57 @@ pub(super) enum ResolutionRoute {
     ChosenOrder,
 }
 
+/// D066/C061 optional bake-bread exchange: when the owner cannot pay
+/// `give_amount` of `give`, the exchange is simply unavailable (no pause,
+/// no partial payment); otherwise pause with a typed decision carrying
+/// every parameter so resuming never trusts mutable card/context data.
+#[allow(clippy::too_many_arguments)] // mirrors the branch handler signature
+pub(super) fn handle_bake_bread_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    give: &Good,
+    give_amount: u32,
+    receive: &Good,
+    receive_amount: u32,
+    bonus_points: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.get(*give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "bake_bread_optional_exchange",
+        "site": trigger.site,
+    });
+    let kind = match trigger.site {
+        EventKind::BeforeBakeBread => PendingKind::BeforeBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        EventKind::AfterBakeBread => PendingKind::AfterBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        _ => return Ok(EffectResult::Resolved),
+    };
+    Ok(EffectResult::Pending(PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
 pub(super) fn resolve_effect(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -87,6 +138,18 @@ pub(super) fn resolve_effect(
         } => {
             handle_on_play_gain_if_remaining_rounds(ctx, player, *remaining_rounds, good, *amount)?
         }
+        CardEffect::OnPlayFirstOccupationImprovementBonus => {
+            crate::cards::award_first_occupation_improvement_bonus(
+                ctx.card_set,
+                ctx.player,
+                card_id,
+            )?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayUnstartedStageBonus => {
+            crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }
@@ -120,6 +183,7 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlayFurrows => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,
@@ -166,6 +230,42 @@ pub(super) fn resolve_effect(
         } => handle_on_play_gain_each_with_at_least(ctx, player, goods, *threshold, *amount)?,
         CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
             handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
+        }
+        CardEffect::BeforeWorkerGainIfRevealedInRounds {
+            rounds,
+            good,
+            amount,
+        } => handle_before_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good, amount } => {
+            handle_before_worker_gain_if_most_recent(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+            options,
+            bonus_good,
+            bonus_amount,
+        } => handle_before_worker_choice_and_gain_if_most_recent(
+            ctx,
+            options,
+            bonus_good,
+            *bonus_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerGainIfRevealedInRounds {
+            rounds,
+            good,
+            amount,
+        } => handle_after_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { good, amount } => {
+            handle_after_worker_gain_if_pre_harvest_revealed(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::AfterWorkerRoundGatedGain { rule } => {
+            let grant = rule
+                .selected_gain(rule.trigger_space, round_now, trigger_data.worker_gain)
+                .ok_or("no matching worker gain for this round")?;
+            gain_good(ctx, grant.good, grant.amount)?
+        }
+        CardEffect::AfterWorkerChoiceGain { space, options } => {
+            handle_after_worker_choice_gain(ctx, space, options, trigger_data)?
         }
         CardEffect::AfterWorkerGain {
             space,
@@ -575,19 +675,26 @@ pub(super) fn resolve_effect(
         CardEffect::AfterHarvestBakeGain { amount } => {
             handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
         }
-        CardEffect::AfterBakeBreadOptionalExchange {
-            cost_good,
-            cost_amount,
-            gain_good,
-            gain_amount,
+        CardEffect::BeforeBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
             bonus_points,
-        } => handle_after_bake_bread_optional_exchange(
+        }
+        | CardEffect::AfterBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        } => handle_bake_bread_optional_exchange(
             ctx,
             card_id,
-            cost_good,
-            *cost_amount,
-            gain_good,
-            *gain_amount,
+            give,
+            *give_amount,
+            receive,
+            *receive_amount,
             *bonus_points,
             trigger_data,
         )?,
@@ -1084,6 +1191,14 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+            handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
+        }
+        CardEffect::OnPlayGainPerRemainingRound {
+            good,
+            amount,
+            bonus_points,
+        } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainBySpace {
             space,
@@ -1098,6 +1213,8 @@ pub(super) fn resolve_effect(
             };
             handle_on_play_gain(ctx, player, good, amount)?
         }
+        CardEffect::HarvestFieldOptionalAddCrop { .. }
+        | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {

@@ -341,6 +341,78 @@ impl WorkPhaseTurnScheduler {
     }
 }
 
+/// Play check and cost resolution for E021 (Sheep Rug / 羊皮の絨毯).
+///
+/// Requires at least 4 sheep as a prerequisite, costs 1 sheep, and grants 1
+/// printed victory point.
+pub const E021_SHEEP_PREREQ: u32 = 4;
+pub const E021_SHEEP_COST: u32 = 1;
+pub const E021_PRINTED_POINTS: i32 = 1;
+
+/// Returns `Ok(remaining_sheep)` if the player satisfies E021's prerequisite
+/// (at least 4 sheep) and pays 1 sheep; otherwise `Err`.
+pub fn can_play_e021_sheep_rug(current_sheep: u32) -> Result<u32, &'static str> {
+    if current_sheep < E021_SHEEP_PREREQ {
+        return Err("E021 requires at least 4 sheep");
+    }
+    Ok(current_sheep - E021_SHEEP_COST)
+}
+
+/// Evaluate E021 (Sheep Rug / 羊皮の絨毯) occupation-ignore rule:
+/// The owner may use `Space::FamilyGrowthWithRoom` (Wish for Children) even if
+/// occupied by another player, but not if occupied by their own person.
+pub fn e021_can_ignore_occupation(
+    ledger: &SpaceOccupancyLedger,
+    owner: usize,
+    space: Space,
+) -> bool {
+    if space != Space::FamilyGrowthWithRoom {
+        return false;
+    }
+    let occupants = ledger.occupants_of(space);
+    if occupants.is_empty() {
+        return true;
+    }
+    occupants.iter().all(|tok| tok.player != owner)
+}
+
+/// Returns true if `space` provides both Stone and at least one other building
+/// resource (Wood, Clay, or Reed) — currently `Space::ResourceMarket`.
+pub fn is_stone_and_building_resource_space(space: Space) -> bool {
+    matches!(space, Space::ResourceMarket)
+}
+
+/// Evaluate E150 (Rock Beater / 石打ち) occupation-ignore rule:
+/// The owner may use an action space that provides both Stone and another
+/// building resource (e.g. `Space::ResourceMarket`) even if occupied by another
+/// player, but not if occupied by their own person.
+pub fn e150_can_ignore_occupation(
+    ledger: &SpaceOccupancyLedger,
+    owner: usize,
+    space: Space,
+) -> bool {
+    if !is_stone_and_building_resource_space(space) {
+        return false;
+    }
+    let occupants = ledger.occupants_of(space);
+    if occupants.is_empty() {
+        return true;
+    }
+    occupants.iter().all(|tok| tok.player != owner)
+}
+
+/// Stone discount per stone room granted by E150 (Rock Beater / 石打ち).
+pub const E150_STONE_ROOM_DISCOUNT: u32 = 2;
+
+/// Compute the `(stone, reed)` cost of building one stone room with E150 active
+/// (3 Stone + 2 Reed instead of 5 Stone + 2 Reed).
+pub fn e150_stone_room_cost(base_stone: u32, base_reed: u32) -> (u32, u32) {
+    (
+        base_stone.saturating_sub(E150_STONE_ROOM_DISCOUNT),
+        base_reed,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
