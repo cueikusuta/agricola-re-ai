@@ -219,6 +219,6 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
-pub mod multi_type_hearth_ops;
 pub mod end_scoring_c031_c033_ops;
+pub mod multi_type_hearth_ops;
 pub mod space_use_extra_action_ops;
