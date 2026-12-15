@@ -215,8 +215,4 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
-<<<<<<< HEAD
-pub mod farm_accum_vocab_ops;
 pub mod other_player_interrupt_ops;
-=======
->>>>>>> origin/main
