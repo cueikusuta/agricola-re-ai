@@ -246,6 +246,7 @@ fn run_dispatcher_path(
     round: u8,
 ) -> Result<Player, String> {
     let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![card_id.to_string()]],
         undealt: vec![],
     };
@@ -463,6 +464,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         player: &mut players[0],
         card_accumulations: &mut card_accumulations,
         cards: &mut crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![]],
             undealt: vec![],
         },
