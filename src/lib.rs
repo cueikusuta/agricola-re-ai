@@ -85,6 +85,7 @@ pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
 pub mod other_player_reactions;
 pub mod other_player_space_reaction_ops;
+pub mod pass_left_extra_ops;
 pub mod pass_left_farm_ops;
 pub mod pass_left_immediate_ops;
 pub mod payment_plan;
@@ -215,4 +216,4 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
-pub mod pass_left_extra_ops;
+pub mod space_use_extra_action_ops;
