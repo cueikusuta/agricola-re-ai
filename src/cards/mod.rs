@@ -1588,6 +1588,11 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
+    /// Tier-3 worker movement, reuse, pre-return recall, and dual-space rules
+    /// (Kanban `t_4a260a0c` / `worker_movement_t3_ops`).
+    WorkerMovementRule {
+        kind: crate::worker_movement_t3_ops::WorkerMovementCardKind,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2240,6 +2245,7 @@ impl CardEffect {
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
+            CardEffect::WorkerMovementRule { .. } => "worker_movement_rule",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
             }
@@ -3374,6 +3380,7 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::WorkerMovementRule { .. } => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
