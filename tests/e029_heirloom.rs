@@ -11,7 +11,7 @@ const HEIRLOOM: &str = "E029";
 fn fixture(players: usize, owner: usize) -> Game {
     let cards = card_set_for_game(players, true);
     assert!(cards.definition(HEIRLOOM).is_some());
-    (0..512)
+    (0..4096)
         .find_map(|seed| {
             let game = Game::with_cards(
                 Config {
