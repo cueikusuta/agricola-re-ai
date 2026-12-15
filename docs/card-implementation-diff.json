@@ -1017,7 +1017,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space"
+        "after_worker_space",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -1031,7 +1032,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumOccupations"
+      ],
       "registered_pools": [
         "verified_after_worker_space_cards"
       ],
@@ -2014,6 +2017,7 @@
       "points_spec": 1,
       "hooks_code": [
         "on_play",
+        "prerequisite",
         "round_start"
       ],
       "effects_state": [
@@ -2028,7 +2032,10 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MaximumOccupations",
+        "MinimumOccupations"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
@@ -2402,7 +2409,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space"
+        "after_worker_space",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -2416,7 +2424,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumRound"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
