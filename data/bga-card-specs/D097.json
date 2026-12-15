@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms immediate 1 begging marker on play and 1 free occupation at start of each harvest"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=6664",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "PlayAgricola card entry confirming English wording (1 begging marker on play, 1 occupation without occupation cost at start of each harvest)"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Rules (p.11) defining begging markers as -3 points each at end-of-game scoring"
       }
     ]
   },
@@ -50,19 +62,19 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": "food",
-            "amount": 1
-          },
-          "notes": "物乞い1（食料1）"
+            "kind": "gain_begging_marker",
+            "amount": 1,
+            "notes": "物乞いカード（-3点）を1枚受け取る（食料1獲得ではない）"
+          }
         }
       ],
       "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
-      "snapshot": "before_event",
+      "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none"
     },
@@ -71,44 +83,42 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "grant_action",
           "target": "owner",
           "params": {
-            "kind": "choice",
-            "options": [
-              {
-                "action": "play_occupation_without_cost",
-                "notes": "各収穫の開始時に、職業コストなしで職業を1枚出せる"
-              }
-            ]
+            "action": "occupation",
+            "free_cost": true,
+            "without_person": true,
+            "source": "hand_only",
+            "notes": "各収穫の開始時（畑フェイズ前）に、職業プレイコスト（食料）なしで手札から職業1枚を出せる"
           }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "once_per_harvest",
       "duration": "permanent",
-      "snapshot": "before_event",
+      "snapshot": "before_effect",
       "order": 1,
       "decision_owner": "owner"
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "出した時食料1。継続効果: 各収穫開始時に職業コストなしで職業1枚出せる（BAN: strong）"
+    "notes": "出した時物乞いカード1枚獲得。継続効果: 各収穫開始時に職業コストなしで職業1枚出せる（BAN: strong）"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — プレイ時の物乞いカード1枚獲得（gain_begging_card）および各収穫開始時に手札から職業コストなしで職業1枚プレイ（play_occupation_without_cost）が語彙・エンジンに未定義"
+      "effects (V11/V05 vocabulary/engine blocker): direct begging marker acquisition on play (gain_begging_marker, V11) and personless free occupation play at harvest_start (grant_action without_person=true, free_cost=true, V05) are not yet in core vocabulary/engine."
     ],
     "test_case_ids": [
-      "D097-on-play-gain-food",
+      "D097-on-play-gain-begging-marker",
       "D097-harvest-start-play-occupation-free",
       "D097-harvest-start-no-occupation-in-hand"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に物乞いカード1枚を得る（食料1ではない）。各収穫の開始時に1回、手札の職業1枚を職業プレイコストなしで出せる。残課題は物乞いカード付与および収穫開始時職業プレイの基盤不足のみ。"
+    "notes": "ルール解釈確定（Compendium v4.1 / PlayAgricola id=6664 / Official Rules p.11）: プレイ時に物乞いカード1枚（-3点）を即時取得する（食料1獲得ではない）。各収穫の開始時（畑フェイズ前）に任意で1回、手札から職業1枚を職業コスト（食料）なしで出せる（授業スペース使用扱いにはならないが、職業プレイ自体は通常通りカウント）。残課題は V11 gain_begging_marker および V05 収穫開始時無料職業プレイの語彙・エンジン基盤不足のみ。"
   }
 }

@@ -7,6 +7,57 @@ pub(super) enum ResolutionRoute {
     ChosenOrder,
 }
 
+/// D066/C061 optional bake-bread exchange: when the owner cannot pay
+/// `give_amount` of `give`, the exchange is simply unavailable (no pause,
+/// no partial payment); otherwise pause with a typed decision carrying
+/// every parameter so resuming never trusts mutable card/context data.
+#[allow(clippy::too_many_arguments)] // mirrors the branch handler signature
+pub(super) fn handle_bake_bread_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    give: &Good,
+    give_amount: u32,
+    receive: &Good,
+    receive_amount: u32,
+    bonus_points: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.get(*give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "bake_bread_optional_exchange",
+        "site": trigger.site,
+    });
+    let kind = match trigger.site {
+        EventKind::BeforeBakeBread => PendingKind::BeforeBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        EventKind::AfterBakeBread => PendingKind::AfterBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        _ => return Ok(EffectResult::Resolved),
+    };
+    Ok(EffectResult::Pending(PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
 pub(super) fn resolve_effect(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -70,6 +121,9 @@ pub(super) fn resolve_effect(
             good,
             amount,
         } => handle_on_play_gain_if_room_count(ctx, player, *rooms, good, *amount)?,
+        CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+            handle_on_play_gain_by_empty_fields(ctx, player, good, tiers)?
+        }
         CardEffect::OnPlayExchange {
             give,
             receive,
@@ -117,6 +171,11 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayRenovate {
+            cost,
+            optional,
+            target_house,
+        } => handle_on_play_renovate(ctx, *cost, *optional, *target_house)?,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009)
         CardEffect::OnPlayBuildPasture { spaces } => {
             handle_on_play_build_pasture(ctx, player, *spaces)?
@@ -150,7 +209,7 @@ pub(super) fn resolve_effect(
             *pay_amount,
             animal,
         )?,
-        CardEffect::Passive { rule } => handle_passive(ctx, player, rule)?,
+        CardEffect::Passive { rule } => handle_passive(ctx, player, card_id, rule)?,
         CardEffect::OnPlayGainEachWithAtLeast {
             goods,
             threshold,
@@ -567,6 +626,29 @@ pub(super) fn resolve_effect(
         CardEffect::AfterHarvestBakeGain { amount } => {
             handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
         }
+        CardEffect::BeforeBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        }
+        | CardEffect::AfterBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        } => handle_bake_bread_optional_exchange(
+            ctx,
+            card_id,
+            give,
+            *give_amount,
+            receive,
+            *receive_amount,
+            *bonus_points,
+            trigger_data,
+        )?,
         CardEffect::HarvestFieldGain { rule, good, amount } => {
             handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
         }
@@ -645,6 +727,9 @@ pub(super) fn resolve_effect(
             *amount,
             trigger_data,
         )?,
+        CardEffect::HarvestStartGain { good, amount } => {
+            handle_harvest_start_gain(ctx, good, *amount)?
+        }
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064)
         CardEffect::StartRoundPlowFieldIfHouse {
             house,
@@ -782,10 +867,10 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
             handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
         }
-        CardEffect::OnPlayChoiceGain { .. } => {
-            // Resolved by the engine's PlayMinorChoice arm (choice index
-            // is action data): keep the scan a no-op so plain PlayMinor
-            // cannot double-resolve it.
+        CardEffect::OnPlayChoiceGain { .. } | CardEffect::OnPlayReturnStablesForGood { .. } => {
+            // Resolved by the engine's PlayMinorChoice arm (choice index /
+            // stable return count is action data): keep the scan a no-op so
+            // plain PlayMinor cannot double-resolve it.
             EffectResult::Resolved
         }
         CardEffect::PostPlayPassLeft => {
@@ -1040,6 +1125,58 @@ pub(super) fn resolve_effect(
         }
         CardEffect::FeedingPhaseGainPerCardCounter { from, to } => {
             handle_feeding_phase_gain_per_card_counter(ctx, player, card_id, from, to)?
+        }
+        CardEffect::PlowField {
+            trigger,
+            amount,
+            optional,
+            once_per_game,
+            cost,
+        } => handle_plow_field(
+            ctx,
+            card_id,
+            trigger,
+            *amount,
+            *optional,
+            *once_per_game,
+            *cost,
+            trigger_data,
+        )?,
+        CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
+        CardEffect::OnPlayGainBySpace {
+            space,
+            good,
+            on_space_amount,
+            other_amount,
+        } => {
+            let amount = if trigger_data.space == Some(*space) {
+                *on_space_amount
+            } else {
+                *other_amount
+            };
+            handle_on_play_gain(ctx, player, good, amount)?
+        }
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
+            let animal = match ctx.player.house {
+                House::Wood => Animal::Sheep,
+                House::Clay => Animal::Boar,
+                House::Stone => Animal::Cattle,
+            };
+            let plan = auto_animal_plan(ctx.player, animal, 1);
+            let kind = crate::pending::PendingKind::ChooseAnimalPlacement {
+                source_card: card_id.to_string(),
+                animal,
+                amount: 1,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "auto_plan": plan }),
+            );
+            return Ok(EffectResult::Pending(decision));
         }
     })
 }

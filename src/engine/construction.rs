@@ -30,6 +30,9 @@ fn next_house(h: House, has_conservator: bool) -> Option<(House, Good)> {
 /// no use-count ledger is kept. `extra_discount` only applies when the
 /// effective target is stone (i.e. `direct_to_stone` fired).
 pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
+    if p.renovation_forbidden {
+        return None;
+    }
     let mut target = next_house(p.house, p.has_conservator)?;
     let mut extra_discount = 0;
     if p.house == House::Wood {
@@ -43,26 +46,96 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
     Some((target.0, target.1, extra_discount))
 }
 
+fn renovation_target_for(p: &Player, target_house: Option<House>) -> Option<(House, Good, u32)> {
+    if p.renovation_forbidden {
+        return None;
+    }
+    match target_house {
+        None => renovation_target(p),
+        Some(House::Clay) if p.house == House::Wood => Some((House::Clay, Good::Clay, 0)),
+        Some(House::Stone) => {
+            let (new, g, extra) = renovation_target(p)?;
+            (new == House::Stone).then_some((new, g, extra))
+        }
+        Some(_) => None,
+    }
+}
+
+fn renovation_payment(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+) -> Option<(House, Good, u32, u32)> {
+    if crate::persistent_effects::is_renovation_forbidden(p) {
+        return None;
+    }
+    let (new, g, extra_discount) = renovation_target_for(p, target_house)?;
+    match cost_mode {
+        crate::cards::RenovateCost::FreeBuildingResources => Some((new, g, 0, 0)),
+        crate::cards::RenovateCost::Normal => {
+            let material_cost = (p.rooms() as u32)
+                .saturating_sub(if g == Good::Stone {
+                    p.stone_cost_discount
+                } else {
+                    0
+                })
+                .saturating_sub(extra_discount);
+            // D081 屋根梯子: the reed due on one renovation is discounted by the
+            // accumulated `renovation_reed_discount` (saturates at 0).
+            let reed_cost = renovation_reed_cost(p);
+            (p.supply.get(g) >= material_cost && p.supply.reed >= reed_cost).then_some((
+                new,
+                g,
+                material_cost,
+                reed_cost,
+            ))
+        }
+        crate::cards::RenovateCost::DiscountOneBuildingResource => {
+            let material_cost = (p.rooms() as u32)
+                .saturating_sub(if g == Good::Stone {
+                    p.stone_cost_discount
+                } else {
+                    0
+                })
+                .saturating_sub(extra_discount);
+            let reed_cost = renovation_reed_cost(p);
+            if material_cost > 0 {
+                let discounted_material = material_cost - 1;
+                if p.supply.get(g) >= discounted_material && p.supply.reed >= reed_cost {
+                    return Some((new, g, discounted_material, reed_cost));
+                }
+            }
+            if reed_cost > 0 {
+                let discounted_reed = reed_cost - 1;
+                if p.supply.get(g) >= material_cost && p.supply.reed >= discounted_reed {
+                    return Some((new, g, material_cost, discounted_reed));
+                }
+            }
+            if material_cost == 0 && reed_cost == 0 {
+                return Some((new, g, 0, 0));
+            }
+            None
+        }
+    }
+}
+
+pub(crate) fn can_renovate_with_cost(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+) -> bool {
+    renovation_payment(p, cost_mode, target_house).is_some()
+}
+
 pub(super) fn can_renovate(p: &Player) -> bool {
-    let Some((_, g, extra_discount)) = renovation_target(p) else {
-        return false;
-    };
-    let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
-        p.stone_cost_discount
-    } else {
-        0
-    });
-    cost = cost.saturating_sub(extra_discount);
-    // D081 屋根梯子: the reed due on one renovation is discounted by the
-    // accumulated `renovation_reed_discount` (saturates at 0).
-    p.supply.reed >= renovation_reed_cost(p) && p.supply.get(g) >= cost
+    can_renovate_with_cost(p, crate::cards::RenovateCost::Normal, None)
 }
 
 /// Reed due on one house renovation. The base payment is exactly 1 reed;
 /// D081 屋根梯子 (Roof Ladder) makes each renovation cost 1 reed less, so the
 /// discount saturates at zero and never turns the payment negative.
 pub(crate) fn renovation_reed_cost(p: &Player) -> u32 {
-    1u32.saturating_sub(p.renovation_reed_discount)
+    crate::persistent_effects::effective_renovation_reed_cost(p)
 }
 
 pub(crate) fn room_build_site_available(p: &Player, i: usize) -> bool {
@@ -151,7 +224,7 @@ pub(crate) fn room_build_candidates(p: &Player) -> Vec<usize> {
 /// the ordinary room cost. The discount is local to this granted action; the
 /// player's normal Farm Expansion costs are not changed.
 pub(crate) fn can_build_room_with_reed_discount(p: &Player, reed_discount_per_room: u32) -> bool {
-    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, reed_discount_per_room);
     p.supply.get(room_material(p)) >= room_build_cost(p)
         && p.supply.reed >= reed_cost
         && available_room(p)
@@ -169,7 +242,7 @@ pub(crate) fn build_room_with_reed_discount(
     }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
-    let reed_cost = 2u32.saturating_sub(reed_discount_per_room);
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, reed_discount_per_room);
     let mut supply = p.supply.clone();
     supply.pay(material, room_cost)?;
     supply.pay(Good::Reed, reed_cost)?;
@@ -253,7 +326,8 @@ pub(crate) fn free_stable_site_candidates(
 }
 
 pub(super) fn can_build(p: &Player) -> bool {
-    (p.supply.reed >= 2
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, 0);
+    (p.supply.reed >= reed_cost
         && p.supply.get(room_material(p)) >= room_build_cost(p)
         && available_room(p))
         || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
@@ -274,8 +348,9 @@ pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
     }
     let material = room_material(p);
     let room_cost = room_build_cost(p);
+    let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, 0);
     p.supply.pay(material, room_cost)?;
-    p.supply.pay(Good::Reed, 2)?;
+    p.supply.pay(Good::Reed, reed_cost)?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
     Ok(())
@@ -321,18 +396,23 @@ pub(crate) fn take_clay_from_cells(p: &mut Player, cells: &[usize]) {
     }
 }
 
-pub(super) fn renovate(p: &mut Player) -> Result<()> {
-    let (new, g, extra_discount) = renovation_target(p).ok_or("stone is final house")?;
-    let mut cost = (p.rooms() as u32).saturating_sub(if g == Good::Stone {
-        p.stone_cost_discount
-    } else {
-        0
-    });
-    cost = cost.saturating_sub(extra_discount);
-    p.supply.pay(g, cost)?;
+pub(crate) fn renovate_with_cost(
+    p: &mut Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+) -> Result<()> {
+    if p.renovation_forbidden {
+        return Err("renovation is forbidden by a played card".into());
+    }
+    if renovation_target_for(p, target_house).is_none() {
+        return Err("stone is final house".into());
+    }
+    let (new, g, material_cost, reed_cost) =
+        renovation_payment(p, cost_mode, target_house).ok_or("not enough resources to renovate")?;
+    p.supply.pay(g, material_cost)?;
     // D081 屋根梯子's printed discount is consumed here, so the legality gate
     // (`can_renovate`) and the payment can never disagree about the reed due.
-    p.supply.pay(Good::Reed, renovation_reed_cost(p))?;
+    p.supply.pay(Good::Reed, reed_cost)?;
     p.house = new;
     if new == House::Stone && p.timber_shingle_maker {
         // C132 こけら葺き職人: place up to 1 wood from the personal supply on
@@ -350,4 +430,8 @@ pub(super) fn renovate(p: &mut Player) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub(super) fn renovate(p: &mut Player) -> Result<()> {
+    renovate_with_cost(p, crate::cards::RenovateCost::Normal, None)
 }
