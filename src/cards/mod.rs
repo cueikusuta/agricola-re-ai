@@ -3112,8 +3112,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
-                        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+                        | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
@@ -3179,7 +3179,6 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. }
-                        | CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. }
                         | CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. } => *amount,
                         CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
                             if tiers.is_empty() || tiers.iter().any(|(_, a)| *a == 0) {

@@ -1709,7 +1709,7 @@ mod verified_band_e_tests {
         let mut hand1 = Vec::new();
         hand1.extend(minors.iter().skip(6).take(7).cloned());
         hand1.extend(occs.iter().skip(5).take(7).cloned());
-        Game::with_cards_and_hands(Config::default(), set, vec![hand0, hand1], vec![])
+        Game::with_cards_and_hands(Config::default(), set, vec![hand0, hand1])
             .expect("game created")
     }
 

@@ -4111,7 +4111,7 @@ impl Game {
                             }
                             })
                         {
-                            if self.public.round <= *max_round {
+                            if self.public.round <= max_round {
                                 let good = goods[opt];
                                 let cur = self.public.players[id].supply.get(good);
                                 self.public.players[id].supply.gain(good, cur);

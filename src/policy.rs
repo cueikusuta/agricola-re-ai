@@ -775,9 +775,6 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
                                 | CardEffect::OnPlayGainByEmptyFields { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
-                                | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
-                                | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
-                                | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
