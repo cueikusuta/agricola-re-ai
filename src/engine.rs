@@ -2586,6 +2586,26 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
     ) -> Result<PublicState> {
+        self.preview_harvest_with_card_details(action, feeding, planting, None)
+    }
+
+    /// Preview the final worker's D002 choice before showing feeding/breeding.
+    pub(crate) fn preview_harvest_with_dwelling_plan(
+        &self,
+        action: &Action,
+        feeding: Option<&[FeedingPlan]>,
+        confirmed: bool,
+    ) -> Result<PublicState> {
+        self.preview_harvest_with_card_details(action, feeding, None, Some(confirmed))
+    }
+
+    fn preview_harvest_with_card_details(
+        &self,
+        action: &Action,
+        feeding: Option<&[FeedingPlan]>,
+        planting: Option<&Plant>,
+        dwelling_plan: Option<bool>,
+    ) -> Result<PublicState> {
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
             || (!self.available_spaces().contains(&action.space)
@@ -2597,17 +2617,23 @@ impl Game {
         let id = next.public.active_player;
         let action = &action.clone().canonical_market_detail();
         next.execute_work(id, action)?;
-        // Preview the same default as the headless apply path. On the preview
-        // clone the D002 choice must be completed before harvest is computed;
-        // neither the card transfer nor the renovation is committed to self.
+        // The D002 renovation or decline must precede harvest. Preserve the
+        // old headless default only when no explicit Web choice was supplied.
         let has_dwelling_plan = |p: &Player| p.played_cards.iter().any(|id| id == "D002");
-        if !has_dwelling_plan(&self.public.players[id])
+        let grants_dwelling_plan = !has_dwelling_plan(&self.public.players[id])
             && has_dwelling_plan(&next.public.players[id])
             && next.card_set.definition("D002").is_some_and(|card| {
                 crate::on_play_real_actions::can_defer_dwelling_plan(card, &next.public.players[id])
-            })
-        {
-            crate::on_play_real_actions::finish_dwelling_plan(&mut next, id, true)?;
+            });
+        if dwelling_plan.is_some() && !grants_dwelling_plan {
+            return Err("this work action did not grant the Dwelling Plan renovation".into());
+        }
+        if grants_dwelling_plan {
+            crate::on_play_real_actions::finish_dwelling_plan(
+                &mut next,
+                id,
+                dwelling_plan.unwrap_or(true),
+            )?;
         }
         // A preview never chooses a field or seed. It can project a given
         // Furrows choice only when this action produced that exact grant.
