@@ -2800,7 +2800,11 @@ impl Game {
             if let Some(pending) = next.pending.as_mut() {
                 pending.state_hash_before = hash;
             }
-            transition = next.resolve_pending_and_resume(resolution)?;
+            transition = if pending.is_a149_room_offer() {
+                next.preview_pending_room_event(resolution)?
+            } else {
+                next.resolve_pending_and_resume(resolution)?
+            };
         }
         if construction.is_some() {
             return Err("this work action did not offer the requested construction".into());
@@ -3011,7 +3015,7 @@ impl Game {
                 player,
                 decision_id,
                 resolution,
-                ..
+                from_resume,
             } => {
                 if event.kind != "pending_resolution" || event.player != Some(player) {
                     return Err("replay pending_resolution metadata/player mismatch".into());
@@ -3040,9 +3044,28 @@ impl Game {
                         }
                     }
                 }
-                // During replay, resolve the pending decision AND run its continuation
-                // (if any) to match the original game's resume behavior.
-                self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                // A149 logs old enough to omit the annotation must reproduce
+                // their historical counter totals. New logs must prove the
+                // actual room addition from the replayed decision; the
+                // annotation is neither a grant nor a worker action.
+                let room_event = event
+                    .payload
+                    .get("PendingResolution")
+                    .and_then(|v| v.get("room_construction"))
+                    .map(|value| serde_json::from_value(value.clone()))
+                    .transpose()
+                    .map_err(|e| format!("invalid room construction event: {e}"))?;
+                if let Some(pending) = self.pending.as_ref().filter(|p| p.is_a149_room_grant()) {
+                    if player != pending.player || (!from_resume && room_event.is_some()) {
+                        return Err("replay room construction metadata/player mismatch".into());
+                    }
+                    self.replay_pending_room_event(resolution, room_event.as_ref(), &event.after)?;
+                } else if room_event.is_some() {
+                    return Err("recorded room construction requires a real A149 grant".into());
+                } else {
+                    // Replay every other decision and its continuation unchanged.
+                    self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                }
             }
         }
         if self.state_hash() != event.after {

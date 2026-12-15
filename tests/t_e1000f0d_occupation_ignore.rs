@@ -32,6 +32,8 @@ fn new_game(players: usize, seed: u64) -> Game {
 fn a028_ignores_lessons_occupation_and_substitutes_wood_for_occupation_food() {
     let mut g = new_game(2, 101);
     g.public.players[0].played_cards.push("A028".to_owned());
+    agricola_re_ai::cards::apply_on_play_effects(&g.card_set, &mut g.public.players[0], "A028")
+        .unwrap();
     g.public.players[0].supply.wood = 2;
     g.public.players[0].supply.food = 0;
     g.cards.hands[0].push("E150".to_owned());

@@ -2261,6 +2261,16 @@ pub struct Observation {
     pub card_definitions: Vec<CardDefinition>,
 }
 
+#[derive(Clone, Copy)]
+enum RoomEventSource<'a> {
+    Live,
+    Preview,
+    Replay {
+        recorded: Option<&'a crate::room_renovation_events::RoomConstructionEvent>,
+        expected_after: &'a str,
+    },
+}
+
 impl Game {
     pub fn new(config: Config) -> Self {
         Self::with_cards(config, CardSet::default()).expect("default cardless setup")
@@ -2943,25 +2953,65 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        use crate::cards::CardEffect;
+        let effects = || {
+            result
+                .card_set
+                .definitions
+                .iter()
+                .flat_map(|card| &card.effects)
+        };
+        let field_bonus_enabled =
+            effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
+        if field_bonus_enabled && result.pending != replayed.pending {
+            return Err("saved field decision differs from logged action replay".into());
+        }
         // The v5 hashes omit the running bonus balance. For sets including
-        // these snapshot effects, verify each seat's entire balance against
+        // these bonus effects, verify each seat's entire balance against
         // normal play, including points earned from other cards.
-        if result.card_set.definitions.iter().any(|card| {
-            card.effects.iter().any(|effect| {
+        let replay_bonus = field_bonus_enabled
+            || effects().any(|effect| {
                 matches!(
                     effect,
-                    crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
-                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                    CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | CardEffect::OnPlayUnstartedStageBonus
                 )
-            })
-        }) && result
-            .public
-            .players
-            .iter()
-            .zip(&replayed.public.players)
-            .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
+            });
+        if replay_bonus
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
         {
             return Err("saved bonus points differ from logged action replay".into());
+        }
+        // The old state hash excludes the card ledger, and its integrity
+        // hash doesn't cover the event annotations. In a non-harvest A149
+        // turn, changing just the new annotation wouldn't change that
+        // turn's state hash. Verify only E052's ledger against real replay;
+        // legitimate unannotated A149 logs still reproduce their old totals.
+        let has_cubbyhole = result.card_set.definition("E052").is_some_and(|card| {
+            card.effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::AfterRoomBuildPlaceOnCard { .. }))
+        });
+        if has_cubbyhole
+            && (0..result.public.players.len()).any(|seat| {
+                result
+                    .public
+                    .card_accumulations
+                    .get(&seat)
+                    .and_then(|cards| cards.get("E052"))
+                    != replayed
+                        .public
+                        .card_accumulations
+                        .get(&seat)
+                        .and_then(|cards| cards.get("E052"))
+            })
+        {
+            return Err("saved E052 counters differ from logged action replay".into());
         }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
@@ -3463,7 +3513,7 @@ impl Game {
         let pending = self.pending.take().expect("checked above");
         let result = self
             .apply_pending_with_field_gains(&pending, &decision, &previous)
-            .and_then(|()| self.record_pending_resolution(&pending, &decision, false));
+            .and_then(|()| self.record_pending_resolution(&pending, &decision, false, None));
         if result.is_err() {
             *self = previous;
         }
@@ -3477,6 +3527,40 @@ impl Game {
     pub fn resolve_pending_and_resume(
         &mut self,
         resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(resolution, RoomEventSource::Live)
+    }
+
+    /// The harvest projection doesn't advance workers or stamp a continuation.
+    /// It still settles the exact granted rooms before giving a feeding quote.
+    pub(crate) fn preview_pending_room_event(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
+    }
+
+    /// Only replay may choose the historical rules for an unannotated A149
+    /// event. Live pending input can never supply the replay override.
+    pub(crate) fn replay_pending_room_event(
+        &mut self,
+        resolution: PendingResolution,
+        recorded: Option<&crate::room_renovation_events::RoomConstructionEvent>,
+        expected_after: &str,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::Replay {
+                recorded,
+                expected_after,
+            },
+        )
+    }
+
+    fn resume_pending_with_room_event(
+        &mut self,
+        resolution: PendingResolution,
+        room_source: RoomEventSource<'_>,
     ) -> Result<Transition, String> {
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
@@ -3604,6 +3688,8 @@ impl Game {
         let apply_result = self
             .apply_pending_with_field_gains(&pending, &resolution, &state_snapshot)
             .and_then(|()| {
+                let room_event =
+                    self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
@@ -3621,13 +3707,15 @@ impl Game {
                         serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
                     self.run_ordered_effects(&pending, order)?;
                 }
-                Ok(())
+                Ok(room_event)
             });
-        if let Err(err) = apply_result {
-            // Restore all state on error (pending was already restored by *self)
-            *self = state_snapshot;
-            return Err(err);
-        }
+        let room_event = match apply_result {
+            Ok(event) => event,
+            Err(error) => {
+                *self = state_snapshot;
+                return Err(error);
+            }
+        };
         let transition = match continuation {
             crate::pending::Continuation::None => Transition::Completed,
             crate::pending::Continuation::RoundBoundary(cont) => {
@@ -3640,7 +3728,24 @@ impl Game {
                 }
             }
             crate::pending::Continuation::HarvestWindow(cont) => {
-                match self.resume_harvest_window(*cont) {
+                let result = if matches!(
+                    resolution,
+                    PendingResolution::HarvestBonusAndRefreshPlans { .. }
+                ) {
+                    self.begin_harvest_replan(pending.player, *cont)
+                } else {
+                    self.resume_harvest_window(*cont)
+                };
+                match result {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::HarvestReplan(state) => {
+                match self.continue_harvest_replan(pending.player, *state, &resolution) {
                     Err(err) => {
                         *self = state_snapshot;
                         return Err(err);
@@ -3699,7 +3804,14 @@ impl Game {
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
-        let record_result = self.record_pending_resolution(&pending, &resolution, true);
+        if let RoomEventSource::Replay { expected_after, .. } = room_source {
+            if self.state_hash() != expected_after {
+                *self = state_snapshot;
+                return Err("replay poststate hash mismatch".into());
+            }
+        }
+        let record_result =
+            self.record_pending_resolution(&pending, &resolution, true, room_event.as_ref());
         if let Err(err) = record_result {
             // Restore all state on error
             *self = state_snapshot;
@@ -4508,7 +4620,8 @@ impl Game {
             crate::pending::Continuation::None
             | crate::pending::Continuation::RoundSpace
             | crate::pending::Continuation::RoundBoundary(_)
-            | crate::pending::Continuation::HarvestWindow(_) => None,
+            | crate::pending::Continuation::HarvestWindow(_)
+            | crate::pending::Continuation::HarvestReplan(_) => None,
         };
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
@@ -5148,6 +5261,29 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestBonusAndRefreshPlans { choice },
+            )
+            | (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, .. },
+            ) if payload.offer.follow_up
+                == Some(
+                    crate::harvest_window_and_adjacency::HarvestFollowUpAction::BonusPointExchange,
+                ) =>
+            {
+                self.apply_harvest_bonus_offer(pending, payload, *choice)
+            }
+            (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
+            | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })
+                if matches!(
+                    pending.continuation,
+                    crate::pending::Continuation::HarvestReplan(_)
+                ) =>
+            {
+                Ok(())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
@@ -5156,9 +5292,8 @@ impl Game {
             ) => {
                 let player_count = self.public.players.len();
                 let round = self.public.round;
-                let player = &mut self.public.players[pending.player];
                 crate::harvest_window_and_adjacency::apply_harvest_window_resolution(
-                    player,
+                    &mut self.public.players[pending.player],
                     &payload.offer,
                     &payload.follow_up_choices,
                     *choice,
@@ -5173,6 +5308,106 @@ impl Game {
         }
     }
 
+    fn apply_harvest_bonus_offer(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+        let round = self.public.round;
+        let player = &mut self.public.players[pending.player];
+        if payload.offer.player != pending.player
+            || payload.offer.stage != HarvestSubStage::FieldPhaseAfterFields
+            || !payload.offer.optional
+            || !payload.follow_up_choices.is_empty()
+            || !payload.offer.discard_down_to.is_empty()
+            || !matches!(
+                &pending.continuation,
+                crate::pending::Continuation::HarvestWindow(window)
+                    if window.round == round
+                        && window.paused_stage == HarvestSubStage::FieldPhaseAfterFields
+            )
+            || !player.played_cards.contains(&payload.offer.card_id)
+        {
+            return Err("bonus-point exchange requires its active field offer".into());
+        }
+        let rule =
+            crate::harvest::field_bonus_exchange_rule(&self.card_set, &payload.offer.card_id)
+                .ok_or("bonus-point exchange requires a valid played card")?;
+        if choice == HarvestDecisionChoice::Accept {
+            crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, 1)?;
+        }
+        Ok(())
+    }
+
+    /// A149's grant builds real rooms without placing a worker on Farm Expansion.
+    /// E052 observes only actual new rooms of its owner, after successful
+    /// payment and before continuation, including a last-worker harvest.
+    fn settle_a149_room_event(
+        &mut self,
+        before: &Game,
+        pending: &PendingDecision,
+        source: RoomEventSource<'_>,
+    ) -> Result<Option<crate::room_renovation_events::RoomConstructionEvent>, String> {
+        use crate::room_renovation_events::RoomConstructionEvent;
+        if matches!(source, RoomEventSource::Replay { recorded: None, .. }) {
+            return Ok(None);
+        }
+        let owner = pending.player;
+        let is_a149 = pending.is_a149_room_grant()
+            || (matches!(source, RoomEventSource::Preview) && pending.is_a149_room_offer());
+        let rule = if is_a149
+            && before.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|card| card == "E052")
+        {
+            before.card_set.definition("E052").and_then(|card| {
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterRoomBuildPlaceOnCard { good, amount }
+                        if *amount > 0 =>
+                    {
+                        Some((*good, *amount))
+                    }
+                    _ => None,
+                })
+            })
+        } else {
+            None
+        };
+        let event = rule.and_then(|_| {
+            RoomConstructionEvent::from_players(
+                &before.public.players[owner],
+                &self.public.players[owner],
+                before.public.round,
+            )
+        });
+        if let RoomEventSource::Replay {
+            recorded: Some(recorded),
+            ..
+        } = source
+        {
+            if event.as_ref() != Some(recorded) {
+                return Err(
+                    "recorded room construction does not match the actual A149 grant".into(),
+                );
+            }
+        }
+        if let (Some(event), Some((good, amount))) = (&event, rule) {
+            let rooms = u32::try_from(event.rooms_built()).map_err(|_| "room count overflow")?;
+            crate::card_events::apply_room_build_counter(
+                &mut self.public.card_accumulations,
+                owner,
+                "E052",
+                good,
+                amount,
+                rooms,
+            )?;
+        }
+        Ok(event)
+    }
+
     /// Append the `pending_resolution` event for a resolved decision, in the
     /// `RecordedAction::PendingResolution` shape that [`Self::apply_recorded`]
     /// deserialises. `before` is the paused pre-decision state; `after` is the
@@ -5182,6 +5417,7 @@ impl Game {
         pending: &PendingDecision,
         resolution: &PendingResolution,
         from_resume: bool,
+        room_event: Option<&crate::room_renovation_events::RoomConstructionEvent>,
     ) -> Result<(), String> {
         if !self.record_events {
             return Ok(());
@@ -5208,6 +5444,16 @@ impl Game {
                 .insert(
                     "round_space".into(),
                     serde_json::json!({ "round": round, "delivery": delivery }),
+                );
+        }
+        if let Some(room_event) = room_event {
+            payload
+                .get_mut("PendingResolution")
+                .and_then(serde_json::Value::as_object_mut)
+                .ok_or("invalid pending event payload")?
+                .insert(
+                    "room_construction".into(),
+                    serde_json::to_value(room_event).map_err(|e| e.to_string())?,
                 );
         }
         self.log.events.push(Event {
