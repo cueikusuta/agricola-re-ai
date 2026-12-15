@@ -1,7 +1,7 @@
 //! E-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 
@@ -58,6 +58,22 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayFirstOccupationImprovementBonus],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E101 Blighter: printed 1+; unstarted stages score immediately,
+        // and the owner cannot play another occupation for the rest of the game.
+        CardDefinition {
+            use_limit: None,
+            id: "E101".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayUnstartedStageBonus,
+                CardEffect::Passive {
+                    rule: PassiveRule::ForbidOccupationPlay,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
