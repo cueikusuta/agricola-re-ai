@@ -312,12 +312,14 @@ pub fn temporary_housing_bonus(player: &Player, round: u8) -> usize {
 /// - physical rooms (`player.rooms()`)
 /// - unconditional card housing (`player.extra_housing`)
 /// - Homekeeper capacity (`player.homekeeper_extra_capacity()`)
+/// - active card-housing latches (`player.card_housing_latches`)
 /// - active [`ConditionalHousingRule`] bonuses
 /// - active [`TemporaryHousingRule`] bonuses for `round`
 pub fn effective_housing_capacity(player: &Player, round: u8) -> usize {
     player.rooms()
         + usize::from(player.extra_housing)
         + usize::from(player.homekeeper_extra_capacity())
+        + player.card_housing_latches.len()
         + conditional_housing_bonus(player)
         + temporary_housing_bonus(player, round)
 }

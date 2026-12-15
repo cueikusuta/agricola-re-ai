@@ -590,6 +590,97 @@ impl Game {
             .unwrap_or_default()
     }
 
+    /// Enumerate legal round-gated resource-gain options (e.g. A114 Seasonal Worker)
+    /// for `player_id` on `space` in the current round.
+    pub fn legal_round_gated_gains(
+        &self,
+        player_id: usize,
+        space: Space,
+    ) -> Vec<crate::vocab_ext_ops::LegalRoundGatedGain> {
+        let round = self.public.round;
+        self.public
+            .players
+            .get(player_id)
+            .map(|p| crate::vocab_ext_ops::legal_round_gated_gains_for_player(p, space, round))
+            .unwrap_or_default()
+    }
+
+    /// Apply a chosen round-gated resource-gain option for `player_id` in the current round.
+    pub fn apply_round_gated_gain(
+        &mut self,
+        player_id: usize,
+        rule_index: usize,
+        option_index: usize,
+        space: Space,
+    ) -> Result<crate::vocab_ext_ops::RoundGatedChoiceOutcome> {
+        let round = self.public.round;
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        crate::vocab_ext_ops::apply_round_gated_gain(player, rule_index, option_index, space, round)
+    }
+
+    /// Evaluate and apply same-good prior-accumulation rules (e.g. A161 Patch Caretaker)
+    /// for `player_id` against `player.work_phase_used_spaces` before recording `current_space`.
+    pub fn apply_same_good_accumulation_rewards(
+        &mut self,
+        player_id: usize,
+        current_space: Space,
+    ) -> Result<Vec<crate::vocab_ext_ops::SameGoodRewardOutcome>> {
+        let players_count = self.config.players;
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        let prior = player.work_phase_used_spaces.clone();
+        Ok(crate::vocab_ext_ops::apply_same_good_accumulation_rewards(
+            player,
+            &prior,
+            current_space,
+            players_count,
+        ))
+    }
+
+    /// Evaluate and apply per-animal-gained payload rules (e.g. C052 Huntsman's Hat)
+    /// for `player_id`.
+    pub fn apply_per_animal_gained_rules(
+        &mut self,
+        player_id: usize,
+        payload: &crate::vocab_ext_ops::AnimalGainPayload,
+    ) -> Result<Vec<crate::vocab_ext_ops::PerAnimalRewardOutcome>> {
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        Ok(crate::vocab_ext_ops::apply_per_animal_gained_rules(
+            player, payload,
+        ))
+    }
+
+    /// Evaluate and apply cross-space accumulation threshold rules (e.g. D110 Fish Farmer)
+    /// for `player_id` on `used_space` against `self.public.accumulations`.
+    pub fn apply_accumulation_threshold_rules(
+        &mut self,
+        player_id: usize,
+        used_space: Space,
+    ) -> Result<Vec<crate::vocab_ext_ops::AccumulationThresholdOutcome>> {
+        let accumulations = self.public.accumulations.clone();
+        let player = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        Ok(crate::vocab_ext_ops::apply_accumulation_threshold_rules(
+            player,
+            used_space,
+            &accumulations,
+        ))
+    }
+
     /// Validate and apply a [`crate::alt_action_access::BuildingResourceSubstitutionPlan`]
     /// to `player_id`'s supply.
     pub fn apply_occupation_cost_substitution(
@@ -946,6 +1037,7 @@ impl Game {
                 Some(previous_animal_accumulations),
                 self.public.workers_placed[player] + 1,
                 action_accommodated_all_accumulated_animals(action),
+                self.public.revealed.clone(),
             )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
@@ -1504,7 +1596,7 @@ impl Game {
         let plow_legal = |i: usize| {
             matches!(me.farm[i].tile, Tile::Empty)
                 && !me.farm[i].stable
-                && (me.fields() == 0
+                && (me.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(me.farm[j].tile, Tile::Field { .. })))
@@ -3114,6 +3206,59 @@ impl Game {
                     Detail::Fence { .. } | Detail::FenceDetailed { .. } => {
                         (RoundSpaceGrantedAction::Fence, Space::Fencing)
                     }
+                    Detail::PlayMinor { card_id }
+                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                    {
+                        crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[player],
+                            &mut self.public.players[player],
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            self.public.round,
+                            0,
+                        )?;
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        play_from_hand(&mut ctx, player, card_id)?;
+                        dispatch_play_with_accumulations_and_space(
+                            &self.card_set,
+                            player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            true,
+                            None,
+                        )?;
+                        let num_players = self.public.players.len();
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &self.card_set,
+                            player,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())?;
+                        return Ok(());
+                    }
                     Detail::PlayMinor { .. }
                     | Detail::PlayMinorChoice { .. }
                     | Detail::PlayMinorWithRoundSpaces { .. } => (
@@ -3402,6 +3547,9 @@ impl Game {
                                             | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                                 ..
                                             }
+                                            | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                                ..
+                                            }
                                     )
                                 })
                                 .count();
@@ -3475,21 +3623,38 @@ impl Game {
                         // OnPlayChoiceGain option list), applied after the
                         // dispatcher's Before scan.
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                        let choice_options: Vec<crate::cards::ChoiceGainOption> = card
-                            .effects
-                            .iter()
-                            .find_map(|e| match e {
+                        let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                            card.effects.iter().find_map(|e| match e {
                                 crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                                     Some(options.clone())
                                 }
                                 _ => None,
-                            })
-                            .unwrap_or_default();
-                        if choice_options.is_empty() {
+                            });
+                        let return_stables_spec: Option<(u32, Good, u32)> =
+                            card.effects.iter().find_map(|e| match e {
+                                crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                    max_stables,
+                                    good,
+                                    amount_per_stable,
+                                } => Some((*max_stables, *good, *amount_per_stable)),
+                                _ => None,
+                            });
+                        if let Some(ref options) = choice_options {
+                            if options.is_empty() {
+                                return Err("card does not offer an on-play choice".into());
+                            }
+                            if *option >= options.len() {
+                                return Err("on-play choice index out of range".into());
+                            }
+                        } else if let Some((max_stables, _, _)) = return_stables_spec {
+                            if *option > max_stables as usize {
+                                return Err("on-play choice index out of range".into());
+                            }
+                            if *option > self.public.players[id].occupied_stables() {
+                                return Err("not enough stables on farm to return".into());
+                            }
+                        } else {
                             return Err("card does not offer an on-play choice".into());
-                        }
-                        if *option >= choice_options.len() {
-                            return Err("on-play choice index out of range".into());
                         }
                         crate::cards::play_validate_pay(
                             &self.card_set,
@@ -3543,11 +3708,23 @@ impl Game {
                             )
                             .map_err(|e| e.to_string())?;
                         }
-                        crate::cards::apply_choice_gain(
-                            &mut self.public.players[id],
-                            &choice_options,
-                            *option,
-                        )?;
+                        if let Some(ref options) = choice_options {
+                            crate::cards::apply_choice_gain(
+                                &mut self.public.players[id],
+                                options,
+                                *option,
+                            )?;
+                        } else if let Some((max_stables, good, amount_per_stable)) =
+                            return_stables_spec
+                        {
+                            crate::cards::apply_return_stables_for_good(
+                                &mut self.public.players[id],
+                                max_stables,
+                                good,
+                                amount_per_stable,
+                                *option,
+                            )?;
+                        }
                     }
                     Detail::Buy {
                         improvement,
@@ -3935,19 +4112,22 @@ impl Game {
                     // (C007 刈り鋏) must be played through PlayMinorChoice so
                     // the chosen option is action data, never auto-resolved.
                     if let Some(card) = self.card_set.definition(card_id) {
-                        let choice_effects = card
-                            .effects
-                            .iter()
-                            .filter(|e| {
-                                matches!(
+                        let choice_effects =
+                            card.effects
+                                .iter()
+                                .filter(|e| {
+                                    matches!(
                                     e,
                                     crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                         | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                             ..
                                         }
+                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                            ..
+                                        }
                                 )
-                            })
-                            .count();
+                                })
+                                .count();
                         if choice_effects > 0 {
                             return Err(
                                 "card requires a choice: use PlayMinorChoice with the chosen option"
@@ -4019,21 +4199,38 @@ impl Game {
                     // applied after the dispatcher's Before scan (which is a
                     // no-op for OnPlayChoiceGain).
                     let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                    let choice_options: Vec<crate::cards::ChoiceGainOption> = card
-                        .effects
-                        .iter()
-                        .find_map(|e| match e {
+                    let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                        card.effects.iter().find_map(|e| match e {
                             crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                                 Some(options.clone())
                             }
                             _ => None,
-                        })
-                        .unwrap_or_default();
-                    if choice_options.is_empty() {
+                        });
+                    let return_stables_spec: Option<(u32, Good, u32)> =
+                        card.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                max_stables,
+                                good,
+                                amount_per_stable,
+                            } => Some((*max_stables, *good, *amount_per_stable)),
+                            _ => None,
+                        });
+                    if let Some(ref options) = choice_options {
+                        if options.is_empty() {
+                            return Err("card does not offer an on-play choice".into());
+                        }
+                        if *option >= options.len() {
+                            return Err("on-play choice index out of range".into());
+                        }
+                    } else if let Some((max_stables, _, _)) = return_stables_spec {
+                        if *option > max_stables as usize {
+                            return Err("on-play choice index out of range".into());
+                        }
+                        if *option > self.public.players[id].occupied_stables() {
+                            return Err("not enough stables on farm to return".into());
+                        }
+                    } else {
                         return Err("card does not offer an on-play choice".into());
-                    }
-                    if *option >= choice_options.len() {
-                        return Err("on-play choice index out of range".into());
                     }
                     // Validate and pay costs
                     crate::cards::play_validate_pay(
@@ -4072,12 +4269,23 @@ impl Game {
                         false,
                         Some(space),
                     )?;
-                    // Apply the chosen on-play gain option (C007).
-                    crate::cards::apply_choice_gain(
-                        &mut self.public.players[id],
-                        &choice_options,
-                        *option,
-                    )?;
+                    // Apply the chosen on-play gain or stable-return option (C007/E076).
+                    if let Some(ref options) = choice_options {
+                        crate::cards::apply_choice_gain(
+                            &mut self.public.players[id],
+                            options,
+                            *option,
+                        )?;
+                    } else if let Some((max_stables, good, amount_per_stable)) = return_stables_spec
+                    {
+                        crate::cards::apply_return_stables_for_good(
+                            &mut self.public.players[id],
+                            max_stables,
+                            good,
+                            amount_per_stable,
+                            *option,
+                        )?;
+                    }
                     // Post-play pass (C006/C007 `PostPlayPassLeft`).
                     {
                         let num_players = self.public.players.len();
@@ -4858,7 +5066,7 @@ fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
         return Err("field needs empty tile".into());
     }
     if adjacent
-        && p.fields() > 0
+        && p.farm_fields() > 0
         && !neighbors(i)
             .iter()
             .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
@@ -4903,7 +5111,7 @@ pub fn auto_plow_fields(
             matches!(p.farm[i].tile, Tile::Empty)
                 && !p.farm[i].stable
                 && (!adjacent
-                    || p.fields() == 0
+                    || p.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -4941,7 +5149,7 @@ pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Re
                 && matches!(preview.farm[i].tile, Tile::Empty)
                 && !preview.farm[i].stable
                 && (!adjacent
-                    || preview.fields() == 0
+                    || preview.farm_fields() == 0
                     || neighbors(i)
                         .iter()
                         .any(|&j| matches!(preview.farm[j].tile, Tile::Field { .. })))
@@ -5008,10 +5216,13 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             0
         };
         p.supply.pay(good, 1 + extra)?;
-        let base = if a.crop == Crop::Grain { 3 } else { 2 };
         p.farm[a.cell].tile = Tile::Field {
             crop: Some(a.crop),
-            remaining: base + extra as u8,
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                a.crop,
+                extra,
+                p.sow_yield_delta,
+            ),
         };
     }
     Ok(())

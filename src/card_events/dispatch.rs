@@ -729,6 +729,39 @@ pub fn dispatch_play_with_accumulations_and_space(
                             *amount,
                         )?;
                     }
+                    // D042 教育手当 (Education Bonus): non-retroactive reward based on
+                    // the 1-indexed order of the occupation just played (already in
+                    // `ctx.player.played_cards`).
+                    if let CardEffect::AfterOccupationPlayOrderReward { rewards } = effect {
+                        let occ_order = crate::cards::occupation_count(card_set, ctx.player);
+                        if let Some(reward) =
+                            occ_order.checked_sub(1).and_then(|idx| rewards.get(idx))
+                        {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            match reward {
+                                crate::cards::OccupationOrderReward::Gain { good, amount } => {
+                                    let p = &mut ctx.player;
+                                    let next = p
+                                        .supply
+                                        .get(*good)
+                                        .checked_add(*amount)
+                                        .ok_or("resource overflow")?;
+                                    p.supply.set(*good, next);
+                                }
+                                crate::cards::OccupationOrderReward::PlowField { amount } => {
+                                    let _placed = crate::engine::auto_plow_up_to_fields(
+                                        ctx.player, *amount, true,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1005,6 +1038,7 @@ pub fn dispatch_after_worker(
         None,
         None,
         0,
+        Vec::new(),
     )
 }
 
@@ -1038,6 +1072,11 @@ pub fn dispatch_after_worker_with_previous(
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
+    // t_45273004: `revealed[i]` is the round card revealed in round i+1,
+    // threaded from `public.revealed` so the round-card identity
+    // predicates (B112 pre-harvest card, D144 round-4 card) compare the
+    // real shuffle instead of an empty list.
+    revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
     let player_count = players.len();
     dispatch_after_worker_with_board_context(
@@ -1068,6 +1107,7 @@ pub fn dispatch_after_worker_with_previous(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        revealed_round_cards,
     )
 }
 
@@ -1126,6 +1166,7 @@ pub fn dispatch_after_worker_with_accumulations(
         None,
         0,
         false,
+        Vec::new(),
     )
 }
 
@@ -1158,6 +1199,7 @@ pub fn dispatch_after_worker_with_board_context(
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
     let mut card_accumulations = BTreeMap::new();
     dispatch_after_worker_with_board_context_and_accumulations(
@@ -1190,6 +1232,7 @@ pub fn dispatch_after_worker_with_board_context(
         previous_animal_accumulations,
         worker_ordinal,
         false,
+        revealed_round_cards,
     )
 }
 
@@ -1224,6 +1267,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -1236,7 +1280,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
-        revealed_round_cards: Vec::new(),
+        revealed_round_cards,
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
         all_accumulated_animals_accommodated,
@@ -2031,6 +2075,170 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         return Ok(Transition::Paused(p));
     }
     Ok(Transition::Completed)
+}
+
+// Dispatch the automatic Before Bake Bread phase. Optional before-bake
+// choices (D066) are Interrupt-phase effects on the BeforeBakeBread site.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_before_bake_bread(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    space_occupant_players: &std::collections::BTreeMap<Space, Vec<usize>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let _ = space_occupant_players;
+    let all_players = players.to_vec();
+    let mut _card_uses_game = BTreeMap::new();
+    let mut card_accumulations = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        card_accumulations: &mut card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut _card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: true,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::BeforeBakeBread,
+        event_kind: EventKind::BeforeBakeBread,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        all_accumulated_animals_accommodated: false,
+    };
+    let before = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Before,
+        &trigger,
+        &all_players,
+        false,
+    )?;
+    if matches!(before, Transition::Paused(_)) {
+        return Ok(before);
+    }
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        false,
+    )
+}
+
+// Dispatch the general After Bake Bread site. Unlike the legacy Bake site,
+// this fires for every actual bake, not only the harvest-round gated rewards.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_bake_bread(
+    card_set: &CardSet,
+    player: usize,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
+    let all_players = players.to_vec();
+    let mut card_uses_game = BTreeMap::new();
+    let mut card_accumulations = BTreeMap::new();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[player],
+        card_accumulations: &mut card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: player,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget,
+        card_uses,
+        card_uses_game: &mut card_uses_game,
+        card_use_limits,
+        pending,
+        actor: player,
+        card_owner: player,
+        beneficiary: player,
+        pause_permitted: allow_choose_trigger_order_pause,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: true,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site: EventKind::AfterBakeBread,
+        event_kind: EventKind::AfterBakeBread,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        all_accumulated_animals_accommodated: false,
+    };
+    let after = resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        &all_players,
+        allow_choose_trigger_order_pause,
+    )?;
+    if matches!(after, Transition::Paused(_)) {
+        return Ok(after);
+    }
+    resolve_phase(
+        &mut ctx,
+        player,
+        TriggerPhase::Interrupt,
+        &trigger,
+        &all_players,
+        false,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

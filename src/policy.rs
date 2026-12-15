@@ -183,7 +183,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
             && !crate::cards::future_site_locked(p, i)
-            && (p.fields() == 0
+            && (p.farm_fields() == 0
                 || neighbors(i)
                     .iter()
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -629,6 +629,30 @@ impl DetailPolicy for SimpleDetails {
                                 detail: Detail::PlayMinorChoice { card_id, option },
                             });
                         }
+                        if let Some(crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                            max_stables,
+                            ..
+                        }) = card.effects.iter().find(|e| {
+                            matches!(
+                                e,
+                                crate::cards::CardEffect::OnPlayReturnStablesForGood { .. }
+                            )
+                        }) {
+                            let option = p
+                                .farm
+                                .iter()
+                                .filter(|c| {
+                                    c.stable
+                                        && !matches!(c.tile, Tile::Pasture { .. })
+                                        && c.stable_animal.is_none()
+                                })
+                                .count()
+                                .min(*max_stables as usize);
+                            return Some(Action {
+                                space,
+                                detail: Detail::PlayMinorChoice { card_id, option },
+                            });
+                        }
                         if let Some(crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                             first,
                             ..
@@ -746,6 +770,16 @@ fn card_priority(
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                                // t_45273004: conditional before/after-worker
+                                // gains are not simulated by the projection
+                                // (the round-card condition needs game state
+                                // the value projection does not model).
+                                | CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
+                                | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+                                | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                                | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerChoiceGain { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
                 | CardEffect::AfterWorkerBonusPoints { .. }
@@ -979,6 +1013,27 @@ fn card_priority(
                     .sum::<i64>()
                     .max(0)
                     / 2,
+                // D066/C061 bake-bread exchanges: net value per use (receive
+                // minus give, plus the printed bonus points), halved like
+                // the work-phase-start optional exchange.
+                CardEffect::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                }
+                | CardEffect::AfterBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                } => {
+                    let gain = card_good_value(*receive) * i64::from(*receive_amount);
+                    let cost = card_good_value(*give) * i64::from(*give_amount);
+                    ((gain - cost) + i64::from(*bonus_points) * 4).max(0) / 2
+                }
                 CardEffect::Passive { .. } => horizon * 5,
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
@@ -1173,7 +1228,8 @@ fn card_priority(
                                                                 }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
-                                CardEffect::OnPlayChoiceGain { .. } => 0,
+                                CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
@@ -1398,6 +1454,34 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::OnPlayGainPerRemainingRound {
+                                    good,
+                                    amount,
+                                    bonus_points,
+                                } => {
+                                    let remaining = i64::from(14u8.saturating_sub(round));
+                                    remaining
+                                        * (card_good_value(*good) * i64::from(*amount)
+                                            + i64::from(*bonus_points) * 6)
+                                }
+                                CardEffect::AfterOccupationPlayOrderReward { rewards } => {
+                                    let played_occ = crate::cards::occupation_count(set, player);
+                                    let upcoming = rewards.get(played_occ..).unwrap_or(&[]);
+                                    let total: i64 = upcoming
+                                        .iter()
+                                        .take(3)
+                                        .map(|reward| match reward {
+                                            crate::cards::OccupationOrderReward::Gain {
+                                                good,
+                                                amount,
+                                            } => card_good_value(*good) * i64::from(*amount),
+                                            crate::cards::OccupationOrderReward::PlowField {
+                                                amount,
+                                            } => card_good_value(Good::Food) * i64::from(*amount) * 2,
+                                        })
+                                        .sum();
+                                    total * horizon.min(6) / 6
+                                }
                                 CardEffect::OnPlayGainBySpace {
                                     good, other_amount, ..
                                 } => card_good_value(*good) * i64::from(*other_amount),
@@ -1405,7 +1489,7 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
-                            };
+                                };
     }
     Some(value)
 }
@@ -1518,11 +1602,15 @@ impl DetailPolicy for CardChoiceDetails {
                         })
                         .definition(&card_id)
                         {
-                            if let Some(crate::cards::CardEffect::OnPlayChoiceGain { .. }) =
-                                card.effects.iter().find(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                                })
-                            {
+                            if card.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                            ..
+                                        }
+                                )
+                            }) {
                                 return None;
                             }
                         }
@@ -1538,17 +1626,21 @@ impl DetailPolicy for CardChoiceDetails {
                     preferred_card(obs, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
-                        // Choice cards (C007) need the choice as action data.
+                        // Choice cards (C007/E076) need the choice as action data.
                         if let Some(card) = (crate::cards::CardSet {
                             definitions: obs.card_definitions.clone(),
                         })
                         .definition(&card_id)
                         {
-                            if let Some(crate::cards::CardEffect::OnPlayChoiceGain { .. }) =
-                                card.effects.iter().find(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                                })
-                            {
+                            if card.effects.iter().any(|e| {
+                                matches!(
+                                    e,
+                                    crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayReturnStablesForGood {
+                                            ..
+                                        }
+                                )
+                            }) {
                                 return None;
                             }
                         }
