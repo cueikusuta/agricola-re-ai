@@ -48,14 +48,15 @@ fn reveal_round_card(g: &mut Game, card: RoundCard) {
 fn a079_c073_d058_e071_e079_trigger_on_unconditional_sow() {
     let mut g = new_game_with_played(&["A079", "C073", "D058", "E071", "E079"]);
     reveal_round_card(&mut g, RoundCard::GrainUtilization);
-    // Add a pasture at cell 3 (adjacent to cell 2) so E071 adds +1 crop on cell 2.
-    g.public.players[0].farm[3].tile = Tile::Pasture { id: 1 };
+    // Add a pasture at cell 7 (adjacent to cell 2) so E071 adds +1 crop on cell 2,
+    // while fields at cells 2 and 3 remain orthogonally connected.
+    g.public.players[0].farm[7].tile = Tile::Pasture { id: 1 };
     g.public.players[0]
         .fences
-        .extend(agricola_re_ai::model::cell_edges(3));
+        .extend(agricola_re_ai::model::cell_edges(7));
     g.public.players[0].pastures.push(Pasture {
         id: 1,
-        cells: vec![3],
+        cells: vec![7],
         animal: None,
         quantity: 0,
     });
@@ -63,7 +64,7 @@ fn a079_c073_d058_e071_e079_trigger_on_unconditional_sow() {
         crop: None,
         remaining: 0,
     };
-    g.public.players[0].farm[4].tile = Tile::Field {
+    g.public.players[0].farm[3].tile = Tile::Field {
         crop: Some(Crop::Vegetable),
         remaining: 1,
     };
