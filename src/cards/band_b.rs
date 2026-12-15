@@ -1149,6 +1149,61 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B015".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::B015CarpentersBench,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B026".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::B026AgrarianFences,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B087".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::B087Cottager,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B128".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::B128Plumber,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B131".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::B131Equipper,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -685,6 +685,61 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "C015".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::C015Trellis,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C025".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::C025SteamMachine,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C090".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::C090FieldWatchman,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::C091PlowHero,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C131".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::SpaceTriggerBatchCard {
+                kind: crate::space_trigger_t2_ops::SpaceTriggerBatchCardKind::C131PrivateTeacher,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

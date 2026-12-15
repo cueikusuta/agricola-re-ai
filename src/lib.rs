@@ -124,6 +124,7 @@ pub mod space_transfer_group_bc1_ops;
 pub mod space_transfer_group_c2_ops;
 pub mod space_transfer_group_d_ops;
 pub mod space_transfer_group_de_ops;
+pub mod space_trigger_t2_ops;
 pub mod special_field_unified_ops;
 pub mod stock_threshold_ops;
 pub mod stone_house_bonus_ops;
