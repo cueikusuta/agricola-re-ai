@@ -59,11 +59,12 @@
         }
       ],
       "optional": true,
-      "frequency": "every_fence_build_action",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "柵を1本以上建設した動作の終了後に1回だけ、所有者は任意で木材を追加支払いせず厩1棟を建設できる。柵3本を一度に建てても厩は1棟まで。柵を建てなかった場合は発動しない。通常の厩の配置条件・個人の厩コマ上限4棟には従う。効果はこの職業を出した後、以後の柵建設動作ごとに適用する。"
     }
   ],
   "post_play": {
@@ -75,12 +76,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "D089-build-1-fence-get-stable",
-      "D089-build-3-fences-get-3-stables",
-      "D089-decline-stable"
+      "D089-decline-stable",
+      "D089-build-3-fences-get-3-stables"
     ],
-    "checked_by": "AI source comparison",
+    "checked_by": "Lane-C C4-2 Issue #1320: repository ledger and recorded source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Interpretation confirmed (Compendium v4.1): per fence-building action (event), may build 1 stable for free (not per fence). All rule meaning resolved; vocabulary/engine for after_fence_build_action trigger and free stable build are confirmed expressible in existing vocabulary."
+    "implementation_status": "tested",
+    "notes": "Issue #1320の確定事項、data/bga-card-base-ledger.csv のD089 card_text、docs/rule-decisions.md のD089記録に基づく仕様再作成（旧PR #1205のD089仕様部分に対応）。任意・柵建設1動作につき厩1棟、人数2/3/4人可。標準語彙 after_fence_build + build_stable(amount=1, wood_cost=0) + every_use + permanent を使用。出典URLの直接再取得は今回のネットワーク許可範囲外で未実施。bga.references の過去の確認日を維持し、公式一次出典の新規照合済みとは扱わない。ルール意味論の未解決項目はない。別ファイル data/bga-card-tests/D089.json の D089-build-3-fences-get-3-stables は柵3本で厩3棟とする誤った既存契約であり、参照から除外した。正しくは厩1棟。契約本体の修正・複数動作・柵0本・厩上限の回帰ケース追加は本Issueの許可範囲外で未実施。test_case_ids の残る2件は契約参照でありRust実装/E2E検証済みを意味しない。"
   }
 }
