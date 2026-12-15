@@ -234,19 +234,21 @@ fn d072_harvests_extra_crops_up_to_unfenced_stables() {
 fn e017_reduces_sow_yield_by_one_and_grants_bonus_plow() {
     let mut game = setup_game(&["E017"]);
     let mut moved = 0;
-    let mut i = 0;
-    while moved < 2 && i < game.cards.hands[0].len() {
-        let id = game.cards.hands[0][i].clone();
-        if game
-            .card_set
-            .definition(&id)
-            .is_some_and(|c| c.kind == CardKind::Occupation)
-        {
-            game.cards.hands[0].remove(i);
-            game.public.players[0].played_cards.push(id);
-            moved += 1;
-        } else {
-            i += 1;
+    for prefix in ['A', 'B', 'C', 'D', 'E'] {
+        for num in 85..=168 {
+            if moved >= 2 {
+                break;
+            }
+            let id = format!("{prefix}{num:03}");
+            if game
+                .card_set
+                .definition(&id)
+                .is_some_and(|c| c.kind == CardKind::Occupation)
+                && !game.public.players[0].played_cards.contains(&id)
+            {
+                game.public.players[0].played_cards.push(id);
+                moved += 1;
+            }
         }
     }
     game.public.players[0].supply.wood = 1;
