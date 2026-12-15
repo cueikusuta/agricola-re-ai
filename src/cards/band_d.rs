@@ -2910,11 +2910,11 @@ mod verified_band_d_tests {
             crate::harvest::FeedingPlan::default(),
         ];
         let breeding = vec![
-            crate::harvest::BreedingPlan {
+            crate::breeding::BreedingPlan {
                 births: vec![],
                 before_birth: None,
             },
-            crate::harvest::BreedingPlan {
+            crate::breeding::BreedingPlan {
                 births: vec![],
                 before_birth: None,
             },
