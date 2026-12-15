@@ -409,6 +409,9 @@ pub(super) fn effect_condition_holds(
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
+        // Only the committed worker-play path has an improvement decision
+        // continuation; the direct play dispatcher must not buy here.
+        CardEffect::OnPlayBuildFireplace => false,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,

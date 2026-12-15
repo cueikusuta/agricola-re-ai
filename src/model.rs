@@ -1378,24 +1378,39 @@ impl Player {
                 .count() as u32
             + u32::from(self.pet == Some(kind))
     }
-    /// Remove animals from the player's pastures.
+    /// Remove animals in pasture order, without changing the enclosures.
+    /// A shortage leaves all livestock unchanged. Other housing is not
+    /// touched by this pasture-only operation.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
-        let mut remaining = count;
-        for pasture in &mut self.pastures {
-            if pasture.animal == Some(kind) {
-                let take = remaining.min(pasture.quantity);
-                pasture.quantity -= take;
-                remaining -= take;
-                if remaining == 0 {
-                    break;
-                }
-            }
+        if count == 0 {
+            return Ok(());
         }
-        if remaining > 0 {
+        let available = self
+            .pastures
+            .iter()
+            .filter(|pasture| pasture.animal == Some(kind))
+            .fold(0u32, |total, pasture| {
+                total.saturating_add(pasture.quantity)
+            });
+        if available < count {
             return Err("not enough animals to remove".into());
         }
-        // Clean up empty pastures
-        self.pastures.retain(|p| p.quantity > 0);
+
+        let mut remaining = count;
+        for pasture in &mut self.pastures {
+            if pasture.animal != Some(kind) {
+                continue;
+            }
+            let take = remaining.min(pasture.quantity);
+            pasture.quantity -= take;
+            remaining -= take;
+            if pasture.quantity == 0 {
+                pasture.animal = None;
+            }
+            if remaining == 0 {
+                break;
+            }
+        }
         Ok(())
     }
     /// Total animals on this farm, all species combined (card holdings,
