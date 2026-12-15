@@ -4,7 +4,7 @@ use agricola_re_ai::cards::{
     CardKind,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Good, Space, Tile};
+use agricola_re_ai::model::{Config, Game, Good, RoundCard, Space, Tile};
 
 fn field_count(game: &Game, player_id: usize) -> usize {
     game.public.players[player_id]
@@ -136,6 +136,15 @@ fn d068_small_basket_exchanges_reed_for_vegetable_and_places_on_4p() {
 #[test]
 fn d101_confectioner_places_food_on_grain_utilization_for_next_user() {
     let mut game = setup_game(2, &["D101"]);
+    if let Some(pos) = game
+        .hidden_round_deck
+        .iter()
+        .position(|&c| c == RoundCard::GrainUtilization)
+    {
+        let card = game.hidden_round_deck.remove(pos);
+        game.public.revealed.push(card);
+        game.public.round = game.public.revealed.len() as u8;
+    }
     game.public.players[0].played_cards.push("D101".into());
     game.public.players[0].supply.food = 3;
     let p1_food_before = game.public.players[1].supply.food;
