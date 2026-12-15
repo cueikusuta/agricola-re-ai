@@ -2164,6 +2164,16 @@ pub struct Game {
     pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
 }
 
+/// Only carried by a child decision inside a chosen order. Its normal
+/// PostWork continuation still points past the whole simultaneous group.
+#[derive(Serialize, Deserialize)]
+struct OrderedEffects {
+    card_owner: usize,
+    phase: crate::card_events::TriggerPhase,
+    trigger_data: crate::card_events::PhaseTriggerData,
+    effects: Vec<crate::card_events::TriggerableEffect>,
+}
+
 /// Maximum effect resolutions inside one action's effect chain (loop guard).
 pub const DEFAULT_EVENT_BUDGET: u32 = 64;
 
@@ -3525,7 +3535,18 @@ impl Game {
         // Apply the resolution WITHOUT logging it: the pending_resolution event
         // must chain from the paused state to the FINAL state (after the
         // continuation), so it is appended at the end of this method.
-        let apply_result = self.apply_pending_resolution(&pending, &resolution);
+        let apply_result = self
+            .apply_pending_resolution(&pending, &resolution)
+            .and_then(|()| {
+                // Finish the saved suffix in the same rollback boundary as the
+                // child's answer, before advancing the original work chain.
+                if let Some(tail) = pending.context.get("ordered_effects") {
+                    let order: OrderedEffects =
+                        serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
+                    self.run_ordered_effects(&pending, order)?;
+                }
+                Ok(())
+            });
         if let Err(err) = apply_result {
             // Restore all state on error (pending was already restored by *self)
             *self = state_snapshot;
@@ -3558,6 +3579,13 @@ impl Game {
                     return Err(err);
                 }
             },
+            // Log this successful resolution below, but leave the worker
+            // uncommitted until the last decision in the order is answered.
+            crate::pending::Continuation::PostWork { .. } if self.pending.is_some() => {
+                Transition::Paused(Box::new(
+                    self.pending.as_ref().expect("child decision").clone(),
+                ))
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -4385,6 +4413,95 @@ impl Game {
         Ok(())
     }
 
+    fn run_ordered_effects(
+        &mut self,
+        pending: &PendingDecision,
+        mut order: OrderedEffects,
+    ) -> Result<(), String> {
+        if order.effects.is_empty() {
+            return Ok(());
+        }
+        let card_owner = order.card_owner;
+        let player_count = self.public.players.len();
+        let placement = match &pending.continuation {
+            crate::pending::Continuation::PostWork { completion, .. }
+            | crate::pending::Continuation::BeforeWork { completion, .. } => {
+                completion.placement.as_ref()
+            }
+            crate::pending::Continuation::None
+            | crate::pending::Continuation::RoundSpace
+            | crate::pending::Continuation::RoundBoundary(_)
+            | crate::pending::Continuation::HarvestWindow(_) => None,
+        };
+        // Build dispatch context for the card owner
+        let mut ctx = crate::card_events::DispatchContext {
+            card_set: &self.card_set,
+            player: self
+                .public
+                .players
+                .get_mut(card_owner)
+                .ok_or("invalid trigger owner")?,
+            card_accumulations: &mut self.public.card_accumulations,
+            cards: &mut self.cards,
+            improvement_market: &mut self.public.improvement_market,
+            delayed_well: &mut self.delayed_well,
+            round: self.public.round,
+            start_player: self.public.start_player,
+            used_spaces: &self.public.used,
+            // A140 ショベル運搬人 reads the OTHER clay accumulation
+            well_food_schedule: Some(&mut self.public.well_food_schedule),
+            // at resolution time; the paused state was committed after
+            // the core action's take, so the current public map holds
+            // exactly the amounts the original scan saw.
+            accumulations: Some(&mut self.public.accumulations),
+            animal_accumulations: Some(&self.public.animal_accumulations),
+            event_budget: &mut self.event_budget,
+            card_uses: &mut self.public.card_uses,
+            card_uses_game: &mut self.public.card_uses_game,
+            card_use_limits: &self.card_use_limits,
+            pending: &mut self.pending,
+            actor: pending.player,
+            card_owner,
+            beneficiary: card_owner,
+            pause_permitted: false,
+            previous_accumulations: placement.map(|p| &p.accumulations),
+            previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+            worker_ordinal: placement.map_or(0, |p| p.ordinal),
+        };
+
+        let Some((consumed, mut child)) = crate::card_events::execute_ordered_effects(
+            &mut ctx,
+            card_owner,
+            order.phase,
+            &order.trigger_data,
+            player_count,
+            order.effects.iter(),
+        )?
+        else {
+            return Ok(());
+        };
+        if !matches!(
+            pending.continuation,
+            crate::pending::Continuation::PostWork { .. }
+        ) || !matches!(child.continuation, crate::pending::Continuation::None)
+            || child.player != pending.player
+        {
+            return Err("unexpected ordered effect continuation".into());
+        }
+        // Keep the handler's payload and the parent's resume point. The
+        // child concerns one effect; its card position is NOT the position
+        // from which regular post-work scanning should restart.
+        order.effects.drain(..consumed);
+        child.context["ordered_effects"] =
+            serde_json::to_value(order).map_err(|e| e.to_string())?;
+        child.id = self.next_decision_id;
+        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+        child.continuation = pending.continuation.clone();
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -4493,28 +4610,15 @@ impl Game {
                 },
                 PendingResolution::ChooseTriggerOrder { chosen_order },
             ) => {
-                // Execute the triggers in the chosen order
-                // Reconstruct triggerable effects from context
-                let triggerable_json = pending
-                    .context
-                    .get("triggerable_effects")
-                    .and_then(|v| v.as_array())
-                    .ok_or("missing triggerable_effects in context")?;
-
-                let triggerable: Vec<crate::card_events::TriggerableEffect> = triggerable_json
-                    .iter()
-                    .filter_map(|v| {
-                        let card_id = v.get("card_id")?.as_str()?.to_string();
-                        let effect_index = v.get("effect_index")?.as_u64()? as usize;
-                        let description = v.get("description")?.as_str()?.to_string();
-                        Some(crate::card_events::TriggerableEffect {
-                            card_id,
-                            effect_index,
-                            description,
-                        })
-                    })
-                    .collect();
-
+                let triggerable: Vec<crate::card_events::TriggerableEffect> =
+                    serde_json::from_value(
+                        pending
+                            .context
+                            .get("triggerable_effects")
+                            .cloned()
+                            .ok_or("missing triggerable_effects in context")?,
+                    )
+                    .map_err(|e| e.to_string())?;
                 if triggerable.len() != triggers.len() {
                     return Err("triggerable effects count mismatch".into());
                 }
@@ -4539,62 +4643,20 @@ impl Game {
                     .and_then(|v| serde_json::from_value(v).ok())
                     .ok_or("missing trigger_data in ChooseTriggerOrder context")?;
 
-                // Collect all players for snapshot
-                let all_players = self.public.players.clone();
-
-                let placement = match &pending.continuation {
-                    crate::pending::Continuation::PostWork { completion, .. }
-                    | crate::pending::Continuation::BeforeWork { completion, .. } => {
-                        completion.placement.as_ref()
-                    }
-                    crate::pending::Continuation::None
-                    | crate::pending::Continuation::RoundSpace
-                    | crate::pending::Continuation::RoundBoundary(_)
-                    | crate::pending::Continuation::HarvestWindow(_) => None,
-                };
-                // Build dispatch context for the card owner
-                let mut ctx = crate::card_events::DispatchContext {
-                    card_set: &self.card_set,
-                    player: &mut self.public.players[card_owner],
-                    card_accumulations: &mut self.public.card_accumulations,
-                    cards: &mut self.cards,
-                    improvement_market: &mut self.public.improvement_market,
-                    delayed_well: &mut self.delayed_well,
-                    round: self.public.round,
-                    start_player: self.public.start_player,
-                    used_spaces: &self.public.used,
-                    // A140 ショベル運搬人 reads the OTHER clay accumulation
-                    well_food_schedule: Some(&mut self.public.well_food_schedule),
-                    // at resolution time; the paused state was committed after
-                    // the core action's take, so the current public map holds
-                    // exactly the amounts the original scan saw.
-                    accumulations: Some(&mut self.public.accumulations),
-                    animal_accumulations: Some(&self.public.animal_accumulations),
-                    event_budget: &mut self.event_budget,
-                    card_uses: &mut self.public.card_uses,
-                    card_uses_game: &mut self.public.card_uses_game,
-                    card_use_limits: &self.card_use_limits,
-                    pending: &mut self.pending,
-                    actor: pending.player,
-                    card_owner,
-                    beneficiary: card_owner,
-                    pause_permitted: false,
-                    previous_accumulations: placement.map(|p| &p.accumulations),
-                    previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
-                    worker_ordinal: placement.map_or(0, |p| p.ordinal),
-                };
-
-                // Execute in chosen order
-                crate::card_events::execute_chosen_triggers(
-                    &mut ctx,
-                    card_owner,
-                    *phase,
-                    &trigger_data,
-                    &all_players,
-                    chosen_order,
-                    &triggerable,
-                )?;
-                Ok(())
+                // validate_resolution checked the full permutation above.
+                let effects = chosen_order
+                    .iter()
+                    .map(|&i| triggerable[i].clone())
+                    .collect();
+                self.run_ordered_effects(
+                    pending,
+                    OrderedEffects {
+                        card_owner,
+                        phase: *phase,
+                        trigger_data,
+                        effects,
+                    },
+                )
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 // C142 てき屋 (Market Crier): atomic owner yes/no on the
@@ -4605,10 +4667,13 @@ impl Game {
                 if pending.context.get("type").and_then(|v| v.as_str())
                     == Some("after_worker_optional_bundle_gain")
                 {
-                    let confirmed = payload
-                        .get("confirmed")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false);
+                    let confirmed = match payload.get("confirmed").and_then(|v| v.as_bool()) {
+                        Some(choice) => choice,
+                        None if pending.context.get("ordered_effects").is_some() => {
+                            return Err("expected a boolean bundle decision".into())
+                        }
+                        None => false, // preserve legacy stand-alone decisions
+                    };
                     if confirmed {
                         let owner = pending
                             .context
