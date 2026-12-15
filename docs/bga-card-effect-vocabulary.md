@@ -787,3 +787,23 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - 対象9枚は `review.status: "needs_resolution"`（現状すべて未解決のエンジン・タイミング項目を残しているため fail-closed 維持）とし、**`implementation_status` はすべて `not_started`** とする。`main` にRust実装が存在しないため `tested` / `implemented` へは昇格させない。
 - `A071` は既存の回帰テスト（`tests/test_bga_card_batch1_review.py`）が「いつでも自由アクション契約が未確定」であることを固定しているため、本追補でも `effects: null` / `needs_resolution` のまま fail-closed を維持する。仕様本文（コスト・本文・参照URL）は台帳と一致していることを確認済みである。
 - `unresolved_fields` には、エンジン未統合・ハーベスト中のいつでも窓・状態ハッシュ保護など、PR #681 レビュー（Issue #714）の未解決点を明示的に残す。
+
+## 2026-12-08追補：E144・E146の追加語彙
+
+本節は E144（セールスマン）・E146（転売人）の仕様JSONで使用する語彙を定義する。**本節の存在はRustエンジンでの効果実装完了を意味しない**。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `after_card_played_or_built` | 職業・小進歩・大進歩のいずれかのカードがプレイまたは建設された直後。`any_player` と併用可。E144 で使用。 |
+
+### 新しいpredicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `card_converts_building_resource_to_food` | —：プレイ／建設されたカードが建築資材（木・レンガ・葦・石）を食料に変換する効果を持つ（BGA実装の27枚一覧に準拠）。E144 で使用。 |
+
+### 新しい `operation:other` のkind
+| kind | params・意味 |
+|---|---|
+| `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`：トリガー元カードが変換対象とする建築資材を `amount` 個得る。`choice_when_multiple: true` の場合、複数資材対応カードでは所有者が対象資材からちょうど1種を選択する。E144 で使用。 |
+| `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |
