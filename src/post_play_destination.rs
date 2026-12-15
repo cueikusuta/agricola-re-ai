@@ -569,6 +569,7 @@ mod tests {
             definitions: vec![b001_upscale_lifestyle_definition()],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["B001".to_owned()], vec![], vec![], vec![]],
             undealt: vec![],
         };
@@ -630,6 +631,7 @@ mod tests {
             ],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["P1".to_owned(), "N1".to_owned()], vec![]],
             undealt: vec![],
         };
@@ -661,6 +663,7 @@ mod tests {
             definitions: vec![b001_upscale_lifestyle_definition()],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["B001".to_owned()]],
             undealt: vec![],
         };
@@ -694,6 +697,7 @@ mod tests {
             ],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![
                 vec!["C1".to_owned(), "C2".to_owned(), "C3".to_owned()],
                 vec![],

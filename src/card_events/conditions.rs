@@ -51,6 +51,15 @@ pub(super) fn a068_fence_count_reaches_round(
     }
 }
 
+// D089 厩番 (Stablehand): returns true when THIS worker action actually built
+// at least 1 new fence, measured against the pre-action player snapshot.
+pub(super) fn built_fences_in_action(trigger: &PhaseTriggerData, player: &Player) -> bool {
+    match trigger.previous_player.as_ref() {
+        Some(previous) => player.fences.len() > previous.fences.len(),
+        None => false,
+    }
+}
+
 // Round-card (Stage) reveal bookkeeping shared by the before/after-worker
 // round-card predicates. `revealed[i]` is the card revealed in round `i + 1`.
 pub(super) fn space_is_revealed_in(
@@ -115,7 +124,7 @@ pub(super) fn effect_condition_holds(
     _actor: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
-    _card_id: &str,
+    card_id: &str,
 ) -> bool {
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
@@ -132,6 +141,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
         | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
             trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger)
+        }
+        CardEffect::AfterWorkerRoundGatedGain { rule } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(rule.trigger_space)
+                && rule.card_id == card_id
         }
         CardEffect::AfterWorkerChoiceGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -361,6 +375,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AnimalHolding { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
+        CardEffect::OnPlayFirstOccupationImprovementBonus
+        | CardEffect::OnPlayUnstartedStageBonus => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainPerCount { .. } => true,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,
         // so exactly one table entry (the current round's) is ever triggerable
@@ -396,6 +412,9 @@ pub(super) fn effect_condition_holds(
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
+        // Only the committed worker-play path has an improvement decision
+        // continuation; the direct play dispatcher must not buy here.
+        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlayFurrows => false,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
@@ -549,7 +568,13 @@ pub(super) fn effect_condition_holds(
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
         // counts the standing stables).
-        CardEffect::AfterSowGainPerStable { .. } => trigger.site == EventKind::AfterSow,
+        CardEffect::AfterSowGainPerStable { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_none_or(|sow| sow.is_unconditional)
+        }
         // B117 情報屋: end of each work phase, strictly more `good` than
         // `than` in supply. The strict inequality is judged here so the
         // handler stays an unconditional gain.
@@ -672,6 +697,30 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+            if *amount == 0 || trigger.site != EventKind::WorkerPlaced {
+                return false;
+            }
+            if !built_fences_in_action(trigger, player) {
+                return false;
+            }
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return false;
+            }
+            if player.supply.wood < *wood_cost {
+                return false;
+            }
+            (0..crate::model::FARM_CELLS).any(|i| crate::engine::stable_site_available(player, i))
+        }
+        // D070 is executed plan-driven by `Game::harvest` before `harvest_fields`.
+        CardEffect::HarvestFieldOptionalAddCrop { .. }
+        // The dedicated harvest window owns this decision. Ordinary field
+        // dispatch also runs on previews and must not open a second window.
+        | CardEffect::HarvestFieldBonusExchange { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
