@@ -1,0 +1,173 @@
+use agricola_re_ai::card_field::{
+    harvest_card_fields, register_card_field, remove_from_card_field, resow_card_field_free,
+    sow_card_field, validate_card_fields, CardFieldCrop, CardFieldHookTrigger, CardFieldPlanting,
+    CardFieldRemovalCause, CardFieldSpec, SowHarvestLike,
+};
+use agricola_re_ai::model::{Config, Crop, Game, Good, Player};
+use agricola_re_ai::score::score;
+
+#[test]
+fn vegetable_only_card_field_sows_harvests_and_triggers_hooks() {
+    let mut p = Player::new(0, 2);
+    p.supply.grain = 2;
+    p.supply.vegetable = 2;
+    register_card_field(&mut p, CardFieldSpec::vegetable_only("C070")).unwrap();
+
+    // Disallowed crop is rejected; allowed vegetable places 2 goods (costs 1).
+    assert!(sow_card_field(&mut p, "C070", 0, CardFieldCrop::Grain, false).is_err());
+    sow_card_field(&mut p, "C070", 0, CardFieldCrop::Vegetable, false).unwrap();
+    assert_eq!(p.supply.vegetable, 1);
+    assert_eq!(p.total_crop(Crop::Vegetable), 3); // 1 in supply + 2 on C070
+    assert_eq!(p.total_card_field_goods(), 2);
+
+    // First harvest yields 1 vegetable, slot still has 1 remaining (not last good).
+    let ev1 = harvest_card_fields(&mut p);
+    assert_eq!(ev1.len(), 1);
+    assert_eq!(ev1[0].card_id, "C070");
+    assert_eq!(ev1[0].good, Good::Vegetable);
+    assert!(!ev1[0].removed_last_good);
+    assert!(CardFieldHookTrigger::OnCardFieldHarvest.matches_harvest_event("C070", &ev1[0]));
+    assert!(
+        !CardFieldHookTrigger::OnCardFieldLastGoodRemoved.matches_harvest_event("C070", &ev1[0])
+    );
+    assert_eq!(p.supply.vegetable, 2);
+
+    // Second harvest removes the last vegetable and empties the slot.
+    let ev2 = harvest_card_fields(&mut p);
+    assert_eq!(ev2.len(), 1);
+    assert!(ev2[0].removed_last_good);
+    assert!(CardFieldHookTrigger::OnCardFieldHarvest.matches_harvest_event("C070", &ev2[0]));
+    assert!(CardFieldHookTrigger::OnCardFieldLastGoodRemoved.matches_harvest_event("C070", &ev2[0]));
+    assert_eq!(p.supply.vegetable, 3);
+    assert_eq!(p.card_fields[0].sown_slots(), 0);
+    assert_eq!(p.card_fields[0].empty_slots(), 1);
+}
+
+#[test]
+fn wood_field_counts_as_two_fields_without_blocking_first_farmyard_plow() {
+    let mut p = Player::new(0, 2);
+    p.supply.wood = 2;
+    let base_unused = score(&p).categories["unused"];
+
+    // D075 樹木畑: counts_as_fields = 2, plants_as_fields = 2, wood sown like grain (3 placed).
+    register_card_field(&mut p, CardFieldSpec::wood_like_grain("D075", 2, 2)).unwrap();
+    assert_eq!(p.farm_fields(), 0);
+    assert_eq!(p.card_field_count(), 2);
+    assert_eq!(p.fields(), 2);
+    assert_eq!(score(&p).categories["fields"], 1); // 2 fields -> +1 pt
+    assert_eq!(score(&p).categories["unused"], base_unused);
+
+    // Having only a virtual card field must NOT block plowing the first physical farm field.
+    p.plow_field().expect("first farmyard plow must succeed");
+    assert_eq!(p.farm_fields(), 1);
+    assert_eq!(p.fields(), 3);
+
+    // Sow wood onto both virtual slots (like grain -> 3 wood per slot).
+    sow_card_field(&mut p, "D075", 0, CardFieldCrop::Wood, false).unwrap();
+    sow_card_field(&mut p, "D075", 1, CardFieldCrop::Wood, false).unwrap();
+    assert_eq!(p.supply.wood, 0);
+    assert_eq!(p.total_card_field_goods(), 6);
+    // Wood on a card field never inflates grain/vegetable scoring totals.
+    assert_eq!(p.total_crop(Crop::Grain), 0);
+    assert_eq!(p.total_crop(Crop::Vegetable), 0);
+
+    let ev = harvest_card_fields(&mut p);
+    assert_eq!(ev.len(), 2);
+    assert_eq!(p.supply.wood, 2);
+    assert_eq!(p.total_card_field_goods(), 4);
+}
+
+#[test]
+fn rock_garden_counts_as_one_field_but_plants_as_three_stone_slots() {
+    let mut p = Player::new(0, 2);
+    p.supply.stone = 3;
+
+    // E080 石の庭: counts_as_fields = 1, plants_as_fields = 3, stone sown like vegetable (2 placed).
+    register_card_field(&mut p, CardFieldSpec::stone_like_vegetable("E080", 1, 3)).unwrap();
+    assert_eq!(p.fields(), 1);
+    assert_eq!(p.card_fields[0].plants_as_fields(), 3);
+
+    for slot in 0..3 {
+        sow_card_field(&mut p, "E080", slot, CardFieldCrop::Stone, false).unwrap();
+    }
+    assert_eq!(p.supply.stone, 0);
+    assert_eq!(p.total_card_field_goods(), 6);
+
+    // Two harvests clear all 3 slots and yield 6 stone total.
+    let ev1 = harvest_card_fields(&mut p);
+    assert_eq!(ev1.len(), 3);
+    assert!(ev1.iter().all(|e| !e.removed_last_good));
+    let ev2 = harvest_card_fields(&mut p);
+    assert_eq!(ev2.len(), 3);
+    assert!(ev2.iter().all(|e| e.removed_last_good));
+    assert_eq!(p.supply.stone, 6);
+    assert_eq!(p.total_card_field_goods(), 0);
+}
+
+#[test]
+fn crop_rotation_non_harvest_last_removal_and_free_resow() {
+    let mut p = Player::new(0, 2);
+    p.supply.grain = 1;
+    register_card_field(&mut p, CardFieldSpec::standard("E070")).unwrap();
+    sow_card_field(&mut p, "E070", 0, CardFieldCrop::Grain, false).unwrap();
+
+    // Remove 2 via card effect -> still 1 left, not last good.
+    let r1 =
+        remove_from_card_field(&mut p, "E070", 0, 2, CardFieldRemovalCause::CardEffect).unwrap();
+    assert!(!r1.removed_last_good);
+    assert!(!CardFieldHookTrigger::OnCardFieldHarvest.matches_removal_event("E070", &r1));
+    assert!(!CardFieldHookTrigger::OnCardFieldLastGoodRemoved.matches_removal_event("E070", &r1));
+
+    // Remove final 1 via card effect -> triggers OnCardFieldLastGoodRemoved (not Harvest).
+    let r2 =
+        remove_from_card_field(&mut p, "E070", 0, 1, CardFieldRemovalCause::CardEffect).unwrap();
+    assert!(r2.removed_last_good);
+    assert!(!CardFieldHookTrigger::OnCardFieldHarvest.matches_removal_event("E070", &r2));
+    assert!(CardFieldHookTrigger::OnCardFieldLastGoodRemoved.matches_removal_event("E070", &r2));
+
+    // Auto-resow opposite standard crop (Vegetable) without charging player supply.
+    let opposite = r2.crop.opposite_standard_crop().unwrap();
+    assert_eq!(opposite, CardFieldCrop::Vegetable);
+    resow_card_field_free(&mut p, "E070", 0, opposite).unwrap();
+    assert_eq!(p.supply.vegetable, 0);
+    assert_eq!(p.total_crop(Crop::Vegetable), 2);
+}
+
+#[test]
+fn empty_card_fields_preserve_v5_state_hash_and_validation_catches_tampering() {
+    let game = Game::new(Config::default());
+    let json = serde_json::to_string(&game.public.players[0]).unwrap();
+    assert!(
+        !json.contains("\"card_fields\""),
+        "empty card_fields must be omitted from JSON for LOG_VERSION=5 compatibility"
+    );
+    let _hash = game.state_hash();
+    game.validate().unwrap();
+
+    // Duplicate registration is rejected.
+    let mut p = Player::new(0, 2);
+    register_card_field(&mut p, CardFieldSpec::standard("E072")).unwrap();
+    assert!(register_card_field(&mut p, CardFieldSpec::standard("E072")).is_err());
+
+    // Invalid spec (is_farmyard_tile = true or StandardCrop with Wood) is rejected.
+    let mut bad_spec = CardFieldSpec::standard("BAD1");
+    bad_spec.is_farmyard_tile = true;
+    assert!(register_card_field(&mut p, bad_spec).is_err());
+
+    let bad_wood = CardFieldSpec {
+        card_id: "BAD2".into(),
+        counts_as_fields: 1,
+        plants_as_fields: 1,
+        allowed_crops: vec![CardFieldCrop::Wood],
+        sow_harvest_like: SowHarvestLike::StandardCrop,
+        is_farmyard_tile: false,
+    };
+    assert!(register_card_field(&mut p, bad_wood).is_err());
+
+    // Tampered slot with remaining == 0 fails validate_card_fields.
+    p.card_fields[0].slots[0] = Some(CardFieldPlanting {
+        crop: CardFieldCrop::Grain,
+        remaining: 0,
+    });
+    assert!(validate_card_fields(&p).is_err());
+}

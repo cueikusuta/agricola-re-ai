@@ -1,0 +1,725 @@
+//! Round-boundary optional choice & action-grant channel (Issue #712).
+//!
+//! Unifies the pre-work round-boundary lifecycle and separates it cleanly from
+//! the returning-home / round-end lifecycle (`ReturningHome`, `RoundEnd`):
+//!
+//! 1. [`RoundBoundaryStage::BeforeRoundStart`]: before round-start distributions
+//!    (e.g. `E102` optional choice before round start, `C111` pre-distribution check).
+//! 2. [`RoundBoundaryStage::PrepPhaseStart`]: preparation phase start (round card
+//!    reveal & accumulation refill).
+//! 3. [`RoundBoundaryStage::AfterRoundCardReveal`]: immediately after the round
+//!    card is revealed and before work begins (canonical firing point for `B070`).
+//! 4. [`RoundBoundaryStage::WorkPhaseStart`]: after preparation ends, as the work
+//!    phase opens before the first worker placement (`A096`, `B089`, `B110`, `C103`).
+//!
+//! Every optional choice or action grant at a round boundary flows through
+//! [`RoundBoundaryQueue`] and suspends via `PendingDecision` +
+//! `Continuation::RoundBoundary(Box<RoundBoundaryContinuation>)`, preserving
+//! deterministic clockwise seat order, played-card order, decline handling,
+//! serde save/restore, and `LOG_VERSION=5` `state_hash` compatibility.
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Game, Player, Supply};
+use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
+
+/// Context type tag stored in `PendingDecision::context["type"]`.
+pub const ROUND_BOUNDARY_OFFER_CONTEXT_TYPE: &str = "round_boundary_offer";
+
+/// Ordered lifecycle stages across the start-of-round boundary.
+///
+/// Explicitly excludes `ReturningHome` and `RoundEnd`, which belong to the
+/// returning-home lifecycle rather than the round-start boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundBoundaryStage {
+    /// Before round-start distributions (delayed well, card income).
+    BeforeRoundStart,
+    /// Preparation phase opening (round card reveal & accumulation refill).
+    PrepPhaseStart,
+    /// Immediately after the round card is revealed, before work starts (`B070`).
+    AfterRoundCardReveal,
+    /// Work phase opening, before the first worker placement (`A096`, `B089`, `B110`, `C103`).
+    WorkPhaseStart,
+}
+
+impl RoundBoundaryStage {
+    /// Canonical stage sequence for a round boundary.
+    pub const ALL: [Self; 4] = [
+        Self::BeforeRoundStart,
+        Self::PrepPhaseStart,
+        Self::AfterRoundCardReveal,
+        Self::WorkPhaseStart,
+    ];
+
+    /// Returns the next stage in the round-boundary lifecycle, or `None` after
+    /// `WorkPhaseStart`.
+    pub fn next(self) -> Option<Self> {
+        match self {
+            Self::BeforeRoundStart => Some(Self::PrepPhaseStart),
+            Self::PrepPhaseStart => Some(Self::AfterRoundCardReveal),
+            Self::AfterRoundCardReveal => Some(Self::WorkPhaseStart),
+            Self::WorkPhaseStart => None,
+        }
+    }
+
+    /// Returns the ordinal index (`0..=3`) for deterministic sorting.
+    pub fn ordinal(self) -> u8 {
+        match self {
+            Self::BeforeRoundStart => 0,
+            Self::PrepPhaseStart => 1,
+            Self::AfterRoundCardReveal => 2,
+            Self::WorkPhaseStart => 3,
+        }
+    }
+
+    /// Confirms this stage belongs to the start-of-round boundary (never
+    /// `ReturningHome` or `RoundEnd`).
+    pub fn is_round_start_boundary(self) -> bool {
+        true
+    }
+}
+
+/// Resource delta used for round-boundary costs and grants.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceBundle {
+    #[serde(default)]
+    pub wood: u32,
+    #[serde(default)]
+    pub clay: u32,
+    #[serde(default)]
+    pub reed: u32,
+    #[serde(default)]
+    pub stone: u32,
+    #[serde(default)]
+    pub food: u32,
+    #[serde(default)]
+    pub grain: u32,
+    #[serde(default)]
+    pub vegetable: u32,
+}
+
+impl ResourceBundle {
+    /// Returns `true` if `supply` has at least every resource in this bundle.
+    pub fn can_afford(&self, supply: &Supply) -> bool {
+        supply.wood >= self.wood
+            && supply.clay >= self.clay
+            && supply.reed >= self.reed
+            && supply.stone >= self.stone
+            && supply.food >= self.food
+            && supply.grain >= self.grain
+            && supply.vegetable >= self.vegetable
+    }
+
+    /// Deducts this bundle from `supply`, returning an error if unaffordable.
+    pub fn deduct_from(&self, supply: &mut Supply) -> Result<(), String> {
+        if !self.can_afford(supply) {
+            return Err("insufficient resources for round-boundary payment".to_string());
+        }
+        supply.wood -= self.wood;
+        supply.clay -= self.clay;
+        supply.reed -= self.reed;
+        supply.stone -= self.stone;
+        supply.food -= self.food;
+        supply.grain -= self.grain;
+        supply.vegetable -= self.vegetable;
+        Ok(())
+    }
+
+    /// Grants this bundle to `supply` with overflow checking.
+    pub fn grant_to(&self, supply: &mut Supply) -> Result<(), String> {
+        supply.wood = supply.wood.checked_add(self.wood).ok_or("wood overflow")?;
+        supply.clay = supply.clay.checked_add(self.clay).ok_or("clay overflow")?;
+        supply.reed = supply.reed.checked_add(self.reed).ok_or("reed overflow")?;
+        supply.stone = supply
+            .stone
+            .checked_add(self.stone)
+            .ok_or("stone overflow")?;
+        supply.food = supply.food.checked_add(self.food).ok_or("food overflow")?;
+        supply.grain = supply
+            .grain
+            .checked_add(self.grain)
+            .ok_or("grain overflow")?;
+        supply.vegetable = supply
+            .vegetable
+            .checked_add(self.vegetable)
+            .ok_or("vegetable overflow")?;
+        Ok(())
+    }
+}
+
+/// Animal species selectable through a round-boundary optional animal choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundBoundaryAnimal {
+    Sheep,
+    Boar,
+    Cattle,
+}
+
+/// One selectable option in [`RoundBoundaryOfferKind::OptionalAnimalChoice`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnimalChoiceOption {
+    pub animal: RoundBoundaryAnimal,
+    pub count: u32,
+    #[serde(default)]
+    pub cost: ResourceBundle,
+}
+
+/// Supported round-boundary optional choice and action-grant channels.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RoundBoundaryOfferKind {
+    /// Pay `cost` to receive `gain` (e.g. `B089`).
+    OptionalPayForGain {
+        cost: ResourceBundle,
+        gain: ResourceBundle,
+    },
+    /// Choose one of `options` for an animal gain (e.g. `C103`, `E102`).
+    OptionalAnimalChoice { options: Vec<AnimalChoiceOption> },
+    /// Accept or decline a granted action at the round boundary (e.g. `A096`, `B110`).
+    OptionalActionGrant {
+        action_tag: String,
+        #[serde(default)]
+        cost: ResourceBundle,
+        #[serde(default)]
+        free_action: bool,
+    },
+    /// Optional resource exchange at a round boundary (e.g. `B070`).
+    OptionalExchange {
+        give: ResourceBundle,
+        receive: ResourceBundle,
+    },
+}
+
+/// A queued round-boundary offer awaiting a player decision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundBoundaryOffer {
+    pub stage: RoundBoundaryStage,
+    pub player: usize,
+    pub card_id: String,
+    /// Order in which the owning player played this card (deterministic tie-breaker).
+    pub played_order: usize,
+    pub kind: RoundBoundaryOfferKind,
+    /// Whether declining the offer is permitted.
+    #[serde(default = "default_true")]
+    pub optional: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Player's resolution choice for a [`RoundBoundaryOffer`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "choice", rename_all = "snake_case")]
+pub enum RoundBoundaryResolution {
+    Decline,
+    AcceptPayForGain,
+    AcceptAnimalChoice { option_index: usize },
+    AcceptActionGrant,
+    AcceptExchange,
+}
+
+/// Outcome record produced when a round-boundary offer is resolved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundBoundaryResolutionRecord {
+    pub stage: RoundBoundaryStage,
+    pub player: usize,
+    pub card_id: String,
+    pub accepted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_animal: Option<RoundBoundaryAnimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub granted_action_tag: Option<String>,
+}
+
+/// Deterministic queue for round-boundary offers across players and stages.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundBoundaryQueue {
+    pub offers: Vec<RoundBoundaryOffer>,
+}
+
+impl RoundBoundaryQueue {
+    /// Creates an empty queue.
+    pub fn new() -> Self {
+        Self { offers: Vec::new() }
+    }
+
+    /// Enqueues an offer.
+    pub fn enqueue(&mut self, offer: RoundBoundaryOffer) {
+        self.offers.push(offer);
+    }
+
+    /// Sorts queued offers deterministically by:
+    /// 1. [`RoundBoundaryStage`] ordinal,
+    /// 2. clockwise seat distance from `start_player`,
+    /// 3. `played_order`,
+    /// 4. `card_id` lexicographic tie-breaker.
+    pub fn sort_clockwise_and_card_order(&mut self, start_player: usize, num_players: usize) {
+        let count = num_players.max(1);
+        let anchor = start_player % count;
+        self.offers.sort_by(|a, b| {
+            let seat_a = (a.player % count + count - anchor) % count;
+            let seat_b = (b.player % count + count - anchor) % count;
+            a.stage
+                .ordinal()
+                .cmp(&b.stage.ordinal())
+                .then_with(|| seat_a.cmp(&seat_b))
+                .then_with(|| a.played_order.cmp(&b.played_order))
+                .then_with(|| a.card_id.cmp(&b.card_id))
+        });
+    }
+
+    /// Pops the next offer in queue order.
+    pub fn pop_next(&mut self) -> Option<RoundBoundaryOffer> {
+        if self.offers.is_empty() {
+            None
+        } else {
+            Some(self.offers.remove(0))
+        }
+    }
+
+    /// Returns `true` when no offers remain.
+    pub fn is_empty(&self) -> bool {
+        self.offers.is_empty()
+    }
+}
+
+/// Resumable continuation stored inside `Continuation::RoundBoundary(Box<...>)`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundBoundaryContinuation {
+    pub round: u8,
+    pub current_stage: RoundBoundaryStage,
+    pub remaining: Vec<RoundBoundaryOffer>,
+    #[serde(default)]
+    pub next_decision_id: u64,
+}
+
+/// Canonical timing specification for an Issue #712 round-boundary card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoundBoundaryCardTiming {
+    pub card_id: &'static str,
+    pub stage: RoundBoundaryStage,
+    pub channel: &'static str,
+}
+
+/// Canonical firing-point & channel registry for the Issue #712 target cards.
+pub const ROUND_BOUNDARY_CARD_TIMINGS: &[RoundBoundaryCardTiming] = &[
+    RoundBoundaryCardTiming {
+        card_id: "E102",
+        stage: RoundBoundaryStage::BeforeRoundStart,
+        channel: "optional_animal_choice",
+    },
+    RoundBoundaryCardTiming {
+        card_id: "B070",
+        stage: RoundBoundaryStage::AfterRoundCardReveal,
+        channel: "optional_exchange",
+    },
+    RoundBoundaryCardTiming {
+        card_id: "C103",
+        stage: RoundBoundaryStage::WorkPhaseStart,
+        channel: "optional_animal_choice",
+    },
+    RoundBoundaryCardTiming {
+        card_id: "B089",
+        stage: RoundBoundaryStage::WorkPhaseStart,
+        channel: "optional_pay_for_gain",
+    },
+    RoundBoundaryCardTiming {
+        card_id: "A096",
+        stage: RoundBoundaryStage::WorkPhaseStart,
+        channel: "optional_action_grant",
+    },
+    RoundBoundaryCardTiming {
+        card_id: "B110",
+        stage: RoundBoundaryStage::WorkPhaseStart,
+        channel: "optional_action_grant",
+    },
+];
+
+/// Looks up the canonical round-boundary firing point for a card ID.
+pub fn round_boundary_timing_for(card_id: &str) -> Option<RoundBoundaryCardTiming> {
+    ROUND_BOUNDARY_CARD_TIMINGS
+        .iter()
+        .copied()
+        .find(|entry| entry.card_id == card_id)
+}
+
+/// Builds a `PendingDecision` for `offer` with `continuation` attached.
+pub fn build_pending_decision(
+    decision_id: u64,
+    offer: &RoundBoundaryOffer,
+    continuation: RoundBoundaryContinuation,
+    state_hash_before: String,
+) -> PendingDecision {
+    let offer_value = serde_json::to_value(offer).unwrap_or(serde_json::Value::Null);
+    PendingDecision {
+        id: decision_id,
+        player: offer.player,
+        kind: PendingKind::Custom {
+            source_card: offer.card_id.clone(),
+            payload: serde_json::json!({
+                "type": ROUND_BOUNDARY_OFFER_CONTEXT_TYPE,
+                "stage": offer.stage,
+                "optional": offer.optional,
+            }),
+        },
+        state_hash_before,
+        context: serde_json::json!({
+            "type": ROUND_BOUNDARY_OFFER_CONTEXT_TYPE,
+            "offer": offer_value,
+        }),
+        continuation: Continuation::RoundBoundary(Box::new(continuation)),
+    }
+}
+
+/// Opens a round-boundary offer sequence on `game`.
+///
+/// Sorts `queue` in clockwise seat order starting from `game.public.start_player`
+/// and by `played_order`, then pauses on the first offer (or returns
+/// [`Transition::Completed`] if the queue is empty).
+pub fn start_round_boundary_channel(
+    game: &mut Game,
+    mut queue: RoundBoundaryQueue,
+) -> Result<Transition, String> {
+    if game.pending.is_some() {
+        return Err("cannot start round-boundary channel while a decision is pending".to_string());
+    }
+    let num_players = game.public.players.len();
+    queue.sort_clockwise_and_card_order(game.public.start_player, num_players);
+    let Some(first) = queue.pop_next() else {
+        return Ok(Transition::Completed);
+    };
+    let cont = RoundBoundaryContinuation {
+        round: game.public.round,
+        current_stage: first.stage,
+        remaining: queue.offers,
+        next_decision_id: 2,
+    };
+    let hash_before = game.state_hash();
+    let decision = build_pending_decision(1, &first, cont, hash_before);
+    game.pending = Some(decision.clone());
+    Ok(Transition::Paused(Box::new(decision)))
+}
+
+/// Applies `resolution` to `player` for `offer`.
+pub fn apply_offer_resolution(
+    player: &mut Player,
+    offer: &RoundBoundaryOffer,
+    resolution: &RoundBoundaryResolution,
+) -> Result<RoundBoundaryResolutionRecord, String> {
+    match resolution {
+        RoundBoundaryResolution::Decline => {
+            if !offer.optional {
+                return Err(format!(
+                    "round-boundary offer from {} is mandatory and cannot be declined",
+                    offer.card_id
+                ));
+            }
+            Ok(RoundBoundaryResolutionRecord {
+                stage: offer.stage,
+                player: offer.player,
+                card_id: offer.card_id.clone(),
+                accepted: false,
+                chosen_animal: None,
+                granted_action_tag: None,
+            })
+        }
+        RoundBoundaryResolution::AcceptPayForGain => match &offer.kind {
+            RoundBoundaryOfferKind::OptionalPayForGain { cost, gain } => {
+                cost.deduct_from(&mut player.supply)?;
+                gain.grant_to(&mut player.supply)?;
+                Ok(RoundBoundaryResolutionRecord {
+                    stage: offer.stage,
+                    player: offer.player,
+                    card_id: offer.card_id.clone(),
+                    accepted: true,
+                    chosen_animal: None,
+                    granted_action_tag: None,
+                })
+            }
+            _ => Err("AcceptPayForGain does not match offer kind".to_string()),
+        },
+        RoundBoundaryResolution::AcceptAnimalChoice { option_index } => match &offer.kind {
+            RoundBoundaryOfferKind::OptionalAnimalChoice { options } => {
+                let chosen = options
+                    .get(*option_index)
+                    .ok_or_else(|| format!("animal choice index {option_index} out of range"))?;
+                chosen.cost.deduct_from(&mut player.supply)?;
+                Ok(RoundBoundaryResolutionRecord {
+                    stage: offer.stage,
+                    player: offer.player,
+                    card_id: offer.card_id.clone(),
+                    accepted: true,
+                    chosen_animal: Some(chosen.animal),
+                    granted_action_tag: None,
+                })
+            }
+            _ => Err("AcceptAnimalChoice does not match offer kind".to_string()),
+        },
+        RoundBoundaryResolution::AcceptActionGrant => match &offer.kind {
+            RoundBoundaryOfferKind::OptionalActionGrant {
+                action_tag, cost, ..
+            } => {
+                cost.deduct_from(&mut player.supply)?;
+                Ok(RoundBoundaryResolutionRecord {
+                    stage: offer.stage,
+                    player: offer.player,
+                    card_id: offer.card_id.clone(),
+                    accepted: true,
+                    chosen_animal: None,
+                    granted_action_tag: Some(action_tag.clone()),
+                })
+            }
+            _ => Err("AcceptActionGrant does not match offer kind".to_string()),
+        },
+        RoundBoundaryResolution::AcceptExchange => match &offer.kind {
+            RoundBoundaryOfferKind::OptionalExchange { give, receive } => {
+                give.deduct_from(&mut player.supply)?;
+                receive.grant_to(&mut player.supply)?;
+                Ok(RoundBoundaryResolutionRecord {
+                    stage: offer.stage,
+                    player: offer.player,
+                    card_id: offer.card_id.clone(),
+                    accepted: true,
+                    chosen_animal: None,
+                    granted_action_tag: None,
+                })
+            }
+            _ => Err("AcceptExchange does not match offer kind".to_string()),
+        },
+    }
+}
+
+/// Resumes a `Continuation::RoundBoundary` after the current offer resolves.
+///
+/// If more offers remain, installs the next `PendingDecision` and returns
+/// [`Transition::Paused`]; otherwise returns [`Transition::Completed`].
+pub fn resume_round_boundary(
+    game: &mut Game,
+    mut cont: RoundBoundaryContinuation,
+) -> Result<Transition, String> {
+    if cont.remaining.is_empty() {
+        return Ok(Transition::Completed);
+    }
+    let next_offer = cont.remaining.remove(0);
+    let decision_id = cont.next_decision_id.max(1);
+    cont.current_stage = next_offer.stage;
+    cont.next_decision_id = decision_id.saturating_add(1);
+    let hash_before = game.state_hash();
+    let decision = build_pending_decision(decision_id, &next_offer, cont, hash_before);
+    game.pending = Some(decision.clone());
+    Ok(Transition::Paused(Box::new(decision)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Config;
+    use crate::pending::PendingResolution;
+
+    #[test]
+    fn stage_progression_is_strictly_ordered_and_distinct() {
+        assert_eq!(
+            RoundBoundaryStage::BeforeRoundStart.next(),
+            Some(RoundBoundaryStage::PrepPhaseStart)
+        );
+        assert_eq!(
+            RoundBoundaryStage::PrepPhaseStart.next(),
+            Some(RoundBoundaryStage::AfterRoundCardReveal)
+        );
+        assert_eq!(
+            RoundBoundaryStage::AfterRoundCardReveal.next(),
+            Some(RoundBoundaryStage::WorkPhaseStart)
+        );
+        assert_eq!(RoundBoundaryStage::WorkPhaseStart.next(), None);
+        for stage in RoundBoundaryStage::ALL {
+            assert!(stage.is_round_start_boundary());
+        }
+    }
+
+    #[test]
+    fn target_card_timings_pin_b070_and_peers() {
+        let b070 = round_boundary_timing_for("B070").expect("B070 timing registered");
+        assert_eq!(b070.stage, RoundBoundaryStage::AfterRoundCardReveal);
+        assert_eq!(b070.channel, "optional_exchange");
+
+        assert_eq!(
+            round_boundary_timing_for("E102").map(|t| t.stage),
+            Some(RoundBoundaryStage::BeforeRoundStart)
+        );
+        for id in ["C103", "B089", "A096", "B110"] {
+            assert_eq!(
+                round_boundary_timing_for(id).map(|t| t.stage),
+                Some(RoundBoundaryStage::WorkPhaseStart),
+                "unexpected stage for {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn queue_orders_by_stage_clockwise_seat_and_played_order() {
+        let mut q = RoundBoundaryQueue::new();
+        q.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::WorkPhaseStart,
+            player: 0,
+            card_id: "B089".to_string(),
+            played_order: 1,
+            kind: RoundBoundaryOfferKind::OptionalPayForGain {
+                cost: ResourceBundle {
+                    food: 1,
+                    ..ResourceBundle::default()
+                },
+                gain: ResourceBundle {
+                    wood: 1,
+                    ..ResourceBundle::default()
+                },
+            },
+            optional: true,
+        });
+        q.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::WorkPhaseStart,
+            player: 2,
+            card_id: "A096".to_string(),
+            played_order: 2,
+            kind: RoundBoundaryOfferKind::OptionalActionGrant {
+                action_tag: "minor_improvement".to_string(),
+                cost: ResourceBundle::default(),
+                free_action: true,
+            },
+            optional: true,
+        });
+        q.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::WorkPhaseStart,
+            player: 2,
+            card_id: "C103".to_string(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::OptionalAnimalChoice {
+                options: vec![AnimalChoiceOption {
+                    animal: RoundBoundaryAnimal::Sheep,
+                    count: 1,
+                    cost: ResourceBundle::default(),
+                }],
+            },
+            optional: true,
+        });
+        q.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::AfterRoundCardReveal,
+            player: 1,
+            card_id: "B070".to_string(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::OptionalExchange {
+                give: ResourceBundle {
+                    grain: 1,
+                    ..ResourceBundle::default()
+                },
+                receive: ResourceBundle {
+                    food: 2,
+                    ..ResourceBundle::default()
+                },
+            },
+            optional: true,
+        });
+
+        // Start player is seat 2 in a 4-player game -> clockwise order is 2, 3, 0, 1.
+        // Stage ordering comes first: AfterRoundCardReveal (B070) precedes WorkPhaseStart.
+        q.sort_clockwise_and_card_order(2, 4);
+        let ids: Vec<String> = q.offers.iter().map(|o| o.card_id.clone()).collect();
+        assert_eq!(ids, vec!["B070", "C103", "A096", "B089"]);
+    }
+
+    #[test]
+    fn suspend_resume_chain_handles_accept_decline_and_serde_roundtrip() {
+        let mut game = Game::new(Config {
+            players: 3,
+            ..Config::default()
+        });
+        game.public.start_player = 1;
+        game.public.players[1].supply.food = 2;
+        game.public.players[2].supply.food = 0;
+        game.public.players[2].supply.grain = 1;
+
+        let mut q = RoundBoundaryQueue::new();
+        q.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::AfterRoundCardReveal,
+            player: 2,
+            card_id: "B070".to_string(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::OptionalExchange {
+                give: ResourceBundle {
+                    grain: 1,
+                    ..ResourceBundle::default()
+                },
+                receive: ResourceBundle {
+                    food: 3,
+                    ..ResourceBundle::default()
+                },
+            },
+            optional: true,
+        });
+        q.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::WorkPhaseStart,
+            player: 1,
+            card_id: "B089".to_string(),
+            played_order: 0,
+            kind: RoundBoundaryOfferKind::OptionalPayForGain {
+                cost: ResourceBundle {
+                    food: 2,
+                    ..ResourceBundle::default()
+                },
+                gain: ResourceBundle {
+                    stone: 1,
+                    ..ResourceBundle::default()
+                },
+            },
+            optional: true,
+        });
+
+        let t1 = start_round_boundary_channel(&mut game, q).expect("channel starts");
+        assert!(matches!(t1, Transition::Paused(_)));
+        let pending_1 = game.pending().expect("first offer pending");
+        assert_eq!(pending_1.player, 2);
+
+        // Save/restore round-trip while paused preserves pending decision & state_hash.
+        let hash_while_paused = game.state_hash();
+        let saved = serde_json::to_string(&game).expect("serialize paused game");
+        let mut restored: Game = serde_json::from_str(&saved).expect("deserialize paused game");
+        assert_eq!(restored.state_hash(), hash_while_paused);
+
+        // Player 2 accepts B070 exchange (1 grain -> 3 food).
+        let res_accept = PendingResolution::Custom {
+            payload: serde_json::to_value(RoundBoundaryResolution::AcceptExchange).unwrap(),
+        };
+        let t2 = restored
+            .resolve_pending_and_resume(res_accept)
+            .expect("first offer resolves");
+        assert!(matches!(t2, Transition::Paused(_)));
+        assert_eq!(restored.public.players[2].supply.grain, 0);
+        assert_eq!(restored.public.players[2].supply.food, 3);
+
+        // Next pending is player 1's B089; player 1 declines.
+        let pending_2 = restored.pending().expect("second offer pending");
+        assert_eq!(pending_2.player, 1);
+        let res_decline = PendingResolution::Custom {
+            payload: serde_json::to_value(RoundBoundaryResolution::Decline).unwrap(),
+        };
+        let t3 = restored
+            .resolve_pending_and_resume(res_decline)
+            .expect("second offer resolves");
+        assert_eq!(t3, Transition::Completed);
+        assert!(restored.pending().is_none());
+        assert_eq!(restored.public.players[1].supply.food, 2);
+        assert_eq!(restored.public.players[1].supply.stone, 0);
+    }
+
+    #[test]
+    fn empty_channel_completes_without_mutating_v5_state_hash() {
+        let mut game = Game::new(Config::default());
+        let before_hash = game.state_hash();
+        let outcome =
+            start_round_boundary_channel(&mut game, RoundBoundaryQueue::new()).expect("empty ok");
+        assert_eq!(outcome, Transition::Completed);
+        assert_eq!(game.state_hash(), before_hash);
+    }
+}

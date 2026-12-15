@@ -34,7 +34,7 @@
         "effective_cost": { "wood": 1, "grain": 1 },
         "grain_delta": -1
       },
-      "notes": "Build fence: substitute 1 wood with 1 grain (max 2 substitutions)"
+      "notes": "Build fence: substitute 1 wood with 1 grain (max 2 substitutions per build type)"
     },
     {
       "id": "D088-substitute-stable-2-grain",

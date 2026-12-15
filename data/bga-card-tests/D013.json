@@ -7,7 +7,11 @@
       "scope": "legal_play",
       "setup": {
         "wood": 1,
-        "house": "wood"
+        "house": "wood",
+        "rooms": 3,
+        "stone": 3,
+        "reed": 3,
+        "food": 3
       },
       "action": {
         "play": "D013",
@@ -19,21 +23,28 @@
       "expected": {
         "play_allowed": true,
         "stone_renovation_available": true,
-        "wood_house_renovation_cost": {
+        "wood_house_renovation_cost_per_room": {
           "stone": 1,
           "reed": 1,
           "food": 1
         },
-        "cost_per_room": true
+        "total_cost_for_3_rooms": {
+          "stone": 3,
+          "reed": 3,
+          "food": 3
+        }
       },
-      "notes": "D013 costs 1 wood; from a wood house, stone-renovation costs stone1 reed1 food1 per room (cost formalization unresolved)"
+      "notes": "D013 costs 1 wood; from a wooden house, anytime direct renovation to stone costs 1 stone + 1 reed + 1 food per room (3 rooms = 3S+3R+3F; confirmed by Compendium v4.1 and BGA Bug #92281). Blocked on V10 anytime window and custom renovate cost."
     },
     {
       "id": "D013-brick-house",
       "scope": "legal_play",
       "setup": {
         "wood": 1,
-        "house": "clay"
+        "house": "clay",
+        "rooms": 3,
+        "stone": 3,
+        "reed": 0
       },
       "action": {
         "play": "D013",
@@ -45,12 +56,15 @@
       "expected": {
         "play_allowed": true,
         "stone_renovation_available": true,
-        "clay_house_renovation_cost": {
+        "clay_house_renovation_cost_per_room": {
           "stone": 1
         },
-        "cost_per_room": true
+        "total_cost_for_3_rooms": {
+          "stone": 3,
+          "reed": 0
+        }
       },
-      "notes": "From a brick (clay) house, stone-renovation costs stone1 per room (cost formalization unresolved)"
+      "notes": "From a clay house, anytime renovation to stone costs 1 stone per room with 0 reed (3 rooms = 3S). Blocked on V10 anytime window and custom renovate cost."
     }
   ]
 }

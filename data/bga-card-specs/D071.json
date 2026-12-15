@@ -97,8 +97,8 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand",
-    "notes": "回る進歩: use once then pass to left neighbor"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715)."
   },
   "review": {
     "status": "needs_resolution",
@@ -115,6 +115,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Effect: After harvest, if any field has exactly 1 good remaining, may discard that good and sow 1 crop in that field (counts as sow action). Passes to left neighbor. Complex compound effect needs vocabulary for 'single good field after harvest' and the discard-then-sow sequence."
+    "notes": "Cost: none. Prereq: none. Effect: After harvest, if any field has exactly 1 good remaining, may discard that good and sow 1 crop in that field (counts as sow action). Complex compound effect needs vocabulary for 'single good field after harvest' and the discard-then-sow sequence."
   }
 }

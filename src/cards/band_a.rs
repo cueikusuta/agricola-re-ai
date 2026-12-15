@@ -1,9 +1,10 @@
 //! A-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
+    ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Improvement, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
@@ -16,6 +17,73 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A031 担保 (Debt Security), data/bga-card-specs/A031.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MajorImprovementsCappedByUnusedSpaces,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A013 改築事業所 (Renovation Company): minor improvement, cost 4 wood,
+        // prerequisites: wooden house + exactly 2 rooms, 0 points. On play,
+        // gain 3 clay; immediately afterward, may renovate without paying any
+        // building resources. Spec: data/bga-card-specs/A013.json,
+        // tests: data/bga-card-tests/A013.json, wiki: agricola.cloudfree.jp/?p=3412.
+        CardDefinition {
+            use_limit: None,
+            id: "A013".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 4)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(House::Wood),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ExactRoomCount(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 3,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::FreeBuildingResources,
+                    optional: true,
+                    target_house: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A016 踏み粘土 (Rammed Clay): no cost, 0 points; on play gain 1 clay,
+        // and when building fences clay may be paid instead of wood (1-for-1,
+        // mixed wood+clay permitted). Spec: data/bga-card-specs/A016.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A016".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SubstituteCost {
+                        scope: CostSubstitutionScope::FenceBuilding,
+                        material_from: Good::Wood,
+                        material_to: Good::Clay,
+                        max_per_action: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
         // least 3 farm cells at scoring time.
         CardDefinition {
@@ -118,6 +186,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A114 季節労働者: the existing rule owns the inclusive round-6
+        // boundary and the default grain option (Issue #759, BGA wiki p=3311).
+        CardDefinition {
+            use_limit: None,
+            id: "A114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerRoundGatedGain {
+                rule: crate::vocab_ext_ops::RoundGatedGainRule::a114_seasonal_worker(),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A117 木材調達人 (Wood Carrier): 1 wood per improvement already in
         // front of the owner when playing this card.
         CardDefinition {
@@ -209,6 +290,22 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     good: Good::Vegetable,
                     amount: 1,
                 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A139 窪地のみはり (Hollow Warden), data/bga-card-specs/A139.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayBuildFireplace,
+                gain(Space::Hollow, Good::Food, 1),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -348,12 +445,18 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A052 手投げ斧 (Throwing Axe): cost 1 wood, no prerequisites, 0 points.
+        // A052 手投げ斧 (Throwing Axe): cost 1 wood, prerequisite
+        // 「ラウンド7またはその後に出す」 (play in round 7 or later), 0 points.
         // After using a wood accumulation space (Forest/Copse/Grove) while the
         // Pig Market holds at least 1 boar, gain 2 food. One effect per space
         // fixes the space gate; the handler reads the animal-market ledger
         // (pig_market) threaded through DispatchContext by the after-worker
         // dispatcher. Available at all player counts.
+        //
+        // The round gate is the same `MinimumRound` A-side/B-side minors use
+        // (B051 採掘シャベル, 条件「ラウンド7〜」); `can_play` evaluates it
+        // against the current round. The spec JSON's empty prerequisite list
+        // was the spec-side gap the printed-text audit (PR #738) reported.
         CardDefinition {
             use_limit: None,
             id: "A052".to_owned(),
@@ -361,6 +464,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumRound(7),
+                },
                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
                     space: Space::Forest,
                     accumulation: Space::PigMarket,
@@ -626,6 +732,48 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A166 草干し (Haydryer): 4-player occupation, no cost, 0 points.
+        // Immediately before each harvest (`harvest_start`), the owner may buy
+        // 1 cattle for 4 food minus 1 food per pasture (min 0).
+        CardDefinition {
+            use_limit: None,
+            id: "A166".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::HarvestStartBuyAnimalPerPasture {
+                    animal: Animal::Cattle,
+                    base_food: 4,
+                    discount_per_pasture: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A167 種畜買い付け人 (Breeder Buyer): 4-player occupation, no cost, 0 points.
+        // Each time the owner builds at least 1 room and at least 1 stable on
+        // the same turn (`after_worker_space`), they gain 1 sheep/boar/cattle
+        // according to their current house material (Wood/Clay/Stone).
+        CardDefinition {
+            use_limit: None,
+            id: "A167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                    min_rooms: 1,
+                    min_stables: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A163 熟練建築家 (Building Expert): no cost, 0 points. Each time the
         // owner uses the 「資材市場」 (Resource Market) action space with their
         // 1st/2nd/3rd/4th/5th person, gain 1 wood/clay/reed/stone/stone (BGA
@@ -679,11 +827,17 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
-        // point, no prerequisites (the source page's 条件 column reads "ちょうど
-        // 職業2" while spec JSON records prerequisites: [] — tracked as a
-        // spec-side gap, the spec JSON stays the source of truth). On play,
-        // place 1 food on each of the next 3 round spaces and gain it when
-        // each of those rounds starts. Source: agricola.cloudfree.jp ?p=3381.
+        // point, prerequisite 「ちょうど職業2」 (exactly 2 occupations). On play,
+        // place 1 food on each of the next 3 round spaces and gain it when each
+        // of those rounds starts. Source: agricola.cloudfree.jp ?p=3381.
+        //
+        // "Exactly 2" is a lower AND an upper bound, so it needs both
+        // prerequisites: `MaximumOccupations` has the same semantics A054's
+        // `occupation_count max=3` uses, and B050 carries the maximum-side
+        // prerequisite for a printed 「最大〜」 condition. The spec JSON's empty
+        // list was the spec-side gap the printed-text audit (PR #738) reported;
+        // the base ledger `prerequisite` column ("ちょうど職業2") is the
+        // authoritative transcription.
         CardDefinition {
             use_limit: None,
             id: "A044".to_owned(),
@@ -691,6 +845,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 1,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(2),
+                },
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
                     action: None,
@@ -833,6 +993,48 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             use_limit: None,
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A017 開墾鋤 (Reclamation Plow): minor improvement, cost 1 wood, 0 VP, no prerequisite.
+        // After the next time you take animals from an accumulation space and accommodate
+        // all of them on your farm, you can plow 1 field.
+        CardDefinition {
+            use_limit: None,
+            id: "A017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated,
+                amount: 1,
+                optional: true,
+                once_per_game: true,
+                cost: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A033 新しい土地 (Big Country): minor improvement, no cost, 0 printed
+        // points, prerequisite: all 15 farmyard spaces used (no empty cell
+        // without a stable). On play, immediately gain 2 food and 1 bonus point
+        // for each complete round not yet started (`14 - round`). Eligible for
+        // 2/3/4 players. Spec: data/bga-card-specs/A033.json,
+        // tests: data/bga-card-tests/A033.json, wiki: agricola.cloudfree.jp/?p=3392.
+        CardDefinition {
+            use_limit: None,
+            id: "A033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::FarmyardAllUsed,
+                },
+                CardEffect::OnPlayGainPerRemainingRound {
+                    good: Good::Food,
+                    amount: 2,
+                    bonus_points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -840,6 +1042,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
 mod verified_band_a_tests {
     use super::super::*;
     use crate::model::{Improvement, Pasture};
+
+    #[test]
+    fn a031_counts_major_improvements_up_to_unused_spaces() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definitions.iter().find(|c| c.id == "A031").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 2)]);
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("A031".into());
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        assert_eq!(end_game_bonus(&set, &p), 2);
+        for cell in &mut p.farm[2..] {
+            cell.tile = Tile::Room;
+        }
+        p.farm[0].tile = Tile::Empty;
+        p.farm[1].tile = Tile::Empty;
+        p.farm[1].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 1);
+        p.farm[0].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
 
     #[test]
     fn a099_two_points_per_large_pasture() {
@@ -1422,5 +1648,591 @@ mod verified_band_a_tests {
             result.is_err(),
             "A002 should fail when no empty cell available"
         );
+    }
+
+    fn a033_game_at_round(round: u8, fill_all_spaces: bool) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        let a033 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A033")
+            .expect("A033 must be registered in band A");
+        set.definitions.push(a033);
+
+        let mut hand0: Vec<String> = vec!["A033".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "A033" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 1324,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("A033 test game");
+        game.public.round = round;
+        if fill_all_spaces {
+            for cell in &mut game.public.players[0].farm {
+                if matches!(cell.tile, Tile::Empty) {
+                    cell.tile = Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
+                }
+            }
+        }
+        game
+    }
+
+    fn four_player_band_a_game(card_id: &str) -> crate::model::Game {
+        use crate::cards::verified_basic_card_set;
+        use crate::model::{Config, Game};
+        use std::collections::BTreeSet;
+
+        let mut definitions = verified_basic_card_set(2).expect("basic set").definitions;
+        let mut seen: BTreeSet<String> = definitions.iter().map(|c| c.id.clone()).collect();
+        for card in verified_band_a_cards() {
+            if seen.insert(card.id.clone()) {
+                definitions.push(card);
+            }
+        }
+        let set = CardSet { definitions };
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+
+        let mut hands = vec![Vec::new(); 4];
+        hands[0].push(card_id.to_string());
+        let mut m_idx = 0;
+        let mut o_idx = 0;
+        for hand in &mut hands {
+            while hand
+                .iter()
+                .filter(|id| {
+                    set.definition(id)
+                        .is_some_and(|c| c.kind == CardKind::MinorImprovement)
+                })
+                .count()
+                < 7
+            {
+                let id = &minors[m_idx];
+                m_idx += 1;
+                if id != card_id {
+                    hand.push(id.clone());
+                }
+            }
+            while hand
+                .iter()
+                .filter(|id| {
+                    set.definition(id)
+                        .is_some_and(|c| c.kind == CardKind::Occupation)
+                })
+                .count()
+                < 7
+            {
+                let id = &occs[o_idx];
+                o_idx += 1;
+                if id != card_id {
+                    hand.push(id.clone());
+                }
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 1,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("4-player game");
+        game.cards.hands[0].retain(|id| id != card_id);
+        game.public.players[0]
+            .played_cards
+            .push(card_id.to_string());
+        game
+    }
+
+    #[test]
+    fn a033_definition_matches_spec_and_validates_for_2_to_4_players() {
+        let a033 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A033")
+            .expect("A033 must be registered in band A");
+        assert_eq!(a033.kind, CardKind::MinorImprovement);
+        assert!(a033.cost.is_empty());
+        assert_eq!(a033.points, 0);
+        assert_eq!(a033.post_play, PostPlayDestination::PlayedArea);
+        assert!(a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::FarmyardAllUsed
+            }
+        )));
+        assert!(a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayGainPerRemainingRound {
+                good: Good::Food,
+                amount: 2,
+                bonus_points: 1
+            }
+        )));
+        assert!(!a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(_) | CardRequirement::MaximumPlayers(_)
+            }
+        )));
+        // Keep A033 out of verified_basic_card_set(2) so baseline preset hashes stay stable.
+        let mut preset = verified_basic_card_set(2).expect("verified basic preset");
+        assert!(preset.definition("A033").is_none());
+        // Adding A033 to a full 2-player set must pass CardSet::validate.
+        preset.definitions.push(a033);
+        assert!(
+            preset.validate(2).is_ok(),
+            "A033 must pass CardSet::validate inside a full card pool"
+        );
+    }
+
+    #[test]
+    fn a033_prerequisite_requires_all_farmyard_spaces_used() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let a033 = set.definition("A033").expect("A033");
+        let mut p = Player::new(0, 0);
+        assert!(
+            !prerequisites_met(&set, a033, &p, 9),
+            "default farmyard has unused spaces"
+        );
+        // Fill 14 of 15 spaces; leaving one empty cell (even with clay_tokens) fails.
+        for cell in p.farm.iter_mut().take(14) {
+            if matches!(cell.tile, Tile::Empty) {
+                cell.tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+        }
+        p.farm[14].clay_tokens = 1;
+        assert!(
+            !prerequisites_met(&set, a033, &p, 9),
+            "empty space with clay token is still unused"
+        );
+        // An unfenced stable on the final empty space makes all 15 spaces used.
+        p.farm[14].stable = true;
+        assert!(
+            prerequisites_met(&set, a033, &p, 9),
+            "unfenced stable counts as a used farmyard space"
+        );
+    }
+
+    #[test]
+    fn a033_grants_food_and_bonus_points_by_remaining_rounds() {
+        use crate::engine::{Action, Detail};
+
+        // Rejected when farmyard still has unused spaces.
+        let mut blocked = a033_game_at_round(9, false);
+        let err = blocked.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A033".to_owned(),
+            },
+        });
+        assert!(err.is_err(), "A033 must fail when farmyard is not all used");
+
+        // Check multiple rounds: (round, expected_remaining_rounds, expected_food, expected_vp).
+        for (round, expected_food, expected_vp) in [
+            (1u8, 26u32, 13i32),
+            (9u8, 10u32, 5i32),
+            (13u8, 2u32, 1i32),
+            (14u8, 0u32, 0i32),
+        ] {
+            let mut game = a033_game_at_round(round, true);
+            let food_before = game.public.players[0].supply.food;
+            let meeting_food = game
+                .public
+                .accumulations
+                .get(&Space::MeetingPlace)
+                .copied()
+                .unwrap_or(0);
+            let score_before = crate::score::score(&game.public.players[0]).total;
+
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A033".to_owned(),
+                },
+            })
+            .unwrap_or_else(|e| panic!("A033 play at round {round} failed: {e}"));
+
+            let p0 = &game.public.players[0];
+            assert!(p0.played_cards.iter().any(|id| id == "A033"));
+            assert_eq!(
+                p0.supply.food,
+                food_before + meeting_food + expected_food,
+                "round {round} food gain mismatch"
+            );
+            assert_eq!(
+                p0.bonus_points, expected_vp,
+                "round {round} bonus_points mismatch"
+            );
+            let score_after = crate::score::score(p0);
+            assert_eq!(
+                score_after.categories.get("bonus_points"),
+                Some(&expected_vp)
+            );
+            assert_eq!(
+                score_after.total,
+                score_before + expected_vp,
+                "round {round} total score delta mismatch"
+            );
+        }
+    }
+
+    #[test]
+    fn a033_save_load_replay_preserves_food_bonus_points_and_hash() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Game;
+
+        let mut game = a033_game_at_round(9, true);
+        let food_before = game.public.players[0].supply.food;
+        let meeting_food = game
+            .public
+            .accumulations
+            .get(&Space::MeetingPlace)
+            .copied()
+            .unwrap_or(0);
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A033".to_owned(),
+            },
+        })
+        .expect("A033 play at round 9");
+
+        let hash_before = game.state_hash();
+        let json = serde_json::to_string(&game).expect("serialize game after A033");
+        let reloaded: Game = serde_json::from_str(&json).expect("deserialize game after A033");
+
+        assert_eq!(reloaded.state_hash(), hash_before);
+        assert_eq!(
+            reloaded.public.players[0].supply.food,
+            food_before + meeting_food + 10
+        );
+        assert_eq!(reloaded.public.players[0].bonus_points, 5);
+        assert!(reloaded.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A033"));
+        assert_eq!(
+            crate::score::score(&reloaded.public.players[0]).total,
+            crate::score::score(&game.public.players[0]).total
+        );
+    }
+
+    #[test]
+    fn a166_haydryer_buys_cattle_with_pasture_discount_and_placement() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::AnimalPlan;
+        use crate::harvest::FeedingPlan;
+
+        let mut game = four_player_band_a_game("A166");
+        game.public.round = 4;
+        // 2 pastures -> cost = 4 - 2 = 2 food.
+        game.public.players[0].farm[1].tile = Tile::Pasture { id: 0 };
+        game.public.players[0].farm[2].tile = Tile::Pasture { id: 1 };
+        game.public.players[0].pastures = vec![
+            Pasture {
+                id: 0,
+                cells: vec![1],
+                animal: None,
+                quantity: 0,
+            },
+            Pasture {
+                id: 1,
+                cells: vec![2],
+                animal: None,
+                quantity: 0,
+            },
+        ];
+        // Also add an empty stable on cell 3 (not farm[0] or farm[5]).
+        game.public.players[0].farm[3].stable = true;
+        // Enough food for A166 (2) + feeding (4).
+        game.public.players[0].supply.food = 6;
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
+        }
+
+        let mut feeding = vec![FeedingPlan::default(); 4];
+        // Explicitly place into pasture 1 (not pasture 0).
+        feeding[0].a166_cattle_buy = Some(AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![(1, 1)],
+            to_stables: vec![],
+            pet: false,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        });
+        let breeding = vec![
+            BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+            };
+            4
+        ];
+        game.harvest(&feeding, &breeding).expect("a166 harvest");
+
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+        assert_eq!(game.public.players[0].pastures[0].quantity, 0);
+        assert_eq!(game.public.players[0].pastures[1].quantity, 1);
+        assert_eq!(
+            game.public.players[0].pastures[1].animal,
+            Some(Animal::Cattle)
+        );
+    }
+
+    #[test]
+    fn a166_haydryer_free_with_four_pastures_and_declined_or_unaffordable() {
+        use crate::breeding::BreedingPlan;
+        use crate::engine::AnimalPlan;
+        use crate::harvest::FeedingPlan;
+
+        // 4 pastures -> 0 food cost, placed in empty stable on cell 4.
+        let mut game = four_player_band_a_game("A166");
+        game.public.round = 4;
+        for idx in 1..=4 {
+            game.public.players[0].farm[idx].tile = Tile::Pasture {
+                id: (idx - 1) as u8,
+            };
+            game.public.players[0].pastures.push(Pasture {
+                id: (idx - 1) as u8,
+                cells: vec![idx],
+                animal: None,
+                quantity: 0,
+            });
+        }
+        game.public.players[0].farm[6].stable = true;
+        game.public.players[0].supply.food = 4; // only enough for feeding
+        for player in game.public.players.iter_mut().skip(1) {
+            player.supply.food = 4;
+        }
+
+        let mut feeding = vec![FeedingPlan::default(); 4];
+        feeding[0].a166_cattle_buy = Some(AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![],
+            to_stables: vec![6],
+            pet: false,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        });
+        let breeding = vec![
+            BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+            };
+            4
+        ];
+        game.harvest(&feeding, &breeding).expect("free cattle buy");
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(
+            game.public.players[0].farm[6].stable_animal,
+            Some(Animal::Cattle)
+        );
+
+        // Declining purchase (None) buys nothing.
+        let mut declined_game = four_player_band_a_game("A166");
+        declined_game.public.round = 4;
+        for player in &mut declined_game.public.players {
+            player.supply.food = 4;
+        }
+        declined_game
+            .harvest(
+                &vec![FeedingPlan::default(); 4],
+                &vec![
+                    BreedingPlan {
+                        births: Vec::new(),
+                        before_birth: None,
+                    };
+                    4
+                ],
+            )
+            .expect("declined purchase");
+        assert_eq!(
+            declined_game.public.players[0].animal_count(Animal::Cattle),
+            0
+        );
+
+        // Unaffordable purchase (0 pastures => cost 4, only 3 food) returns Err.
+        let mut poor_game = four_player_band_a_game("A166");
+        poor_game.public.round = 4;
+        poor_game.public.players[0].supply.food = 3;
+        poor_game.public.players[0].farm[1].stable = true;
+        let mut poor_feeding = vec![FeedingPlan::default(); 4];
+        poor_feeding[0].a166_cattle_buy = Some(AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![],
+            to_stables: vec![1],
+            pet: false,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        });
+        assert!(poor_game
+            .harvest(
+                &poor_feeding,
+                &vec![
+                    BreedingPlan {
+                        births: Vec::new(),
+                        before_birth: None,
+                    };
+                    4
+                ]
+            )
+            .is_err());
+    }
+
+    #[test]
+    fn a167_breeder_buyer_grants_animal_by_house_when_room_and_stable_built() {
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::pending::{PendingKind, PendingResolution};
+
+        for (house, expected_animal) in [
+            (House::Wood, Animal::Sheep),
+            (House::Clay, Animal::Boar),
+            (House::Stone, Animal::Cattle),
+        ] {
+            let mut game = four_player_band_a_game("A167");
+            game.public.players[0].house = house;
+            game.public.players[0].supply.wood = 10;
+            game.public.players[0].supply.clay = 10;
+            game.public.players[0].supply.stone = 10;
+            game.public.players[0].supply.reed = 5;
+            // Build 1 room at cell 1 and 1 stable at cell 2 in the same turn.
+            let action = Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![2],
+                },
+            };
+            game.apply_with_decisions(action)
+                .expect("build room and stable");
+            let pending = game
+                .pending
+                .as_ref()
+                .expect("A167 should pause for placement");
+            assert!(matches!(
+                &pending.kind,
+                PendingKind::ChooseAnimalPlacement {
+                    source_card,
+                    animal,
+                    amount: 1,
+                } if source_card == "A167" && *animal == expected_animal
+            ));
+
+            game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
+                plan: AnimalPlan {
+                    animal: expected_animal,
+                    to_pastures: vec![],
+                    to_stables: vec![2],
+                    pet: false,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                },
+            })
+            .expect("resolve A167 placement");
+
+            assert_eq!(
+                game.public.players[0].animal_count(expected_animal),
+                1,
+                "expected 1 {expected_animal:?} for {house:?} house"
+            );
+            assert_eq!(
+                game.public.players[0].farm[2].stable_animal,
+                Some(expected_animal)
+            );
+        }
+    }
+
+    #[test]
+    fn a167_breeder_buyer_does_not_fire_on_room_only_or_stable_only() {
+        use crate::engine::{Action, Detail};
+
+        // Room only (0 stables) -> no A167 trigger.
+        let mut room_only = four_player_band_a_game("A167");
+        room_only.public.players[0].supply.wood = 10;
+        room_only.public.players[0].supply.reed = 5;
+        room_only
+            .apply(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![],
+                },
+            })
+            .expect("room only");
+        assert!(room_only.pending.is_none());
+        assert_eq!(room_only.public.players[0].animal_count(Animal::Sheep), 0);
+
+        // Stable only (0 rooms) -> no A167 trigger.
+        let mut stable_only = four_player_band_a_game("A167");
+        stable_only.public.players[0].supply.wood = 10;
+        stable_only
+            .apply(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![],
+                    stables: vec![2],
+                },
+            })
+            .expect("stable only");
+        assert!(stable_only.pending.is_none());
+        assert_eq!(stable_only.public.players[0].animal_count(Animal::Sheep), 0);
     }
 }
