@@ -64,7 +64,7 @@ fn d138_leaves_single_animal_and_grants_food_and_grain() {
     let grain_before = game.public.players[0].supply.grain;
 
     game.apply(Action {
-        space: Space::LessonA,
+        space: Space::Lessons,
         detail: Detail::PlayOccupation {
             card_id: "D138".into(),
         },
@@ -149,7 +149,7 @@ fn e152_places_food_on_traveling_players_and_plays_minor() {
     game.public.players[0].supply.reed = 1;
 
     game.apply(Action {
-        space: Space::LessonA,
+        space: Space::Lessons,
         detail: Detail::PlayOccupation {
             card_id: "E152".into(),
         },
@@ -184,7 +184,7 @@ fn e152_places_food_on_traveling_players_and_plays_minor() {
 fn e166_moves_food_between_fishing_and_traveling_players_for_cattle() {
     let mut game = setup_game(&["E166"]);
     game.apply(Action {
-        space: Space::LessonA,
+        space: Space::Lessons,
         detail: Detail::PlayOccupation {
             card_id: "E166".into(),
         },
