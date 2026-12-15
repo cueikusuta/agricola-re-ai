@@ -144,7 +144,10 @@ fn a058_exchanges_field_vegetable_on_rounds_8_10_12_only() {
         })
         .unwrap();
     game8.public.round = 8;
-    game8.public.revealed.resize(8, RoundCard::GrainUtilization);
+    while game8.public.revealed.len() < 8 {
+        let card = game8.hidden_round_deck.remove(0);
+        game8.public.revealed.push(card);
+    }
     game8.public.workers_placed = vec![1, 2];
     game8.public.active_player = 0;
     let food8 = game8.public.players[0].supply.food;
