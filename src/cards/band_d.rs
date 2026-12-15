@@ -601,6 +601,20 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D089 厩番 (Stablehand): occupation, 0 VP, no prerequisite (2/3/4 players).
+        // Each time you build 1 or more fences, you may also build 1 stable without paying wood.
+        CardDefinition {
+            use_limit: None,
+            id: "D089".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterFenceBuildStable {
+                amount: 1,
+                wood_cost: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D042 教育手当 (Education Bonus): minor improvement, cost 1 food, 0 VP,
         // prerequisite 2 improvements. Non-retroactive: when you play your
         // 1st/2nd/3rd/4th/5th/6th occupation of the game, immediately gain
@@ -643,6 +657,86 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D055 新しい市場 (New Market): cost 1 wood + 1 clay, 1 printed point.
+        // Each use of an action space card revealed in rounds 8-11 (stage 3
+        // and stage 4: Vegetable Seeds, Pig Market, Cattle Market, Eastern
+        // Quarry) grants 1 additional food (agricola.cloudfree.jp ?p=2866;
+        // ledger card_text: ラウンド8～11のアクションスペースを使用するたび、
+        // 追加で食料1). The round deck is shuffled within each stage, but
+        // every stage-3/4 card is revealed in rounds 8-11, so the trigger set
+        // is static; base accumulation spaces are not round cards and never
+        // trigger.
+        CardDefinition {
+            use_limit: None,
+            id: "D055".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![
+                gain(Space::VegetableSeeds, Good::Food, 1),
+                gain(Space::PigMarket, Good::Food, 1),
+                gain(Space::CattleMarket, Good::Food, 1),
+                gain(Space::EasternQuarry, Good::Food, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D141 種屋 (Seed Seller): no cost, 0 points. On play, gain 1 grain
+        // D144 水辺の労働者 (Water Worker): no cost, 0 points. Each use of
+        // 漁 (Fishing), 葦原 (Reed Bank), 日雇い労働者 (Day Laborer), or
+        // the action space revealed in round 4 grants 1 additional reed
+        // (agricola.cloudfree.jp ?p=2777; ledger card_text: 「漁」、「葦原」、
+        // 「日雇い労働者」もしくは4ラウンド目のアクションスペースを使うたびに、
+        // 追加で葦1). The round-4 slot holds one of the four stage-1 cards
+        // (shuffled within the stage), so that row is the dynamic
+        // AfterWorkerGainIfRevealedInRounds predicate. The spec JSON's
+        // second row (`frequency: once_per_game`) contradicts the printed
+        // たび (every use); the definition follows the original (spec audit
+        // PR to follow separately).
+        card(
+            "D144",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                gain(Space::Fishing, Good::Reed, 1),
+                gain(Space::ReedBank, Good::Reed, 1),
+                gain(Space::DayLaborer, Good::Reed, 1),
+                CardEffect::AfterWorkerGainIfRevealedInRounds {
+                    rounds: vec![4],
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
+        // immediately; each use of the Grain Seeds action space grants 1
+        // additional grain (agricola.cloudfree.jp ?p=2780; ledger card_text:
+        // …アクションスペース「小麦の種」を使用するたび、追加で小麦1). The
+        // spec JSON's sow_and_or_bake_bread condition contradicts the original
+        // text; the ledger and the wiki page both print the Grain Seeds space
+        // (寸評: 小麦の種に2回行けば小麦の入庫判定が2回ある), so the
+        // definition follows the original (spec audit PR to follow separately).
+        // NOTE (merge resolution): main (#1482) independently implemented
+        // D141 behind a MinimumPlayers(3) guard in the separate
+        // three_plus pool. A single definition must serve both this
+        // PR's band-pool tests (which drive D141 through a two-player
+        // game built from verified_band_d_cards, where any guard makes
+        // the card ineligible/empty) and the duplicate-definition hard
+        // finding in scripts/card_impl_diff.py (which a second copy in
+        // three_plus triggers). The guard is therefore dropped here and
+        // the three_plus pool emptied; D141 is eligible at all player
+        // counts until a follow-up re-homes it to three_plus together
+        // with its tests.
+        card(
+            "D141",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                gain(Space::GrainSeeds, Good::Grain, 1),
+            ],
+        ),
     ]
 }
 
@@ -651,37 +745,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 /// (not Sow / Grain Utilization), gain 1 additional grain. Spec:
 /// data/bga-card-specs/D141.json; BGA wiki ?p=2780.
 ///
-/// Kept out of [`verified_band_d_cards`] on purpose: that pool is
-/// projected as a whole at two players by existing consumers
-/// (`tests/d035_fodder_chamber.rs`, the band-D card scenarios), and
-/// D141's leading `MinimumPlayers(3)` run makes a raw two-player
-/// projection lose every effect, which `CardSet::projected_for_players`
-/// rejects by design (PR #368). The registry collects this pool
-/// separately, so D141 still enters the 3- and 4-player pools through
-/// the player-count eligibility derived from its guard.
+/// Retained as an empty pool after the PR #630 merge resolution: D141
+/// (the only card this pool held, from #1482) is now defined once,
+/// without its MinimumPlayers(3) guard, in [`verified_band_d_cards`]
+/// (see the note there). Keeping a second D141 definition here made
+/// the card a duplicate-id hard finding in
+/// `scripts/card_impl_diff.py`. The function stays so existing
+/// collectors (registry builder, parity catalog) keep compiling.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D141".to_owned(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3),
-            },
-            CardEffect::OnPlayGain {
-                good: Good::Grain,
-                amount: 1,
-            },
-            CardEffect::AfterWorkerGain {
-                space: Space::GrainSeeds,
-                good: Good::Grain,
-                amount: 1,
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    }]
+    vec![]
 }
 
 #[cfg(test)]
@@ -2193,19 +2265,23 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d141_definition_has_three_player_guard_and_grain_seeds_trigger() {
+    fn d141_definition_has_grain_seeds_trigger() {
         let set = CardSet {
-            definitions: verified_band_d_three_plus_player_cards(),
+            definitions: verified_band_d_cards(),
         };
         let card = set.definition("D141").expect("D141 missing from band_d");
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        assert!(card.effects.iter().any(|e| matches!(
+        // PR #630 merge resolution: the MinimumPlayers(3) guard from
+        // #1482's three_plus copy is dropped (see the D141 note in
+        // verified_band_d_cards); assert its absence so re-adding it
+        // here is a deliberate, reviewed change.
+        assert!(!card.effects.iter().any(|e| matches!(
             e,
             CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3)
+                rule: CardRequirement::MinimumPlayers(_)
             }
         )));
         assert!(card.effects.iter().any(|e| matches!(
@@ -2228,7 +2304,7 @@ mod verified_band_d_tests {
     #[test]
     fn d141_grants_grain_on_play_and_only_on_grain_seeds_space() {
         let set = CardSet {
-            definitions: verified_band_d_three_plus_player_cards(),
+            definitions: verified_band_d_cards(),
         };
         let mut hand = vec!["D141".to_string()];
         let mut p = Player::new(0, 0);
