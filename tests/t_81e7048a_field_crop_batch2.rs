@@ -307,8 +307,22 @@ fn c072_runs_field_harvest_and_grants_major_or_minor_improvement_action() {
         game.public.revealed.push(card);
         game.public.round = game.public.revealed.len() as u8;
     }
-    game.public.players[0].played_cards.push("A001".into());
-    game.public.players[0].played_cards.push("A002".into());
+    let mut moved = 0;
+    let mut i = 0;
+    while moved < 2 && i < game.cards.hands[0].len() {
+        let id = game.cards.hands[0][i].clone();
+        if game
+            .card_set
+            .definition(&id)
+            .is_some_and(|c| c.kind == CardKind::Occupation)
+        {
+            game.cards.hands[0].remove(i);
+            game.public.players[0].played_cards.push(id);
+            moved += 1;
+        } else {
+            i += 1;
+        }
+    }
     game.public.players[0].supply.food = 1;
     game.public.players[0].supply.clay = 2; // enough for Fireplace2
     game.public.players[0].farm[1].tile = Tile::Field {
