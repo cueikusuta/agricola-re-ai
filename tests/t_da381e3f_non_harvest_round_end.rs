@@ -1,5 +1,6 @@
 use agricola_re_ai::cards::{
-    verified_band_a_cards, verified_band_b_cards, verified_band_d_cards, verified_basic_card_set,
+    verified_b_afterworker_simple_cards, verified_band_a_cards, verified_band_b_cards,
+    verified_band_d_cards, verified_basic_card_set,
 };
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Improvement, Pasture, Tile};
 
@@ -9,6 +10,7 @@ fn setup_game(players: usize, seed: u64, card_ids: &[&str]) -> Game {
         verified_band_a_cards()
             .into_iter()
             .chain(verified_band_b_cards())
+            .chain(verified_b_afterworker_simple_cards())
             .chain(verified_band_d_cards())
             .filter(|c| card_ids.contains(&c.id.as_str())),
     );
