@@ -84,6 +84,7 @@ fn resolve(
         Some(&pre_goods),
         Some(&pre_animals),
         ordinal,
+        Vec::new(),
     )
     .expect("after-worker dispatch must succeed");
     assert!(pending.is_none(), "no decision is expected in this batch");
@@ -435,6 +436,7 @@ fn d164_animal_market_with_empty_home_pays_sheep() {
         None,
         Some(&pre_animals),
         1,
+        Vec::new(),
     )
     .expect("after-worker dispatch must succeed");
     // The seeded pet already counts as an animal at home, and the grant is
@@ -592,6 +594,7 @@ fn c058_wood_space_with_five_wood_stock_pays_food() {
         Some(&pre),
         None,
         1,
+        Vec::new(),
     )
     .expect("after-worker dispatch must succeed");
     assert_eq!(
@@ -629,6 +632,7 @@ fn c058_wood_space_with_five_wood_stock_pays_food() {
         Some(&pre),
         None,
         1,
+        Vec::new(),
     )
     .expect("after-worker dispatch must succeed");
     assert_eq!(
