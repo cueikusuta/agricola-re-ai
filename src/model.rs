@@ -4986,6 +4986,12 @@ impl Game {
                 }
                 Ok(())
             }
+            (PendingKind::FurrowsSow { .. }, PendingResolution::FurrowsSow { planting }) => {
+                if !crate::on_play_real_actions::is_furrows_pending(self, pending, pending.player) {
+                    return Err("Furrows requires a normal play by the active player".into());
+                }
+                crate::on_play_real_actions::finish_furrows(self, pending.player, planting.as_ref())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
