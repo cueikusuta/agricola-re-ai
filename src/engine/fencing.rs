@@ -166,10 +166,20 @@ pub(super) fn connected(cells: &[usize]) -> bool {
 /// A fencing action supplies the *complete new regions* of every affected
 /// pasture, not merely the newly fenced cells. Existing fence segments cannot
 /// be removed. A split with animals requires explicit occupancy decisions.
+#[cfg(test)]
 pub(super) fn build_pastures(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
+) -> Result<()> {
+    build_pastures_with_plan(p, regions, occupancy, None)
+}
+
+pub(super) fn build_pastures_with_plan(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<()> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
@@ -339,9 +349,10 @@ pub(super) fn build_pastures(
     }
 
     let effective_wood = wood.saturating_sub(p.free_fence_wood);
-    p.pay_with_substitutions(
+    p.pay_with_substitution_plan(
         crate::model::CostSubstitutionScope::FenceBuilding,
         &BTreeMap::from([(Good::Wood, effective_wood)]),
+        substitution_plan,
     )?;
     let mut next_id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     let mut assigned_ids = BTreeSet::new();

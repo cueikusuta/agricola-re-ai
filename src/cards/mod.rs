@@ -1154,6 +1154,62 @@ pub enum CardEffect {
         space: Space,
         reed_discount_per_room: u32,
     },
+    /// 効果は「アクションスペースカード」の使用を対象とするものだけを対象とし、
+    /// 「ラウンドスペースそのもの」の判定は持たない。
+    ///
+    /// A124 石材研磨師 / A126 熟練職人 / A124-style "before" triggers: the
+    /// owner's action targets one of the round cards revealed in `rounds`
+    /// (the 2016 stage structure fixes which rounds reveal which stage, so
+    /// "round 5-7 card" is exactly the set of spaces the stage-2 stack can
+    /// place). The gain lands BEFORE the action is executed, so it may pay
+    /// for the action itself.
+    BeforeWorkerGainIfRevealedInRounds {
+        rounds: Vec<u8>,
+        good: Good,
+        amount: u32,
+    },
+    /// B112 サイロ番 (Silokeeper): the used space is the round card that was
+    /// revealed immediately before the most recent completed harvest. Harvests
+    /// end rounds 4/7/9/11/13/14, so the trigger card is the one revealed in
+    /// rounds 4/7/9/11/13 (never round 14, whose harvest is the last one and
+    /// completes no earlier harvest). No completed harvest means no trigger.
+    AfterWorkerGainIfPreHarvestRevealedCard {
+        good: Good,
+        amount: u32,
+    },
+    /// C160 先行騎手 / B120 掃除屋: the used space is the most recently
+    /// revealed round card (the one on the newest occupied round space).
+    /// The gain lands BEFORE the action is executed.
+    BeforeWorkerGainIfMostRecentRoundCard {
+        good: Good,
+        amount: u32,
+    },
+    /// E105 開拓者 (Pioneer): before using the most recently revealed round
+    /// card, gain 1 building material of choice (wood/clay/reed/stone) and
+    /// `bonus_amount` of `bonus_good`. The choice is the owner's decision:
+    /// it pauses as a `PendingKind::ChooseGain` decision before the work
+    /// action is executed; the fixed bonus is granted together with the
+    /// pause so a declined/omitted resolution still owes the food.
+    BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+        options: Vec<ChoiceGainOption>,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
+    /// After-worker variant of the round-set trigger (D055 新しい市場:
+    /// rounds 8-11; B056 小川's round-1 component; D144 水辺の労働者:
+    /// round 4).
+    AfterWorkerGainIfRevealedInRounds {
+        rounds: Vec<u8>,
+        good: Good,
+        amount: u32,
+    },
+    /// B156 倉庫番 (Storehouse Keeper): after using `space`, the owner gains
+    /// one of `options` (brick 1 or grain 1). Mandatory choice: paused as a
+    /// `PendingKind::ChooseGain` decision the acting player resolves.
+    AfterWorkerChoiceGain {
+        space: Space,
+        options: Vec<ChoiceGainOption>,
+    },
     /// B070 新規購入 (New Purchase): before each round that ends with a
     /// harvest starts, the owner may buy crops with food, at most 1 unit per
     /// kind (printed: 2 food -> 1 grain, 4 food -> 1 vegetable). The offers
@@ -1510,6 +1566,13 @@ pub enum CardEffect {
         once_per_game: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
+    },
+    /// After building 1 or more fences in a single action (`trigger: after_fence_build`),
+    /// the owner may optionally build `amount` stable(s) paying `wood_cost` wood each
+    /// (D089 厩番 / Stablehand: `amount: 1, wood_cost: 0`).
+    AfterFenceBuildStable {
+        amount: u32,
+        wood_cost: u32,
     },
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
@@ -2052,6 +2115,22 @@ impl CardEffect {
             }
             CardEffect::StartRoundCollectOwnRoundSpace => "start_round_collect_own_round_space",
             CardEffect::AfterWorkerSpaceBuildRooms { .. } => "after_worker_space_build_rooms",
+            CardEffect::BeforeWorkerGainIfRevealedInRounds { .. } => {
+                "before_worker_gain_if_revealed_in_rounds"
+            }
+            CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => {
+                "after_worker_gain_if_pre_harvest_revealed_card"
+            }
+            CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. } => {
+                "before_worker_gain_if_most_recent_round_card"
+            }
+            CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
+                "before_worker_choice_and_gain_if_most_recent_round_card"
+            }
+            CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => {
+                "after_worker_gain_if_revealed_in_rounds"
+            }
+            CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
             CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
                 "start_round_buy_crops_if_harvest_round"
             }
@@ -2123,6 +2202,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -2805,6 +2885,15 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     NoNegativePoints,
+    /// C136 牧場長 (Ranch Provost): at final scoring, 3 bonus points to every
+    /// player tied for the highest single-pasture livestock capacity (the
+    /// capacity of ONE fenced pasture, not the sum of all pastures and not the
+    /// animals standing in them). The comparison spans the whole player table,
+    /// so the single-player projection returns 0 and the all-player maximum is
+    /// compared by `highest_capacity_cross_player_bonuses`, wired into
+    /// `score::standings_with_cards`. Appended at the enum tail so existing
+    /// serde variants and saved-game bytes are unchanged.
+    HighestAnimalCapacity,
     /// D038 搾乳台 (Milking Stool): at end-game scoring, 1 bonus point
     /// per 2 own cattle (`cattle / 2`). Appended at the enum tail so
     /// existing variants' serialized representation and saved-game bytes
@@ -2965,6 +3054,10 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                        // Choice-based single grants: option lists are bounded,
+                        // report the printed single unit for the sanity check.
+                        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                        | CardEffect::AfterWorkerChoiceGain { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -2990,6 +3083,12 @@ impl CardSet {
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
+                        }
+                        CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                        | CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
+                        | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
+                        | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => {
+                            *amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
                         CardEffect::AfterWorkerSpaceBuildRooms {
@@ -3217,7 +3316,8 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
-                        | CardEffect::PlowField { amount, .. } => *amount,
+                        | CardEffect::PlowField { amount, .. }
+                        | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -3710,17 +3810,27 @@ pub(crate) fn card_costs(
         .collect()
 }
 
+pub(crate) fn payable_costs_with_plan(
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<std::collections::BTreeMap<Good, u32>, String> {
+    let scope = match card.kind {
+        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+    };
+    let costs =
+        card_costs(card, player, extra_food).ok_or_else(|| "cannot pay card costs".to_string())?;
+    player.resolve_cost_with_substitution_plan(scope, &costs, plan)
+}
+
 pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    let scope = match card.kind {
-        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
-        CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
-    };
-    card_costs(card, player, extra_food)
-        .and_then(|costs| player.resolve_cost_with_substitutions(scope, &costs))
+    payable_costs_with_plan(card, player, extra_food, None).ok()
 }
 
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
@@ -4016,6 +4126,17 @@ pub fn play(
     update_card_points_on_play(player, card.points)
 }
 
+pub(crate) struct PlayValidatePayArgs<'a> {
+    pub set: &'a CardSet,
+    pub hand: &'a mut [String],
+    pub player: &'a mut Player,
+    pub id: &'a str,
+    pub kind: CardKind,
+    pub round: u8,
+    pub extra_food: u32,
+    pub substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
+}
+
 /// Internal: validate and pay costs only (no effects, no move, no points).
 /// Used by the engine path which then routes through card_zones and dispatch_play.
 pub(crate) fn play_validate_pay(
@@ -4027,13 +4148,37 @@ pub(crate) fn play_validate_pay(
     round: u8,
     extra_food: u32,
 ) -> Result<(), String> {
+    play_validate_pay_with_plan(PlayValidatePayArgs {
+        set,
+        hand,
+        player,
+        id,
+        kind,
+        round,
+        extra_food,
+        substitution_plan: None,
+    })
+}
+
+pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Result<(), String> {
+    let PlayValidatePayArgs {
+        set,
+        hand,
+        player,
+        id,
+        kind,
+        round,
+        extra_food,
+        substitution_plan,
+    } = args;
     let card = set.definition(id).ok_or("unknown card")?;
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    let costs = payable_costs(card, player, extra_food)
-        .filter(|_| prerequisites_met(set, card, player, round))
-        .ok_or("cannot pay card costs or prerequisites are unmet")?;
+    if !prerequisites_met(set, card, player, round) {
+        return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    let costs = payable_costs_with_plan(card, player, extra_food, substitution_plan)?;
     for (good, amount) in costs {
         player.supply.pay(good, amount)?;
     }
@@ -4807,6 +4952,15 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // the owner's state; cross-player scoring is pending.
                     0
                 }
+                ScoreBonusRule::HighestAnimalCapacity => {
+                    // C136 牧場長 (Ranch Provost): the printed rule compares the
+                    // whole player table ("the player with the most capacity in one
+                    // fenced pasture"), so a single-farm projection cannot decide it
+                    // and returns 0. The all-player maximum is compared by
+                    // `highest_capacity_cross_player_bonuses` and wired into
+                    // `score::standings_with_cards`.
+                    0
+                }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
             },
             _ => 0,
@@ -4873,6 +5027,69 @@ pub fn compute_cross_player_end_game_bonuses(
     }
 
     bonuses
+}
+
+/// Highest livestock capacity of any ONE of the player's fenced pastures
+/// (stables multiply the 2 animals per cell, plus any capacity bonus). A player
+/// without a pasture has capacity 0 and therefore cannot be "the player with
+/// the most capacity in one fenced pasture".
+fn best_single_pasture_capacity(player: &Player) -> u32 {
+    player
+        .pastures
+        .iter()
+        .map(|pasture| player.pasture_capacity(pasture))
+        .max()
+        .unwrap_or(0)
+}
+
+/// C136 牧場長 (Ranch Provost): the end-game bonus that compares every player's
+/// best single-pasture livestock capacity and awards 3 points to each card
+/// holder tied for the maximum. The result is aligned with `players`; the
+/// per-player entry point (`end_game_bonus_for_definitions`) returns 0 for the
+/// rule because it sees one farm at a time.
+///
+/// Model notes: only players who actually hold the card can score, and the
+/// maximum is taken over the whole table (not only over the holders), matching
+/// the printed "the player with the most capacity in one fenced pasture".
+pub fn highest_capacity_cross_player_bonuses(
+    definitions: &[CardDefinition],
+    players: &[Player],
+) -> Vec<i32> {
+    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    let holds_c136 = |player: &Player| {
+        player
+            .played_cards
+            .iter()
+            .filter_map(definition)
+            .flat_map(|card| card.effects.iter())
+            .any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::EndGameBonus {
+                        rule: ScoreBonusRule::HighestAnimalCapacity
+                    }
+                )
+            })
+    };
+    let capacities: Vec<u32> = players.iter().map(best_single_pasture_capacity).collect();
+    let best = capacities.iter().copied().max().unwrap_or(0);
+    if best == 0 {
+        // Nobody owns a pasture, so nobody is "the player with the most
+        // capacity in one fenced pasture".
+        return vec![0; players.len()];
+    }
+    players
+        .iter()
+        .zip(&capacities)
+        .map(|(player, capacity)| {
+            let is_tied_for_best = *capacity == best && holds_c136(player);
+            if is_tied_for_best {
+                3
+            } else {
+                0
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
