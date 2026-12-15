@@ -721,6 +721,17 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        CardEffect::AfterUnusedSpacesUsedGrantSow { .. }
+        | CardEffect::AfterUnconditionalSowVegetableGain { .. }
+        | CardEffect::AfterFieldGainedPerField { .. }
+        | CardEffect::OnFieldPlacedPayCost { .. }
+        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+        | CardEffect::AfterUnconditionalSowRoundGatedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+        | CardEffect::AfterSowVegetableGainPerVegField { .. }
+        | CardEffect::AfterFieldGainedOnce { .. }
+        | CardEffect::AfterSowPastureAdjacentBonusCrop { .. }
+        | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => false,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
             min_rooms,
             min_stables,

@@ -1177,6 +1177,17 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                         | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | crate::cards::CardEffect::AfterUnusedSpacesUsedGrantSow { .. }
+                        | crate::cards::CardEffect::AfterUnconditionalSowVegetableGain { .. }
+                        | crate::cards::CardEffect::AfterFieldGainedPerField { .. }
+                        | crate::cards::CardEffect::OnFieldPlacedPayCost { .. }
+                        | crate::cards::CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                        | crate::cards::CardEffect::AfterUnconditionalSowRoundGatedGain { .. }
+                        | crate::cards::CardEffect::AfterFieldGainedOptionalExchange { .. }
+                        | crate::cards::CardEffect::AfterSowVegetableGainPerVegField { .. }
+                        | crate::cards::CardEffect::AfterFieldGainedOnce { .. }
+                        | crate::cards::CardEffect::AfterSowPastureAdjacentBonusCrop { .. }
+                        | crate::cards::CardEffect::AfterFieldGainedGainAnimalPerField { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
                         } => 1,

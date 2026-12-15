@@ -1670,6 +1670,67 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// A073 農業用肥料 (Agricultural Fertilizers): when 2+ unused farm spaces
+    /// are used in a single action, grant an extra Sow action.
+    AfterUnusedSpacesUsedGrantSow {
+        min_spaces: u8,
+    },
+    /// A079 園芸用くわ (Garden Hoe): after an unconditional Sow that plants
+    /// vegetable on >=1 field, gain listed goods once.
+    AfterUnconditionalSowVegetableGain {
+        gains: Vec<(Good, u32)>,
+    },
+    /// A105 猫車押し (Wheelbarrow Pusher): gain listed goods per field tile gained.
+    AfterFieldGainedPerField {
+        gains: Vec<(Good, u32)>,
+    },
+    /// C037 人工丘の集落 (Terp): must pay `amount` of `good` per field tile placed.
+    OnFieldPlacedPayCost {
+        good: Good,
+        amount: u32,
+    },
+    /// C048 かんがい用池 (Irrigation Pond): gain `amount` of `good` per unused
+    /// farm space consumed.
+    AfterUnusedFarmSpaceUsedGain {
+        good: Good,
+        amount: u32,
+    },
+    /// C073 海藻肥料 (Seaweed Fertilizer): after an unconditional Sow, gain
+    /// `early_good` before `late_min_round` or `late_good` from `late_min_round`.
+    AfterUnconditionalSowRoundGatedGain {
+        early_good: Good,
+        late_good: Good,
+        late_min_round: u8,
+        amount: u32,
+    },
+    /// C080 岩石地帯 (Rocky Ground): when gaining a field, may exchange
+    /// `give_amount` of `give` for `receive_amount` of `receive`.
+    AfterFieldGainedOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
+    /// D058 種子散布機 (Gritter): after any Sow planting vegetable, gain
+    /// `amount` of `good` per vegetable field on the farm (including newly sown).
+    AfterSowVegetableGainPerVegField {
+        good: Good,
+        amount: u32,
+    },
+    /// D104 耕作者 (Plowman): gain listed goods once per field-gaining event.
+    AfterFieldGainedOnce {
+        gains: Vec<(Good, u32)>,
+    },
+    /// E071 牛糞 (Cow Dung): each field sown orthogonally adjacent to a pasture
+    /// receives `extra` additional planted crop tokens.
+    AfterSowPastureAdjacentBonusCrop {
+        extra: u8,
+    },
+    /// E164 山の耕作者 (Mountain Plowman): gain `amount` of `animal` per field plowed.
+    AfterFieldGainedGainAnimalPerField {
+        animal: Animal,
+        amount: u32,
+    },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
 }
@@ -2156,6 +2217,31 @@ impl CardEffect {
                 "after_worker_gain_if_revealed_in_rounds"
             }
             CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
+            CardEffect::AfterUnusedSpacesUsedGrantSow { .. } => {
+                "after_unused_spaces_used_grant_sow"
+            }
+            CardEffect::AfterUnconditionalSowVegetableGain { .. } => {
+                "after_unconditional_sow_vegetable_gain"
+            }
+            CardEffect::AfterFieldGainedPerField { .. } => "after_field_gained_per_field",
+            CardEffect::OnFieldPlacedPayCost { .. } => "on_field_placed_pay_cost",
+            CardEffect::AfterUnusedFarmSpaceUsedGain { .. } => "after_unused_farm_space_used_gain",
+            CardEffect::AfterUnconditionalSowRoundGatedGain { .. } => {
+                "after_unconditional_sow_round_gated_gain"
+            }
+            CardEffect::AfterFieldGainedOptionalExchange { .. } => {
+                "after_field_gained_optional_exchange"
+            }
+            CardEffect::AfterSowVegetableGainPerVegField { .. } => {
+                "after_sow_vegetable_gain_per_veg_field"
+            }
+            CardEffect::AfterFieldGainedOnce { .. } => "after_field_gained_once",
+            CardEffect::AfterSowPastureAdjacentBonusCrop { .. } => {
+                "after_sow_pasture_adjacent_bonus_crop"
+            }
+            CardEffect::AfterFieldGainedGainAnimalPerField { .. } => {
+                "after_field_gained_gain_animal_per_field"
+            }
             CardEffect::OnPlayFirstOccupationImprovementBonus => {
                 "on_play_first_occupation_improvement_bonus"
             }
@@ -3094,7 +3180,18 @@ impl CardSet {
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
-                        | CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                        | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterUnusedSpacesUsedGrantSow { .. }
+                        | CardEffect::AfterUnconditionalSowVegetableGain { .. }
+                        | CardEffect::AfterFieldGainedPerField { .. }
+                        | CardEffect::OnFieldPlacedPayCost { .. }
+                        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                        | CardEffect::AfterUnconditionalSowRoundGatedGain { .. }
+                        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+                        | CardEffect::AfterSowVegetableGainPerVegField { .. }
+                        | CardEffect::AfterFieldGainedOnce { .. }
+                        | CardEffect::AfterSowPastureAdjacentBonusCrop { .. }
+                        | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
