@@ -1,5 +1,8 @@
 use agricola_re_ai::accum_hetero_ops::good_on_space;
-use agricola_re_ai::cards::{verified_band_d_cards, verified_basic_card_set, CardKind};
+use agricola_re_ai::cards::{
+    verified_band_c_cards, verified_band_d_cards, verified_band_e_cards, verified_basic_card_set,
+    CardKind,
+};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Space, Tile};
 
@@ -12,9 +15,13 @@ fn field_count(game: &Game, player_id: usize) -> usize {
 }
 
 fn setup_game(players: usize, target_ids: &[&str]) -> Game {
-    let mut set = verified_basic_card_set(players).unwrap();
-    for def in verified_band_d_cards() {
-        if target_ids.contains(&def.id.as_str()) && set.definition(&def.id).is_none() {
+    let mut set = verified_basic_card_set(2).unwrap();
+    for def in verified_band_c_cards()
+        .into_iter()
+        .chain(verified_band_d_cards())
+        .chain(verified_band_e_cards())
+    {
+        if set.definition(&def.id).is_none() {
             set.definitions.push(def);
         }
     }
