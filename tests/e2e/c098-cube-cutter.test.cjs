@@ -8,6 +8,7 @@ const {test} = require("node:test");
 const {chromium} = require("playwright-core");
 
 const baseUrl = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
+const chromeBin = process.env.AGRICOLA_CHROME_BIN;
 // Deterministic action logs with C098 from the real experimental registry.
 const fixtures = JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures", "c098-web-saves.json.gz"))));
 
@@ -93,7 +94,10 @@ async function roundTrip(page, expected) {
 }
 
 test("C098 asks the owner and stages the real harvest", async t => {
-  const browser = await chromium.launch({executablePath:process.env.AGRICOLA_CHROME_BIN,headless:true});
+  const browser = await chromium.launch({
+    ...(chromeBin ? {executablePath: chromeBin} : {channel: "chrome"}),
+    headless:true,
+  });
   t.after(() => browser.close());
   async function scenario(name, run) {
     await t.test(name, async () => {
