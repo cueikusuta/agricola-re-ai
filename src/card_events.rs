@@ -1183,7 +1183,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             effect,
             trigger_data,
             player_count,
-            all_players,
+            &[],
             ResolutionRoute::ChosenOrder,
         )?;
 
