@@ -1,9 +1,12 @@
-//! Band D card scenario tests (4 cards: D005, D009, D038, D109).
+//! Band D card scenario tests (5 cards: D005, D009, D038, D070, D109).
 
 use super::harness::Scenario;
-use agricola_re_ai::cards::{verified_band_d_cards, verified_exchange_cards};
-use agricola_re_ai::engine::{Detail, Plant};
-use agricola_re_ai::model::{Animal, Crop, Good, RoundCard, Space};
+use agricola_re_ai::cards::{
+    card_set_for_game, verified_band_d_cards, verified_exchange_cards, CardKind,
+};
+use agricola_re_ai::engine::{Action, Detail, Plant};
+use agricola_re_ai::harvest::FeedingPlan;
+use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, RoundCard, Space, Tile};
 
 // ---------------------------------------------------------------------------
 // D005 畑の粘土 (Field Clay): cost 1 food; gain 1 clay per sown field; pass left.
@@ -214,5 +217,240 @@ fn d038_milking_stool_harvest_cattle_thresholds_in_real_engine() {
             6 + expected_bonus_food,
             "real engine harvest food mismatch for {cattle} cattle"
         );
+    }
+}
+// ---------------------------------------------------------------------------
+// D070 わら肥料 (Straw Manure): prereq 2 fields; before harvest field phase
+// begins, optionally pay 1 grain from supply to place 1 vegetable on up to 2
+// fields with vegetables (at most 1 per field; 1 field or decline allowed).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn d070_play_requires_two_fields() {
+    let mut s_one = Scenario::with_extra_cards(2, verified_band_d_cards());
+    s_one.set_field(0, 2, None).give_hand_card(0, "D070");
+    assert!(
+        s_one.play_minor("D070").is_err(),
+        "D070 must require at least 2 fields"
+    );
+
+    let mut s_two = Scenario::with_extra_cards(2, verified_band_d_cards());
+    s_two
+        .set_field(0, 2, Some((Crop::Vegetable, 1)))
+        .set_field(0, 3, None)
+        .give_hand_card(0, "D070");
+    s_two
+        .play_minor("D070")
+        .expect("D070 must play with 2 fields");
+    assert!(s_two.player(0).played_cards.iter().any(|id| id == "D070"));
+}
+
+#[test]
+fn d070_adds_only_to_selected_fields_before_harvest_or_declines() {
+    for (fields, grain, remaining) in [
+        (vec![], 1, [0, 0]),
+        (vec![2], 0, [1, 0]),
+        (vec![3], 0, [0, 1]),
+        (vec![3, 2], 0, [1, 1]),
+    ] {
+        let mut s = Scenario::new(2);
+        s.set_round(4)
+            .place_played_card(0, "D070")
+            .set_good(0, Good::Food, 4)
+            .set_good(0, Good::Grain, 1)
+            .set_field(0, 2, Some((Crop::Vegetable, 1)))
+            .set_field(0, 3, Some((Crop::Vegetable, 1)));
+        s.finish_round_with_feeding(vec![
+            FeedingPlan {
+                d070_fields: fields,
+                ..Default::default()
+            },
+            FeedingPlan::default(),
+        ]);
+        assert_eq!(s.good(0, Good::Grain), grain);
+        assert_eq!(s.good(0, Good::Vegetable), 2);
+        for (cell, amount) in [2, 3].into_iter().zip(remaining) {
+            assert_eq!(
+                s.player(0).farm[cell].tile,
+                Tile::Field {
+                    crop: (amount != 0).then_some(Crop::Vegetable),
+                    remaining: amount,
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn d070_rejects_invalid_selection_or_unavailable_payment_atomically() {
+    for (owns, grain, targets) in [
+        (false, 1, vec![2]),   // holding no played grant
+        (true, 0, vec![2]),    // cannot pay with the upcoming grain harvest
+        (true, 1, vec![2, 3]), // grain on the second target
+        (true, 1, vec![4]),    // fallow
+        (true, 1, vec![2, 2]),
+        (true, 1, vec![2, 3, 4]),
+        (true, 1, vec![99]),
+    ] {
+        let mut s = Scenario::new(2);
+        s.set_round(4)
+            .set_good(0, Good::Food, 4)
+            .set_good(0, Good::Grain, grain)
+            .set_field(0, 2, Some((Crop::Vegetable, 1)))
+            .set_field(0, 3, Some((Crop::Grain, 2)))
+            .set_field(0, 4, None);
+        if owns {
+            s.place_played_card(0, "D070");
+        }
+        s.must_apply(Space::Forest, Detail::None);
+        s.must_apply(Space::Fishing, Detail::None);
+        s.must_apply(Space::DayLaborer, Detail::None);
+        let last = Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        };
+        s.game.preview_harvest(&last, None).unwrap();
+        let before = s.game.save_json().unwrap();
+        let plans = vec![
+            FeedingPlan {
+                d070_fields: targets,
+                ..Default::default()
+            },
+            FeedingPlan::default(),
+        ];
+        assert!(s.game.preview_harvest(&last, Some(&plans)).is_err());
+        assert!(s
+            .apply_with_feeding(last.space, last.detail, plans)
+            .is_err());
+        assert_eq!(s.game.save_json().unwrap(), before);
+    }
+}
+
+#[test]
+fn d070_real_play_preview_save_and_replay_agree() {
+    let cards = card_set_for_game(2, true);
+    assert!(cards.definition("D070").is_some());
+    let config = Config {
+        players: 2,
+        seed: 7070,
+        additional_action_space_enabled: false,
+    };
+    // Deal two legal 7+7 hands with D070 in the starting player's minor slot.
+    let mut hands = Game::with_cards(config.clone(), cards.clone())
+        .unwrap()
+        .cards
+        .hands;
+    if !hands[0].iter().any(|id| id == "D070") {
+        let slot = hands[0]
+            .iter()
+            .position(|id| cards.definition(id).unwrap().kind == CardKind::MinorImprovement)
+            .unwrap();
+        let displaced = std::mem::replace(&mut hands[0][slot], "D070".into());
+        if let Some(other) = hands[1].iter().position(|id| id == "D070") {
+            hands[1][other] = displaced;
+        }
+    }
+    let game = Game::with_cards_and_hands_with_start_player(
+        config.clone(),
+        cards.clone(),
+        hands.clone(),
+        0,
+    )
+    .unwrap();
+    let mut s = Scenario { game };
+    // No direct changes to the board, supplies, round order, or log.
+    for round in 1..=11 {
+        assert_eq!(s.game.public.round, round);
+        assert_eq!(s.game.public.active_player, 0);
+        match round {
+            1 | 2 => s.must_apply(
+                Space::Farmland,
+                Detail::Plow {
+                    cell: usize::from(round) + 1,
+                },
+            ),
+            3 => s.must_apply(
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D070".into(),
+                },
+            ),
+            9 | 10 => s.must_apply(Space::VegetableSeeds, Detail::None),
+            _ => s.must_apply(Space::GrainSeeds, Detail::None),
+        };
+        s.must_apply(Space::Fishing, Detail::None);
+        if round == 10 {
+            s.must_apply(
+                Space::GrainUtilization,
+                Detail::Sow {
+                    plantings: [2, 3]
+                        .into_iter()
+                        .map(|cell| Plant {
+                            cell,
+                            crop: Crop::Vegetable,
+                            extra: false,
+                        })
+                        .collect(),
+                    bake: 0,
+                },
+            );
+        } else {
+            s.must_apply(Space::DayLaborer, Detail::None);
+        }
+        if round < 11 {
+            s.must_apply(Space::Forest, Detail::None);
+        }
+    }
+    assert!(s.player(0).played_cards.iter().any(|id| id == "D070"));
+    let before = s.game.save_json().unwrap();
+    assert!(
+        !before.contains("d070_fields"),
+        "declines must keep the v5 encoding"
+    );
+    let grain = s.good(0, Good::Grain);
+    let plans = vec![
+        FeedingPlan {
+            d070_fields: vec![2, 3],
+            ..Default::default()
+        },
+        FeedingPlan::default(),
+    ];
+    let last = Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    };
+    let preview = s.game.preview_harvest(&last, Some(&plans)).unwrap();
+    assert_eq!(s.game.save_json().unwrap(), before);
+    s.apply_with_feeding(last.space, last.detail, plans)
+        .unwrap();
+    assert_eq!(s.game.public.round, 12);
+    assert_eq!(s.good(0, Good::Grain), grain - 1);
+    assert_eq!(s.good(0, Good::Vegetable), 2);
+    assert_eq!(preview.players[0].supply, s.player(0).supply);
+    assert_eq!(preview.players[0].farm, s.player(0).farm);
+    for cell in [2, 3] {
+        assert_eq!(
+            s.player(0).farm[cell].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 2,
+            }
+        );
+    }
+    let saved = s.game.save_json().unwrap();
+    assert!(saved.contains("d070_fields"));
+    let loaded = Game::load_json(&saved).unwrap();
+    let replayed = Game::replay_with_setup_and_start_player(
+        config,
+        cards,
+        Some(hands),
+        Some(0),
+        &s.game.log.events,
+    )
+    .unwrap();
+    for restored in [loaded, replayed] {
+        assert_eq!(restored.state_hash(), s.game.state_hash());
+        assert_eq!(restored.integrity_hash(), s.game.integrity_hash());
+        assert_eq!(restored.public, s.game.public);
     }
 }
