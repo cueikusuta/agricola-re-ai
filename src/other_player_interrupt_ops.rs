@@ -2,11 +2,11 @@
 //! to other players' actions (`t_bcf3ae94`).
 //!
 //! Covers:
-//! - A128 Riparian Builder (岸辺の大工): other player uses Reed Bank -> build room (-1 clay / -2 stone)
-//! - A142 Cordmaker (縄職人): any player takes >= 2 reed from Reed Bank -> +1 grain or 2 food -> 1 veg
-//! - A150 Stagehand (大道具係): other player uses Farmland -> Cultivation / Fencing / Build Stables
-//! - C149 Resource Recycler (資源リサイクル業者): other player renovates to stone while owner has clay house -> 2 food for 1 clay room
-//! - C152 Puppeteer (人形遣い): other player uses Traveling Players -> pay them 1 food to play free occupation
+//! - A128 Riparian Builder (岸辺の建築士): other player uses Reed Bank -> build room (-1 clay / -2 stone)
+//! - A142 Cordmaker (紐編み): any player takes >= 2 reed from Reed Bank -> +1 grain or 2 food -> 1 veg
+//! - A150 Stagehand (舞台の裏方): other player uses Farmland -> Cultivation / Fencing / Build Stables
+//! - C149 Resource Recycler (資材再生業者): other player renovates to stone while owner has clay house -> 2 food for 1 clay room
+//! - C152 Puppeteer (人形使い): other player uses Traveling Players -> pay them 1 food to play free occupation
 
 use crate::model::{Good, Supply};
 use serde::{Deserialize, Serialize};
@@ -50,7 +50,7 @@ fn pay_bundle_atomic(supply: &mut Supply, cost: &[(Good, u32)]) -> Result<(), In
     Ok(())
 }
 
-/// Returns the discounted room-build resource cost for A128 Riparian Builder (岸辺の大工):
+/// Returns the discounted room-build resource cost for A128 Riparian Builder (岸辺の建築士):
 /// - Wood: 5 wood + 2 reed (no discount)
 /// - Clay: 4 clay + 2 reed (1 clay cheaper)
 /// - Stone: 3 stone + 2 reed (2 stone cheaper)
@@ -62,7 +62,7 @@ pub fn riparian_builder_room_cost(material: RoomBuildMaterial) -> Vec<(Good, u32
     }
 }
 
-/// Applies A128 Riparian Builder (岸辺の大工) interrupt when another player uses Reed Bank.
+/// Applies A128 Riparian Builder (岸辺の建築士) interrupt when another player uses Reed Bank.
 /// Deducts the discounted room cost atomically from `owner_supply`.
 pub fn apply_riparian_builder_interrupt(
     owner_supply: &mut Supply,
@@ -77,14 +77,14 @@ pub fn apply_riparian_builder_interrupt(
     pay_bundle_atomic(owner_supply, &cost)
 }
 
-/// Optional choice for A142 Cordmaker (縄職人) when any player takes >= 2 reed from Reed Bank.
+/// Optional choice for A142 Cordmaker (紐編み) when any player takes >= 2 reed from Reed Bank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CordmakerChoice {
     GainGrain,
     BuyVegetable,
 }
 
-/// Applies A142 Cordmaker (縄職人) trigger when any player takes `reed_taken >= 2` from Reed Bank.
+/// Applies A142 Cordmaker (紐編み) trigger when any player takes `reed_taken >= 2` from Reed Bank.
 pub fn apply_cordmaker_interrupt(
     owner_supply: &mut Supply,
     reed_taken: u32,
@@ -109,7 +109,7 @@ pub fn apply_cordmaker_interrupt(
     }
 }
 
-/// Sub-action choices granted by A150 Stagehand (大道具係) when another player uses Farmland.
+/// Sub-action choices granted by A150 Stagehand (舞台の裏方) when another player uses Farmland.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StagehandAction {
     Cultivation,
@@ -117,7 +117,7 @@ pub enum StagehandAction {
     BuildStables,
 }
 
-/// Validates and resolves A150 Stagehand (大道具係) interrupt when another player uses Farmland.
+/// Validates and resolves A150 Stagehand (舞台の裏方) interrupt when another player uses Farmland.
 pub fn evaluate_stagehand_interrupt(
     actor_seat: usize,
     owner_seat: usize,
@@ -129,7 +129,7 @@ pub fn evaluate_stagehand_interrupt(
     Ok(choice)
 }
 
-/// Applies C149 Resource Recycler (資源リサイクル業者) interrupt when another player renovates
+/// Applies C149 Resource Recycler (資材再生業者) interrupt when another player renovates
 /// to Stone (including Wood -> Stone). Requires the owner to live in a Clay house; owner pays
 /// 2 food to build 1 Clay room at no additional resource cost.
 pub fn apply_resource_recycler_interrupt(
@@ -147,14 +147,14 @@ pub fn apply_resource_recycler_interrupt(
     pay_bundle_atomic(owner_supply, &[(Good::Food, 2)])
 }
 
-/// Outcome of C152 Puppeteer (人形遣い) interrupt when another player uses Traveling Players.
+/// Outcome of C152 Puppeteer (人形使い) interrupt when another player uses Traveling Players.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PuppeteerOutcome {
     pub food_transferred_to_actor: u32,
     pub free_occupation_play_granted: bool,
 }
 
-/// Applies C152 Puppeteer (人形遣い) interrupt: owner pays 1 food directly to `actor_supply`
+/// Applies C152 Puppeteer (人形使い) interrupt: owner pays 1 food directly to `actor_supply`
 /// to immediately play an occupation without paying an occupation cost.
 pub fn apply_puppeteer_interrupt(
     owner_supply: &mut Supply,
