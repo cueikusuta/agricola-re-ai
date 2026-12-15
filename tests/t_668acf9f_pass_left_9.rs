@@ -252,13 +252,19 @@ fn d006_and_d008_play_and_pass_left() {
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
     );
     let occ_ids: Vec<String> = game
-        .card_set
-        .definitions
+        .cards
+        .undealt
         .iter()
-        .filter(|d| d.kind == CardKind::Occupation)
+        .filter(|id| {
+            game.card_set
+                .definition(id)
+                .is_some_and(|d| d.kind == CardKind::Occupation)
+        })
         .take(2)
-        .map(|d| d.id.clone())
+        .cloned()
         .collect();
+    assert_eq!(occ_ids.len(), 2);
+    game.cards.undealt.retain(|id| !occ_ids.contains(id));
     game.public.players[0].played_cards.extend(occ_ids);
     game.public.players[0].supply.wood = 3;
     game.apply(Action {
