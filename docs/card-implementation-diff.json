@@ -197,7 +197,6 @@
       "C116",
       "C117",
       "C120",
-      "C129",
       "C132",
       "C141",
       "C142",
@@ -219,6 +218,7 @@
       "D035",
       "D036",
       "D038",
+      "D042",
       "D043",
       "D054",
       "D061",
@@ -11373,63 +11373,6 @@
       }
     },
     {
-      "card_id": "C129",
-      "name_ja": "二人目の配偶者",
-      "name_en": "Second Spouse",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "passive",
-        "prerequisite"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "passive"
-      ],
-      "players_code": [
-        3,
-        4
-      ],
-      "players_spec": [
-        3,
-        4
-      ],
-      "requirements": [
-        "MinimumPlayers"
-      ],
-      "registered_pools": [
-        "verified_multiplayer_passive_cards"
-      ],
-      "enclosing_functions": [
-        "verified_multiplayer_passive_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/presets.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "C132",
       "name_ja": "こけら葺き職人",
       "name_en": "Timber Shingle Maker",
@@ -12682,6 +12625,69 @@
       ],
       "requirements": [
         "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D042",
+      "name_ja": "教育手当",
+      "name_en": "Education Bonus",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_occupation",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumImprovements"
       ],
       "registered_pools": [
         "verified_band_d_cards"
