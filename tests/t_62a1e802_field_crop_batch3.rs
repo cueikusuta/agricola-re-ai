@@ -133,8 +133,10 @@ fn d071_replants_last_remaining_crop_after_harvest() {
     game.public.workers_placed = vec![2, 1];
     game.public.active_player = 1;
 
-    let mut plan = FeedingPlan::default();
-    plan.d071_replants = vec![(1, Crop::Vegetable)];
+    let plan = FeedingPlan {
+        d071_replants: vec![(1, Crop::Vegetable)],
+        ..FeedingPlan::default()
+    };
     let policy = P0FeedingPolicy(plan);
     game.apply_with_harvest_policy(
         Action {
@@ -186,8 +188,10 @@ fn d072_harvests_extra_crops_up_to_unfenced_stables() {
     game.public.workers_placed = vec![2, 1];
     game.public.active_player = 1;
 
-    let mut plan = FeedingPlan::default();
-    plan.d072_extra_harvest_fields = vec![1, 2];
+    let plan = FeedingPlan {
+        d072_extra_harvest_fields: vec![1, 2],
+        ..FeedingPlan::default()
+    };
     let policy = P0FeedingPolicy(plan);
     game.apply_with_harvest_policy(
         Action {
