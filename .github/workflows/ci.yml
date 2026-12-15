@@ -6,6 +6,7 @@ on:
   push:
     branches: [main, develop]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -21,40 +22,61 @@ jobs:
     name: Detect changed files
     runs-on: ubuntu-24.04
     outputs:
-      rust: ${{ steps.filter.outputs.rust }}
-      runtime: ${{ steps.filter.outputs.runtime }}
+      rust: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
+      data_specs: ${{ steps.special.outputs.data_specs == 'true' && 'true' || 'false' }}
+      runtime: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
     steps:
+      # On pull_request, dorny/paths-filter queries the GitHub API directly and
+      # does not need a git clone. Only check out a shallow 2-commit history on push.
       - uses: actions/checkout@v6
+        if: ${{ github.event_name == 'push' }}
         with:
-          fetch-depth: 0
+          fetch-depth: 2
       - uses: dorny/paths-filter@v4
-        if: ${{ github.event_name != 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         id: filter
         with:
-          # On push, compare with the previous commit on this branch.
-          # On pull_request, paths-filter uses the PR base via the GitHub API.
-          base: ${{ github.ref }}
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
           # Fail closed for newly introduced source/config paths: only explicit
-          # documentation, test, and script exceptions can skip expensive jobs.
-          # Every rule must match the same changed file for exclusions to work.
+          # non-Rust exclusions can skip expensive jobs.
           predicate-quantifier: every
           filters: |
             rust:
               - '**'
               - '!docs/**'
               - '!**/*.md'
+              - '!data/**'
+              - '!schemas/**'
+              - '!scripts/**'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/pull_request_template.md'
             runtime:
               - '**'
               - '!docs/**'
               - '!**/*.md'
+              - '!data/**'
+              - '!schemas/**'
               - '!tests/**'
               - '!scripts/**'
               - '!src/cards/band_*.rs'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/pull_request_template.md'
+      - uses: dorny/paths-filter@v4
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+        id: special
+        with:
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
+          filters: |
+            embedded:
+              - 'docs/m8-evidence-requirements.json'
+              - 'scripts/run-windows.ps1'
+            data_specs:
+              - 'data/bga-card-specs/**'
 
   format:
     name: rustfmt
     needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -76,7 +98,7 @@ jobs:
   lint:
     name: clippy
     needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -109,13 +131,16 @@ jobs:
   test:
     name: cargo test
     needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.data_specs == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      # Replace GNU ld with mold to dramatically cut link time across 100+ test binaries.
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release-test-v3
+          shared-key: ci-test-mold-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'true'
           cache-on-failure: 'true'
@@ -139,23 +164,34 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      # rust-cache retains dependencies by default, not workspace code.
-      # Test cross-run reuse of compiled workspace objects with sccache.
+      # Reuse compiled workspace library artifacts across runs via sccache.
       - name: Install compiler cache (sccache)
         uses: mozilla-actions/sccache-action@v0.0.11
       - name: Install nextest (prebuilt v0.9.151)
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.151
-      # All --all-targets tests are executed, across test binaries in parallel.
-      # The previous cargo test --all-targets also excluded doctests.
-      # Use the measured faster release profile; complete all target tests.
-      - run: cargo nextest run --release --locked --all-targets
+      # Run all library, integration, and test-bearing / CARGO_BIN_EXE binary targets
+      # using the fast ci-test profile (opt-level=1 workspace, opt-level=3 deps).
+      # All remaining src/bin/*.rs targets are verified by clippy --all-targets.
+      - name: Run full Rust test suite (nextest ci-test)
+        if: ${{ needs.changes.outputs.rust == 'true' }}
+        run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+        env:
+          RUSTC_WRAPPER: sccache
+          SCCACHE_GHA_ENABLED: "true"
+          CARGO_INCREMENTAL: "0"
+      # When only data/bga-card-specs/** changed (no Rust code touched), run only
+      # the integration tests that read data/bga-card-specs/*.json directly.
+      - name: Run data-spec Rust integration tests
+        if: ${{ needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true' }}
+        run: python3 scripts/run_spec_tests.py
         env:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
           CARGO_INCREMENTAL: "0"
       - name: Check inline browser JavaScript syntax
+        if: ${{ needs.changes.outputs.rust == 'true' }}
         run: |
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
           node --check /tmp/agricola-web.js
@@ -163,13 +199,15 @@ jobs:
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: changes
-    if: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.runtime == 'true' }}
+    if: ${{ needs.changes.outputs.runtime == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release-benchmark-v3
+          shared-key: release-benchmark-mold-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'true'
           cache-on-failure: 'true'
@@ -195,34 +233,47 @@ jobs:
           fi
       - name: Install compiler cache for benchmark
         uses: mozilla-actions/sccache-action@v0.0.11
-      # Compile the release binary once: M1, M2 and M7 previously built the
-      # same binary independently on separate runners, wasting build time.
-      - name: Build shared release benchmark binary
-        run: cargo build --release --locked
+      # Compile ONLY the two release binaries actually executed by this job
+      # instead of building all 12 workspace binaries.
+      - name: Build shared release benchmark binaries
+        run: cargo build --release --locked --bin agricola-re-ai --bin card_pool_report
         env:
           RUSTC_WRAPPER: sccache
           SCCACHE_GHA_ENABLED: "true"
           CARGO_INCREMENTAL: "0"
-      - name: M1 100 games, additional tile OFF
-        run: ./target/release/agricola-re-ai --batch 100 --seed 4200
-      - name: M1 100 games, additional tile ON
-        run: ./target/release/agricola-re-ai --batch 100 --seed 4200 --additional-action-space
-      - name: M2 seed 7100, additional tile OFF
-        run: ./target/release/agricola-re-ai --benchmark 50 --seed 7100
-      - name: M2 seed 7100, additional tile ON
-        run: ./target/release/agricola-re-ai --benchmark 50 --seed 7100 --additional-action-space
-      - name: M2 held-out seed 26000, tile OFF
-        run: ./target/release/agricola-re-ai --benchmark 20 --seed 26000
-      - name: M2 held-out seed 26000, tile ON
-        run: ./target/release/agricola-re-ai --benchmark 20 --seed 26000 --additional-action-space
-      - name: M7 card-mode paired comparison OFF
-        run: ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901
-      - name: M7 card-mode paired comparison ON
-        run: ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space
-      # M10-CORE (#139): publish the verified-pool / G1-G2 counts as machine-readable
-      # evidence. Zero counts mean official verification is still incomplete.
-      - name: M10 verified-pool and G1/G2 report
-        run: ./target/release/card_pool_report > "$RUNNER_TEMP/card-pool-report.json"
+      # Run independent seeded benchmarks in parallel waves across the 4-vCPU runner.
+      - name: Run M1/M2/M7 seeded benchmarks and M10 pool report in parallel
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG_DIR="$RUNNER_TEMP/bench-logs"
+          mkdir -p "$LOG_DIR"
+          run_wave() {
+            local pids=()
+            local names=()
+            while (( $# > 0 )); do
+              local label="$1"
+              local cmd="$2"
+              shift 2
+              names+=("$label")
+              bash -euo pipefail -c "$cmd" > "$LOG_DIR/$label.log" 2>&1 &
+              pids+=($!)
+            done
+            local failed=0
+            for i in "${!pids[@]}"; do
+              local status=0
+              wait "${pids[$i]}" || status=$?
+              echo "=== ${names[$i]} (exit=$status) ==="
+              cat "$LOG_DIR/${names[$i]}.log"
+              if (( status != 0 )); then
+                failed=1
+              fi
+            done
+            return "$failed"
+          }
+          run_wave             "m1-off" "./target/release/agricola-re-ai --batch 100 --seed 4200"             "m1-on" "./target/release/agricola-re-ai --batch 100 --seed 4200 --additional-action-space"             "m2-7100-off" "./target/release/agricola-re-ai --benchmark 50 --seed 7100"             "m2-7100-on" "./target/release/agricola-re-ai --benchmark 50 --seed 7100 --additional-action-space"
+          run_wave             "m2-26000-off" "./target/release/agricola-re-ai --benchmark 20 --seed 26000"             "m2-26000-on" "./target/release/agricola-re-ai --benchmark 20 --seed 26000 --additional-action-space"             "m7-off" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901"             "m7-on" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space"
+          ./target/release/card_pool_report > "$RUNNER_TEMP/card-pool-report.json"
       - name: Upload M10 card pool report
         uses: actions/upload-artifact@v4
         with:
@@ -239,8 +290,8 @@ jobs:
     env:
       CHANGES: ${{ needs.changes.result }}
       RUST: ${{ needs.changes.outputs.rust }}
+      DATA_SPECS: ${{ needs.changes.outputs.data_specs }}
       RUNTIME: ${{ needs.changes.outputs.runtime }}
-      FORCE: ${{ github.event_name == 'workflow_dispatch' }}
       FORMAT: ${{ needs.format.result }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
@@ -250,12 +301,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "changed-files=$CHANGES rust=$RUST runtime=$RUNTIME"
+          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME"
           echo "rustfmt=$FORMAT clippy=$LINT test=$TEST benchmark=$PERFORMANCE"
           [[ "$CHANGES" == success ]] || exit 1
-          if [[ "$RUST" == true || "$FORCE" == true ]]; then
+          if [[ "$RUST" == true ]]; then
             [[ "$FORMAT" == success && "$LINT" == success && "$TEST" == success ]] || exit 1
+          elif [[ "$DATA_SPECS" == true ]]; then
+            [[ "$TEST" == success ]] || exit 1
           fi
-          if [[ "$RUNTIME" == true || "$FORCE" == true ]]; then
+          if [[ "$RUNTIME" == true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1
           fi

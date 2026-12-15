@@ -9,12 +9,74 @@
         "card_played": true
       },
       "action": {
-        "verify_effect": "D160-other-player-family-growth"
+        "family_growth": {
+          "actor": "other_player",
+          "actor_placement_ordinal_this_round": 1,
+          "space": "basic_wish_for_children"
+        }
       },
       "expected": {
-        "effect_verified": true
+        "owner_resources_delta": {
+          "grain": 1
+        }
       },
-      "notes": "Test case for D160: D160-other-player-family-growth"
+      "notes": "Another player uses their 1st person of the round to take Family Growth on Basic Wish for Children -> owner gains 1 grain."
+    },
+    {
+      "id": "D160-other-player-urgent-wish-first-person",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "family_growth": {
+          "actor": "other_player",
+          "actor_placement_ordinal_this_round": 1,
+          "space": "urgent_wish_for_children"
+        }
+      },
+      "expected": {
+        "owner_resources_delta": {
+          "grain": 1
+        }
+      },
+      "notes": "Another player uses their 1st person of the round to take Family Growth on Urgent Wish for Children -> owner gains 1 grain."
+    },
+    {
+      "id": "D160-other-player-second-person-no-effect",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "family_growth": {
+          "actor": "other_player",
+          "actor_placement_ordinal_this_round": 2,
+          "space": "basic_wish_for_children"
+        }
+      },
+      "expected": {
+        "owner_resources_delta": {}
+      },
+      "notes": "Another player uses their 2nd person of the round for Family Growth -> Midwife does not trigger."
+    },
+    {
+      "id": "D160-owner-first-person-no-effect",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "family_growth": {
+          "actor": "owner",
+          "actor_placement_ordinal_this_round": 1,
+          "space": "basic_wish_for_children"
+        }
+      },
+      "expected": {
+        "owner_resources_delta": {}
+      },
+      "notes": "Owner uses their own 1st person for Family Growth -> Midwife only triggers on other players."
     }
   ]
 }

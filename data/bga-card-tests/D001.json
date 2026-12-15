@@ -7,10 +7,9 @@
       "scope": "legal_play",
       "setup": {
         "fields": [
-          {
-            "cells": [1, 2, 3],
-            "shape": "L"
-          }
+          [0, 1],
+          [0, 2],
+          [1, 1]
         ],
         "wood": 1
       },
@@ -20,7 +19,7 @@
           "good": "wood",
           "amount": 1
         },
-        "plow_cell": 4
+        "plow_cell": [1, 0]
       },
       "expected": {
         "play_allowed": true,
@@ -28,17 +27,16 @@
         "wood_delta": -1,
         "passes_to_left_neighbor": true
       },
-      "notes": "D001 costs 1 wood, requires an L-shaped set of 3 fields; plows 1 field and rotates to the left neighbor"
+      "notes": "D001 costs 1 wood, requires an L-tromino of 3 fields; plowing (1,0) completes an S/Z tetromino zigzag pattern and passes the card to the left neighbor"
     },
     {
-      "id": "D001-not-zigzag",
+      "id": "D001-declined-plow",
       "scope": "legal_play",
       "setup": {
         "fields": [
-          {
-            "cells": [1, 2, 3],
-            "shape": "straight"
-          }
+          [0, 1],
+          [0, 2],
+          [1, 1]
         ],
         "wood": 1
       },
@@ -48,13 +46,40 @@
           "good": "wood",
           "amount": 1
         },
-        "plow_cell": 4
+        "decline_plow": true
+      },
+      "expected": {
+        "play_allowed": true,
+        "fields_delta": 0,
+        "wood_delta": -1,
+        "passes_to_left_neighbor": true
+      },
+      "notes": "Plowing is optional ('You can immediately plow 1 field'); owner may play D001 and pass it to the left neighbor without plowing"
+    },
+    {
+      "id": "D001-not-zigzag",
+      "scope": "legal_play",
+      "setup": {
+        "fields": [
+          [0, 0],
+          [0, 1],
+          [0, 2]
+        ],
+        "wood": 1
+      },
+      "action": {
+        "play": "D001",
+        "pay": {
+          "good": "wood",
+          "amount": 1
+        },
+        "plow_cell": [0, 3]
       },
       "expected": {
         "play_rejected": true,
-        "reason": "fields do not form an L/Z (tetris) shape"
+        "reason": "fields do not form an L-tromino prerequisite"
       },
-      "notes": "Without an L/Z-shaped field group, the zigzag plow precondition is not met"
+      "notes": "Three straight fields do not satisfy the L-shaped 3-field prerequisite"
     }
   ]
 }

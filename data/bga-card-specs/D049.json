@@ -20,14 +20,14 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2872",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text, 3-occupation condition, cost 1 wood, 1 printed point and BGA commentary re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row D049: printed English card text and BGA implementation status re-checked 2026-12-09"
       }
     ]
   },
@@ -41,31 +41,51 @@
     ],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "occupation_count",
         "params": {
-          "note": "職業3"
-        },
-        "negate": false
+          "n": 3
+        }
       }
     ],
     "printed_points": 1
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "before_play_occupation",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 3
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Immediately before each occupation play (even before paying its occupation cost), gain 3 food."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Printed text has no left-neighbour transfer clause; only minor improvements 001-009 are traveling cards (Issue #715, official appendix)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "maximum times per game",
-      "whether it triggers on all occupations including this one"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D049-cost-prereq"
+      "D049-cost-prereq",
+      "D049-before-occupation-food"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Each time you play an occupation, immediately before paying its cost, gain 3 food."
+    "notes": "Printed text (JA/EN) confirms: 3 occupations prerequisite, 1 wood cost, 1 printed point, and 3 food immediately before EACH occupation play (even before its cost is paid). No per-game maximum is printed; the JA commentary's 'MAX 12 food' is an example under a 14-round game, not a rule cap. The card is a minor improvement, so it never triggers for its own play. effects was null. post_play corrected to played_area (Issue #715). New vocabulary: trigger before_play_occupation with snapshot=before_event; established prerequisite predicate occupation_count(n=3)."
   }
 }
