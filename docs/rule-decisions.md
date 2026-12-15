@@ -59,6 +59,37 @@
 2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
 3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
 
+## C005（改修）・D109（種まきの達人）の照合（PR #669 / #1308）
+
+### C005 の進歩カウントと移動先
+
+- 第三者資料の [BGA カード Wiki](https://agricola.cloudfree.jp/?p=3084) と非公式 Compendium v4.1（C005 Remodeling）に基づく #669 の調査は、所有する大進歩のみを数え、使用後に左隣へ渡す解釈を示している。これらは公式一次資料ではなく、今回原典を新たに照合していない。
+- **未解決・未実装**：現行 `src/cards/band_c.rs` は `CountKind::Improvements` を使い、プレイ済み小進歩と大進歩を数える。C005 自身も数える現行シナリオがある。カード定義も `card()` の既定移動先を使用しており、左隣へ渡す仕様と一致しない。大進歩のみへの変更・移動先の修正と回帰検証は未実施。
+- `data/bga-card-specs/C005.json` と `scripts/build_bga_card_specs.py` は `count[improvement]` の語義を未解決（`partial`、Issue #349）としている。公式印刷カード等の一次資料との照合および実装・テストの追従が必要であり、`bga_checked` に変更しない。
+
+### D109 の発火主体
+
+- [BGA カード Wiki](https://agricola.cloudfree.jp/?p=2812) と非公式 Compendium v4.1（D109 Sowing Master）を参照した #669 の調査では、種まきアクションを持つスペースの使用者がカード所有者のときに食料を得る解釈となる。いずれも二次資料であり、公式一次資料の新規照合は行っていない。
+- 現行 `data/bga-card-specs/D109.json` は所有者の使用と記載済み。`src/cards/band_d.rs` の既存ディスパッチテストは、所有者自身の使用で発火し、他プレイヤーの使用では所有者にも他プレイヤーにも食料を与えないことを検証する。#1308 が主張した `tests/card_scenarios/band_d.rs` への追加は行っていない。
+
+## 2026-12-04 シナリオテスト移行（PR #665）に伴うルール確定：C005（改修）・D109（種まきの達人）
+
+### C005 改修（Remodeling）の進歩カウント範囲
+
+- **確定内容**：C005 が数える進歩は**所有する大きい進歩（Major Improvements）のみ**であり、小進歩および C005 自身は含めない（C005 自体は小進歩であり、プレイ後に左隣の手札へ渡されるため自分の前にも残らない）。
+- **出典**：
+  - Agricola: Revised Edition Unofficial Compendium v4.1（C005 Remodeling）：*"You immediately get 1 clay for each clay room and for each major improvement you have."*
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=3084）：「すぐに、レンガの部屋1つにつきレンガ1を得て、所有する大きい進歩1つにつきレンガ1を得る。このカードを出したあと、あなたの前に置かず、左隣のプレイヤーの手札に入れる。」
+- **実装・仕様反映（未実施・語彙拡張を要する後続タスク）**：未実施。現行 `src/cards/band_c.rs` の C005 は `CountKind::Improvements` のまま（プレイ済み小進歩＋所有大進歩＋C005 自身を数えるため、確定ルール「大進歩のみ」と不一致）。`CountKind::MajorImprovements` バリアントは存在せず、`docs/agents/card-worker.md` §3および AGENTS.md §3により既存語彙への新バリアント追加は語彙拡張タスクとして分離するため、本PRでは実施しない。`data/bga-card-specs/C005.json` は `review.status: "partial"`、`unresolved_fields` に `count[improvement]` 語義不一致を残し、`bga_checked` へ昇格していない。`band_c.rs` / `C005.json` / `scripts/build_bga_card_specs.py` の実装・テスト追従および `bga_checked` 昇格は、`CountKind::MajorImprovements` の語彙拡張を含む別Issue/PR に譲る。
+
+### D109 種まきの達人（Sowing Master）の発火主体
+
+- **確定内容**：D109 の「種をまく」アクションを持つアクションスペース使用時の食料2獲得は**所有者本人の使用のみ**で発動し、他のプレイヤーの使用では発動しない。
+- **出典**：
+  - Agricola: Revised Edition Unofficial Compendium v4.1（D109 Sowing Master）：*"When you play this card, you immediately get 1 wood. Each time after you use an action space with the 'Sow' action, you get 2 food."*
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=2812）：「このカードを出したとき、すぐに木材1を得る。「種をまく」アクションを持つアクションスペースを使用するたび、食料2を得る。」（他プレイヤー言及なし）
+- **実装・仕様反映**：Rust 実装はもともと所有者限定で正しいため（`src/cards/band_d.rs` の D109 は `AfterWorkerGain` で所有者のみ発火し、`d109_dispatcher_route_matches_the_helper_boundary` テストで他プレイヤー使用時の不発をピン留め済み）。`data/bga-card-specs/D109.json` の `effects[1].notes` は PR #428 で「any player」誤記から所有者限定へ修正済み。本PR（#1308）はドキュメント記録のみでコード・テスト追加は行わず、`tests/card_scenarios/band_d.rs` への新規追加も行わない。
+
 ## Issue #390: A109 小商人 の発火経路（2026-12-12 決定）
 
 - **状態**: 決定済み（人間の決定を記録。実装は未反映。下記「未反映の実装差分」を参照）
