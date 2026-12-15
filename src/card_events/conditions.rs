@@ -248,6 +248,9 @@ pub(super) fn effect_condition_holds(
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
         CardEffect::OnPlayGainChoice { .. } => false,
+        CardEffect::AfterRoomBuildGain { house, .. } => {
+            rooms_built_of_material(player, *house, trigger) > 0
+        }
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {

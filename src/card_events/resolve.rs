@@ -589,6 +589,15 @@ pub(super) fn resolve_effect(
         } => handle_harvest_field_gain_if_grain_harvested_at_least(
             ctx, player, *threshold, good, *amount,
         )?,
+        CardEffect::AfterRoomBuildGain {
+            house,
+            good,
+            amount,
+        } => {
+            let rooms = rooms_built_of_material(ctx.player, *house, trigger_data);
+            let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
+            gain_good(ctx, *good, total)?
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }

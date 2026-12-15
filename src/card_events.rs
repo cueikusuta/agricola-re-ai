@@ -196,7 +196,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // after-play scans)
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => TriggerPhase::After,
         // Clay construction purchase — After phase
-        CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
+        CardEffect::AfterClayConstructionGain { .. }
+        | CardEffect::AfterRoomBuildGain { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainInRounds { .. } => TriggerPhase::Before,
         CardEffect::AfterRenovationInRounds { .. }
         | CardEffect::StartRoundGainInRounds { .. }
@@ -1753,6 +1754,27 @@ fn gain_good(
         .ok_or("resource overflow")?;
     p.supply.set(good, next);
     Ok(EffectResult::Resolved)
+}
+
+/// Use the successful construction's room delta, not the requested cells
+/// or the number of times the action fired. The same pre-action snapshot
+/// is retained across a paused trigger order.
+fn rooms_built_of_material(
+    player: &crate::model::Player,
+    house: House,
+    trigger: &PhaseTriggerData,
+) -> u32 {
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return 0;
+    };
+    if trigger.site != EventKind::ClayConstruction
+        || previous.id != player.id
+        || previous.house != house
+        || player.house != house
+    {
+        return 0;
+    }
+    player.rooms().saturating_sub(previous.rooms()) as u32
 }
 
 fn handle_after_clay_construction_gain(
