@@ -1025,7 +1025,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![CardEffect::RoundEndFieldCropExchange {
                 rounds: vec![8, 10, 12],
-                crop: Crop::Vegetable,
+                crop: crate::model::Crop::Vegetable,
                 food_gain: 3,
                 bonus_points: 1,
             }],
@@ -1045,7 +1045,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumFields(3),
                 },
                 CardEffect::NonHarvestRoundEndMoveFieldCropToSupply {
-                    crop: Crop::Vegetable,
+                    crop: crate::model::Crop::Vegetable,
                     amount: 1,
                 },
             ],
