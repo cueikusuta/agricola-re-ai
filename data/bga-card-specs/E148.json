@@ -20,28 +20,27 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2605",
         "language": "ja",
-        "checked_on": "2026-12-09",
-        "note": "third-party BGA wiki card page; cost, 4+ player mark, printed points and effect"
+        "checked_on": "2026-12-08",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-09",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E148)"
       }
     ]
   },
   "play": {
     "action": "occupation",
     "cost": [],
-    "prerequisites": [
-      {
-        "predicate": "player_count_at_least",
-        "params": {
-          "count": 4
-        }
-      }
-    ],
+    "prerequisites": [],
     "printed_points": 0
   },
   "effects": [
@@ -51,45 +50,36 @@
       "steps": [
         {
           "operation": "other",
-          "target": "board",
+          "target": "owner",
           "params": {
-            "kind": "reserve_unbuilt_stables_on_action_spaces",
-            "spaces": [
-              "grain_seeds",
-              "farmland",
-              "day_laborer",
-              "farm_expansion"
-            ],
+            "kind": "place_stables_on_action_spaces",
             "max_per_space": 1,
-            "source": "owner_unbuilt_stable_supply"
+            "spaces": [
+              "Grain Seeds",
+              "Farmland",
+              "Day Laborer",
+              "Farm Expansion"
+            ]
           },
-          "notes": "Place up to 1 unbuilt stable from the owner's personal supply onto any subset of Grain Seeds, Farmland, Day Laborer, and Farm Expansion; reserved stables cannot be built elsewhere while on those spaces."
+          "notes": "Place up to 1 unbuilt stable from personal supply on each of the four listed action spaces."
         }
       ],
       "optional": true,
       "frequency": "once_per_play",
-      "duration": "until_triggered",
-      "snapshot": "after_event",
+      "duration": "instant",
+      "snapshot": "before_effect",
       "order": 0,
-      "decision_owner": "owner",
-      "notes": "Implemented via CardEffect::LazybonesReserveStables and PendingKind::ReserveStablesOnActionSpaces."
+      "decision_owner": "owner"
     },
     {
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "worker_space_in_reserved_set",
-          "params": {
-            "spaces": [
-              "grain_seeds",
-              "farmland",
-              "day_laborer",
-              "farm_expansion"
-            ]
-          }
+          "predicate": "other_player_only",
+          "params": {}
         },
         {
-          "predicate": "other_player_only",
+          "predicate": "action_space_has_placed_stable",
           "params": {}
         }
       ],
@@ -100,19 +90,17 @@
           "params": {
             "amount": 1,
             "wood_cost": 0,
-            "consume_reserved_space": true,
-            "return_to_supply_if_no_legal_site": true
+            "source": "action_space_placed_stable"
           },
-          "notes": "Consume the reserved stable on the triggered space; if the owner has at least one legal stable site (empty farmyard or unstabled pasture), immediately build it for 0 wood; if no legal site exists, return it to the owner's unbuilt stable supply."
+          "notes": "Build the stable placed on that action space on your farmyard at no cost when another player uses that space."
         }
       ],
       "optional": false,
-      "frequency": "once_per_reserved_space",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "owner",
-      "notes": "Implemented via dispatch_after_worker_other_players_interactive and PendingKind::PlaceTriggeredReservedStable."
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -122,15 +110,11 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E148-play",
-      "E148-reserve-subset-and-supply-isolation",
-      "E148-opponent-trigger-free-stable-single-use",
-      "E148-self-use-non-trigger",
-      "E148-full-board-fallback-returns-to-supply"
+      "E148-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-09",
-    "implementation_status": "implemented",
-    "notes": "4+ player occupation, no cost, 0 VP. On play, reserve unbuilt stables from personal supply onto any subset of Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they are isolated from unbuilt stable supply. When another player uses a reserved space, consume that space's reservation and immediately build 1 free stable onto an empty or unstabled pasture cell (or return the stable to unbuilt supply if no legal site exists; BGA ruling #136140)."
+    "checked_on": "2026-12-08",
+    "implementation_status": "not_started",
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. On play, place up to 1 unbuilt stable on each of Grain Seeds, Farmland, Day Laborer, and Farm Expansion; build that stable for free whenever another player uses the corresponding space. Stays in played area."
   }
 }

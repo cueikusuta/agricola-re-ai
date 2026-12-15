@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -39,12 +45,12 @@
   },
   "effects": [
     {
-      "trigger": "on_action_space_used",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_name",
+          "predicate": "worker_space_used",
           "params": {
-            "name": "小麦の種"
+            "space": "grain_seeds"
           }
         }
       ],
@@ -53,25 +59,25 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "amount": 2
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_use",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
     },
     {
-      "trigger": "on_action_space_used",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_name",
+          "predicate": "worker_space_used",
           "params": {
-            "name": "野菜の種"
+            "space": "vegetable_seeds"
           }
         }
       ],
@@ -80,16 +86,16 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "amount": 3
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_use",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
-      "order": 0,
+      "order": 1,
       "decision_owner": "none"
     }
   ],
@@ -97,10 +103,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact brick amount choice (2 or 3) per use - wiki says 'レンガ2か3を得る' but unclear if player chooses or it's fixed per space type"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E121-wheat-seed",
       "E121-veg-seed"
@@ -108,6 +112,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Gain 2 brick when using '小麦の種' action space; gain 3 brick when using '野菜の種' action space. Occupations stay in play area."
+    "notes": "Fixed per space (not player choice): Grain Seeds -> +2 clay, Vegetable Seeds -> +3 clay. Verified against Compendium v4.1."
   }
 }
