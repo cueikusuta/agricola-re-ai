@@ -49,6 +49,10 @@ fn a079_c073_d058_e071_e079_trigger_on_unconditional_sow() {
     let mut g = new_game_with_played(&["A079", "C073", "D058", "E071", "E079"]);
     reveal_round_card(&mut g, RoundCard::GrainUtilization);
     // Add a pasture at cell 3 (adjacent to cell 2) so E071 adds +1 crop on cell 2.
+    g.public.players[0].farm[3].tile = Tile::Pasture { id: 1 };
+    g.public.players[0]
+        .fences
+        .extend(agricola_re_ai::model::cell_edges(3));
     g.public.players[0].pastures.push(Pasture {
         id: 1,
         cells: vec![3],
