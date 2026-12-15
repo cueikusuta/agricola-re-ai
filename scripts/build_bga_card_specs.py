@@ -3216,7 +3216,7 @@ CARDS = {
             "C018": {
                 "post": "played_area",
                 "effects": [
-                    effect("any_time",
+                    effect("anytime",
                            [special("discard_field_goods_plow_one", requires_cultivated_fields=3, fields_to_clear=1, plow_amount=1)],
                            cond=[cond("cultivated_fields_at_least", n=3)],
                            optional=True, freq="every_use", dur="permanent", snap="live_state", decision="owner",
