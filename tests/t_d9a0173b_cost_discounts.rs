@@ -1,4 +1,7 @@
-use agricola_re_ai::cards::{verified_basic_card_set, CardSet};
+use agricola_re_ai::cards::{
+    verified_band_c_cards, verified_band_d_cards, verified_band_d_three_plus_player_cards,
+    verified_basic_card_set, CardSet,
+};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{
     Animal, Config, Crop, Game, House, Improvement, Pasture, RoundCard, Space, Tile,
@@ -7,10 +10,21 @@ use agricola_re_ai::score::score;
 
 fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
     let mut base = verified_basic_card_set(players).unwrap();
+    let mut seen: std::collections::HashSet<String> =
+        base.definitions.iter().map(|d| d.id.clone()).collect();
+    for def in verified_band_c_cards()
+        .into_iter()
+        .chain(verified_band_d_cards())
+        .chain(verified_band_d_three_plus_player_cards())
+    {
+        if seen.insert(def.id.clone()) {
+            base.definitions.push(def);
+        }
+    }
     for id in extra_ids {
         assert!(
             base.definition(id).is_some(),
-            "missing card {id} in verified_basic_card_set({players})"
+            "missing card {id} in verified card sets ({players} players)"
         );
     }
     base.definitions
