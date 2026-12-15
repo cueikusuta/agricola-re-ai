@@ -165,6 +165,7 @@ fn dispatch(
         Some(&pre_goods),
         None,
         1,
+        Vec::new(),
     )
     .expect("the after-worker dispatch must succeed");
     Outcome {
@@ -419,6 +420,7 @@ fn a095_is_owner_only() {
         Some(&pre_goods),
         None,
         1,
+        Vec::new(),
     )
     .expect("dispatch must succeed");
     assert!(
@@ -474,6 +476,7 @@ fn a095_missing_snapshot_fails_closed() {
         None, // no pre-placement snapshot
         None,
         1,
+        Vec::new(),
     )
     .expect("dispatch must succeed");
     assert!(
