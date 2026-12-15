@@ -1,6 +1,6 @@
 use agricola_re_ai::cards::{
-    verified_band_b_cards, verified_band_c_cards, verified_band_d_cards, verified_basic_card_set,
-    CardKind,
+    verified_b_afterworker_simple_cards, verified_band_c_cards, verified_band_d_cards,
+    verified_basic_card_set, CardKind,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Improvement, Space};
@@ -41,7 +41,7 @@ fn setup_game(target_id: &str, extra_defs: Vec<agricola_re_ai::cards::CardDefini
 
 #[test]
 fn b108_grants_bake_bread_on_forest_when_player_has_oven_and_grain() {
-    let b108 = verified_band_b_cards()
+    let b108 = verified_b_afterworker_simple_cards()
         .into_iter()
         .find(|c| c.id == "B108")
         .unwrap();
