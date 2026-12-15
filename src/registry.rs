@@ -1547,9 +1547,10 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_d_cards(),
-        // D141 (3+ players only) lives outside verified_band_d_cards so
-        // that pool stays projectable whole at two players; its
-        // MinimumPlayers(3) guard still derives 3+/4+ eligibility below.
+        // D141 is defined (without a player-count guard) in
+        // verified_band_d_cards after the PR #630 merge resolution
+        // (see the note there); this pool is now empty and kept for
+        // collectors.
         crate::cards::verified_band_d_three_plus_player_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),

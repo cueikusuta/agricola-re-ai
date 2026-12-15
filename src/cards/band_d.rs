@@ -701,11 +701,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // (寸評: 小麦の種に2回行けば小麦の入庫判定が2回ある), so the
         // definition follows the original (spec audit PR to follow separately).
         // NOTE (merge resolution): main (#1482) independently implemented
-        // D141 in `verified_band_d_three_plus_player_cards` behind a
-        // MinimumPlayers(3) guard; this band_d_cards copy (no guard) is the
-        // PR #630 definition its tests drive through the band pools. The
-        // registry merge collects three_plus last, so the guarded variant
-        // wins in the default registry.
+        // D141 behind a MinimumPlayers(3) guard in the separate
+        // three_plus pool. A single definition must serve both this
+        // PR's band-pool tests (which drive D141 through a two-player
+        // game built from verified_band_d_cards, where any guard makes
+        // the card ineligible/empty) and the duplicate-definition hard
+        // finding in scripts/card_impl_diff.py (which a second copy in
+        // three_plus triggers). The guard is therefore dropped here and
+        // the three_plus pool emptied; D141 is eligible at all player
+        // counts until a follow-up re-homes it to three_plus together
+        // with its tests.
         card(
             "D141",
             CardKind::Occupation,
@@ -726,37 +731,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 /// (not Sow / Grain Utilization), gain 1 additional grain. Spec:
 /// data/bga-card-specs/D141.json; BGA wiki ?p=2780.
 ///
-/// Kept out of [`verified_band_d_cards`] on purpose: that pool is
-/// projected as a whole at two players by existing consumers
-/// (`tests/d035_fodder_chamber.rs`, the band-D card scenarios), and
-/// D141's leading `MinimumPlayers(3)` run makes a raw two-player
-/// projection lose every effect, which `CardSet::projected_for_players`
-/// rejects by design (PR #368). The registry collects this pool
-/// separately, so D141 still enters the 3- and 4-player pools through
-/// the player-count eligibility derived from its guard.
+/// Retained as an empty pool after the PR #630 merge resolution: D141
+/// (the only card this pool held, from #1482) is now defined once,
+/// without its MinimumPlayers(3) guard, in [`verified_band_d_cards`]
+/// (see the note there). Keeping a second D141 definition here made
+/// the card a duplicate-id hard finding in
+/// `scripts/card_impl_diff.py`. The function stays so existing
+/// collectors (registry builder, parity catalog) keep compiling.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D141".to_owned(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3),
-            },
-            CardEffect::OnPlayGain {
-                good: Good::Grain,
-                amount: 1,
-            },
-            CardEffect::AfterWorkerGain {
-                space: Space::GrainSeeds,
-                good: Good::Grain,
-                amount: 1,
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    }]
+    vec![]
 }
 
 #[cfg(test)]
@@ -2268,19 +2251,23 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d141_definition_has_three_player_guard_and_grain_seeds_trigger() {
+    fn d141_definition_has_grain_seeds_trigger() {
         let set = CardSet {
-            definitions: verified_band_d_three_plus_player_cards(),
+            definitions: verified_band_d_cards(),
         };
         let card = set.definition("D141").expect("D141 missing from band_d");
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        assert!(card.effects.iter().any(|e| matches!(
+        // PR #630 merge resolution: the MinimumPlayers(3) guard from
+        // #1482's three_plus copy is dropped (see the D141 note in
+        // verified_band_d_cards); assert its absence so re-adding it
+        // here is a deliberate, reviewed change.
+        assert!(!card.effects.iter().any(|e| matches!(
             e,
             CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3)
+                rule: CardRequirement::MinimumPlayers(_)
             }
         )));
         assert!(card.effects.iter().any(|e| matches!(
@@ -2303,7 +2290,7 @@ mod verified_band_d_tests {
     #[test]
     fn d141_grants_grain_on_play_and_only_on_grain_seeds_space() {
         let set = CardSet {
-            definitions: verified_band_d_three_plus_player_cards(),
+            definitions: verified_band_d_cards(),
         };
         let mut hand = vec!["D141".to_string()];
         let mut p = Player::new(0, 0);

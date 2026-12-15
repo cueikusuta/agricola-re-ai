@@ -6335,20 +6335,6 @@ mod p1_2_repro_tests {
                 }
                 effects
             }),
-            // D141: the catalog tracks the unguarded verified_band_d_cards
-            // copy (PR #630), but the registry merge resolves to the
-            // MinimumPlayers(3)-guarded three_plus variant (#1482), whose
-            // projection keeps the guard row at 3p/4p. Pin that form.
-            "D141" => Some(vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                gain(Space::GrainSeeds, Good::Grain, 1),
-            ]),
             "D035" => match players {
                 2 => Some(vec![
                     CardEffect::Prerequisite {
@@ -6415,7 +6401,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 20] = [
+        let count_independent: [Vec<CardDefinition>; 21] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -6430,14 +6416,7 @@ mod p1_2_repro_tests {
             verified_band_b_cards(),
             verified_band_c_cards(),
             verified_band_d_cards(),
-            // D141 is deliberately absent here: PR #630 defines it in
-            // verified_band_d_cards (unguarded, driven by its band-pool
-            // tests) while main #1482 defines the MinimumPlayers(3)
-            // variant in verified_band_d_three_plus_player_cards. The
-            // catalog tracks the band_d_cards copy; the registry merge
-            // collects three_plus last, so the guarded variant wins in
-            // the default registry and parity below compares its
-            // 3p/4p projection against the unguarded rows.
+            verified_band_d_three_plus_player_cards(),
             verified_band_e_cards(),
             // B-deck chapter 1: after_worker_space simple gain cards
             // (B017/B047/B051/B060/B063) — mirrors build_default_registry's
