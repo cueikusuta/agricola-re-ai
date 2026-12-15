@@ -63,7 +63,9 @@
       "C128-round-4",
       "C128-round-6",
       "C128-round-8",
-      "C128-edge"
+      "C128-edge",
+      "C128-round-5",
+      "C128-round-7"
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",

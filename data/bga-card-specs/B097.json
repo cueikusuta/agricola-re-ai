@@ -72,11 +72,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B097-stone-house-round-start-play-card"
+      "B097-stone-house-round-start-play-card",
+      "B097-stone-house-round-start-minor-improvement"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Verified against BGA wiki card page. Once in Stone House, each round start: pay 1 food for Occupation or normal cost for Minor Improvement."
   }
 }
