@@ -1,12 +1,11 @@
 use agricola_re_ai::cards::{
-    verified_band_c_cards, verified_band_d_cards, verified_band_e_cards, verified_basic_card_set,
-    CardSet,
+    card_set_for_game, verified_band_c_cards, verified_band_d_cards, verified_band_e_cards, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Crop, Game, House, Space, Tile};
 
 fn full_card_set(players: usize, extra_ids: &[&str]) -> CardSet {
-    let mut defs = verified_basic_card_set(players).unwrap().definitions;
+    let mut defs = card_set_for_game(players, true).definitions;
     let existing: std::collections::HashSet<String> = defs.iter().map(|c| c.id.clone()).collect();
     for card in verified_band_c_cards()
         .into_iter()
@@ -26,8 +25,7 @@ fn new_game_with_cards(players: usize, played_p0: &[&str]) -> Game {
         seed: 777,
         additional_action_space_enabled: false,
     };
-    let hands = vec![vec![]; players];
-    let mut g = Game::with_cards_and_hands(cfg, full_card_set(players, played_p0), hands).unwrap();
+    let mut g = Game::with_cards(cfg, full_card_set(players, played_p0)).unwrap();
     for id in played_p0 {
         g.cards.hands[0].retain(|c| c != id);
         g.public.players[0].played_cards.push((*id).to_owned());
