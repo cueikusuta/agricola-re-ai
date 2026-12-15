@@ -193,6 +193,7 @@ pub mod move_budget_governor;
 pub mod non_harvest_round_end_ops;
 pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
+pub mod on_play_real_actions;
 pub mod other_player_space_reaction_ops;
 pub mod pass_left_farm_ops;
 pub mod pass_left_immediate_ops;
