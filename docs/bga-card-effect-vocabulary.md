@@ -606,7 +606,7 @@
 
 | パラメータ / 新操作 | 構造・意味・エッジケース規則 | 根拠カードと記述 |
 |---|---|---|
-| `schedule`（`rounds` の統一拡張） | `{"mode": "offsets", "offsets": [3, 6, 9], "overflow": "discard"}`（現在ラウンド+k、**14を超えるラウンドは生成せず破棄**） / `{"mode": "next_n", "n": 6, "overflow": "clamp_14"}` / `{"mode": "fixed_remaining", "rounds": [8, 10, 12]}` / `{"mode": "alternating_next_n", "sequence": ["wood","clay","wood","clay","wood","clay"]}` / `{"mode": "offset_expr", "expr": {"op":"add","args":["current_round","building_materials_count"]}}` | `A089` 厩設計士（+3/+6/+9）、`C065` 穀物倉庫（8/10/12の残り）、`C078` ヒキガエル（+5/7/9/11/13）、`C166` 牛使い（+5/+8）、`D022` 労働許可証（現在R+資材数）、`D091` 鋤手（+4/+7/+10）、`D111` 内装業者（次6R、複数改築時は重複積載）、`D147` 罠づくり、`E120` くず回収者（木/レンガ交互6R） |
+| `schedule`（`rounds` の統一拡張） | `{"mode": "offsets", "offsets": [3, 6, 9], "overflow": "discard"}`（現在ラウンド+k、**14を超えるラウンドは生成せず破棄**） / `{"mode": "next_n", "n": 6, "overflow": "discard"}` / `{"mode": "fixed_remaining", "rounds": [8, 10, 12]}` / `{"mode": "alternating_next_n", "sequence": ["wood","clay","wood","clay","wood","clay"]}` / `{"mode": "offset_expr", "expr": {"op":"add","args":["current_round","building_materials_count"]}}` | `A089` 厩設計士（+3/+6/+9）、`C065` 穀物倉庫（8/10/12の残り）、`C078` ヒキガエル（+5/7/9/11/13）、`C166` 牛使い（+5/+8）、`D022` 労働許可証（現在R+資材数）、`D091` 鋤手（+4/+7/+10）、`D111` 内装業者（次6R、複数改築時は重複積載）、`D147` 罠づくり、`E120` くず回収者（木/レンガ交互6R） |
 | `marker_kind` 拡張 | 既存品物に加え `stone_room_conditional`（R12開始時に石の家なら無料建設・そうでなければ破棄）、`field_tile`（無料耕作マーカー）、`person_from_supply`（指定ラウンドのみ使用可能な人物） | `B014` 鷹の塔、`D022` 労働許可証、`D091` 鋤手 |
 | `reveal_round_space_early` (`operation: other`) | `round: 14`。ラウンド14のアクションスペースカードを早期公開する | `B023` 最終章 |
 
@@ -685,6 +685,32 @@
 - **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
 
+## 2026-12-08追補：C帯職業12枚（C109/C124/C125/C126/C127/C129/C137/C153/C154/C158/C160/C163）の仕様確定に伴う追加語彙
+
+本節は仕様JSONで使用する語彙を正本表へ追記したものであり、**Rustエンジンでの実装完了を意味しない**。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `harvest_feeding` | 各収穫の給餌フェイズ。C059 / C109 などで使用。 |
+| `harvest_breeding` | 各収穫の繁殖フェイズ。C124 などで使用。 |
+
+### 新しいpredicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `harvest_number` | `n`：何回目の収穫か（1〜6）。C124 で使用。 |
+| `improvement_is_baking` | —：対象の大進歩・小進歩が「パンを焼く（Bake Bread）」シンボルを持つパン焼き設備である（大進歩：かまど2/3、調理場4/5、レンガ窯、石窯；小進歩：Bake Bread シンボルを持つ小進歩すべて）。C137 で使用。 |
+| `accumulation_matches_sibling_same_good_count` | `non_empty, match_mode, compare_actual_placed_goods`：使用前時点（`snapshot=before_event`）で実際に置かれている品物の種類と数が一致する別の累積スペースが1つ以上存在する（同数1組で成立、3スペース同数も可）。C154 で使用。 |
+| `total_goods_on_accumulation_spaces_at_least` | `good, n`：ボード上の全累積スペースにある指定品物の合計数が `n` 以上（`snapshot=before_event`）。C158 で使用。 |
+| `worker_space_is_current_round_space` | —：使用対象スペースが現ラウンドで最も新しく公開されたラウンドスペース（アクションスペースカード）である。C160 で使用。 |
+| `accumulation_taken_goods_at_least` | `n`：累積スペースから取得した品物（資源・家畜・食料）の総数が `n` 以上（`snapshot=before_event`）。C163 で使用。 |
+
+### 新しい `operation:other` のkind
+| kind | params・意味 |
+|---|---|
+| `place_worker_on_accumulation_space` | `resource_types, requires_supply_zero, uses_own_person, before_start_player`：労働フェイズ開始前に、ストックにない建築資材の累積スペースへ自分の通常人物1人を配置する。C125 で使用。 |
+| `gain_good_by_taken_count_tier` | `tiers`（`{min, max, good, amount}` 配列）：累積スペースから取得した品物数に対応する単一帯の品物を一般供給から得る。C163 で使用。 |
+
 ## 2026-12-11追補：B5 V05/V10（いつでも・フリーアクション窓 / 手番フロー）の仕様語彙
 
 PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（`src/turn_flow.rs` ほか）は PR #681 では未統合であり、Issue #714 で管理する。
@@ -720,3 +746,23 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - 対象9枚は `review.status: "needs_resolution"`（現状すべて未解決のエンジン・タイミング項目を残しているため fail-closed 維持）とし、**`implementation_status` はすべて `not_started`** とする。`main` にRust実装が存在しないため `tested` / `implemented` へは昇格させない。
 - `A071` は既存の回帰テスト（`tests/test_bga_card_batch1_review.py`）が「いつでも自由アクション契約が未確定」であることを固定しているため、本追補でも `effects: null` / `needs_resolution` のまま fail-closed を維持する。仕様本文（コスト・本文・参照URL）は台帳と一致していることを確認済みである。
 - `unresolved_fields` には、エンジン未統合・ハーベスト中のいつでも窓・状態ハッシュ保護など、PR #681 レビュー（Issue #714）の未解決点を明示的に残す。
+
+## 2026-12-08追補：E144・E146の追加語彙
+
+本節は E144（セールスマン）・E146（転売人）の仕様JSONで使用する語彙を定義する。**本節の存在はRustエンジンでの効果実装完了を意味しない**。
+
+### 新しいtrigger
+| trigger | 意味・参照時点 |
+|---|---|
+| `after_card_played_or_built` | 職業・小進歩・大進歩のいずれかのカードがプレイまたは建設された直後。`any_player` と併用可。E144 で使用。 |
+
+### 新しいpredicate
+| predicate | パラメータ・評価 |
+|---|---|
+| `card_converts_building_resource_to_food` | —：プレイ／建設されたカードが建築資材（木・レンガ・葦・石）を食料に変換する効果を持つ（BGA実装の27枚一覧に準拠）。E144 で使用。 |
+
+### 新しい `operation:other` のkind
+| kind | params・意味 |
+|---|---|
+| `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`：トリガー元カードが変換対象とする建築資材を `amount` 個得る。`choice_when_multiple: true` の場合、複数資材対応カードでは所有者が対象資材からちょうど1種を選択する。E144 で使用。 |
+| `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |

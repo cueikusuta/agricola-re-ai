@@ -1,28 +1,96 @@
 {
- "schema_version": 1,
- "card_id": "B129",
- "cases": [
-  {
-   "id": "B129-timing-pending",
-   "scope": "effect_only",
-   "setup": {
-    "player": "p1",
-    "cards_in_play": [
-     "B129"
-    ],
-    "round": 13
-   },
-   "action": {
-    "sequence": [
-     {
-      "action": "none"
-     }
-    ]
-   },
-   "expected": {
-    "note": "Round-space-13 identity varies by shuffle; neighbor-only exemption not in established vocabulary; marked needs_resolution"
-   },
-   "notes": "Round-space-13 neighbor occupancy exemption needs engine support (fail-closed)"
-  }
- ]
+  "schema_version": 1,
+  "card_id": "B129",
+  "cases": [
+    {
+      "id": "B129-neighbor-occupied-allowed",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "player_count": 4,
+        "cards_in_play": [
+          "B129"
+        ],
+        "round": 13,
+        "round_13_space": "family_growth_no_room",
+        "round_13_occupants": [
+          "p2",
+          "p4"
+        ]
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "family_growth_no_room",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "action_allowed": true
+      },
+      "notes": "Immediate left/right neighbors (p2, p4) occupying round space 13 -> p1 may still use it (pending V03+V05 engine support)"
+    },
+    {
+      "id": "B129-non-neighbor-4p-blocked",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "player_count": 4,
+        "cards_in_play": [
+          "B129"
+        ],
+        "round": 13,
+        "round_13_space": "cultivation",
+        "round_13_occupants": [
+          "p3"
+        ]
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "cultivation",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "action_allowed": false,
+        "error": "space_occupied"
+      },
+      "notes": "In 4p, across-table player (p3) is not an immediate left/right neighbor -> B129 does not exempt occupancy"
+    },
+    {
+      "id": "B129-own-person-blocked",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "player_count": 3,
+        "cards_in_play": [
+          "B129"
+        ],
+        "round": 13,
+        "round_13_space": "cultivation",
+        "round_13_occupants": [
+          "p1"
+        ]
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "cultivation",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "action_allowed": false,
+        "error": "space_occupied"
+      },
+      "notes": "Owner's own person on round space 13 is not exempted by B129"
+    }
+  ]
 }

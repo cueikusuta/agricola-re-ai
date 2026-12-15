@@ -20,20 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2882",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text, condition 'play in round 8 or later', cost 1 wood and BGA commentary re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
-        "note": "English list page row used to cross-check the card id and name"
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row D039: printed English card text and BGA implementation status re-checked 2026-12-09"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-09",
+        "note": "Unofficial printed-card-text compendium confirming 'Truffle Slicer (cost 1 wood, play round 8 or later)'"
       }
     ]
   },
@@ -47,31 +47,76 @@
     ],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "round_number",
         "params": {
-          "note": "ラウンド8以降に出す"
-        },
-        "negate": false
+          "min": 8
+        }
       }
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "forest",
+              "copse",
+              "grove"
+            ]
+          }
+        },
+        {
+          "predicate": "animal_count_at_least",
+          "params": {
+            "animal": "boar",
+            "n": 1
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Each wood accumulation space use, if the owner has at least 1 wild boar, may pay 1 food to buy 1 bonus point."
+    }
+  ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area",
+    "notes": "Printed text has no left-neighbour transfer clause; only minor improvements 001-009 are traveling cards (Issue #715, official appendix)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 木材累積スペース使用＋猪所有条件での任意「食料1→ボーナス点1」変換操作（gain_bonus_points）が語彙に未定義",
-      "play.prerequisites: 語彙不足 — ラウンド8以降（round_at_least: 8）の標準述語適用が必要"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D039-cost-prereq"
+      "D039-cost-prereq",
+      "D039-wood-space-buy-point"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 前提R8以降・コスト木1。木材累積スペース使用時に猪を1頭以上所有していれば、食料1を支払ってボーナス点1点を得られる。残課題は語彙・基盤不足のみ。"
+    "notes": "Printed text and the BGA wiki JA condition column / compendium confirm the round-8-or-later prerequisite (encoded as round_number min=8) and the full effect: each wood accumulation space use, with at least 1 wild boar, may pay 1 food for 1 bonus point. effects was previously null. post_play corrected to played_area because the printed text has no transfer clause (Issue #715). Vocabulary: predicate round_number(min) for play prerequisites, worker_space_used(spaces), animal_count_at_least, spend_resource + gain_points, decision_owner=owner."
   }
 }

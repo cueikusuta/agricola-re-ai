@@ -697,6 +697,7 @@ fn b151_and_b160_residual_effects_project_with_the_player_guard() {
 fn dispatch_after_sow_pays_exactly_amount_times_stables() {
     let set = card_set_for_game(2, true);
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         undealt: vec![],
     };
@@ -745,6 +746,7 @@ fn dispatch_after_sow_pays_exactly_amount_times_stables() {
 fn dispatch_work_phase_end_applies_b117_and_b160_conditions() {
     let set = card_set_for_game(4, true);
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![], vec![], vec![]],
         undealt: vec![],
     };
