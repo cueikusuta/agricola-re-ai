@@ -4519,7 +4519,10 @@ impl Game {
                 // built from (same convention as the A023 candidate list).
                 let site = valid_sites[position];
                 let player = &mut self.public.players[pending.player];
-                if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {
+                if !matches!(
+                    player.farm[site].tile,
+                    crate::model::Tile::Empty | crate::model::Tile::Pasture { .. }
+                ) {
                     return Err("site not empty for stable".into());
                 }
                 crate::engine::build_free_stable(player, site, *wood_cost)
