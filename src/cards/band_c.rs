@@ -685,6 +685,50 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "C014".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![CardEffect::BuildDiscountBatchCard {
+                kind: crate::build_discount_t2_ops::BuildDiscountBatchCardKind::C014StrawThatchedRoof,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C088".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BuildDiscountBatchCard {
+                kind: crate::build_discount_t2_ops::BuildDiscountBatchCardKind::C088CarpentersApprentice,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C122".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BuildDiscountBatchCard {
+                kind: crate::build_discount_t2_ops::BuildDiscountBatchCardKind::C122Bricklayer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C128".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BuildDiscountBatchCard {
+                kind: crate::build_discount_t2_ops::BuildDiscountBatchCardKind::C128WoodenHutExtender,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

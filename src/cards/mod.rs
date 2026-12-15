@@ -1588,6 +1588,11 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
+    /// Tier-2 building, renovation, fence, and stable cost-discount/override cards
+    /// (Kanban `t_d9a0173b` / Issue #579 / `build_discount_t2_ops`).
+    BuildDiscountBatchCard {
+        kind: crate::build_discount_t2_ops::BuildDiscountBatchCardKind,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2238,6 +2243,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::BuildDiscountBatchCard { .. } => "build_discount_batch_card",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
@@ -3374,6 +3380,7 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::BuildDiscountBatchCard { .. } => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
