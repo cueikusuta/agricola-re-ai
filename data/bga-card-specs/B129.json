@@ -1,80 +1,95 @@
 {
- "schema_version": 1,
- "card_id": "B129",
- "identity": {
-  "kind": "occupation",
-  "name_ja": "隣り合わせた人",
-  "name_en": "Seatmate"
- },
- "bga": {
-  "listed": "yes",
-  "playable": "yes",
-  "ban_status": "none",
-  "base_2016": "no",
-  "eligibility": {
-   "2": "no",
-   "3": "yes",
-   "4": "yes"
+  "schema_version": 1,
+  "card_id": "B129",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "隣り合わせた人",
+    "name_en": "Seatmate"
   },
-  "references": [
-   {
-    "url": "https://agricola.cloudfree.jp/?p=3128",
-    "language": "ja",
-    "checked_on": "2026-11-14",
-    "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
-   },
-   {
-    "url": "https://agricola.cloudfree.jp/cardlist_en/",
-    "language": "en",
-    "checked_on": "2026-11-14",
-    "note": "English list page row used to cross-check the card id and name"
-   }
-  ]
- },
- "play": {
-  "action": "occupation",
-  "cost": [],
-  "prerequisites": [],
-  "printed_points": 0
- },
- "effects": [
-  {
-   "trigger": "passive",
-   "conditions": [],
-   "steps": [
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "no",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3128",
+        "language": "ja",
+        "checked_on": "2026-12-13",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B129 entry; confirms action space on round space 13 and exemption for 1+ people of immediate left and right neighbors"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Lookout Official Rules p.2, p.6; Stage 5 cards (Cultivation / Family Growth Even without Room) are shuffled onto round spaces 12 and 13"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
     {
-     "operation": "other",
-     "target": "owner",
-     "params": {
-      "kind": "ignore_occupation",
-      "round_space": 13,
-      "occupied_by_neighbors_only": true
-     }
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "ignore_occupation",
+            "round_space": 13,
+            "occupied_by_neighbors_only": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Allows using whichever Stage 5 action space card is placed on round space 13 even if occupied by 1+ people of the owner's immediate left and/or right neighbors; does not exempt occupation by the across-table player in 4p or by the owner's own person."
     }
-   ],
-   "optional": false,
-   "frequency": "always",
-   "duration": "permanent",
-   "snapshot": "live_state",
-   "order": 0,
-   "decision_owner": "none"
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0.space_identity (vocabulary/engine blocker V03): rule semantics are resolved (round space 13 holds whichever Stage 5 card—Cultivation or Family Growth Even without Room—was dealt to slot 13), but round_slot_space(slot=13) is only a V03 proposal in docs/bga-card-effect-vocabulary.md.",
+      "effects.0.occupancy_scope (vocabulary/engine blocker V05): rule semantics are resolved (exempts 1+ people of immediate left/right neighbors only, not across-table player in 4p or owner's own person), but ignore_occupation with occupied_by_scope='neighbors_only' is only a V05 proposal in docs/bga-card-effect-vocabulary.md."
+    ],
+    "test_case_ids": [
+      "B129-neighbor-occupied-allowed",
+      "B129-non-neighbor-4p-blocked",
+      "B129-own-person-blocked"
+    ],
+    "checked_by": "Lane-C C1-2 primary-source cross-check (Rules p.2/p.6, Compendium v4.1, BGA wiki)",
+    "checked_on": "2026-12-13",
+    "implementation_status": "not_started",
+    "notes": "Rule semantics resolved across Compendium v4.1, Official Rules, and BGA wiki. Kept needs_resolution strictly due to V03 (round_slot_space(13)) and V05 (ignore_occupation neighbors_only scope) vocabulary/engine blockers."
   }
- ],
- "post_play": {
-  "destination": "played_area"
- },
- "review": {
-  "status": "needs_resolution",
-  "unresolved_fields": [
-   "effects.0.space_identity: the action space on round space 13 is determined by the deck order (Cultivation or FamilyGrowthNoRoom); no established vocabulary identifies a space by its round position for ignore_occupation",
-   "effects.0.occupancy_scope: the card exempts occupation by immediate left/right neighbors only; ignore_occupation precedent (A026/A028/B151) covers generic occupancy, not a neighbor-only scope"
-  ],
-  "test_case_ids": [
-   "B129-timing-pending"
-  ],
-  "checked_by": "BGA wiki cross-check (JA and EN pages)",
-  "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
-  "notes": "Round-space-13 identity is variable (Cultivation or FamilyGrowthNoRoom depending on shuffle); neighbor-only exemption has no established encoding. Third-party BGA wiki check only; not official Lookout verification."
- }
 }

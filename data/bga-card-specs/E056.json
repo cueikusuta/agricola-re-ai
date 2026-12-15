@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2697",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 E056 entry: confirms 1VP, 1 clay cost, placing 4 food on card, and moving 1 food at start of each work phase if last in turn order"
       }
     ]
   },
@@ -41,7 +47,7 @@
     ],
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "1 レンガ"
+    "alternative_cost_notes": null
   },
   "effects": [
     {
@@ -49,11 +55,14 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "gain_resource",
-          "target": "owner",
+          "operation": "other",
+          "target": "card",
           "params": {
+            "kind": "add_to_card_storage",
+            "item_kind": "good",
             "good": "food",
-            "amount": 4
+            "amount": 4,
+            "source": "supply"
           }
         }
       ],
@@ -63,43 +72,37 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, place 4 food from supply on this card."
+      "notes": "On play, place 4 food from the general supply onto this card (not directly into owner supply)."
     },
     {
-      "trigger": "round_start",
+      "trigger": "work_phase_start",
       "conditions": [
         {
-          "predicate": "own_placement_index_this_round",
+          "predicate": "turn_order_position",
           "params": {
-            "is_last": true
+            "position": "last"
           }
         }
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "take_from_card_storage",
             "good": "food",
-            "amount": 1
-          }
-        },
-        {
-          "operation": "spend_resource",
-          "target": "card",
-          "params": {
-            "good": "food",
-            "amount": 1
+            "amount": 1,
+            "destination": "owner"
           }
         }
       ],
       "optional": false,
       "frequency": "every_round",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "Each round start, if you are last in turn order, move 1 food from this card to your supply."
+      "notes": "At the start of each work phase, if owner is last in turn order for that round and at least 1 food remains on this card, move 1 food from this card to owner supply."
     }
   ],
   "post_play": {
@@ -108,17 +111,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'round_start' with condition 'own_placement_index_this_round' - needs formal definition of turn order check",
-      "resource 'food' on card itself needs engine support for card-local storage",
-      "cost shows '1 レンガ' in wiki but ledger says clay:1 - using clay:1 from ledger; alternative_cost_notes captures '1 brick'"
+      "V07 vocabulary/engine blocker: card-local storage (add_to_card_storage / take_from_card_storage with exhaustion at 0) is not yet formalized in core vocabulary/engine",
+      "V02 vocabulary/engine blocker: turn-order position predicate (last player in turn order at work_phase_start) is not yet formalized in core vocabulary"
     ],
     "test_case_ids": [
       "E056-on-play",
-      "E056-last-player"
+      "E056-last-player",
+      "E056-not-last-player",
+      "E056-card-empty"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
+    "checked_on": "2026-12-14",
+    "implementation_status": "in_progress",
+    "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (1 clay cost confirmed; work_phase_start timing; 4 food stored on card, 1 moved per round when last in turn order). Remains needs_resolution due to V07 card storage and V02 turn-order predicate blockers; not official Lookout verification."
   }
 }

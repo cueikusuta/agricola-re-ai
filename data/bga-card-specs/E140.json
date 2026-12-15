@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2613",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E140)"
       }
     ]
   },
@@ -37,23 +43,58 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "next_round_after_play",
+          "params": {}
+        },
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "any_building_resource_accumulation_space"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "building_resources_taken_from_space"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "per_round",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Only during the round immediately following the round this card is played, gain 1 food per building resource taken from any building resource accumulation space."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E140-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 7.00. Goods hint: 飯. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. During the next round after play, each time you use a building resource accumulation space, gain 1 food for each building resource taken from that space. Stays in played area."
   }
 }

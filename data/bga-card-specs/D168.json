@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2753",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; card effect and non-retroactive / same-turn multi-build semantics"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Revised Edition Rules PDF p.8; stable building and immediate animal accommodation rules"
       }
     ]
   },
@@ -44,14 +56,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects (V02 vocabulary/engine blocker): 規則意味論は確定済み（プレイ後の非遡及判定、2/3/4棟目の厩建設でそれぞれ牛1/猪1/羊1を即時獲得、同一手番での複数建設も可）。未解決は厩の累計建設序数を判定する語彙・エンジン基盤（stable_ordinal_built、同一手番複数建設時の逐次発火）のみ。なお返却済み厩の再建設（C054等）の扱いは一次出典に明記なし（docs/rule-decisions.md 参照）。"
     ],
     "test_case_ids": [
-      "D168-2nd-3rd-4th-stable"
+      "D168-2nd-3rd-4th-stable",
+      "D168-non-retroactive",
+      "D168-same-turn-multiple"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Trigger on 2nd/3rd/4th stable built -> gain 1 cattle/boar/sheep. Same turn allowed. Not retroactive. Stable count tracking unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / Official Rules p.8）: 本カードが場に出た後、2/3/4棟目の厩を建てた際に即座に牛1/猪1/羊1を得る（遡及適用なし、同一手番に複数棟建てた場合も該当する各序数で発動）。取得した家畜は通常どおり収容・調理・破棄が必要。残課題は V02 語彙・エンジン基盤（stable_ordinal_built）および返却厩再建時のエッジケース確認。"
   }
 }
