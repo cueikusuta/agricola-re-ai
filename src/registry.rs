@@ -584,7 +584,7 @@ impl CardRegistryBuilder {
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
                 crate::cards::CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => {
-                    EventKind::AfterWorkerSpace
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::RoundEndFieldCropExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldCropToSupply { .. } => {
