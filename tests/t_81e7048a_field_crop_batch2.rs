@@ -186,7 +186,10 @@ fn b165_exchanges_grain_fields_for_boar_before_harvest() {
                     before_birth: None,
                 }
             } else {
-                BreedingPlan::default()
+                BreedingPlan {
+                    births: vec![],
+                    before_birth: None,
+                }
             }
         }
     }
