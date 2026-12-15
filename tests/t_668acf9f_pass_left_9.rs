@@ -326,14 +326,22 @@ fn e002_and_e009_play_and_pass_left() {
         [
             vec![
                 "E002".to_string(),
-                "E009".to_string(),
+                "A016".to_string(),
                 "A016".to_string(),
                 "A016".to_string(),
                 "A016".to_string(),
                 "A016".to_string(),
                 "A016".to_string(),
             ],
-            vec!["A016".to_string(); 7],
+            vec![
+                "E009".to_string(),
+                "A016".to_string(),
+                "A016".to_string(),
+                "A016".to_string(),
+                "A016".to_string(),
+                "A016".to_string(),
+                "A016".to_string(),
+            ],
         ],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
     );
