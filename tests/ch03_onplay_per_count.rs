@@ -1121,11 +1121,11 @@ fn spec_cost_prereq_parity_with_verified_cards() {
 }
 
 #[test]
-fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
+fn b004_present_in_verified_cards_after_pass_left_implementation() {
     let defs = real_defs();
     assert!(
-        defs.iter().all(|d| d.id != "B004"),
-        "B004 must not be in the verified band cards (needs_resolution)"
+        defs.iter().any(|d| d.id == "B004"),
+        "B004 must be in the verified band cards"
     );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data")
