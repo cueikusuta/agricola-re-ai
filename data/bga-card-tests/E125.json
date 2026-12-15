@@ -16,25 +16,58 @@
       "expected": {
         "wood_delta": 1
       },
-      "notes": "On play, gain 1 building resource of choice"
+      "notes": "On play, immediately gain 1 building resource of choice (wood/clay/reed/stone)"
     },
     {
       "id": "E125-extra-person",
       "scope": "effect_only",
       "setup": {
-        "card_played": true,
+        "card_played_this_round": true,
         "persons_in_stock": 1,
         "all_placed": true
       },
       "action": {
-        "round_end": {},
+        "after_work_phase": {},
         "place_extra_person": true
       },
       "expected": {
         "persons_on_board_delta": 1,
         "persons_in_stock_delta": -1
       },
-      "notes": "After all persons placed, may place 1 person from stock"
+      "notes": "In the played round only, after all players place all people (end of work phase), may optionally place 1 person from personal supply"
+    },
+    {
+      "id": "E125-not-next-round",
+      "scope": "effect_only",
+      "setup": {
+        "card_played_this_round": false,
+        "card_played": true,
+        "persons_in_stock": 1,
+        "all_placed": true
+      },
+      "action": {
+        "after_work_phase": {}
+      },
+      "expected": {
+        "extra_person_offered": false
+      },
+      "notes": "Does not trigger in subsequent rounds after the round E125 was played"
+    },
+    {
+      "id": "E125-no-person-in-supply",
+      "scope": "effect_only",
+      "setup": {
+        "card_played_this_round": true,
+        "persons_in_stock": 0,
+        "all_placed": true
+      },
+      "action": {
+        "after_work_phase": {}
+      },
+      "expected": {
+        "extra_person_offered": false
+      },
+      "notes": "Cannot place an extra person if 0 people remain in personal supply (already at 5 family members)"
     }
   ]
 }

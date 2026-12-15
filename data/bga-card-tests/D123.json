@@ -3,28 +3,148 @@
   "card_id": "D123",
   "cases": [
     {
-      "id": "D123-build-wood-room-gain-brick",
-      "scope": "effect_only",
+      "id": "D123-legal-play",
+      "scope": "legal_play",
       "setup": {},
       "action": {
         "play": "D123"
       },
       "expected": {
-        "play_allowed": true
+        "play_allowed": true,
+        "cost": {},
+        "prerequisites": [],
+        "printed_points": 0
       },
-      "notes": "Test case for D123: Each time you build a wood/brick room, gain 2 brick / 2 stone per room respectively."
+      "notes": "職業としてコスト・前提なしで使用でき、印刷点は0"
     },
     {
-      "id": "D123-build-brick-room-gain-stone",
+      "id": "D123-wood-room",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "rooms_before": 2
+      },
       "action": {
-        "play": "D123"
+        "build_rooms": 1,
+        "house": "wood"
       },
       "expected": {
-        "play_allowed": true
+        "clay_delta": 2,
+        "stone_delta": 0,
+        "effect_trigger_count": 1
       },
-      "notes": "Test case for D123: Each time you build a wood/brick room, gain 2 brick / 2 stone per room respectively."
+      "notes": "木の部屋を1部屋建設するとレンガ2を獲得"
+    },
+    {
+      "id": "D123-clay-room",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "rooms_before": 2
+      },
+      "action": {
+        "build_rooms": 1,
+        "house": "clay"
+      },
+      "expected": {
+        "clay_delta": 0,
+        "stone_delta": 2,
+        "effect_trigger_count": 1
+      },
+      "notes": "レンガの部屋を1部屋建設すると石材2を獲得"
+    },
+    {
+      "id": "D123-two-wood-rooms",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "rooms_before": 2
+      },
+      "action": {
+        "build_rooms": 2,
+        "house": "wood"
+      },
+      "expected": {
+        "clay_delta": 4,
+        "stone_delta": 0,
+        "effect_trigger_count": 2
+      },
+      "notes": "木の部屋を2部屋まとめて建設した場合はレンガ4を獲得"
+    },
+    {
+      "id": "D123-two-clay-rooms",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "rooms_before": 2
+      },
+      "action": {
+        "build_rooms": 2,
+        "house": "clay"
+      },
+      "expected": {
+        "clay_delta": 0,
+        "stone_delta": 4,
+        "effect_trigger_count": 2
+      },
+      "notes": "レンガの部屋を2部屋まとめて建設した場合は石材4を獲得"
+    },
+    {
+      "id": "D123-stone-room",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "rooms_before": 2
+      },
+      "action": {
+        "build_rooms": 1,
+        "house": "stone"
+      },
+      "expected": {
+        "clay_delta": 0,
+        "stone_delta": 0,
+        "effect_not_triggered": true,
+        "effect_trigger_count": 0
+      },
+      "notes": "石の部屋建設は対象外"
+    },
+    {
+      "id": "D123-other-player-wood-room",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "actor": "other_player",
+        "rooms_before": 2
+      },
+      "action": {
+        "build_rooms": 1,
+        "house": "wood"
+      },
+      "expected": {
+        "owner_clay_delta": 0,
+        "owner_stone_delta": 0,
+        "effect_not_triggered": true,
+        "effect_trigger_count": 0
+      },
+      "notes": "他プレイヤーが木の部屋を建設しても所有者は獲得しない"
+    },
+    {
+      "id": "D123-renovation-not-construction",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "rooms_before": 2
+      },
+      "action": {
+        "renovate_to": "clay"
+      },
+      "expected": {
+        "clay_delta": 0,
+        "stone_delta": 0,
+        "effect_not_triggered": true,
+        "effect_trigger_count": 0
+      },
+      "notes": "既存部屋をレンガの家へ改築するだけの場合は対象外"
     }
   ]
 }

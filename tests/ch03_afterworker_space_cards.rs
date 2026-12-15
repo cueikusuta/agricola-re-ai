@@ -859,6 +859,165 @@ fn a023_non_stone_payable_only_does_not_trigger() {
 }
 
 #[test]
+fn a023_well_purchase_registers_delayed_well_and_public_schedule_and_grants_food() {
+    let (mut game, owner) = dispatch_setup("A023", 2);
+    game.public.players[owner].supply.wood = 1;
+    game.public.players[owner].supply.stone = 3;
+
+    let transition = dispatch_aw(&mut game, owner, Space::WesternQuarry, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let opts = improvement_options(&game);
+    let position = opts
+        .iter()
+        .position(|o| o.improvement_id == "Well")
+        .expect("A023 must offer Well when player has 1 wood + 3 stone");
+
+    let transition = stamp_and_resolve(
+        &mut game,
+        PendingResolution::ImprovementAction {
+            improvement_index: position,
+        },
+    )
+    .unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending.is_none());
+    assert!(game.public.players[owner]
+        .improvements
+        .contains(&Improvement::Well));
+    assert!(!game.public.improvement_market.contains(&Improvement::Well));
+
+    // Both delayed_well and public.well_food_schedule must record rounds 2..=6.
+    for r in 2u8..=6 {
+        assert_eq!(
+            game.delayed_well.get(&r),
+            Some(&vec![owner]),
+            "delayed_well must schedule food for round {r}"
+        );
+        assert_eq!(
+            game.public.well_food_schedule.get(&r),
+            Some(&vec![owner]),
+            "public.well_food_schedule must mirror round {r}"
+        );
+    }
+    assert_eq!(game.delayed_well, game.public.well_food_schedule);
+
+    let food_before = game.public.players[owner].supply.food;
+    game.start_round().expect("start_round must succeed");
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.players[owner].supply.food, food_before + 1);
+    assert!(!game.delayed_well.contains_key(&2));
+    assert!(!game.public.well_food_schedule.contains_key(&2));
+    assert_eq!(game.delayed_well, game.public.well_food_schedule);
+}
+
+#[test]
+fn a023_stone_discount_applies_to_well_and_excludes_zero_stone_improvements() {
+    let (mut game, owner) = dispatch_setup("A023", 2);
+    game.public.players[owner].stone_cost_discount = 1;
+    // Effective Well cost becomes 1 wood + 2 stone; ClayOven (3 clay + 1 stone)
+    // becomes 3 clay + 0 stone and must NOT be offered when must_spend_stone=true.
+    game.public.players[owner].supply.wood = 1;
+    game.public.players[owner].supply.stone = 2;
+    game.public.players[owner].supply.clay = 3;
+
+    let transition = dispatch_aw(&mut game, owner, Space::WesternQuarry, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let opts = improvement_options(&game);
+    assert!(
+        !opts.iter().any(|o| o.improvement_id == "ClayOven"),
+        "ClayOven has effective stone cost 0 after discount and must be excluded: {opts:?}"
+    );
+    let position = opts
+        .iter()
+        .position(|o| o.improvement_id == "Well")
+        .expect("Well (effective 1 wood + 2 stone) must be offered");
+    assert_eq!(opts[position].cost.get(&Good::Stone).copied(), Some(2));
+    assert!(opts[position].costs_stone);
+
+    let transition = stamp_and_resolve(
+        &mut game,
+        PendingResolution::ImprovementAction {
+            improvement_index: position,
+        },
+    )
+    .unwrap();
+    assert_eq!(transition, Transition::Completed);
+    assert_eq!(game.public.players[owner].supply.wood, 0);
+    assert_eq!(game.public.players[owner].supply.stone, 0);
+    assert!(game.public.players[owner]
+        .improvements
+        .contains(&Improvement::Well));
+    for r in 2u8..=6 {
+        assert_eq!(game.delayed_well.get(&r), Some(&vec![owner]));
+        assert_eq!(game.public.well_food_schedule.get(&r), Some(&vec![owner]));
+    }
+}
+
+#[test]
+fn a023_well_purchase_roundtrips_through_mcts_sample_game() {
+    use agricola_re_ai::mcts::sample_game;
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    let (mut game, owner) = dispatch_setup("A023", 2);
+    game.public.players[owner].supply.wood = 1;
+    game.public.players[owner].supply.stone = 3;
+
+    let transition = dispatch_aw(&mut game, owner, Space::WesternQuarry, 0).unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let opts = improvement_options(&game);
+    let position = opts
+        .iter()
+        .position(|o| o.improvement_id == "Well")
+        .expect("A023 must offer Well");
+    stamp_and_resolve(
+        &mut game,
+        PendingResolution::ImprovementAction {
+            improvement_index: position,
+        },
+    )
+    .unwrap();
+
+    // Roundtrip immediately after Well purchase.
+    let obs1 = game.observation(0).unwrap();
+    let mut rng = ChaCha8Rng::seed_from_u64(0x691_0001);
+    let mut sampled1 = sample_game(&obs1, &mut rng).expect("sample_game must succeed");
+    assert_eq!(sampled1.delayed_well, game.delayed_well);
+    assert_eq!(
+        sampled1.public.well_food_schedule,
+        game.public.well_food_schedule
+    );
+
+    let real_food_r1 = game.public.players[owner].supply.food;
+    let sampled_food_r1 = sampled1.public.players[owner].supply.food;
+    game.start_round().unwrap();
+    sampled1.start_round().unwrap();
+    assert_eq!(game.public.players[owner].supply.food, real_food_r1 + 1);
+    assert_eq!(
+        sampled1.public.players[owner].supply.food,
+        sampled_food_r1 + 1
+    );
+
+    // Roundtrip after consuming round 2's Well food.
+    let obs2 = game.observation(0).unwrap();
+    let mut sampled2 = sample_game(&obs2, &mut rng).expect("sample_game must succeed");
+    assert_eq!(sampled2.delayed_well, game.delayed_well);
+    assert_eq!(
+        sampled2.public.well_food_schedule,
+        game.public.well_food_schedule
+    );
+    let real_food_r2 = game.public.players[owner].supply.food;
+    let sampled_food_r2 = sampled2.public.players[owner].supply.food;
+    game.start_round().unwrap();
+    sampled2.start_round().unwrap();
+    assert_eq!(game.public.players[owner].supply.food, real_food_r2 + 1);
+    assert_eq!(
+        sampled2.public.players[owner].supply.food,
+        sampled_food_r2 + 1
+    );
+}
+
+#[test]
 fn a023_non_quarry_space_does_not_trigger() {
     let (mut game, owner) = dispatch_setup("A023", 2);
     for space in [Space::Forest, Space::Farmland, Space::ClayPit] {
@@ -1596,4 +1755,63 @@ mod mutation_verification {
             "a non-starter trigger must not consume the once-per-game use"
         );
     }
+}
+
+#[test]
+fn c026_play_cost_and_food_gain() {
+    use agricola_re_ai::cards::{play, verified_band_c_cards};
+    use agricola_re_ai::model::Player;
+    let set = CardSet {
+        definitions: verified_band_c_cards(),
+    };
+    let mut hand = vec!["C026".to_owned()];
+    let mut player = Player::new(0, 0);
+    player.supply.wood = 1;
+    let food = player.supply.food;
+    play(
+        &set,
+        &mut hand,
+        &mut player,
+        "C026",
+        CardKind::MinorImprovement,
+        1,
+        0,
+    )
+    .unwrap();
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.food, food + 2);
+    assert!(hand.is_empty());
+    assert!(player.played_cards.contains(&"C026".to_owned()));
+}
+
+#[test]
+fn c026_bakes_after_both_field_spaces_and_not_other_spaces() {
+    for space in [Space::Farmland, Space::Cultivation] {
+        let (mut game, owner) = dispatch_setup("C026", 2);
+        game.public.players[owner]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[owner].supply.grain = 1;
+        let food = game.public.players[owner].supply.food;
+        assert!(matches!(
+            dispatch_aw(&mut game, owner, space, 0).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            stamp_and_resolve(&mut game, PendingResolution::BakeBread { confirmed: true }).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[owner].supply.grain, 0);
+        assert_eq!(game.public.players[owner].supply.food, food + 2);
+    }
+    let (mut game, owner) = dispatch_setup("C026", 2);
+    game.public.players[owner]
+        .improvements
+        .push(Improvement::Fireplace2);
+    game.public.players[owner].supply.grain = 1;
+    assert_eq!(
+        dispatch_aw(&mut game, owner, Space::Forest, 0).unwrap(),
+        Transition::Completed
+    );
+    assert!(game.pending.is_none());
 }
