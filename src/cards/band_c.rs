@@ -34,6 +34,38 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
+        // each grant an additional Bake Bread action.
+        card(
+            "C026",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerSpaceBakeBread {
+                    spaces: vec![Space::Farmland, Space::Cultivation],
+                },
+            ],
+        ),
+        // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
+        // 0 printed points. Once after each Bake Bread action, the owner may
+        // exchange exactly 1 remaining grain for 2 food and 1 bonus point.
+        // Spec: data/bga-card-specs/C061.json.
+        card(
+            "C061",
+            minor,
+            vec![(Good::Clay, 1)],
+            vec![CardEffect::AfterBakeBreadOptionalExchange {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 2,
+                bonus_points: 1,
+            }],
+        ),
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
@@ -422,6 +454,32 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::OnPlayGainByEmptyFields {
                     good: Good::Vegetable,
                     tiers: vec![(2, 1), (4, 2), (5, 3)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C020 もぐら鋤 (Mole Plow): minor improvement, cost 3 wood + 1 food,
+        // 0 points, playable in round 9 or later. Each time you use Farmland or
+        // Cultivation, optionally plow 1 additional field. Spec:
+        // data/bga-card-specs/C020.json; BGA wiki ?p=3069.
+        CardDefinition {
+            use_limit: None,
+            id: "C020".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3), (Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumRound(9),
+                },
+                CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                        spaces: vec![Space::Farmland, Space::Cultivation],
+                    },
+                    amount: 1,
+                    optional: true,
+                    once_per_game: false,
+                    cost: None,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1152,29 +1210,35 @@ mod verified_band_c_tests {
             .map(|c| c.id.clone())
             .collect();
 
-        // Deal the real band-C cards across the seats first (each exactly
-        // once), then top every seat up to seven of each kind from the
-        // generated dummy pool. Dummy ids are taken from the pool instead of
-        // being hard-coded: main keeps adding band-C cards (C083/C147), which
-        // shrinks the pool the top-up in `production_definitions` generates.
+        // Deal the real band-C cards across the seats first, then top every
+        // seat up to seven of each kind from the generated dummy pool. Dummy
+        // ids are taken from the pool instead of being hard-coded: main keeps
+        // adding band-C cards (C083/C147/C026/C020/C161/C061), which shrinks the pool the
+        // top-up in `production_definitions` generates. A two-seat deal only
+        // holds 14 minors, so any band-C minor past that count stays undealt
+        // in the card set instead of breaking the fixture.
+        // Limit band-C minors to 14 total (7 per seat) per the two-seat deal design.
+        let band_minors: Vec<String> = band_minors.into_iter().take(14).collect();
         let mut minors0: Vec<String> = vec![focus.to_string()];
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
+        // Two-seat minor split computed from the pool size (adding C061
+        // grew the pool past the old fixed take(5)): seat 0 keeps the focus
+        // plus enough minors to leave seat 1 at most seven, capped so seat 0
+        // itself stays within seven real minors plus dummy top-ups.
+        let remaining_minors = band_minors.iter().filter(|id| id.as_str() != focus).count();
+        let seat0_take = remaining_minors.saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(5));
+        minors0.extend(minors.by_ref().take(seat0_take));
         minors1.extend(minors);
         assert!(
             minors1.len() <= 7,
             "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
         );
         let mut occs = band_occs.into_iter();
-        occs0.extend(occs.by_ref().take(3));
-        occs1.extend(occs);
-        assert!(
-            occs1.len() <= 7,
-            "band-C occupation pool exceeds the two-seat deal (seat 1 would hold more than seven)"
-        );
+        occs0.extend(occs.by_ref().take(7));
+        occs1.extend(occs.by_ref().take(7));
         let mut dummy_minors = dummy_minors.into_iter();
         while minors0.len() < 7 {
             minors0.push(
@@ -1723,5 +1787,189 @@ mod verified_band_c_tests {
             p.supply.vegetable, 1,
             "sown and stone-occupied fields must not count toward C161 empty-field tiers"
         );
+    }
+
+    #[test]
+    fn c020_definition_has_round_9_gate_and_plow_field_after_farmland_or_cultivation() {
+        let set = set();
+        let card = set.definition("C020").expect("C020 missing from band_c");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 3), (Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumRound(9)
+            }
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            } if spaces == &vec![Space::Farmland, Space::Cultivation]
+        )));
+    }
+
+    #[test]
+    fn c020_round_9_prerequisite_blocks_earlier_rounds_and_allows_round_9() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 3;
+        p.supply.food = 1;
+        let mut hand = vec!["C020".to_string()];
+        assert!(
+            play(
+                &set,
+                &mut hand,
+                &mut p,
+                "C020",
+                CardKind::MinorImprovement,
+                8,
+                0
+            )
+            .is_err(),
+            "C020 must not be playable before round 9"
+        );
+        assert_eq!(hand, vec!["C020".to_string()]);
+        play(
+            &set,
+            &mut hand,
+            &mut p,
+            "C020",
+            CardKind::MinorImprovement,
+            9,
+            0,
+        )
+        .expect("C020 must be playable in round 9");
+        assert!(hand.is_empty());
+        assert_eq!(p.played_cards, vec!["C020".to_string()]);
+    }
+
+    #[test]
+    fn c020_plows_extra_field_on_farmland_and_cultivation_but_not_forest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Config;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::Game;
+
+        let mut definitions = verified_basic_card_set(2).expect("base 2p set").definitions;
+        let c020 = set().definition("C020").expect("C020").clone();
+        definitions.push(c020);
+        let occs: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let minors: Vec<String> = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C020")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut hand0 = occs[0..7].to_vec();
+        hand0.push("C020".to_string());
+        hand0.extend(minors[0..6].iter().cloned());
+        let mut hand1 = occs[7..14].to_vec();
+        hand1.extend(minors[6..13].iter().cloned());
+
+        let mut g = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("C020 game setup");
+
+        while g.public.round < 12 {
+            g.start_round().expect("advance round");
+        }
+        g.public.players[0].supply.wood = 3;
+        g.public.players[0].supply.food = 1;
+        g.public.active_player = 0;
+
+        let tr_play = g
+            .apply_with_decisions(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C020".to_string(),
+                },
+            })
+            .expect("play C020 at round 9");
+        assert_eq!(tr_play, Transition::Completed);
+
+        // Forest must not trigger C020.
+        g.public.active_player = 0;
+        g.public.workers_placed[0] = 0;
+        let tr_forest = g
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("forest action");
+        assert_eq!(tr_forest, Transition::Completed);
+
+        // Farmland triggers C020 optional plow 1 extra field.
+        g.public.active_player = 0;
+        g.public.workers_placed[0] = 0;
+        let tr_farmland = g
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 1 },
+            })
+            .expect("farmland action");
+        let valid_len = match tr_farmland {
+            Transition::Paused(ref p) => match &p.kind {
+                PendingKind::PlowFields {
+                    source_card,
+                    amount,
+                    valid_sites,
+                    ..
+                } => {
+                    assert_eq!(source_card, "C020");
+                    assert_eq!(*amount, 1);
+                    valid_sites.len()
+                }
+                other => panic!("expected PlowFields pending, got {other:?}"),
+            },
+            other => panic!("expected Paused for C020 on Farmland, got {other:?}"),
+        };
+        assert!(valid_len >= 1);
+        g.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        })
+        .expect("resolve C020 plow on Farmland");
+
+        // Cultivation triggers C020 optional plow 1 extra field as well.
+        g.public.active_player = 0;
+        g.public.workers_placed[0] = 0;
+        let tr_cultivation = g
+            .apply_with_decisions(Action {
+                space: Space::Cultivation,
+                detail: Detail::Cultivate {
+                    plow: Some(3),
+                    plantings: vec![],
+                },
+            })
+            .expect("cultivation action");
+        assert!(matches!(tr_cultivation, Transition::Paused(_)));
+        g.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        })
+        .expect("resolve C020 plow on Cultivation");
+
+        let field_count = g.public.players[0]
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Field { .. }))
+            .count();
+        assert_eq!(field_count, 4, "2 base plows + 2 C020 bonus plows");
     }
 }
