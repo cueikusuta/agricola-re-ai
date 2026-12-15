@@ -2,10 +2,12 @@
 mod construction;
 use construction::*;
 pub(crate) use construction::{
-    build_free_stable, build_room_with_reed_discount, build_stable_with_wood,
-    can_build_room_with_reed_discount, can_renovate_with_cost, default_room_build_sites,
-    free_stable_site_candidates, renovate_with_cost, renovation_target, room_build_candidates,
-    stable_site_available, take_clay_from_cells,
+    build_free_stable, build_room_with_payment, build_room_with_reed_discount,
+    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
+    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    free_stable_site_candidates, renovate_with_cost, renovation_offer, renovation_quote,
+    renovation_target, room_build_candidates, room_quote, settle_renovation_decision,
+    stable_site_available, take_clay_from_cells, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -212,6 +214,20 @@ pub enum Detail {
     /// Select the extra resource for Day Laborer (A114); no detail
     /// keeps the printed default. The card rule still decides the amount.
     DayLaborerGain(Good),
+    /// Only the decision is supplied; the engine computes the material and reed amounts.
+    WithConstructionPayment {
+        detail: Box<Detail>,
+        payment: ConstructionPayment,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConstructionPayment {
+    /// Nonempty subset of the actual room sites. All other rooms pay normally.
+    Rooms {
+        wood_sites: Vec<usize>,
+    },
+    Renovation,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
@@ -360,7 +376,8 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_baking: baking,
             ..
         } => !baking.is_empty(),
-        Detail::WithCostSubstitution { detail, .. } => is_bake_bread_detail(detail),
+        Detail::WithCostSubstitution { detail, .. }
+        | Detail::WithConstructionPayment { detail, .. } => is_bake_bread_detail(detail),
         _ => false,
     }
 }
@@ -1717,10 +1734,12 @@ impl Game {
         self.probe_action(action).map(|_| ())
     }
 
-    /// The same read-only check, with the transition for an interactive caller.
-    pub(crate) fn probe_action(&self, action: &Action) -> Result<Transition> {
-        self.search_clone()
-            .apply_with_plans(action.clone(), None, None, &SimpleHarvestDetails)
+    /// The transition and its discarded projection let an interactive caller
+    /// quote the resources actually held at the pause, not before the worker.
+    pub(crate) fn probe_action(&self, action: &Action) -> Result<(Transition, Self)> {
+        let mut projected = self.search_clone();
+        let step = projected.apply_with_decisions(action.clone())?;
+        Ok((step, projected))
     }
 
     /// Staged detail query for the active player. See [`DetailHints`].
@@ -2057,7 +2076,7 @@ impl Game {
                 );
             }
         }
-        next.execute_work(player, &action)?;
+        next.execute_worker_with_field_gains(&self.public.players[player], &action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &action,
@@ -2460,7 +2479,7 @@ impl Game {
         let pre_work_player = next.public.players[player].clone();
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
-        next.execute_work(player, &completion.action)?;
+        next.execute_worker_with_field_gains(&pre_work_player, &completion.action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &completion.action,
@@ -2609,14 +2628,15 @@ impl Game {
         self.preview_harvest_with_card_details(action, feeding, planting, None)
     }
 
-    /// Preview the final worker's D002 choice before showing feeding/breeding.
-    pub(crate) fn preview_harvest_with_dwelling_plan(
+    /// Preview a real, explicit optional construction decision on a discarded copy.
+    /// No payment is guessed for a missing choice.
+    pub fn preview_harvest_with_construction(
         &self,
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
-        confirmed: bool,
+        choice: &crate::pending::PendingResolution,
     ) -> Result<PublicState> {
-        self.preview_harvest_with_card_details(action, feeding, None, Some(confirmed))
+        self.preview_harvest_with_card_details(action, feeding, None, Some(choice))
     }
 
     fn preview_harvest_with_card_details(
@@ -2624,7 +2644,7 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
-        dwelling_plan: Option<bool>,
+        mut construction: Option<&crate::pending::PendingResolution>,
     ) -> Result<PublicState> {
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
@@ -2636,24 +2656,40 @@ impl Game {
         let mut next = self.clone();
         let id = next.public.active_player;
         let action = &action.clone().canonical_market_detail();
-        next.execute_work(id, action)?;
+        next.execute_worker_with_field_gains(&self.public.players[id], action)?;
         // The D002 renovation or decline must precede harvest. Preserve the
         // old headless default only when no explicit Web choice was supplied.
         let has_dwelling_plan = |p: &Player| p.played_cards.iter().any(|id| id == "D002");
         let grants_dwelling_plan = !has_dwelling_plan(&self.public.players[id])
             && has_dwelling_plan(&next.public.players[id])
             && next.card_set.definition("D002").is_some_and(|card| {
-                crate::on_play_real_actions::can_defer_dwelling_plan(card, &next.public.players[id])
+                crate::on_play_real_actions::can_defer_dwelling_plan(
+                    card,
+                    &next.public.players[id],
+                    &next.card_set,
+                )
             });
-        if dwelling_plan.is_some() && !grants_dwelling_plan {
-            return Err("this work action did not grant the Dwelling Plan renovation".into());
-        }
         if grants_dwelling_plan {
+            let default = crate::pending::PendingResolution::Renovate {
+                confirmed: can_renovate_with_cost(
+                    &next.public.players[id],
+                    crate::cards::RenovateCost::Normal,
+                    None,
+                ),
+            };
             crate::on_play_real_actions::finish_dwelling_plan(
                 &mut next,
                 id,
-                dwelling_plan.unwrap_or(true),
+                construction.take().unwrap_or(&default),
             )?;
+        } else if matches!(
+            construction,
+            Some(
+                crate::pending::PendingResolution::Renovate { .. }
+                    | crate::pending::PendingResolution::RenovateWithWood
+            )
+        ) {
+            return Err("this work action did not grant the Dwelling Plan renovation".into());
         }
         // A preview never chooses a field or seed. It can project a given
         // Furrows choice only when this action produced that exact grant.
@@ -2692,14 +2728,26 @@ impl Game {
         // `commit_pause_decision` writes on the committed path.
         let mut transition = transition;
         while let Transition::Paused(ref pending) = transition {
-            let Some(resolution) = pending.kind.default_resolution() else {
+            let choice = if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
+                construction.take().cloned()
+            } else {
+                None
+            };
+            let Some(resolution) = choice.or_else(|| pending.kind.default_resolution()) else {
                 return Err("preview cannot handle paused decision".into());
             };
             let hash = next.state_hash();
             if let Some(pending) = next.pending.as_mut() {
                 pending.state_hash_before = hash;
             }
-            transition = next.resolve_pending_and_resume(resolution)?;
+            transition = if pending.is_a149_room_offer() {
+                next.preview_pending_room_event(resolution)?
+            } else {
+                next.resolve_pending_and_resume(resolution)?
+            };
+        }
+        if construction.is_some() {
+            return Err("this work action did not offer the requested construction".into());
         }
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
@@ -2907,7 +2955,7 @@ impl Game {
                 player,
                 decision_id,
                 resolution,
-                ..
+                from_resume,
             } => {
                 if event.kind != "pending_resolution" || event.player != Some(player) {
                     return Err("replay pending_resolution metadata/player mismatch".into());
@@ -2936,9 +2984,28 @@ impl Game {
                         }
                     }
                 }
-                // During replay, resolve the pending decision AND run its continuation
-                // (if any) to match the original game's resume behavior.
-                self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                // A149 logs old enough to omit the annotation must reproduce
+                // their historical counter totals. New logs must prove the
+                // actual room addition from the replayed decision; the
+                // annotation is neither a grant nor a worker action.
+                let room_event = event
+                    .payload
+                    .get("PendingResolution")
+                    .and_then(|v| v.get("room_construction"))
+                    .map(|value| serde_json::from_value(value.clone()))
+                    .transpose()
+                    .map_err(|e| format!("invalid room construction event: {e}"))?;
+                if let Some(pending) = self.pending.as_ref().filter(|p| p.is_a149_room_grant()) {
+                    if player != pending.player || (!from_resume && room_event.is_some()) {
+                        return Err("replay room construction metadata/player mismatch".into());
+                    }
+                    self.replay_pending_room_event(resolution, room_event.as_ref(), &event.after)?;
+                } else if room_event.is_some() {
+                    return Err("recorded room construction requires a real A149 grant".into());
+                } else {
+                    // Replay every other decision and its continuation unchanged.
+                    self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                }
             }
         }
         if self.state_hash() != event.after {
@@ -3442,6 +3509,25 @@ impl Game {
         }
         Ok(())
     }
+    /// Regular, resumed and harvest-preview work share this boundary. A
+    /// reservation calls execute_work directly: its decision owns the delta.
+    fn execute_worker_with_field_gains(&mut self, before: &Player, action: &Action) -> Result<()> {
+        use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+        self.execute_work(before.id, action)?;
+        let source = match action.space {
+            Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
+            _ => FieldGainSource::CardPlow,
+        };
+        settle_field_gains(
+            &self.card_set,
+            &mut self.public.players,
+            before,
+            self.public.round,
+            source,
+            &[],
+        )
+    }
+
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         if let Detail::WithCostSubstitution {
             detail: inner,
@@ -3463,6 +3549,29 @@ impl Game {
         detail: &Detail,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     ) -> Result<()> {
+        // Keep the old 1:1 payment wrapper independent: on redevelopment it
+        // pays only for the improvement/fences after the renovation.
+        let (detail, wood_sites, wood_renovation) = match detail {
+            Detail::WithConstructionPayment { detail, payment } => {
+                match (space, detail.as_ref(), payment) {
+                    (
+                        Space::FarmExpansion,
+                        Detail::Build { rooms, .. },
+                        ConstructionPayment::Rooms { wood_sites },
+                    ) => {
+                        check_wood_sites(rooms, wood_sites)?;
+                        (detail.as_ref(), wood_sites.as_slice(), false)
+                    }
+                    (
+                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::Renovation,
+                    ) => (detail.as_ref(), &[][..], true),
+                    _ => return Err("construction payment is not valid for this action".into()),
+                }
+            }
+            _ => (detail, &[][..], false),
+        };
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
         }
@@ -4007,7 +4116,11 @@ impl Game {
                         return Err("build at least one item".into());
                     }
                     for &i in rooms {
-                        build_room(p, i)?
+                        if wood_sites.contains(&i) {
+                            build_room_paid(p, i, Some(&self.card_set))?;
+                        } else {
+                            build_room(p, i)?;
+                        }
                     }
                     for &i in stables {
                         build_stable(p, i)?
@@ -4470,7 +4583,7 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate(p)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if let Some(i) = bonus_improvement {
                         buy_improvement(
                             p,
@@ -4502,7 +4615,7 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate(p)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if let Some(improvement) = bonus_improvement {
                         buy_improvement(
                             p,
@@ -4537,7 +4650,7 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate(p)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan(p, pastures, None, substitution_plan)?;
                     }
@@ -4556,7 +4669,7 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate(p)?;
+                    renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan(
                             p,
@@ -4894,6 +5007,10 @@ pub fn auto_plow_fields(
 /// Never marks vegetable-only fields (A020 has no such printed
 /// restriction). Returns the number of fields actually placed.
 pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<u32> {
+    Ok(place_auto_fields(p, fields, adjacent)?.len() as u32)
+}
+
+pub(crate) fn place_auto_fields(p: &mut Player, fields: u32, adjacent: bool) -> Result<Vec<usize>> {
     let mut preview = p.clone();
     let mut planned_cells = Vec::new();
     let mut excluded = [false; FARM_CELLS];
@@ -4919,7 +5036,7 @@ pub fn auto_plow_up_to_fields(p: &mut Player, fields: u32, adjacent: bool) -> Re
     for cell in &planned_cells {
         plow_at(p, *cell, adjacent)?;
     }
-    Ok(planned_cells.len() as u32)
+    Ok(planned_cells)
 }
 
 fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
