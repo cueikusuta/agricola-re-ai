@@ -850,6 +850,72 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B014".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2)],
+            points: 0,
+            effects: vec![CardEffect::HardCluster4Card {
+                kind: crate::hard_cluster_4_ops::HardCluster4CardKind::B014StoneRoomReservation,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B022".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster4Card {
+                kind: crate::hard_cluster_4_ops::HardCluster4CardKind::B022FamilyGrowthMinor,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B042".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1), (Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::HardCluster4Card {
+                kind: crate::hard_cluster_4_ops::HardCluster4CardKind::B042ForestInn,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B137".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster4Card {
+                kind: crate::hard_cluster_4_ops::HardCluster4CardKind::B137FourGoodsStorage,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster4Card {
+                kind: crate::hard_cluster_4_ops::HardCluster4CardKind::B138WoodTax,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HardCluster4Card {
+                kind: crate::hard_cluster_4_ops::HardCluster4CardKind::B139EmptyWoodFood,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

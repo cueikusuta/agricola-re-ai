@@ -681,6 +681,7 @@ impl CardRegistryBuilder {
                     }
                 },
                 crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::HardCluster4Card { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1149,6 +1150,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::PlowField { amount, .. }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
+                        crate::cards::CardEffect::HardCluster4Card { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

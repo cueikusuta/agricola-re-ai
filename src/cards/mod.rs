@@ -1582,6 +1582,9 @@ pub enum CardEffect {
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
     /// `good` and `bonus_points` bonus points per remaining round (e.g.,
+    HardCluster4Card {
+        kind: crate::hard_cluster_4_ops::HardCluster4CardKind,
+    },
     /// A033 新しい土地 / Big Country: 2 food and 1 bonus point per remaining round).
     OnPlayGainPerRemainingRound {
         good: Good,
@@ -2239,6 +2242,7 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
+            CardEffect::HardCluster4Card { .. } => "hard_cluster_4_card",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -3085,6 +3089,7 @@ impl CardSet {
                         | CardEffect::FreePlayRoundOneLaborStart
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
+                        | CardEffect::HardCluster4Card { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
