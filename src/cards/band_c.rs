@@ -681,7 +681,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     last_stable_amount: 3,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::BuildStableAlternateCost {
+                    rule: crate::cards::PassiveRule::BuildStableAlternateCost {
                         good: Good::Clay,
                         amount: 1,
                         once_per_build: true,

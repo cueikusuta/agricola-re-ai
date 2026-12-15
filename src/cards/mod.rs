@@ -4748,7 +4748,6 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
-                PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::LawnFertilizerSizeOne => player.lawn_fertilizer_size_one = true,
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
