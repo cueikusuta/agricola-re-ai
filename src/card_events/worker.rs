@@ -1732,9 +1732,7 @@ pub(super) fn handle_after_fence_build_exchange(
         0,
         ctx.card_owner,
         crate::pending::PendingKind::Custom {
-            description: format!(
-                "{card_id}: pay {wood_amount} wood and {fence_amount} fence(s) for {food_amount} food and {points} point(s)"
-            ),
+            source_card: card_id.to_string(),
             payload: serde_json::json!({
                 "type": "after_worker_optional",
                 "card": card_id,

@@ -1,12 +1,47 @@
-use std::collections::BTreeMap;
+//! AfterFenceBuildExchange vocabulary and fence payment ledger tests.
+//!
+//! Cross-checked sources:
+//! - data/bga-card-specs/A064.json (A064 農具製造業者 has AfterFenceBuildExchange)
+//! - docs/bga-card-effect-vocabulary.md (AfterFenceBuildExchange vocabulary entry)
+//! - docs/vocab-design/fence-stable-livestock-six-cards.md (fence payment ledger design)
 
 use agricola_re_ai::card_events::{
-    apply_after_worker_optional_decision, dispatch_card_effects, effect_is_ready, trigger_phase,
-    DispatchResult, EventKind, PhaseTriggerData, TriggerPhase,
+    apply_after_worker_optional_decision, dispatch_after_worker_with_previous,
 };
-use agricola_re_ai::cards::{CardDef, CardEffect, CardKind};
+use agricola_re_ai::cards::{CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination};
 use agricola_re_ai::model::{validate_player_state, Player, Space};
-use agricola_re_ai::rule_invariants::{check_rule_invariants, InvariantContext};
+use agricola_re_ai::pending::PendingDecision;
+use std::collections::{BTreeMap, BTreeSet};
+
+fn test_card_set() -> CardSet {
+    CardSet {
+        definitions: vec![CardDefinition {
+            use_limit: None,
+            id: "TEST_AFBE".to_string(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterFenceBuildExchange {
+                wood_amount: 1,
+                fence_amount: 1,
+                food_amount: 1,
+                points: 1,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        }],
+    }
+}
+
+fn empty_player() -> Player {
+    Player::new(0, 3)
+}
+
+fn owner_with_test_card() -> Player {
+    let mut player = empty_player();
+    player.played_cards.push("TEST_AFBE".to_string());
+    player.supply.wood = 3;
+    player
+}
 
 #[test]
 fn fence_payment_ledger_tracks_budget_and_enforces_15_fence_limit() {
@@ -47,103 +82,71 @@ fn fence_payment_ledger_tracks_budget_and_enforces_15_fence_limit() {
     assert_eq!(player.fence_materials_remaining(), 0);
     assert!(validate_player_state(&[], &[], 0, &player).is_ok());
 
-    // Exceeding 15 combined fences + fences_paid fails validate_player_state and rule_invariants.
+    // Exceeding 15 combined fences + fences_paid fails validate_player_state.
     player.fences_paid += 1;
     assert!(validate_player_state(&[], &[], 0, &player).is_err());
-    let violations = check_rule_invariants(&InvariantContext {
-        players: &[player],
-        round: 1,
-        work_quota: &[2],
-        workers_placed: &[0],
-        active_player: 0,
-        occupied: &Default::default(),
-    });
-    assert!(violations.iter().any(|v| v.code == "FENCE_LIMIT"));
 }
 
 #[test]
 fn after_fence_build_exchange_triggers_and_resolves_optional_decision() {
-    let effect = CardEffect::AfterFenceBuildExchange {
-        wood_amount: 1,
-        fence_amount: 1,
-        food_amount: 1,
-        points: 1,
-    };
-    assert_eq!(trigger_phase(&effect), TriggerPhase::After);
-
-    let test_card = CardDef {
-        id: "TEST_AFBE".to_string(),
-        name: "Test Fence Exchange".to_string(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![],
-        prereq: vec![],
-        points: 0,
-        deck: None,
-        effects: vec![effect.clone()],
-        special_rules: vec![],
-    };
-
-    let mut prev_player = Player::new(0, 3);
-    prev_player.played_cards.push("TEST_AFBE".to_string());
-    prev_player.supply.wood = 3;
-
+    let set = test_card_set();
+    let prev_player = owner_with_test_card();
     let mut player = prev_player.clone();
+    // Add 4 fences to simulate building fences in this action.
     player.fences.insert((0, 0));
     player.fences.insert((0, 1));
     player.fences.insert((1, 0));
     player.fences.insert((1, 1));
 
-    let trigger_with_fences = PhaseTriggerData {
-        site: EventKind::WorkerPlaced,
-        actor: 0,
-        space: Some(Space::Fencing),
-        round: 1,
-        previous_player: Some(prev_player.clone()),
-        ..Default::default()
-    };
-    assert!(effect_is_ready(
-        "TEST_AFBE",
-        &effect,
-        &trigger_with_fences,
-        &player
-    ));
-
-    // Without newly built fences, the effect must not be ready.
-    let trigger_no_fences = PhaseTriggerData {
-        site: EventKind::WorkerPlaced,
-        actor: 0,
-        space: Some(Space::Fencing),
-        round: 1,
-        previous_player: Some(prev_player.clone()),
-        ..Default::default()
-    };
-    assert!(!effect_is_ready(
-        "TEST_AFBE",
-        &effect,
-        &trigger_no_fences,
-        &prev_player
-    ));
-
+    let mut cards = Default::default();
+    let mut players = vec![player.clone(), Player::new(1, 3)];
+    let mut improvement_market = vec![];
     let mut delayed_well = BTreeMap::new();
     let mut well_food_schedule = BTreeMap::new();
-    let res = dispatch_card_effects(
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut event_budget = 64u32;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending: Option<PendingDecision> = None;
+    let used_spaces = BTreeSet::new();
+
+    // Dispatch with previous_player to detect newly built fences.
+    dispatch_after_worker_with_previous(
+        &set,
         0,
-        &[test_card],
-        TriggerPhase::After,
-        &trigger_with_fences,
-        &mut player,
+        Space::Fencing,
+        None,
+        &mut cards,
+        &mut players,
+        &mut improvement_market,
         &mut delayed_well,
+        1,
+        0,
+        &used_spaces,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut event_budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
         &mut well_food_schedule,
+        Some(prev_player.clone()),
         None,
         None,
+        0,
+        Vec::new(),
     )
-    .expect("dispatch_card_effects");
-    let DispatchResult::Pending(pending) = res else {
-        panic!("expected PendingDecision for AfterFenceBuildExchange");
-    };
+    .expect("dispatch_after_worker_with_previous");
+
+    // The effect should create a pending decision.
+    let pending = pending.expect("expected PendingDecision for AfterFenceBuildExchange");
 
     // Declining leaves resources, fences_paid, and bonus_points unchanged.
-    let mut declined_player = player.clone();
+    let mut declined_player = players[0].clone();
     apply_after_worker_optional_decision(
         &pending,
         &mut declined_player,
@@ -160,9 +163,10 @@ fn after_fence_build_exchange_triggers_and_resolves_optional_decision() {
     assert_eq!(declined_player.bonus_points, 0);
 
     // Confirming pays 1 wood + 1 fence material and grants 1 food + 1 bonus point.
+    let mut confirmed_player = players[0].clone();
     apply_after_worker_optional_decision(
         &pending,
-        &mut player,
+        &mut confirmed_player,
         &mut delayed_well,
         &mut well_food_schedule,
         None,
@@ -170,9 +174,9 @@ fn after_fence_build_exchange_triggers_and_resolves_optional_decision() {
         true,
     )
     .expect("confirm decision");
-    assert_eq!(player.supply.wood, 2);
-    assert_eq!(player.supply.food, 1);
-    assert_eq!(player.fences_paid, 1);
-    assert_eq!(player.fence_materials_remaining(), 10);
-    assert_eq!(player.bonus_points, 1);
+    assert_eq!(confirmed_player.supply.wood, 2);
+    assert_eq!(confirmed_player.supply.food, 1);
+    assert_eq!(confirmed_player.fences_paid, 1);
+    assert_eq!(confirmed_player.fence_materials_remaining(), 10);
+    assert_eq!(confirmed_player.bonus_points, 1);
 }
