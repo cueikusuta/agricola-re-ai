@@ -185,7 +185,7 @@ fn c122_bricklayer_discounts_clay_improvements_rooms_and_renovation() {
     assert_eq!(game.public.players[0].supply.clay, 0);
 
     game.public.players[0].supply.clay = 1;
-    game.public.round_cards.push(Space::MajorImprovement);
+    game.public.revealed.push(RoundCard::MajorImprovement);
     game.public.active_player = 0;
     game.public.workers_placed[0] = 0;
     game.apply(Action {
