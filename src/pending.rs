@@ -228,9 +228,9 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
-    /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
+    /// Choose a payable improvement offered by a card (A023 or A139).
     ImprovementAction {
-        /// Source card ID (always "A023").
+        /// Source card ID.
         source_card: String,
         /// Available improvements with their indices and costs.
         available_improvements: Vec<ImprovementOption>,
@@ -326,7 +326,7 @@ pub struct PaymentOption {
     pub cost: BTreeMap<Good, u32>,
 }
 
-/// An available improvement option for A023.
+/// An available improvement option for a card-triggered purchase.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementOption {
     /// Index in the improvement market.
@@ -461,8 +461,8 @@ impl PendingKind {
             Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
                 site_indices: (0..*amount as usize).collect(),
             }),
-            // A023: the handler only lists stone-affordable improvements; take
-            // the first candidate.
+            // A023/A139: only currently payable improvements are offered;
+            // choose the first in headless play.
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
             }),
