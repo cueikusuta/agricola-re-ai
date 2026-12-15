@@ -2230,6 +2230,12 @@ pub struct Observation {
     /// Only this viewer's own cards. Neither opponent hands nor undealt IDs appear.
     pub hand: Vec<String>,
     pub hand_counts: Vec<usize>,
+    /// Ordered discard IDs are visible only to the seat that discarded them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_discarded: Vec<String>,
+    /// Public discard counts by seat; omitted when no cards have been discarded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discard_counts: Vec<usize>,
     /// The implemented card vocabulary is public; its randomized locations are not.
     pub card_definitions: Vec<CardDefinition>,
 }
@@ -2417,6 +2423,8 @@ impl Game {
             public: self.public.clone(),
             hand: self.cards.hands[player_id].clone(),
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
+            own_discarded: self.cards.discarded_for(player_id).to_vec(),
+            discard_counts: self.cards.discard_counts(),
             card_definitions: self.card_set.definitions.clone(),
         })
     }
@@ -3806,6 +3814,7 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
+                            worker_gain: None,
                             all_accumulated_animals_accommodated: false,
                         };
                         // After phase. If THIS is the paused step and the pause
@@ -3958,6 +3967,7 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail: None,
+                        worker_gain: None,
                         all_accumulated_animals_accommodated: false,
                     };
                     // After phase. If THIS is the paused step and the pause was
@@ -4112,6 +4122,7 @@ impl Game {
                         revealed_round_cards: next.public.revealed.clone(),
                         c066_take_food_instead: false,
                         sow_detail,
+                        worker_gain: completion.action.day_laborer_gain(),
                         all_accumulated_animals_accommodated:
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,

@@ -63,30 +63,41 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     if obs.player_id >= players || obs.hand_counts.len() != players {
         return None;
     }
+    let discard_count = |seat| obs.discard_counts.get(seat).copied().unwrap_or(0);
+    if (!obs.discard_counts.is_empty() && obs.discard_counts.len() != players)
+        || obs.own_discarded.len() != discard_count(obs.player_id)
+    {
+        return None;
+    }
     let set = CardSet {
         definitions: obs.card_definitions.clone(),
     };
     if !set.enabled() {
-        if obs.hand_counts.iter().any(|&n| n != 0) || !obs.hand.is_empty() {
+        if obs.hand_counts.iter().any(|&n| n != 0)
+            || !obs.hand.is_empty()
+            || obs.discard_counts.iter().any(|&n| n != 0)
+        {
             return None;
         }
         return Some((
             set,
             CardState {
+                discarded: Default::default(),
                 hands: vec![Vec::new(); players],
                 undealt: Vec::new(),
             },
         ));
     }
 
-    // All public played cards and only the observer's own hand are known.
+    // Other seats' discard counts are public, but their discard IDs are not.
     let mut known = BTreeSet::new();
     for id in obs
         .public
         .players
         .iter()
         .flat_map(|p| p.played_cards.iter())
-        .chain(obs.hand.iter())
+        .chain(&obs.hand)
+        .chain(&obs.own_discarded)
     {
         if set.definition(id).is_none() || !known.insert(id.clone()) {
             return None;
@@ -94,20 +105,23 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     }
     let mut hands = vec![Vec::new(); players];
     hands[obs.player_id] = obs.hand.clone();
+    let mut discarded = BTreeMap::new();
+    if !obs.own_discarded.is_empty() {
+        discarded.insert(obs.player_id, obs.own_discarded.clone());
+    }
     let mut undealt = Vec::new();
 
     // Standard game: 7 cards per kind per player initially.
     const INITIAL_HAND_PER_KIND: usize = 7;
 
-    // Compute per-kind hand sizes for each player from hand_counts (source of truth).
-    // hand_counts[i] = total cards in player i's hand (public information).
+    // Infer the per-kind allocation for hand + hidden discards. The public
+    // counts determine how many cards stay in each zone, not their identities.
     // We know played cards per kind from public state.
     // For the observer, we know the exact hand composition from obs.hand.
     // For opponents, we infer per-kind counts:
     //   expected_per_kind = INITIAL_HAND_PER_KIND.saturating_sub(played_per_kind)
-    // If sum(expected) == hand_counts[i], use expected.
-    // If sum(expected) < hand_counts[i], distribute extra cards to kinds with remaining pool.
-    // If sum(expected) > hand_counts[i], contradiction -> return None.
+    // The exact same inference applies to a player with no discards. This
+    // change does not reinterpret unrelated deficits (e.g. pass-left cards).
     //
     // This handles non-standard states (draft variants, card draw effects) while
     // preserving the standard 7+7 deal as the baseline.
@@ -167,6 +181,7 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
 
         let total_hand = obs.hand_counts[i];
+        let total_hidden = total_hand.checked_add(discard_count(i))?;
         let played_occ = played_per_kind[i][0];
         let played_minor = played_per_kind[i][1];
 
@@ -175,12 +190,12 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         let expected_minor = INITIAL_HAND_PER_KIND.saturating_sub(played_minor);
         let expected_total = expected_occ + expected_minor;
 
-        let (target_occ, target_minor) = if expected_total == total_hand {
+        let (target_occ, target_minor) = if expected_total == total_hidden {
             (expected_occ, expected_minor)
-        } else if expected_total < total_hand {
+        } else if expected_total < total_hidden {
             // Extra cards beyond standard deal (e.g., from card draw effects).
             // Distribute extra cards proportionally to kinds with remaining pool capacity.
-            let extra = total_hand - expected_total;
+            let extra = total_hidden - expected_total;
             let mut occ = expected_occ;
             let mut minor = expected_minor;
             // Prefer distributing to kinds that still have cards in the pool.
@@ -203,9 +218,8 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
             }
             (occ, minor)
         } else {
-            // expected_total > total_hand: played more cards than initially dealt for this kind.
-            // This is a contradiction unless cards were removed from hand by some effect.
-            // We treat it as irreconcilable.
+            // Keep the pre-existing inference for a deficit unexplained by
+            // observed discards; do not guess a missing card from history.
             return None;
         };
 
@@ -214,6 +228,15 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
         hands[i].extend(pool_occ.drain(..target_occ));
         hands[i].extend(pool_minor.drain(..target_minor));
+        if discard_count(i) > 0 {
+            // Neither the discarded kinds nor their order are known for this
+            // seat. Each sampled card belongs to exactly one of the two zones.
+            if hands[i].len() != total_hidden {
+                return None;
+            }
+            hands[i].shuffle(rng);
+            discarded.insert(i, hands[i].split_off(total_hand));
+        }
     }
 
     undealt.extend(pool_occ);
@@ -227,7 +250,11 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         }
     }
 
-    let cards = CardState { hands, undealt };
+    let cards = CardState {
+        hands,
+        undealt,
+        discarded,
+    };
     // Use validate_in_game for in-game states (location partition + card score only)
     cards.validate_in_game(&set, &obs.public.players).ok()?;
     Some((set, cards))

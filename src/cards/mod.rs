@@ -13,7 +13,7 @@ use rand::{seq::SliceRandom, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod after_worker_space;
@@ -1700,6 +1700,11 @@ pub enum CardEffect {
     HarvestFieldOptionalAddCrop {
         rule: crate::field_crop_batch3_ops::PaidCropAddition,
     },
+    /// Owner's single resource gain after using the rule's action space.
+    /// A recorded choice can replace the first legal (default) option.
+    AfterWorkerRoundGatedGain {
+        rule: crate::vocab_ext_ops::RoundGatedGainRule,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2190,6 +2195,7 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => {
                 "after_worker_gain_if_revealed_in_rounds"
             }
+            CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
             CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
             CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
                 "start_round_buy_crops_if_harvest_round"
@@ -3118,6 +3124,7 @@ impl CardSet {
                         // Choice-based single grants: option lists are bounded,
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                        | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
@@ -3681,9 +3688,29 @@ pub(crate) fn project_effects_for_players(
 pub struct CardState {
     pub hands: Vec<Vec<String>>,
     pub undealt: Vec<String>,
+    /// Unplayed cards removed from each player's hand, in discard order.
+    /// Omit the empty zone so legacy v5 saves and state hashes are unchanged.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub discarded: BTreeMap<usize, Vec<String>>,
 }
 
 impl CardState {
+    pub fn discarded_for(&self, player: usize) -> &[String] {
+        self.discarded
+            .get(&player)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    pub fn discard_counts(&self) -> Vec<usize> {
+        if self.discarded.is_empty() {
+            return Vec::new();
+        }
+        (0..self.hands.len())
+            .map(|player| self.discarded_for(player).len())
+            .collect()
+    }
+
     pub fn deal(set: &CardSet, seed: u64, players: usize) -> Self {
         let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xA5E1_9C32_76D4_50BF);
         let mut hands = vec![Vec::new(); players];
@@ -3703,7 +3730,11 @@ impl CardState {
             }
             undealt.extend(pool);
         }
-        Self { hands, undealt }
+        Self {
+            hands,
+            undealt,
+            ..Self::default()
+        }
     }
 
     /// Build a card state from explicit, fully specified starting hands.
@@ -3757,11 +3788,12 @@ impl CardState {
         Ok(Self {
             hands: hands.to_vec(),
             undealt,
+            ..Self::default()
         })
     }
 
     /// In-game location validation: every implemented card ID occupies exactly
-    /// one zone (undealt, a hand, or a played area), with no duplicates and no
+    /// one zone (undealt, hand, played area, or discard), with no duplicates and no
     /// orphans. This is the invariant every card move must preserve, so it
     /// holds for the whole game — including positions where cards changed hands
     /// or were acquired after the initial deal.
@@ -3773,19 +3805,26 @@ impl CardState {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
         }
+        for (&seat, discarded) in &self.discarded {
+            if discarded.is_empty() || players.get(seat).is_none_or(|p| !p.has_discarded_from_hand)
+            {
+                return Err("discard zone must belong to a player with discard history".into());
+            }
+        }
         let mut all = BTreeSet::new();
         for id in self
             .undealt
             .iter()
-            .chain(self.hands.iter().flat_map(|hand| hand.iter()))
+            .chain(self.hands.iter().flatten())
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
+            .chain(self.discarded.values().flatten())
         {
             if set.definition(id).is_none() || !all.insert(id.as_str()) {
                 return Err("card missing, duplicate or unknown".into());
             }
         }
         if all.len() != set.definitions.len() {
-            return Err("card partition does not match card set".into());
+            return Err("card partition is missing an implemented card".into());
         }
         Ok(())
     }
@@ -3803,6 +3842,9 @@ impl CardState {
     ) -> Result<(), String> {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
+        }
+        if !self.discarded.is_empty() {
+            return Err("initial card distribution cannot include discards".into());
         }
         for (hand, player) in self.hands.iter().zip(players) {
             let own = hand.iter().chain(player.played_cards.iter());
