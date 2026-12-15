@@ -535,7 +535,7 @@ pub fn apply_c001_overhaul_with_regions(
         .into_iter()
         .filter(|&(_, count)| count > 0)
         .collect();
-    species_counts.sort_by(|a, b| b.1.cmp(&a.1));
+    species_counts.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
 
     if !assign_animals_to_pastures(&mut new_pastures, &capacities, &species_counts, 0) {
         return Err("C001 rebuilt pastures cannot house existing animals".into());

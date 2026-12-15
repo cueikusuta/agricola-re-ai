@@ -3269,7 +3269,7 @@ impl CardSet {
                         } => u32::from(*count),
                         CardEffect::OnPlayAddGoodToSingleRemainingFields
                         | CardEffect::OnPlayPlowZigzagField
-                        | CardEffect::OnPlayReturnWorkerFromSpace { .. } => 0,
+                        | CardEffect::OnPlayReturnWorkerFromSpace { .. } => 1,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft => 1,

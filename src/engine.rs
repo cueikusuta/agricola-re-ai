@@ -1427,14 +1427,12 @@ impl Game {
                 }
                 crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
                     count,
-                } => {
-                    if crate::pass_left_special_ops::distinct_building_resource_types(
-                        &self.public.accumulations,
-                        self.public.players.len(),
-                    ) < usize::from(*count)
-                    {
-                        return false;
-                    }
+                } if crate::pass_left_special_ops::distinct_building_resource_types(
+                    &self.public.accumulations,
+                    self.public.players.len(),
+                ) < usize::from(*count) =>
+                {
+                    return false;
                 }
                 _ => {}
             }

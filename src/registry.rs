@@ -982,7 +982,7 @@ impl CardRegistryBuilder {
                         } => u32::from(*count),
                         crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
                         | crate::cards::CardEffect::OnPlayPlowZigzagField
-                        | crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { .. } => 0,
+                        | crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { .. } => 1,
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
                         } => *amount,
