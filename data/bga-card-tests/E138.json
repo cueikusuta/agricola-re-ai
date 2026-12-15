@@ -55,7 +55,7 @@
       "setup": {
         "round": 4,
         "sheep": 0,
-        "wild_boar": 0,
+        "boar": 0,
         "cattle": 0
       },
       "action": {
@@ -63,7 +63,7 @@
       },
       "expected": {
         "sheep_delta": 0,
-        "wild_boar_delta": 0,
+        "boar_delta": 0,
         "cattle_delta": 0
       },
       "notes": "Playing in round <= 11 with 0 animals on the farm completes cleanly with 0 animals gained."
