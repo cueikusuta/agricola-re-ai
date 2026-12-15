@@ -441,6 +441,7 @@ CARDS = {
                     gain("food", per(remaining_rounds(), 2))]),
         ],
         "notes": "Gain 1 point and 2 food for each complete round still to play.",
+        "implementation_status": "tested",
         "tests": [
             case("A033-normal", {"remaining_rounds": 5}, {"play": "A033"},
                  {"points_delta": 5, "food_delta": 10}),
