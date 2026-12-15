@@ -33,6 +33,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
+        // points. Immediately before every Bake Bread action, the owner may
+        // exchange exactly 1 clay for 1 grain, which can then fund the bake.
+        // Spec: data/bga-card-specs/D066.json.
+        card(
+            "D066",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::BeforeBakeBreadOptionalExchange {
+                give: Good::Clay,
+                give_amount: 1,
+                receive: Good::Grain,
+                receive_amount: 1,
+                bonus_points: 0,
+            }],
+        ),
         // D117 木の専門家 (Wood Expert): no cost, 0 points; on play gain 2 wood,
         // and whenever playing an improvement, up to 2 wood of its cost may be
         // paid with 1 food each. Spec: data/bga-card-specs/D117.json.

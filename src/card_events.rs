@@ -30,18 +30,18 @@ use counters::*;
 mod counter_card_tests;
 mod dispatch;
 pub use dispatch::{
-    dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
-    dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
-    dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
-    dispatch_after_renovation_other_players, dispatch_after_sow,
-    dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload, dispatch_after_worker,
-    dispatch_after_worker_any_player, dispatch_after_worker_with_accumulations,
-    dispatch_after_worker_with_board_context,
+    dispatch_after_bake_bread, dispatch_after_clay_construction,
+    dispatch_after_clay_construction_with_accumulations, dispatch_after_harvest_bake,
+    dispatch_after_harvest_bake_with_accumulations, dispatch_after_harvest_complete,
+    dispatch_after_harvest_complete_with_accumulations, dispatch_after_renovation_other_players,
+    dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload,
+    dispatch_after_worker, dispatch_after_worker_any_player,
+    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
-    dispatch_after_worker_with_previous, dispatch_before_work_step, dispatch_harvest_field,
-    dispatch_harvest_field_with_accumulations, dispatch_play, dispatch_play_with_accumulations,
-    dispatch_play_with_accumulations_and_space, dispatch_round_end,
-    dispatch_round_end_with_accumulations, dispatch_start_round,
+    dispatch_after_worker_with_previous, dispatch_before_bake_bread, dispatch_before_work_step,
+    dispatch_harvest_field, dispatch_harvest_field_with_accumulations, dispatch_play,
+    dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
+    dispatch_round_end, dispatch_round_end_with_accumulations, dispatch_start_round,
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations,
@@ -85,6 +85,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // which is exactly the Interrupt phase (2016 Lookout p.8: the active
         // player resolves their own effects in the order they choose).
         CardEffect::PendingProbe { .. } => TriggerPhase::Interrupt,
+        // Optional before/after-bake-bread exchanges need a player decision
+        // (2016 Lookout p.8): Interrupt phase, like the probe above.
+        CardEffect::BeforeBakeBreadOptionalExchange { .. }
+        | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
