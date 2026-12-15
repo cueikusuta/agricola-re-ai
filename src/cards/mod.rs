@@ -4389,7 +4389,7 @@ pub(crate) fn play_in_context(
     })?;
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
-    apply_on_play_effects_at_round(set, player, id, Some(round))?;
+    apply_on_play_effects_at_round(set, player, id, Some(context.round))?;
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
     update_card_points_on_play(player, card.points)
