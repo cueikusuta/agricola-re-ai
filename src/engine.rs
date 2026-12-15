@@ -4815,6 +4815,19 @@ pub(crate) fn buy_major_improvement(
         market,
         delayed_well,
         well_food_schedule,
+        round,
+        item,
+        PurchaseArgs {
+            instant_bake: 0,
+            allocation: None,
+            mode: PurchaseMode::Pay,
+            substitution_plan: None,
+            card_defs,
+            via_minor: false,
+        },
+    )
+}
+
 /// Buy a Major Improvement for an `on_play` real action grant (A139 / D002 / D003).
 /// Handles cost payment, fireplace exchange logic, and well scheduling.
 pub(crate) fn buy_major_for_on_play(
@@ -4845,11 +4858,6 @@ pub(crate) fn buy_major_for_on_play(
         PurchaseArgs {
             instant_bake: 0,
             allocation: None,
-            mode: PurchaseMode::Pay,
-            card_defs,
-            via_minor: false,
-        },
-    )
             mode,
             substitution_plan: None,
             card_defs: &game.card_set.definitions,
