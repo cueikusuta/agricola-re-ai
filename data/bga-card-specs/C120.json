@@ -88,7 +88,10 @@
       "C120-normal",
       "C120-harvest-batch-per-grain",
       "C120-cap-at-8",
-      "C120-edge"
+      "C120-edge",
+      "C120-grain-seeds",
+      "C120-card-effect-grain",
+      "C120-grain-to-field-not-obtain"
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",

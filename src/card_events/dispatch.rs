@@ -58,6 +58,43 @@ pub fn dispatch_after_sow_with_accumulations(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_after_sow_with_payload(
+        card_set,
+        player,
+        None,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_sow_with_payload(
+    card_set: &CardSet,
+    player: usize,
+    sow_payload: Option<&crate::sow_hooks::SowPayload>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
         card_set,
@@ -86,7 +123,7 @@ pub fn dispatch_after_sow_with_accumulations(
         worker_ordinal: 0,
     };
     let trigger = PhaseTriggerData {
-        space: None,
+        space: sow_payload.and_then(|p| p.action_space),
         improvement: None,
         baked: false,
         previous_player: None,
@@ -691,6 +728,39 @@ pub fn dispatch_play_with_accumulations_and_space(
                             *good,
                             *amount,
                         )?;
+                    }
+                    // D042 教育手当 (Education Bonus): non-retroactive reward based on
+                    // the 1-indexed order of the occupation just played (already in
+                    // `ctx.player.played_cards`).
+                    if let CardEffect::AfterOccupationPlayOrderReward { rewards } = effect {
+                        let occ_order = crate::cards::occupation_count(card_set, ctx.player);
+                        if let Some(reward) =
+                            occ_order.checked_sub(1).and_then(|idx| rewards.get(idx))
+                        {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            match reward {
+                                crate::cards::OccupationOrderReward::Gain { good, amount } => {
+                                    let p = &mut ctx.player;
+                                    let next = p
+                                        .supply
+                                        .get(*good)
+                                        .checked_add(*amount)
+                                        .ok_or("resource overflow")?;
+                                    p.supply.set(*good, next);
+                                }
+                                crate::cards::OccupationOrderReward::PlowField { amount } => {
+                                    let _placed = crate::engine::auto_plow_up_to_fields(
+                                        ctx.player, *amount, true,
+                                    )?;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2136,58 +2206,34 @@ pub fn dispatch_before_work_step(
                 ..
             } = effect
             {
-                if *amount == 0 || !super::worker::is_unconditional_sow_action(action) {
+                let hook = crate::sow_hooks::BeforeSowHook {
+                    card_id: card_id.clone(),
+                    require_unconditional: true,
+                    optional: true,
+                    sub_action: crate::sow_hooks::BeforeSowSubAction::PlowField {
+                        amount: *amount,
+                        cost: *cost,
+                        once_per_game: *once_per_game,
+                    },
+                };
+                let mut actor_snapshot = players[actor].clone();
+                let crate::sow_hooks::BeforeSowOutcome::Suspended(decision) =
+                    crate::sow_hooks::evaluate_before_sow_hook(
+                        &hook,
+                        actor,
+                        action,
+                        &mut actor_snapshot,
+                        card_uses_game,
+                    )?
+                else {
                     continue;
-                }
-                if *once_per_game && card_uses_game.get(card_id).copied().unwrap_or(0) >= 1 {
-                    continue;
-                }
-                if let Some((good, cost_amt)) = cost {
-                    if players[actor].supply.get(*good) < *cost_amt {
-                        continue;
-                    }
-                }
-                let mut valid_sites = super::worker::valid_plow_sites_for_player(&players[actor]);
-                if valid_sites.len() < *amount as usize {
-                    continue;
-                }
-                if let crate::engine::Detail::Cultivate {
-                    plow: Some(planned),
-                    ..
-                } = &action.detail
-                {
-                    if let Some(pos) = valid_sites.iter().position(|&s| s == *planned) {
-                        if valid_sites.len() > 1 {
-                            let cell = valid_sites.remove(pos);
-                            valid_sites.push(cell);
-                        }
-                    }
-                }
+                };
                 consume_budget(event_budget)?;
                 let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
                 check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
                 if *once_per_game {
                     *card_uses_game.entry(card_id.clone()).or_insert(0) += 1;
                 }
-                let decision = PendingDecision::new(
-                    0,
-                    actor,
-                    crate::pending::PendingKind::PlowFields {
-                        source_card: card_id.clone(),
-                        valid_sites,
-                        amount: *amount,
-                        trigger_space: action.space,
-                        once_per_game: *once_per_game,
-                        cost: *cost,
-                    },
-                    String::new(),
-                    serde_json::json!({
-                        "card": card_id,
-                        "stage": "actor",
-                        "space": action.space,
-                        "amount": amount,
-                    }),
-                );
                 return Ok(Some((decision, card_idx + 1)));
             }
         }
