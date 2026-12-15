@@ -1,0 +1,536 @@
+//! Tier-3 worker placement, occupancy-ignoring, multi-placement, deferred-skip,
+//! and temporary-worker cards (Issue #592 / Kanban `t_e1000f0d`, 11 cards):
+//! - `A022` 電報 (Telegram)
+//! - `A092` 養父母 (Adoptive Parents)
+//! - `A094` 怠惰な種まき (Lazy Sowman)
+//! - `B094` 家畜警護 (Stock Protector)
+//! - `C042` 激しい空腹 (Ravenous Hunger)
+//! - `C125` 夜間労働者 (Nightworker)
+//! - `D024` 兄弟愛 (Brotherly Love)
+//! - `D134` 牡蠣食べ (Oyster Eater)
+//! - `D151` スピンドクター (Spin Doctor)
+//! - `E093` 牽引役 (Motivator)
+//! - `E125` 遅れてきた旅人 (Delayed Wayfarer)
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::{Good, Player, Space, Tile};
+use crate::worker_placement_ops::{
+    PlayerWorkerPool, SpaceOccupancyLedger, TemporaryWorkerReturnPolicy, TurnOrderException,
+    WorkPhaseTurnScheduler, WorkerTokenKind,
+};
+
+pub const MAX_FAMILY_MEMBERS: u8 = 5;
+pub const FINAL_ROUND: u8 = 14;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkerPlacementCardKind {
+    A022Telegram,
+    A092AdoptiveParents,
+    A094LazySowman,
+    B094StockProtector,
+    C042RavenousHunger,
+    C125Nightworker,
+    D024BrotherlyLove,
+    D134OysterEater,
+    D151SpinDoctor,
+    E093Motivator,
+    E125DelayedWayfarer,
+}
+
+/// Returns true if `space` is an accumulation action space.
+pub fn is_accumulation_space(space: Space) -> bool {
+    matches!(
+        space,
+        Space::Forest
+            | Space::ClayPit
+            | Space::ReedBank
+            | Space::Fishing
+            | Space::SheepMarket
+            | Space::WesternQuarry
+            | Space::PigMarket
+            | Space::CattleMarket
+            | Space::EasternQuarry
+            | Space::Copse
+            | Space::Grove
+            | Space::Hollow
+            | Space::TravelingPlayers
+    )
+}
+
+/// Returns the building resource accumulated by `space`, if any.
+pub fn building_resource_for_accumulation_space(space: Space) -> Option<Good> {
+    match space {
+        Space::Forest | Space::Copse | Space::Grove => Some(Good::Wood),
+        Space::ClayPit | Space::Hollow => Some(Good::Clay),
+        Space::ReedBank => Some(Good::Reed),
+        Space::WesternQuarry | Space::EasternQuarry => Some(Good::Stone),
+        _ => None,
+    }
+}
+
+/// Returns true if `good` is one of the 4 building resources (Wood, Clay, Reed, Stone).
+pub fn is_building_resource(good: Good) -> bool {
+    matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+}
+
+/// A022 電報 (Telegram): compute the marked future round (`current_round + fences_in_supply`),
+/// or `None` if beyond round 14 or if `fences_in_supply == 0`.
+pub fn a022_marked_round(current_round: u8, fences_in_supply: u8) -> Option<u8> {
+    if fences_in_supply == 0 {
+        return None;
+    }
+    let target = current_round.saturating_add(fences_in_supply);
+    if target <= FINAL_ROUND {
+        Some(target)
+    } else {
+        None
+    }
+}
+
+/// A022 電報 (Telegram): at the start of the marked round, grant 1 temporary worker
+/// from personal supply (requires `permanent_family < 5`).
+pub fn a022_grant_round_worker(
+    current_round: u8,
+    marked_round: Option<u8>,
+    pool: &mut PlayerWorkerPool,
+) -> bool {
+    if marked_round == Some(current_round) && pool.permanent_family < MAX_FAMILY_MEMBERS {
+        pool.grant_temporary_worker("A022", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        true
+    } else {
+        false
+    }
+}
+
+/// A092 養父母 (Adoptive Parents): pay 1 Food so a newborn gained this round can act
+/// immediately in the same round and clears newborn status (requires 2 Food at harvest).
+pub fn a092_adopt_newborn(player: &mut Player, pool: &mut PlayerWorkerPool) -> Result<(), String> {
+    if player.newborns == 0 {
+        return Err("A092 requires at least one newborn gained this round".to_string());
+    }
+    player.supply.pay(Good::Food, 1)?;
+    player.newborns -= 1;
+    pool.remaining_permanent_this_round = pool.remaining_permanent_this_round.saturating_add(1);
+    Ok(())
+}
+
+/// A094 怠惰な種まき (Lazy Sowman): after taking a Sow action, may immediately place
+/// another unplaced person on any action space (even occupied), except an occupied
+/// `MeetingPlace` (Compendium v4.1 errata).
+pub fn a094_can_place_after_sow(ledger: &SpaceOccupancyLedger, target: Space) -> bool {
+    !(target == Space::MeetingPlace && ledger.is_occupied(Space::MeetingPlace))
+}
+
+/// A094 怠惰な種まき (Lazy Sowman): execute the immediate follow-up placement after Sow.
+pub fn a094_place_followup_worker(
+    ledger: &mut SpaceOccupancyLedger,
+    pool: &mut PlayerWorkerPool,
+    owner: usize,
+    target: Space,
+) -> Result<(), String> {
+    if !a094_can_place_after_sow(ledger, target) {
+        return Err("A094 cannot place on an occupied MeetingPlace".to_string());
+    }
+    let token = pool.take_next_worker(false)?;
+    ledger.place_worker(target, owner, token, true)
+}
+
+/// B094 家畜警護 (Stock Protector): each time the owner uses `Fencing` (Build Fences),
+/// gain 2 Wood before the action and register 1 consecutive follow-up worker placement.
+pub fn b094_on_fencing_use(
+    player: &mut Player,
+    scheduler: &mut WorkPhaseTurnScheduler,
+    owner: usize,
+) {
+    let wood = player.supply.get(Good::Wood);
+    player.supply.set(Good::Wood, wood.saturating_add(2));
+    scheduler.register_exception(owner, TurnOrderException::ConsecutiveInTurn);
+}
+
+/// C042 激しい空腹 (Ravenous Hunger): immediately after using `VegetableSeeds`, may place
+/// another unplaced person on an unoccupied accumulation space.
+pub fn c042_can_place_after_vegetable_seeds(ledger: &SpaceOccupancyLedger, target: Space) -> bool {
+    is_accumulation_space(target) && !ledger.is_occupied(target)
+}
+
+/// C042 激しい空腹 (Ravenous Hunger): register the immediate consecutive placement after `VegetableSeeds`.
+pub fn c042_trigger_after_vegetable_seeds(scheduler: &mut WorkPhaseTurnScheduler, owner: usize) {
+    scheduler.register_exception(owner, TurnOrderException::ConsecutiveInTurn);
+}
+
+/// C125 夜間労働者 (Nightworker): before start player begins the round, owner may place
+/// 1 normal person on an unoccupied accumulation space of a building resource of which
+/// they currently hold 0 in personal supply.
+pub fn c125_can_preempt_space(
+    player: &Player,
+    ledger: &SpaceOccupancyLedger,
+    target: Space,
+) -> bool {
+    building_resource_for_accumulation_space(target)
+        .is_some_and(|good| player.supply.get(good) == 0)
+        && !ledger.is_occupied(target)
+}
+
+/// C125 夜間労働者 (Nightworker): schedule preemptive first placement for `owner`.
+pub fn c125_schedule_preemptive_turn(scheduler: &mut WorkPhaseTurnScheduler, owner: usize) {
+    scheduler.register_exception(owner, TurnOrderException::PreemptiveFirst);
+}
+
+/// D024 兄弟愛 (Brotherly Love): active ONLY while the owner has exactly 4 family members
+/// (inactive at 2, 3, or 5).
+pub fn d024_is_active(permanent_family: u8) -> bool {
+    permanent_family == 4
+}
+
+/// D024 兄弟愛 (Brotherly Love): place the 3rd and 4th family members simultaneously;
+/// the 4th worker may occupy the same space as the 3rd worker (or any unoccupied space).
+pub fn d024_place_third_and_fourth(
+    ledger: &mut SpaceOccupancyLedger,
+    pool: &mut PlayerWorkerPool,
+    owner: usize,
+    space_third: Space,
+    space_fourth: Space,
+) -> Result<(), String> {
+    if !d024_is_active(pool.permanent_family) {
+        return Err("D024 is only active when permanent_family == 4".to_string());
+    }
+    if pool.remaining_permanent_this_round != 2 {
+        return Err("D024 triggers only when placing the 3rd and 4th workers".to_string());
+    }
+    if ledger.is_occupied(space_third) {
+        return Err("D024 third worker target space is already occupied".to_string());
+    }
+    let same_space = space_fourth == space_third;
+    if !same_space && ledger.is_occupied(space_fourth) {
+        return Err("D024 fourth worker cannot ignore another player's occupancy".to_string());
+    }
+    let third = pool.take_next_worker(false)?;
+    let fourth = pool.take_next_worker(false)?;
+    ledger.place_worker(space_third, owner, third, false)?;
+    ledger.place_worker(space_fourth, owner, fourth, same_space)?;
+    Ok(())
+}
+
+/// D134 牡蠣食べ (Oyster Eater): whenever `Fishing` is used by any player, owner gains
+/// 1 bonus VP and defers/skips their next person placement this round.
+pub fn d134_on_fishing_used(
+    bonus_vp: &mut i32,
+    scheduler: &mut WorkPhaseTurnScheduler,
+    owner: usize,
+) {
+    *bonus_vp += 1;
+    scheduler.register_exception(owner, TurnOrderException::DeferredSkip);
+}
+
+/// D151 スピンドクター (Spin Doctor): immediately after using `TravelingPlayers`, owner
+/// may place another unplaced person on any action space (even occupied), excluding
+/// an occupied `MeetingPlace` and self-recursion on `TravelingPlayers`.
+pub fn d151_can_place_after_traveling_players(
+    ledger: &SpaceOccupancyLedger,
+    target: Space,
+) -> bool {
+    if target == Space::TravelingPlayers {
+        return false;
+    }
+    !(target == Space::MeetingPlace && ledger.is_occupied(Space::MeetingPlace))
+}
+
+/// D151 スピンドクター (Spin Doctor): execute the follow-up placement after `TravelingPlayers`.
+pub fn d151_place_followup_worker(
+    ledger: &mut SpaceOccupancyLedger,
+    pool: &mut PlayerWorkerPool,
+    owner: usize,
+    target: Space,
+) -> Result<(), String> {
+    if !d151_can_place_after_traveling_players(ledger, target) {
+        return Err("D151 cannot place on TravelingPlayers or occupied MeetingPlace".to_string());
+    }
+    let token = pool.take_next_worker(false)?;
+    ledger.place_worker(target, owner, token, true)
+}
+
+/// E093 牽引役 (Motivator): returns true if the player has 0 unused farm spaces.
+pub fn e093_has_no_unused_farm_spaces(player: &Player) -> bool {
+    player.farm.iter().enumerate().all(|(idx, cell)| {
+        cell.tile != Tile::Empty
+            || cell.stable
+            || player.pastures.iter().any(|p| p.cells.contains(&idx))
+    })
+}
+
+/// E093 牽引役 (Motivator): on the owner's first turn of a round, if they have 0 unused
+/// farm spaces and a person token remains in personal supply (`permanent_family < 5`),
+/// grant 1 temporary worker for this round.
+pub fn e093_try_grant_first_turn_worker(player: &Player, pool: &mut PlayerWorkerPool) -> bool {
+    if e093_has_no_unused_farm_spaces(player) && pool.permanent_family < MAX_FAMILY_MEMBERS {
+        pool.grant_temporary_worker("E093", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        true
+    } else {
+        false
+    }
+}
+
+/// E125 遅れてきた旅人 (Delayed Wayfarer): on play, immediately gain 1 building resource
+/// of choice; only in the round this card is played, if a person token remains in personal
+/// supply (`permanent_family < 5`), grant 1 temporary worker and schedule a
+/// `PostAllPlacement` turn after all players finish placing their people.
+pub fn e125_on_play(
+    player: &mut Player,
+    chosen_resource: Good,
+    scheduler: &mut WorkPhaseTurnScheduler,
+    pool: &mut PlayerWorkerPool,
+    owner: usize,
+) -> Result<bool, String> {
+    if !is_building_resource(chosen_resource) {
+        return Err(
+            "E125 requires choosing a building resource (Wood/Clay/Reed/Stone)".to_string(),
+        );
+    }
+    let current = player.supply.get(chosen_resource);
+    player
+        .supply
+        .set(chosen_resource, current.saturating_add(1));
+    if pool.permanent_family < MAX_FAMILY_MEMBERS {
+        pool.grant_temporary_worker("E125", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        scheduler.register_exception(owner, TurnOrderException::PostAllPlacement);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+/// E125 遅れてきた旅人 (Delayed Wayfarer): place the post-all-placement temporary worker
+/// onto an unoccupied action space.
+pub fn e125_place_post_all_worker(
+    ledger: &mut SpaceOccupancyLedger,
+    pool: &mut PlayerWorkerPool,
+    owner: usize,
+    target: Space,
+) -> Result<(), String> {
+    if ledger.is_occupied(target) {
+        return Err("E125 post-all placement requires an unoccupied action space".to_string());
+    }
+    let token = pool.take_next_worker(true)?;
+    match token {
+        WorkerTokenKind::Temporary { .. } => ledger.place_worker(target, owner, token, false),
+        WorkerTokenKind::RegularFamily => {
+            Err("E125 post-all placement requires a temporary worker from supply".to_string())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a022_telegram_marks_round_and_grants_temp_worker() {
+        assert_eq!(a022_marked_round(4, 5), Some(9));
+        assert_eq!(a022_marked_round(10, 6), None);
+        assert_eq!(a022_marked_round(4, 0), None);
+
+        let mut pool = PlayerWorkerPool::new(3);
+        assert!(!a022_grant_round_worker(8, Some(9), &mut pool));
+        assert!(a022_grant_round_worker(9, Some(9), &mut pool));
+        assert_eq!(pool.family_count_for_feeding_and_scoring(), 3);
+        assert_eq!(pool.remaining_placeable_workers(), 4);
+    }
+
+    #[test]
+    fn a092_adoptive_parents_pays_food_and_clears_newborn() {
+        let mut player = Player::new_for_test();
+        player.newborns = 1;
+        player.supply.set(Good::Food, 2);
+        let mut pool = PlayerWorkerPool::new(3);
+        pool.remaining_permanent_this_round = 2;
+
+        a092_adopt_newborn(&mut player, &mut pool).expect("adopt newborn");
+        assert_eq!(player.newborns, 0);
+        assert_eq!(player.supply.get(Good::Food), 1);
+        assert_eq!(pool.remaining_permanent_this_round, 3);
+    }
+
+    #[test]
+    fn a094_lazy_sowman_ignores_occupancy_except_meeting_place() {
+        let mut ledger = SpaceOccupancyLedger::new();
+        ledger
+            .place_worker(Space::Forest, 1, WorkerTokenKind::RegularFamily, false)
+            .expect("opponent on forest");
+        ledger
+            .place_worker(
+                Space::MeetingPlace,
+                1,
+                WorkerTokenKind::RegularFamily,
+                false,
+            )
+            .expect("opponent on meeting place");
+
+        assert!(a094_can_place_after_sow(&ledger, Space::Forest));
+        assert!(!a094_can_place_after_sow(&ledger, Space::MeetingPlace));
+
+        let mut pool = PlayerWorkerPool::new(2);
+        a094_place_followup_worker(&mut ledger, &mut pool, 0, Space::Forest)
+            .expect("co-occupy forest");
+        assert_eq!(ledger.occupant_count(Space::Forest), 2);
+        assert!(
+            a094_place_followup_worker(&mut ledger, &mut pool, 0, Space::MeetingPlace).is_err()
+        );
+    }
+
+    #[test]
+    fn b094_stock_protector_grants_two_wood_and_consecutive_turn() {
+        let mut player = Player::new_for_test();
+        let wood_before = player.supply.get(Good::Wood);
+        let mut sched = WorkPhaseTurnScheduler::new(2, 0).expect("scheduler");
+
+        b094_on_fencing_use(&mut player, &mut sched, 0);
+        assert_eq!(player.supply.get(Good::Wood), wood_before + 2);
+        assert_eq!(sched.consecutive_bonus_remaining.get(&0).copied(), Some(1));
+    }
+
+    #[test]
+    fn c042_ravenous_hunger_allows_unoccupied_accumulation_followup() {
+        let mut ledger = SpaceOccupancyLedger::new();
+        assert!(c042_can_place_after_vegetable_seeds(
+            &ledger,
+            Space::ClayPit
+        ));
+        assert!(!c042_can_place_after_vegetable_seeds(
+            &ledger,
+            Space::MeetingPlace
+        ));
+        ledger
+            .place_worker(Space::ClayPit, 1, WorkerTokenKind::RegularFamily, false)
+            .expect("occupy clay pit");
+        assert!(!c042_can_place_after_vegetable_seeds(
+            &ledger,
+            Space::ClayPit
+        ));
+
+        let mut sched = WorkPhaseTurnScheduler::new(2, 0).expect("scheduler");
+        c042_trigger_after_vegetable_seeds(&mut sched, 0);
+        assert_eq!(sched.consecutive_bonus_remaining.get(&0).copied(), Some(1));
+    }
+
+    #[test]
+    fn c125_nightworker_checks_zero_building_resource_and_preempts() {
+        let mut player = Player::new_for_test();
+        player.supply.set(Good::Wood, 2);
+        player.supply.set(Good::Stone, 0);
+        let ledger = SpaceOccupancyLedger::new();
+
+        assert!(!c125_can_preempt_space(&player, &ledger, Space::Forest));
+        assert!(c125_can_preempt_space(
+            &player,
+            &ledger,
+            Space::WesternQuarry
+        ));
+        assert!(!c125_can_preempt_space(&player, &ledger, Space::Fishing));
+
+        let mut sched = WorkPhaseTurnScheduler::new(3, 0).expect("scheduler");
+        c125_schedule_preemptive_turn(&mut sched, 2);
+        assert_eq!(sched.preemptive_queue, vec![2]);
+    }
+
+    #[test]
+    fn d024_brotherly_love_places_third_and_fourth_on_same_space_only_at_four() {
+        assert!(d024_is_active(4));
+        assert!(!d024_is_active(5));
+
+        let mut ledger = SpaceOccupancyLedger::new();
+        let mut pool = PlayerWorkerPool::new(4);
+        pool.remaining_permanent_this_round = 2;
+
+        d024_place_third_and_fourth(&mut ledger, &mut pool, 0, Space::Forest, Space::Forest)
+            .expect("place 3rd and 4th on same space");
+        assert_eq!(ledger.occupant_count(Space::Forest), 2);
+        assert_eq!(pool.remaining_permanent_this_round, 0);
+    }
+
+    #[test]
+    fn d134_oyster_eater_grants_vp_and_defers_next_turn() {
+        let mut bonus_vp = 0;
+        let mut sched = WorkPhaseTurnScheduler::new(3, 0).expect("scheduler");
+        d134_on_fishing_used(&mut bonus_vp, &mut sched, 1);
+        assert_eq!(bonus_vp, 1);
+        assert_eq!(sched.deferred_skips.get(&1).copied(), Some(1));
+    }
+
+    #[test]
+    fn d151_spin_doctor_allows_occupied_except_traveling_players_and_meeting_place() {
+        let mut ledger = SpaceOccupancyLedger::new();
+        ledger
+            .place_worker(Space::ClayPit, 1, WorkerTokenKind::RegularFamily, false)
+            .expect("occupy clay pit");
+        ledger
+            .place_worker(
+                Space::MeetingPlace,
+                1,
+                WorkerTokenKind::RegularFamily,
+                false,
+            )
+            .expect("occupy meeting place");
+
+        assert!(d151_can_place_after_traveling_players(
+            &ledger,
+            Space::ClayPit
+        ));
+        assert!(!d151_can_place_after_traveling_players(
+            &ledger,
+            Space::TravelingPlayers
+        ));
+        assert!(!d151_can_place_after_traveling_players(
+            &ledger,
+            Space::MeetingPlace
+        ));
+
+        let mut pool = PlayerWorkerPool::new(2);
+        d151_place_followup_worker(&mut ledger, &mut pool, 0, Space::ClayPit)
+            .expect("followup on occupied clay pit");
+        assert_eq!(ledger.occupant_count(Space::ClayPit), 2);
+    }
+
+    #[test]
+    fn e093_motivator_grants_temp_worker_only_when_farm_full() {
+        let mut player = Player::new_for_test();
+        let mut pool = PlayerWorkerPool::new(4);
+        assert!(!e093_try_grant_first_turn_worker(&player, &mut pool));
+
+        for cell in &mut player.farm {
+            if cell.tile == Tile::Empty {
+                cell.tile = Tile::Field {
+                    crop: None,
+                    count: 0,
+                };
+            }
+        }
+        assert!(e093_try_grant_first_turn_worker(&player, &mut pool));
+        assert_eq!(pool.remaining_placeable_workers(), 5);
+        assert_eq!(pool.family_count_for_feeding_and_scoring(), 4);
+    }
+
+    #[test]
+    fn e125_delayed_wayfarer_grants_building_resource_and_post_all_temp_worker() {
+        let mut player = Player::new_for_test();
+        let mut sched = WorkPhaseTurnScheduler::new(2, 0).expect("scheduler");
+        let mut pool = PlayerWorkerPool::new(3);
+        let mut ledger = SpaceOccupancyLedger::new();
+
+        let granted =
+            e125_on_play(&mut player, Good::Reed, &mut sched, &mut pool, 1).expect("play E125");
+        assert!(granted);
+        assert_eq!(player.supply.get(Good::Reed), 1);
+        assert_eq!(sched.post_all_queue, vec![1]);
+
+        e125_place_post_all_worker(&mut ledger, &mut pool, 1, Space::DayLaborer)
+            .expect("place post-all temp worker");
+        assert_eq!(ledger.occupant_count(Space::DayLaborer), 1);
+        let summary = ledger.return_all_workers_home();
+        assert_eq!(
+            summary.temp_returned_to_supply,
+            vec![(1, "E125".to_string())]
+        );
+    }
+}

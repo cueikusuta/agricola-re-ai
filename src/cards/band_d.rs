@@ -803,6 +803,39 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+        CardDefinition {
+            use_limit: None,
+            id: "D024".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkerPlacementRule {
+                kind: crate::worker_placement_t3_ops::WorkerPlacementCardKind::D024BrotherlyLove,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D134".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkerPlacementRule {
+                kind: crate::worker_placement_t3_ops::WorkerPlacementCardKind::D134OysterEater,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "D151".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkerPlacementRule {
+                kind: crate::worker_placement_t3_ops::WorkerPlacementCardKind::D151SpinDoctor,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
