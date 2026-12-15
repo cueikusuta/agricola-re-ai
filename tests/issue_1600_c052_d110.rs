@@ -63,9 +63,10 @@ fn c052_requires_cooking_improvement_and_grants_food_per_new_boar() {
         .improvements
         .push(Improvement::Fireplace2);
     game.public.players[0].pastures.push(Pasture {
+        id: 0,
         cells: vec![2],
         animal: Some(Animal::Boar),
-        count: 0,
+        quantity: 0,
     });
 
     game.apply(Action {
@@ -84,8 +85,8 @@ fn c052_requires_cooking_improvement_and_grants_food_per_new_boar() {
     // Put 2 boars on PigMarket and take them into the pasture -> +2 food.
     game.public.animal_accumulations.insert(Space::PigMarket, 2);
     let food_before = game.public.players[0].supply.food;
-    let mut plan = AnimalPlan::default();
-    plan.pastures.insert(0, (Animal::Boar, 2));
+    let mut plan = AnimalPlan::discard_all(Animal::Boar, 0);
+    plan.to_pastures.push((0, 2));
     game.apply(Action {
         space: Space::PigMarket,
         detail: Detail::Animals(plan),
