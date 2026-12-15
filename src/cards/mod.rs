@@ -1686,6 +1686,8 @@ pub enum CardEffect {
     SowYieldDelta {
         delta: i32,
     },
+    /// The first occupation awards one bonus point per improvement already owned.
+    OnPlayFirstOccupationImprovementBonus,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2170,6 +2172,9 @@ impl CardEffect {
                 "after_worker_gain_if_revealed_in_rounds"
             }
             CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
+            CardEffect::OnPlayFirstOccupationImprovementBonus => {
+                "on_play_first_occupation_improvement_bonus"
+            }
             CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
             CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
                 "start_round_buy_crops_if_harvest_round"
@@ -3089,6 +3094,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
+                        | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -4432,6 +4438,9 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         safe_gain(player, *good, *amount)?;
                     }
                 }
+            }
+            CardEffect::OnPlayFirstOccupationImprovementBonus => {
+                award_first_occupation_improvement_bonus(set, player, id)?;
             }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
@@ -6155,6 +6164,39 @@ pub fn improvement_count_in_front(set: &CardSet, player: &Player) -> u32 {
         })
         .count() as u32;
     minor + player.improvements.len() as u32
+}
+
+/// E098: normal dispatch and B003 have moved the occupation into play;
+/// policy projection has not. Exclude the new occupation in either case.
+pub(crate) fn award_first_occupation_improvement_bonus(
+    set: &CardSet,
+    player: &mut Player,
+    source: &str,
+) -> Result<(), String> {
+    let mut count = player.improvements.len();
+    for id in &player.played_cards {
+        let Some(card) = set.definition(id) else {
+            continue;
+        };
+        match card.kind {
+            CardKind::Occupation if id != source => return Ok(()),
+            // A traveling improvement is not owned, even during its own
+            // resolution while it is provisionally in the played zone (B003).
+            CardKind::MinorImprovement
+                if card.post_play == PostPlayDestination::PlayedArea
+                    && !card.effects.contains(&CardEffect::PostPlayPassLeft) =>
+            {
+                count += 1;
+            }
+            _ => {}
+        }
+    }
+    let bonus = i32::try_from(count).map_err(|_| "bonus points overflow")?;
+    player.bonus_points = player
+        .bonus_points
+        .checked_add(bonus)
+        .ok_or("bonus points overflow")?;
+    Ok(())
 }
 
 /// Extra food when a player takes Bake Bread in a round directly following a

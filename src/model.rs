@@ -321,8 +321,8 @@ pub struct Player {
     pub work_phase_used_spaces: BTreeSet<Space>,
     #[serde(default)]
     pub card_points: i32,
-    /// Bonus points earned during the game by card effects that grant points
-    /// outside of card play (e.g. B132 地主's harvest-field bonus). Kept
+    /// Bonus points awarded during play (e.g. B132's harvest bonus or E098's
+    /// first-occupation bonus). Kept
     /// separate from `card_points` because `card_points` must always equal the
     /// sum of printed points of played cards (`CardState::validate_card_points`);
     /// mid-game grants would break that invariant and the engine's incremental
@@ -2940,6 +2940,21 @@ impl Game {
         )?;
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
+        }
+        // The v5 hashes omit the running bonus balance. For sets including
+        // Prodigy's new snapshot effect, verify each seat's entire balance
+        // against normal play, including points earned from other cards.
+        if result.card_set.definitions.iter().any(|card| {
+            card.effects
+                .contains(&crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus)
+        }) && result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
+        {
+            return Err("saved bonus points differ from logged action replay".into());
         }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a

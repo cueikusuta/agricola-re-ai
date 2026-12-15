@@ -37,6 +37,17 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E098 Prodigy: printed 1+; one point per already-owned improvement
+        // if played as the owner's first occupation.
+        CardDefinition {
+            use_limit: None,
+            id: "E098".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayFirstOccupationImprovementBonus],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E117".to_owned(),
