@@ -5,61 +5,17 @@ use agricola_re_ai::cards::{
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Crop, Game, House, Space, Tile};
 
-fn full_card_set(players: usize) -> CardSet {
+fn full_card_set(players: usize, extra_ids: &[&str]) -> CardSet {
     let mut defs = verified_basic_card_set(players).unwrap().definitions;
-    if players < 3 {
-        defs.extend(verified_band_c_cards().into_iter().filter(|c| {
-            !matches!(
-                c.id.as_str(),
-                "C028"
-                    | "C029"
-                    | "C067"
-                    | "C068"
-                    | "C069"
-                    | "C107"
-                    | "C108"
-                    | "C109"
-                    | "C147"
-                    | "C148"
-                    | "C149"
-            )
-        }));
-        defs.extend(verified_band_d_cards().into_iter().filter(|c| {
-            !matches!(
-                c.id.as_str(),
-                "D028"
-                    | "D029"
-                    | "D067"
-                    | "D068"
-                    | "D069"
-                    | "D107"
-                    | "D108"
-                    | "D109"
-                    | "D147"
-                    | "D148"
-                    | "D149"
-            )
-        }));
-        defs.extend(verified_band_e_cards().into_iter().filter(|c| {
-            !matches!(
-                c.id.as_str(),
-                "E028"
-                    | "E029"
-                    | "E067"
-                    | "E068"
-                    | "E069"
-                    | "E107"
-                    | "E108"
-                    | "E109"
-                    | "E147"
-                    | "E148"
-                    | "E149"
-            )
-        }));
-    } else {
-        defs.extend(verified_band_c_cards());
-        defs.extend(verified_band_d_cards());
-        defs.extend(verified_band_e_cards());
+    let existing: std::collections::HashSet<String> = defs.iter().map(|c| c.id.clone()).collect();
+    for card in verified_band_c_cards()
+        .into_iter()
+        .chain(verified_band_d_cards())
+        .chain(verified_band_e_cards())
+    {
+        if extra_ids.contains(&card.id.as_str()) && !existing.contains(&card.id) {
+            defs.push(card);
+        }
     }
     CardSet { definitions: defs }
 }
@@ -71,7 +27,7 @@ fn new_game_with_cards(players: usize, played_p0: &[&str]) -> Game {
         additional_action_space_enabled: false,
     };
     let hands = vec![vec![]; players];
-    let mut g = Game::with_cards_and_hands(cfg, full_card_set(players), hands).unwrap();
+    let mut g = Game::with_cards_and_hands(cfg, full_card_set(players, played_p0), hands).unwrap();
     for id in played_p0 {
         g.cards.hands[0].retain(|c| c != id);
         g.public.players[0].played_cards.push((*id).to_owned());
