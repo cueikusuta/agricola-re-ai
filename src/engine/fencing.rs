@@ -359,7 +359,7 @@ pub(crate) fn build_pastures_with_plan_on_space(
     }
 
     let c088_free = if p.played_cards.iter().any(|id| id == "C088") {
-        (p.fences.len() + new_fences.len()).saturating_sub(12.max(p.fences.len())) as u32
+        (p.fences.len() + new_edges.len()).saturating_sub(12.max(p.fences.len())) as u32
     } else {
         0
     };
