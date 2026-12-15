@@ -464,7 +464,7 @@ pub fn pay_animal_play_cost(
     Ok(food_gained)
 }
 
-fn remove_animals_from_any_location(
+pub(crate) fn remove_animals_from_any_location(
     player: &mut Player,
     animal: Animal,
     count: u32,

@@ -200,7 +200,7 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 "A037", "B021", "B048", "B054", "B055", "B117", "B151",
-                "B160", "C075", "C117", "C120", "D020", "D043", "E031", "E038",
+                "B160", "C075", "C117", "C120", "D020", "D043", "E021", "E031", "E038",
                 "E051", "E052", "E056",
             ],
         )
@@ -217,6 +217,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("cost-differs-from-spec", hard["C075"])
         self.assertIn("cost-differs-from-spec", hard["C120"])
         self.assertIn("cost-differs-from-spec", hard["D020"])
+        self.assertIn("cost-differs-from-spec", hard["E021"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
         self.assertIn("points-differ-from-spec", hard["E038"])
         self.assertIn("cost-differs-from-spec", hard["E051"])

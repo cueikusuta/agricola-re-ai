@@ -233,7 +233,7 @@ pub(super) fn room_build_cost(p: &Player) -> u32 {
     if p.house == House::Wood {
         normal.min(p.wooden_room_cost.unwrap_or(5))
     } else if p.house == House::Stone {
-        normal.saturating_sub(p.stone_cost_discount)
+        normal.saturating_sub(p.stone_cost_discount + p.stone_room_cost_discount)
     } else {
         normal
     }

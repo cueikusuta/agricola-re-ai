@@ -503,6 +503,70 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E021 羊皮の絨毯 (Sheep Rug): minor improvement, prereq 4 sheep, cost 1 sheep,
+        // 1 point. Ignore occupation by others on Wish for Children (with room).
+        // Spec: data/bga-card-specs/E021.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E021".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: crate::model::Animal::Sheep,
+                        number: 4,
+                    },
+                },
+                CardEffect::OnPlayPayAnimal {
+                    animal: crate::model::Animal::Sheep,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::IgnoreOccupationWishForChildren,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E129 模倣者 (Imitator): occupation, prereq person on Day Laborer, 0 points.
+        // In rounds 1..=9, if owner has a person on Day Laborer, may use occupied
+        // non-accumulating action spaces. Spec: data/bga-card-specs/E129.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E129".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasPersonOnActionSpace(Space::DayLaborer),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E150 石打ち (Rock Beater): occupation, 0 points. Ignore occupation by others
+        // on Resource Market (stone + building resource); stone rooms cost 2 less stone.
+        // Spec: data/bga-card-specs/E150.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E150".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::StoneRoomDiscount(2),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

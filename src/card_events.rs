@@ -116,7 +116,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus => TriggerPhase::Before,
+        | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayPayAnimal { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before
@@ -1316,6 +1317,7 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
+        crate::cards::CardRequirement::HasPersonOnActionSpace(_) => true,
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
@@ -1420,9 +1422,16 @@ fn handle_passive(
         | crate::cards::PassiveRule::OtherFieldGain(_)
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
         | crate::cards::PassiveRule::ForbidOccupationPlay
+        | crate::cards::PassiveRule::IgnoreOccupationLessons
+        | crate::cards::PassiveRule::IgnoreOccupationNeighborRound13
+        | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
+        | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
+        | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
+        | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
         | crate::cards::PassiveRule::ConstructionReedForWood => {}
-        // D081 屋根梯子: each renovation pays `n` less reed. The engine's
-        // renovation gate and payment consult the accumulated field.
+        crate::cards::PassiveRule::StoneRoomDiscount(n) => {
+            p.stone_room_cost_discount += n;
+        }
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
