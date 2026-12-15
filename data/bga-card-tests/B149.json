@@ -15,6 +15,21 @@
         "pasture_built": 1
       },
       "notes": "On play: remove 3 stables from stock, pay wood 2, build 1 pasture."
+    },
+    {
+      "id": "B149-insufficient-wood",
+      "scope": "legal_play",
+      "setup": {
+        "stables_in_stock": 3,
+        "wood": 1
+      },
+      "action": {
+        "play": "B149"
+      },
+      "expected": {
+        "pasture_built": 0
+      },
+      "notes": "Requires 2 wood to build the 2-space pasture."
     }
   ]
 }
