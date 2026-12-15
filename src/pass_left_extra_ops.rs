@@ -5,8 +5,8 @@
 //! - **C009 (Automatic Water Trough / 自動水受け皿)**: on play, if able to
 //!   accommodate the chosen animal, buy 1 Sheep / Wild Boar / Cattle for
 //!   0 / 1 / 2 Food respectively.
-//! - **D006 (Petrified Wood / 珪化木)**: on play, optionally exchange up to 2
-//!   Wood for the same number of Stone (0, 1, or 2).
+//! - **D006 (Petrified Wood / 珪化木)**: on play, optionally exchange up to 3
+//!   Wood for the same number of Stone (0, 1, 2, or 3).
 
 use serde::{Deserialize, Serialize};
 
@@ -88,17 +88,17 @@ pub fn evaluate_c009_automatic_water_trough(
 }
 
 /// Maximum number of Wood that D006 (Petrified Wood / 珪化木) can exchange for Stone.
-pub const D006_MAX_EXCHANGE: u32 = 2;
+pub const D006_MAX_EXCHANGE: u32 = 3;
 
 /// Evaluate D006 (Petrified Wood / 珪化木):
-/// Exchanges `exchange_amount` (0, 1, or 2) Wood for the same amount of Stone,
+/// Exchanges `exchange_amount` (0, 1, 2, or 3) Wood for the same amount of Stone,
 /// returning `(wood_after, stone_gained)`.
 pub fn evaluate_d006_petrified_wood(
     current_wood: u32,
     exchange_amount: u32,
 ) -> Result<(u32, u32), &'static str> {
     if exchange_amount > D006_MAX_EXCHANGE {
-        return Err("D006 allows exchanging at most 2 wood");
+        return Err("D006 allows exchanging at most 3 wood");
     }
     if current_wood < exchange_amount {
         return Err("D006 requires enough wood for the chosen exchange");
