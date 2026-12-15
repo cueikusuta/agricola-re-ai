@@ -26,6 +26,9 @@ use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 
+mod draft_save;
+use draft_save::DraftCheckpointStore;
+
 const INDEX: &str = include_str!("../web/index.html");
 const MAX_BODY: usize = 65_536;
 /// Browser game logs grow throughout fourteen rounds. Loading uses a larger,
@@ -192,8 +195,8 @@ impl Session {
         };
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
-            if self.pending.is_some()
-                || self.game.has_pending()
+            if self.drafting()
+                || self.decision_pending()
                 || self.game.public.finished
                 || self.game.public.active_player == 0
             {
@@ -259,11 +262,32 @@ impl Session {
         true
     }
 
-    pub fn view(&self) -> Value {
-        let human_turn = self.pending.is_none()
-            && !self.game.has_pending()
+    fn drafting(&self) -> bool {
+        self.draft.as_ref().is_some_and(|draft| !draft.game_started)
+    }
+
+    fn human_turn(&self) -> bool {
+        !self.drafting()
+            && !self.decision_pending()
             && !self.game.public.finished
-            && self.game.public.active_player == 0;
+            && self.game.public.active_player == 0
+    }
+
+    fn decision_pending(&self) -> bool {
+        self.pending.is_some() || self.game.has_pending()
+    }
+
+    fn can_restore_draft(&self) -> bool {
+        self.draft.is_none()
+            && !self.decision_pending()
+            && !self.game.public.finished
+            && self.game.public.round == 1
+            // A fresh session may already contain the CPU's opening turn.
+            && self.game.log.events.iter().all(|event| event.player != Some(0))
+    }
+
+    pub fn view(&self) -> Value {
+        let human_turn = self.human_turn();
         let decision = self.game.pending().map(|pending| match &pending.kind {
             PendingKind::BuildRooms {
                 source_card,
@@ -386,6 +410,9 @@ impl Session {
     /// Start a draft using the project-adopted clockwise direction for both
     /// kinds. The 7-7 phase order remains an explicit choice (#155).
     pub fn start_draft(&mut self, input: &Value) -> Result<(), String> {
+        if self.decision_pending() {
+            return Err("対戦の選択を完了してからドラフトを開始してください。".into());
+        }
         let mode = match input.get("mode").and_then(Value::as_str) {
             Some("deal_7") => DraftMode::Deal7,
             Some("draft_7_7") => DraftMode::Draft77,
@@ -420,34 +447,7 @@ impl Session {
             .get("pool")
             .and_then(Value::as_str)
             .unwrap_or("test_fixture");
-        let (card_set, pool, deck_version, ruleset_id) = match pool_kind {
-            "test_fixture" => {
-                let pool = fixture_pool(mode, players);
-                let set = fixture_card_set(&pool);
-                (
-                    set,
-                    pool,
-                    "test-fixture-v1".to_string(),
-                    format!("fixture-clockwise-v2-{}", mode.id()),
-                )
-            }
-            "verified_basic" => {
-                // The implemented card pool the project already labels
-                // "verified basic". Official card-by-card review is tracked by
-                // #115/#139 and is not asserted here. The draft supply check
-                // still gates the mode, so a mode needing more cards than exist
-                // is rejected rather than padded with unverified cards.
-                let set = crate::cards::verified_basic_card_set(players)?;
-                let pool = pool_from_card_set(&set);
-                (
-                    set,
-                    pool,
-                    format!("verified-basic-{players}p-v1"),
-                    format!("verified-basic-clockwise-v2-{}", mode.id()),
-                )
-            }
-            other => return Err(format!("unknown draft pool kind: {other}")),
-        };
+        let (card_set, pool, deck_version, ruleset_id) = web_draft_pool(pool_kind, mode, players)?;
         let draft_ai = match input.get("draft_ai").and_then(Value::as_str) {
             None | Some("random") => DraftAiKind::Random,
             Some("card_value") => DraftAiKind::CardValue,
@@ -569,10 +569,8 @@ impl Session {
                 "収穫の給餌・繁殖を選択している間は保存できません。選択を完了してから保存してください。",
             );
         }
-        // A finished draft still holds private observations, selection history
-        // and its explicit ruleset outside Game. Until the save envelope can
-        // authenticate and restore that state, refuse *all* draft-derived
-        // saves instead of silently dropping the history on import.
+        // A draft checkpoint is not an ordinary game save, and draft-derived
+        // games are not supported by either save format.
         if self.draft.is_some() {
             return Some("ドラフト由来の対戦は履歴を復元できないため、現在は保存できません。通常対戦の保存をご利用ください。");
         }
@@ -709,11 +707,7 @@ impl Session {
     /// Apply only the human part of a turn to a working copy. The same
     /// checks and engine path serve both confirmation and the read-only probe.
     fn stage_human_work(&mut self, input: &Value) -> Result<(), String> {
-        if self.pending.is_some()
-            || self.game.has_pending()
-            || self.game.public.finished
-            || self.game.public.active_player != 0
-        {
+        if !self.human_turn() {
             return Err("not the human player's turn".into());
         }
         let space: Space =
@@ -757,11 +751,8 @@ impl Session {
     }
 
     fn stage_human_free(&mut self, input: &Value) -> Result<(), String> {
-        if self.game.public.finished || self.pending.is_some() || self.game.has_pending() {
-            return Err(
-                "free action unavailable while a harvest/card decision is pending or after game end"
-                    .into(),
-            );
+        if self.game.public.finished || self.drafting() || self.decision_pending() {
+            return Err("free action unavailable at this point in the game".into());
         }
         let action: FreeAction = serde_json::from_value(
             input
@@ -991,6 +982,41 @@ fn draft_json(draft: &DraftWeb, viewer: usize) -> Result<Value, String> {
     }))
 }
 
+fn web_draft_pool(
+    pool_kind: &str,
+    mode: DraftMode,
+    players: usize,
+) -> Result<(CardSet, DraftPool, String, String), String> {
+    Ok(match pool_kind {
+        "test_fixture" => {
+            let pool = fixture_pool(mode, players);
+            let set = fixture_card_set(&pool);
+            (
+                set,
+                pool,
+                "test-fixture-v1".to_string(),
+                format!("fixture-clockwise-v2-{}", mode.id()),
+            )
+        }
+        "verified_basic" => {
+            // The implemented card pool the project already labels
+            // "verified basic". Official card-by-card review is tracked by
+            // #115/#139 and is not asserted here. The draft supply check
+            // still gates the mode, so a mode needing more cards than exist
+            // is rejected rather than padded with unverified cards.
+            let set = crate::cards::verified_basic_card_set(players)?;
+            let pool = pool_from_card_set(&set);
+            (
+                set,
+                pool,
+                format!("verified-basic-{players}p-v1"),
+                format!("verified-basic-clockwise-v2-{}", mode.id()),
+            )
+        }
+        other => return Err(format!("unknown draft pool kind: {other}")),
+    })
+}
+
 fn parse_direction(value: Option<&str>, field: &str) -> Result<Direction, String> {
     match value {
         None | Some("right") => Ok(Direction::Right),
@@ -1088,7 +1114,21 @@ fn response(stream: &mut TcpStream, status: &str, mime: &str, content: &str) -> 
         .map_err(|e| e.to_string())?;
     stream.write_all(bytes).map_err(|e| e.to_string())
 }
-fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(), String> {
+fn web_view(session: &Session, store: Option<&DraftCheckpointStore>) -> Value {
+    let mut view = session.view();
+    view["draft_checkpoint"] = json!({
+        "enabled": store.is_some(),
+        "can_restore": store.is_some() && session.can_restore_draft(),
+    });
+    view
+}
+
+fn handle(
+    mut stream: TcpStream,
+    session: &mut Session,
+    port: u16,
+    store: Option<&DraftCheckpointStore>,
+) -> Result<(), String> {
     stream
         .set_read_timeout(Some(std::time::Duration::from_secs(5)))
         .map_err(|e| e.to_string())?;
@@ -1165,12 +1205,27 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
         return response(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX);
     }
     let result: Result<Value, String> = (|| match (method, path) {
-        ("GET", "/api/state") => Ok(session.view()),
+        ("GET", "/api/state") => Ok(web_view(session, store)),
         ("POST", "/api/preview") => {
             let input = serde_json::from_slice(&bytes).map_err(|_| "invalid preview request")?;
             session.preview_action(&input)
         }
         ("GET", "/api/draft/state") => session.draft_view(),
+        ("POST", "/api/draft/checkpoint/save") | ("POST", "/api/draft/checkpoint/restore") => {
+            let input: Value =
+                serde_json::from_slice(&bytes).map_err(|_| "不正な保存操作です。")?;
+            if !input.as_object().is_some_and(|object| object.is_empty()) {
+                return Err("保存・再開に追加の入力は指定できません。".into());
+            }
+            let store = store.ok_or("このサーバーではドラフトの途中保存が無効です。")?;
+            if path.ends_with("/save") {
+                store.save(session)?;
+                Ok(json!({"saved": true}))
+            } else {
+                store.restore(session)?;
+                Ok(web_view(session, Some(store)))
+            }
+        }
         ("POST", "/api/draft/new")
         | ("POST", "/api/draft/pick")
         | ("POST", "/api/draft/choice")
@@ -1184,7 +1239,7 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
                 "/api/draft/start-game" => session.start_draft_game(&value)?,
                 _ => session.reset_draft(),
             }
-            Ok(session.view())
+            Ok(web_view(session, store))
         }
         ("POST", "/api/save") => {
             // The save is an explicit user action: it returns the full state,
@@ -1203,7 +1258,7 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
         ("POST", "/api/load") => {
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             session.import_save(&value)?;
-            Ok(session.view())
+            Ok(web_view(session, store))
         }
         ("POST", "/api/new")
         | ("POST", "/api/play")
@@ -1222,7 +1277,7 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
             } else {
                 session.resolve_decision(&value)?;
             }
-            Ok(session.view())
+            Ok(web_view(session, store))
         }
         _ => Err("endpoint not found".into()),
     })();
@@ -1263,11 +1318,12 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .port();
     let mut session = Session::new(config)?;
+    let store = DraftCheckpointStore::from_environment();
     println!("Agricola local UI: http://127.0.0.1:{bound}/");
     for accepted in listener.incoming() {
         match accepted {
             Ok(stream) => {
-                if let Err(error) = handle(stream, &mut session, bound) {
+                if let Err(error) = handle(stream, &mut session, bound, store.as_ref()) {
                     eprintln!("UI request error: {error}");
                 }
             }
