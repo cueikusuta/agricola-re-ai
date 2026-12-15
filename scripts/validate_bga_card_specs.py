@@ -147,7 +147,7 @@ def load_base() -> tuple[list[dict], list[str]]:
         if row.get("review_status") not in STATUSES:
             errors.append(f"{card_id}: invalid review_status {row.get('review_status')!r}")
         basis = row.get("eligibility_basis", "")
-        if basis not in ("consul_dirigens_rule", "unknown", ""):
+        if basis not in ("consul_dirigens_rule", "printed_card", "unknown", ""):
             errors.append(f"{card_id}: invalid eligibility_basis {basis!r}")
         if basis == "consul_dirigens_rule":
             if row.get("eligibility_source_url") != RULEBOOK:
@@ -166,6 +166,12 @@ def load_base() -> tuple[list[dict], list[str]]:
                 row.get("eligible_4"),
             ) != expected:
                 errors.append(f"{card_id}: eligibility disagrees with the card-number rule")
+        elif basis == "printed_card" and card_id[0] not in DECKS_WITH_RULE:
+            source = row.get("eligibility_source_url", "")
+            if not source.startswith("https://") or any(
+                row.get(f"eligible_{n}") not in ("yes", "no") for n in (2, 3, 4)
+            ):
+                errors.append(f"{card_id}: printed eligibility requires a source and a value for every player count")
         elif card_id[0] in DECKS_WITH_RULE:
             errors.append(f"{card_id}: A-D row has no eligibility basis")
         if row.get("bga_listed") == "yes" and not row.get("source_url", "").startswith(
