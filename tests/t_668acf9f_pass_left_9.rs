@@ -4,7 +4,7 @@ use agricola_re_ai::cards::{
     CardKind, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, House, Pasture, Space, Tile};
+use agricola_re_ai::model::{Animal, Config, Crop, Game, House, Pasture, Space, Tile};
 
 fn set_with(extra: Vec<CardDefinition>) -> CardSet {
     let mut set = verified_basic_card_set(2).unwrap();
