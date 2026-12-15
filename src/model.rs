@@ -4378,8 +4378,9 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            let feeding = harvest_plans.as_deref().expect("feeding plans");
+            preview.harvest_fields_with_plan(feeding)?;
+            preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {

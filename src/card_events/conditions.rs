@@ -709,6 +709,8 @@ pub(super) fn effect_condition_holds(
             }
             (0..crate::model::FARM_CELLS).any(|i| crate::engine::stable_site_available(player, i))
         }
+        // D070 is executed plan-driven by `Game::harvest` before `harvest_fields`.
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
