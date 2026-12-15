@@ -8,12 +8,12 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
     "cards_with_findings": 278,
-    "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 259,
+    "cards_with_hard_findings": 19,
+    "cards_with_informational_findings_only": 258,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 9,
-      "cost-modelled-as-requirement": 2,
+      "cost-differs-from-spec": 10,
+      "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 78,
       "effect-hook-not-modelled-in-parser": 1,
@@ -28,7 +28,7 @@
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 10,
       "duplicate-id-across-builders": 4,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -343,7 +343,7 @@
       "D020",
       "D012",
       "D002",
-      "E031"
+      "E021"
     ],
     "with_findings": [
       "A001",
@@ -359,7 +359,7 @@
       "D002",
       "D012",
       "D020",
-      "E031"
+      "E021"
     ],
     "without_findings": [
       "A005",
@@ -15955,14 +15955,15 @@
       "findings": [
         "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
-        "cost-modelled-as-requirement"
+        "cost-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [],
+        "hard": [
+          "cost-differs-from-spec"
+        ],
         "informational": [
           "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec",
-          "cost-modelled-as-requirement"
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
