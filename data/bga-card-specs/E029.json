@@ -52,7 +52,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E029-normal"
+      "E029-normal",
+      "E029-prereq-fail"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

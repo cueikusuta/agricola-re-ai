@@ -98,7 +98,8 @@
     "test_case_ids": [
       "E165-play",
       "E165-major",
-      "E165-minor"
+      "E165-minor",
+      "E165-major-via-renovation"
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
