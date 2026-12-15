@@ -33,6 +33,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D002 住居計画 (Dwelling Plan): pay 1 food, then optionally
+        // renovate at normal cost before passing the card to the left.
+        CardDefinition {
+            use_limit: None,
+            id: "D002".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayRenovate {
+                cost: super::RenovateCost::Normal,
+                optional: true,
+                target_house: None,
+            }],
+            post_play: super::PostPlayDestination::LeftNeighborHand,
+        },
         // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
         // points. Immediately before every Bake Bread action, the owner may
         // exchange exactly 1 clay for 1 grain, which can then fund the bake.
