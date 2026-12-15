@@ -20,14 +20,16 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2997",
         "language": "ja",
-        "checked_on": "2026-12-07",
-        "note": "third-party BGA wiki card page (cardlist_428); cost, prerequisite, points and effect"
+        "checked_on": "2026-11-30",
+        "page_version": null,
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
-        "url": "http://playagricola.com/Agricola/Cards/index.php?id=9300",
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-07",
-        "note": "English compendium entry confirming card ID, 1+ occupation eligibility, every-harvest scope (Dec 2019 revision reverted earlier first-harvest exclusion), empty-room requirement, and 3-food cost"
+        "checked_on": "2026-11-22",
+        "page_version": null,
+        "note": "English list page row used to cross-check the card id, name and effect text"
       }
     ]
   },
@@ -35,7 +37,8 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0
+    "printed_points": 0,
+    "alternative_cost_notes": null
   },
   "effects": [
     {
@@ -44,13 +47,6 @@
         {
           "predicate": "has_empty_room",
           "params": {}
-        },
-        {
-          "predicate": "resource_at_least",
-          "params": {
-            "good": "food",
-            "n": 3
-          }
         }
       ],
       "steps": [
@@ -60,36 +56,40 @@
           "params": {
             "good": "food",
             "amount": 3
-          }
+          },
+          "notes": "Pay 3 food"
         },
         {
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "family_growth",
-            "without_room": false
+            "action": "family_growth"
           }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "before_event",
+      "frequency": "every_harvest",
+      "duration": "instant",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Immediately before each harvest (rounds 4, 7, 9, 11, 13, 14, before the field phase), if the owner has an empty room and fewer than 5 family members, the owner may pay 3 food to take a Family Growth action. The newborn is added before feeding and therefore requires 1 food in the same harvest."
+      "notes": "Before each harvest, when a room in the house is empty, the owner may immediately pay 3 food to take the Family Growth action. This is not an end-of-game scoring bonus."
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation stays in play area for the game"
   },
   "review": {
-    "status": "partial",
+    "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": [],
+    "test_case_ids": [
+      "C092-harvest-family-growth",
+      "C092-no-empty-room"
+    ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-07",
-    "implementation_status": "tested",
-    "notes": "Immediately before each harvest (including harvest 1), owner may optionally pay 3 food to take a Family Growth action when an empty room is available; the newborn requires 1 food in that same harvest's feeding phase. All play and effect semantics are confirmed against BGA wiki and PlayAgricola; review.status remains 'partial' solely because adding new data/bga-card-tests/*.json files is prohibited while validate_bga_card_specs.py requires non-empty test_case_ids for 'bga_checked'. Behavior is covered by Rust scenario tests in tests/c_deck_c082_c092_c107_c113_c138.rs."
+    "checked_on": "2026-11-30",
+    "implementation_status": "not_started",
+    "notes": "Triggered before each harvest: with an empty room in the house, the owner may pay 3 food to take the Family Growth action (payment, not an end-of-game point bonus). Stage 3 per classification (room: empty room). Corrected after independent review Round 2 against the third-party BGA wiki page for this card (re-checked 2026-11-30); the earlier draft wrongly modelled an end-of-game point bonus conditioned on empty fields."
   }
 }

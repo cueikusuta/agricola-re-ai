@@ -25,28 +25,26 @@
 //!   the pending decision.
 //! - Farm animal counting sources (Revised Edition Appendix p.5): counts
 //!   animals across pastures, house pet, unfenced stables, and animal-holding
-//!   cards (`card_animals_on_card`, e.g. C148).
+//!   cards (`card_animal_holdings`).
 //! - Explicit `AnimalPlan` cooking / overflow discard: supports cooking excess
 //!   gained animals with a Fireplace/Hearth or discarding overflow when pasture
 //!   capacity is smaller than the gained amount.
 //! - Animal acquisition bonus integration: doubling animals triggers
 //!   `AfterAnimalAcquisitionBonusPoints` (e.g. A153 at >= 5 wild boar).
-//! - Headless one-shot `Game::apply` & `policy::apply_for_ai`: deterministically
+//! - Headless one-shot `Game::apply`: deterministically
 //!   resolves via `default_resolution` without stalling, and event replay
 //!   reproduces the final state hash.
 
 use super::harness::Scenario;
+use agricola_re_ai::card_animal_hold::{CardAnimalHolding, SlotCapacity, SlotKind};
 use agricola_re_ai::cards::{CardKind, PostPlayDestination};
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
-use agricola_re_ai::harvest::SimpleHarvestDetails;
 use agricola_re_ai::model::{Animal, Good, Improvement, Space};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
-use agricola_re_ai::policy::apply_for_ai;
 use agricola_re_ai::registry::build_default_registry;
 
 fn apply_interactive(s: &mut Scenario, space: Space, detail: Detail) -> Result<Transition, String> {
-    s.game
-        .apply_with_plans(Action { space, detail }, None, None, &SimpleHarvestDetails)
+    s.apply_with_decisions(space, detail)
 }
 
 #[test]
@@ -220,6 +218,7 @@ fn e138_multi_species_choice_and_validation() {
                 pet: false,
                 cook: 0,
                 discard: 0,
+                to_cards: vec![],
             }),
         })
         .is_err(),
@@ -242,13 +241,13 @@ fn e138_multi_species_choice_and_validation() {
 }
 
 /// E138-farm-sources: counts animals across pasture, house pet, unfenced stable,
-/// and card-held animals (`card_animals_on_card`, e.g. C148 Mud Wallower).
+/// and card-held animals (`card_animal_holdings`).
 #[test]
 fn e138_counts_pasture_pet_unfenced_stable_and_card_held_animals() {
     let mut s = Scenario::new(4);
     s.set_round(6)
         .give_hand_card(0, "E138")
-        .place_played_card(0, "C148")
+        .place_played_card(0, "A086")
         // 2 boar in pasture 0 (capacity 8 with stable at 2).
         .add_pasture(0, 0, vec![2, 3], Some(Animal::Boar), 2)
         .set_stable(0, 2)
@@ -259,14 +258,19 @@ fn e138_counts_pasture_pet_unfenced_stable_and_card_held_animals() {
     s.game.public.players[0].farm[14].stable_animal = Some(Animal::Boar);
     // House pet holding 1 boar.
     s.game.public.players[0].pet = Some(Animal::Boar);
-    // 1 boar held on C148 card.
+    // 1 boar held on a card animal-holding space.
     s.game.public.players[0]
-        .card_animals_on_card
-        .entry("C148".to_string())
-        .or_default()
-        .insert(Animal::Boar, 1);
+        .card_animal_holdings
+        .push(CardAnimalHolding {
+            card_id: "A086".to_string(),
+            kind: SlotKind::Specific(Animal::Boar),
+            capacity: SlotCapacity::Fixed(2),
+            animals: vec![Animal::Boar],
+            stored_wood: 0,
+            unused_food_yield: false,
+        });
 
-    // Pre-effect total = 2 (pasture) + 1 (unfenced stable) + 1 (pet) + 1 (C148) = 5 boars.
+    // Pre-effect total = 2 (pasture) + 1 (unfenced stable) + 1 (pet) + 1 (card holding) = 5 boars.
     let transition = apply_interactive(
         &mut s,
         Space::Lessons,
@@ -291,9 +295,18 @@ fn e138_counts_pasture_pet_unfenced_stable_and_card_held_animals() {
         })
         .expect("doubling 5 boars succeeds");
     assert_eq!(resumed, Transition::Completed);
-    // Farm holds 4 + 5 = 9 boars (6 in pasture 0 + 1 in pasture 1? Wait: pasture 0 had 2/8 -> +5 fits 7 in pasture 0!), plus 1 on C148 = 10 total.
-    assert_eq!(s.player(0).animal_count(Animal::Boar), 9);
-    assert_eq!(s.player(0).card_animal_count(Animal::Boar), 1);
+    // Pre-effect 5 boars + 5 gained (all fit in pasture 0, capacity 8) = 10;
+    // `animal_count` includes the card-held boar.
+    assert_eq!(s.player(0).animal_count(Animal::Boar), 10);
+    assert_eq!(
+        s.player(0)
+            .card_animal_holdings
+            .iter()
+            .flat_map(|h| h.animals.iter())
+            .filter(|a| **a == Animal::Boar)
+            .count(),
+        1
+    );
 }
 
 /// E138-overflow-and-cook: when capacity cannot hold all gained animals,
@@ -351,6 +364,7 @@ fn e138_capacity_overflow_discard_and_explicit_cooking_plan() {
             pet: true,
             cook: 1,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .expect("explicit cooking plan succeeds");
@@ -392,10 +406,10 @@ fn e138_triggers_animal_acquisition_bonus_points() {
     assert_eq!(s.player(0).animal_acquisition_bonus_points, 3);
 }
 
-/// E138-headless-and-ai: one-shot `Game::apply`, `policy::apply_for_ai`, and
-/// `Game::save_json` / `Game::load_json` replay all handle E138 cleanly.
+/// E138-headless-and-replay: one-shot `Game::apply` and
+/// `Game::save_json` / `Game::load_json` replay both handle E138 cleanly.
 #[test]
-fn e138_headless_apply_ai_and_replay_roundtrip() {
+fn e138_headless_apply_and_replay_roundtrip() {
     // 1. One-shot headless `Game::apply` uses `default_resolution`
     //    (2 cattle * 6 = 12 > 2 sheep * 4 = 8 -> chooses Cattle).
     let mut s = Scenario::new(2);
@@ -499,6 +513,7 @@ fn e138_headless_apply_ai_and_replay_roundtrip() {
             pet: true,
             cook: 0,
             discard: market_sheep.saturating_sub(1),
+            to_cards: vec![],
         }),
     })
     .expect("starter takes 1 sheep into pet");
@@ -526,17 +541,12 @@ fn e138_headless_apply_ai_and_replay_roundtrip() {
     }
 
     let paused = base
-        .apply_with_plans(
-            Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation {
-                    card_id: "E138".to_string(),
-                },
+        .apply_with_decisions(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E138".to_string(),
             },
-            None,
-            None,
-            &SimpleHarvestDetails,
-        )
+        })
         .expect("Lessons E138 pauses");
     assert!(matches!(paused, Transition::Paused(_)));
 
@@ -559,7 +569,8 @@ fn e138_headless_apply_ai_and_replay_roundtrip() {
         agricola_re_ai::model::Game::load_json(&final_json).expect("final load_json");
     assert_eq!(final_loaded.state_hash(), base.state_hash());
 
-    // 3. `apply_for_ai` also resolves E138 cleanly.
+    // 3. One-shot headless `Game::apply` with a single kept species also
+    //    resolves deterministically via `default_resolution`.
     let mut s_ai = Scenario::new(2);
     s_ai.set_round(3).give_hand_card(0, "E138").add_pasture(
         0,
@@ -568,16 +579,7 @@ fn e138_headless_apply_ai_and_replay_roundtrip() {
         Some(Animal::Boar),
         2,
     );
-    apply_for_ai(
-        &mut s_ai.game,
-        Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: "E138".to_string(),
-            },
-        },
-        &SimpleHarvestDetails,
-    )
-    .expect("apply_for_ai resolves E138 cleanly");
+    s_ai.play_occupation("E138")
+        .expect("one-shot Game::apply resolves E138 cleanly");
     assert_eq!(s_ai.player(0).animal_count(Animal::Boar), 4);
 }

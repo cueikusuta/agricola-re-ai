@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2615",
         "language": "ja",
-        "checked_on": "2026-12-09",
+        "checked_on": "2026-12-08",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-12-09",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "checked_on": "2026-12-08",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E138)"
       }
     ]
   },
@@ -42,23 +48,10 @@
       "trigger": "on_play",
       "conditions": [
         {
-          "predicate": "round_in",
+          "predicate": "round_number",
           "params": {
-            "values": [
-              1,
-              2,
-              3,
-              4,
-              5,
-              6,
-              7,
-              8,
-              9,
-              10,
-              11
-            ]
-          },
-          "negate": false
+            "max": 11
+          }
         }
       ],
       "steps": [
@@ -69,41 +62,50 @@
             "kind": "choice",
             "options": [
               {
-                "kind": "gain",
-                "good": "sheep",
-                "amount": {
-                  "op": "count",
-                  "args": [
-                    "sheep"
-                  ],
-                  "snapshot": "before_effect"
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "sheep",
+                  "amount": {
+                    "op": "custom",
+                    "args": [
+                      "count",
+                      "sheep"
+                    ]
+                  }
                 }
               },
               {
-                "kind": "gain",
-                "good": "wild_boar",
-                "amount": {
-                  "op": "count",
-                  "args": [
-                    "wild_boar"
-                  ],
-                  "snapshot": "before_effect"
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "boar",
+                  "amount": {
+                    "op": "custom",
+                    "args": [
+                      "count",
+                      "boar"
+                    ]
+                  }
                 }
               },
               {
-                "kind": "gain",
-                "good": "cattle",
-                "amount": {
-                  "op": "count",
-                  "args": [
-                    "cattle"
-                  ],
-                  "snapshot": "before_effect"
+                "operation": "gain_resource",
+                "target": "owner",
+                "params": {
+                  "good": "cattle",
+                  "amount": {
+                    "op": "custom",
+                    "args": [
+                      "count",
+                      "cattle"
+                    ]
+                  }
                 }
               }
             ]
           },
-          "notes": "Choose one livestock type and immediately gain as many animals of that type as the owner already keeps on their farm."
+          "notes": "Choose one animal type and immediately gain as many animals of that type as currently housed on your farm."
         }
       ],
       "optional": false,
@@ -111,8 +113,7 @@
       "duration": "instant",
       "snapshot": "before_effect",
       "order": 0,
-      "decision_owner": "owner",
-      "notes": "Active in rounds 1-11 inclusive; playing in rounds 12-14 stays legal as an occupation play and grants 0 animals."
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -129,8 +130,8 @@
       "E138-multi-species-choice"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-09",
+    "checked_on": "2026-12-08",
     "implementation_status": "implemented",
-    "notes": "When played in round 11 or earlier, the owner chooses one livestock species and immediately gains animals of that species equal to the pre-effect count kept on their farm (pastures, house pet, unfenced stables, and animal-holding cards). Implemented via CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost and PendingKind::ChooseAnimalDouble (tests/card_scenarios/e138_livestock_expert.rs). Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. If played in round 11 or earlier, choose one animal type and immediately gain an equal number to those already on your farm. Stays in played area. Implemented as CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost with a post-work ChooseAnimalDouble pending decision (options are the pre-effect per-species counts, card-held animals included); rounds 12-14 and zero kept animals gain nothing and queue no decision."
   }
 }
