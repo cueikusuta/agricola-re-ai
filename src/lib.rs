@@ -43,6 +43,7 @@ pub mod eval_harness;
 pub mod evaluation;
 pub mod exit_student;
 pub mod exit_teacher_dataset;
+pub mod farm_accum_vocab_ops;
 pub mod farm_geometry;
 pub mod fence_and_stable_triggers;
 pub mod fence_mixed_payment_ops;
