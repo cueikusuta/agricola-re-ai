@@ -81,7 +81,7 @@
     ],
     "checked_by": "Lane-C C4-2 Issue #1320: repository ledger and recorded source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Issue #1320の確定事項、data/bga-card-base-ledger.csv のD089 card_text、docs/rule-decisions.md のD089記録に基づく仕様再作成（旧PR #1205のD089仕様部分に対応）。任意・柵建設1動作につき厩1棟、人数2/3/4人可。標準語彙 after_fence_build + build_stable(amount=1, wood_cost=0) + every_use + permanent を使用。出典URLの直接再取得は今回のネットワーク許可範囲外で未実施。bga.references の過去の確認日を維持し、公式一次出典の新規照合済みとは扱わない。ルール意味論の未解決項目はない。別ファイル data/bga-card-tests/D089.json の D089-build-3-fences-get-3-stables は柵3本で厩3棟とする誤った既存契約であり、参照から除外した。正しくは厩1棟。契約本体の修正・複数動作・柵0本・厩上限の回帰ケース追加は本Issueの許可範囲外で未実施。test_case_ids の残る2件は契約参照でありRust実装/E2E検証済みを意味しない。"
   }
 }

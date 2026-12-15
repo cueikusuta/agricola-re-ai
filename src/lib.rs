@@ -4,6 +4,7 @@ pub mod accumulation_mixed_pile;
 pub mod action_space_condition_triggers;
 pub mod action_timing_ops;
 pub mod alt_action_access;
+pub mod anytime_free_action_ops;
 pub mod api;
 pub mod b137_wholesaler_ops;
 pub mod benchmark;
@@ -85,6 +86,7 @@ pub mod non_harvest_round_end_ops;
 pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
 pub mod on_play_real_actions;
+pub mod other_player_interrupt_ops;
 pub mod other_player_reactions;
 pub mod other_player_space_reaction_ops;
 pub mod pass_left_extra_ops;
@@ -218,4 +220,5 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
+pub mod end_scoring_c031_c033_ops;
 pub mod space_use_extra_action_ops;
