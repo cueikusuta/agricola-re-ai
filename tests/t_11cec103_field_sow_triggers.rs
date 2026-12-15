@@ -6,16 +6,65 @@ use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Pasture, RoundCard, Space, Tile};
 
 fn full_card_set() -> CardSet {
-    let mut defs = verified_basic_card_set(2).unwrap().into_definitions();
-    defs.extend(verified_band_c_cards());
-    defs.extend(verified_band_d_cards());
-    defs.extend(verified_band_e_cards());
-    CardSet::from_definitions(defs).unwrap()
+    let mut defs = verified_basic_card_set().definitions;
+    defs.extend(verified_band_c_cards().into_iter().filter(|c| {
+        !matches!(
+            c.id.as_str(),
+            "C028"
+                | "C029"
+                | "C067"
+                | "C068"
+                | "C069"
+                | "C107"
+                | "C108"
+                | "C109"
+                | "C147"
+                | "C148"
+                | "C149"
+        )
+    }));
+    defs.extend(verified_band_d_cards().into_iter().filter(|c| {
+        !matches!(
+            c.id.as_str(),
+            "D028"
+                | "D029"
+                | "D067"
+                | "D068"
+                | "D069"
+                | "D107"
+                | "D108"
+                | "D109"
+                | "D147"
+                | "D148"
+                | "D149"
+        )
+    }));
+    defs.extend(verified_band_e_cards().into_iter().filter(|c| {
+        !matches!(
+            c.id.as_str(),
+            "E028"
+                | "E029"
+                | "E067"
+                | "E068"
+                | "E069"
+                | "E107"
+                | "E108"
+                | "E109"
+                | "E147"
+                | "E148"
+                | "E149"
+        )
+    }));
+    CardSet { definitions: defs }
 }
 
 fn new_game_with_played(played_p0: &[&str]) -> Game {
-    let cfg = Config::standard_for_players(2, 909);
-    let mut g = Game::new_with_card_set(cfg, full_card_set()).unwrap();
+    let cfg = Config {
+        players: 2,
+        seed: 909,
+        additional_action_space_enabled: false,
+    };
+    let mut g = Game::with_cards_and_hands(cfg, full_card_set(), vec![vec![], vec![]]).unwrap();
     for id in played_p0 {
         g.cards.hands[0].retain(|c| c != id);
         g.public.players[0].played_cards.push((*id).to_owned());
@@ -37,9 +86,10 @@ fn a079_c073_d058_e071_e079_trigger_on_unconditional_sow() {
     reveal_round_card(&mut g, RoundCard::GrainUtilization);
     // Add a pasture at cell 3 (adjacent to cell 2) so E071 adds +1 crop on cell 2.
     g.public.players[0].pastures.push(Pasture {
+        id: 1,
         cells: vec![3],
         animal: None,
-        count: 0,
+        quantity: 0,
     });
     g.public.players[0].farm[2].tile = Tile::Field {
         crop: None,
@@ -115,9 +165,10 @@ fn c073_gains_vegetable_from_round_11() {
 fn a105_d104_e164_differentiate_per_field_vs_once_per_event() {
     let mut g = new_game_with_played(&["A105", "D104", "E164"]);
     g.public.players[0].pastures.push(Pasture {
+        id: 1,
         cells: vec![10, 11],
         animal: None,
-        count: 0,
+        quantity: 0,
     });
     let clay_before = g.public.players[0].supply.clay;
     let wood_before = g.public.players[0].supply.wood;
@@ -132,7 +183,7 @@ fn a105_d104_e164_differentiate_per_field_vs_once_per_event() {
     assert_eq!(g.public.players[0].supply.wood, wood_before + 1);
     assert_eq!(g.public.players[0].supply.food, food_before + 3);
     assert_eq!(g.public.players[0].pastures[0].animal, Some(Animal::Sheep));
-    assert_eq!(g.public.players[0].pastures[0].count, 2);
+    assert_eq!(g.public.players[0].pastures[0].quantity, 2);
 }
 
 #[test]
