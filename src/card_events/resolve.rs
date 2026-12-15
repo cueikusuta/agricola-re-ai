@@ -175,6 +175,7 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayBuildFireplace => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,

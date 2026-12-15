@@ -280,6 +280,22 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A139 窪地のみはり (Hollow Warden), data/bga-card-specs/A139.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayBuildFireplace,
+                gain(Space::Hollow, Good::Food, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A140 ショベル運搬人 (Shovel Bearer): after using ClayPit, food equal
         // to the clay left on Hollow; after using Hollow, food equal to the
         // clay left on ClayPit (the printed card pays the OTHER accumulation's
