@@ -228,7 +228,7 @@ pub fn d085_total_residence_capacity(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Cell;
+    use crate::model::{Cell, Tile};
 
     #[test]
     fn d022_work_permit_round_schedule_and_overflow() {
