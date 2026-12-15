@@ -6,58 +6,75 @@
       "id": "C060-normal",
       "scope": "effect_only",
       "setup": {
-        "food": 0
+        "clay": 2,
+        "food": 0,
+        "owned_major_improvements": [
+          "clay_oven"
+        ]
       },
       "action": {
-        "play": "C060"
+        "play": "C060",
+        "return_improvement": "clay_oven"
       },
       "expected": {
+        "clay_delta": -2,
+        "returned_improvement": "clay_oven",
         "food_delta": 5
-      }
+      },
+      "notes": "Playing C060 costs 2 clay plus returning Clay Oven (or Stone Oven) and immediately grants 5 food."
     },
     {
       "id": "C060-build",
       "scope": "effect_only",
       "setup": {
-        "clay": 1,
-        "stone_oven_owned": false
+        "clay": 3,
+        "stone": 1,
+        "clay_oven_available": true
       },
       "action": {
-        "use_space": "bake_bread",
-        "build": true
+        "trigger": "before_bake_bread",
+        "build": "clay_oven"
       },
       "expected": {
+        "clay_delta": -3,
+        "stone_delta": -1,
         "improvement_built": "clay_oven"
-      }
+      },
+      "notes": "Before a Bake Bread action, owner may build Clay Oven (3 clay + 1 stone) or Stone Oven (1 clay + 3 stone)."
     },
     {
       "id": "C060-declined",
       "scope": "effect_only",
       "setup": {
-        "clay": 1
+        "clay": 3,
+        "stone": 1,
+        "clay_oven_available": true
       },
       "action": {
-        "use_space": "bake_bread",
+        "trigger": "before_bake_bread",
         "build": false
       },
       "expected": {
         "improvement_built": null
-      }
+      },
+      "notes": "Building Clay Oven or Stone Oven before Bake Bread is optional."
     },
     {
       "id": "C060-timing-pending",
       "scope": "effect_only",
       "setup": {
-        "clay": 1
+        "clay": 3,
+        "stone": 1,
+        "has_baking_improvement": false
       },
       "action": {
-        "use_space": "bake_bread",
-        "build": true
+        "trigger": "before_bake_bread",
+        "build": "clay_oven"
       },
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Fail-closed: the build-before-bake window is not an established trigger."
+      "notes": "Fail-closed: V08 return_improvement engine contract, initiating Bake Bread without an existing baking improvement, nested immediate Bake Bread chaining, and oven card tag remain unresolved."
     }
   ]
 }
