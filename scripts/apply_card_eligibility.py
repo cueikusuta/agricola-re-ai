@@ -11,9 +11,8 @@ Rules" (p.4) defines the numbering rule for the revised-edition card sets::
     148-168  occupations,        usable with 4 players only
 
 This script applies that rule to the BGA reference base ledger for decks A-D and
-records the basis in two dedicated columns.  Deck E is deliberately left
-``unknown``: the task requires confirming E separately instead of extending the
-rule unconditionally.  The official-verification gate
+records the basis in two dedicated columns. Deck E stays ``unknown`` unless
+a particular card already has direct print evidence.  The official-verification gate
 (``docs/card-catalog-ae-audit.csv``) is never touched here.
 
 Usage::
@@ -72,6 +71,9 @@ def main(argv: list[str]) -> int:
         deck = row["deck"]
         number = int(card_id[1:])
         resolved = rule_for(number) if deck in DECKS_WITH_RULE else None
+        if resolved is None and row.get("eligibility_basis") == "printed_card":
+            # Keep card-specific print evidence outside the A–D numbering rule.
+            continue
         if resolved is None:
             unresolved += 1
             row["eligibility_basis"] = "unknown"
