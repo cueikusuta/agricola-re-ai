@@ -238,6 +238,8 @@ PREREQ = {
              cond("resource_at_least", good="stone", n=1)],
     "C084": [cond("occupation_count", n=2)],
     "D038": [cond("occupation_count", n=2)],
+    "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
+    "D041": [cond("occupation_count", n=3)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -2081,6 +2083,88 @@ CARDS = {
             case("D038-normal", {"cattle": 3}, {"run_harvest": True}, {"food_delta": 2}),
             case("D038-zero", {"cattle": 0}, {"run_harvest": True}, {"food_delta": 0}),
             case("D038-scoring", {"cattle": 5}, {"end_scoring": True}, {"points_delta": 2}),
+        ],
+    },
+    "D040": {
+        "post": "played_area",
+        "effects": [
+            effect(
+                "on_play",
+                [special(
+                    "place_on_round_spaces",
+                    schedule={
+                        "mode": "alternating_remaining",
+                        "sequence": [
+                            {"good": "clay", "amount": 1},
+                            {"good": "boar", "amount": 1},
+                        ],
+                        "overflow": "discard",
+                    },
+                )],
+            ),
+        ],
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-03",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            }
+        ],
+        "checked_on": "2026-12-14",
+        "implementation_status": "tested",
+        "notes": "On play, place 1 clay and 1 wild boar alternately on all remaining round spaces starting with clay; collect each at its round start. Stays in played_area (Issue #715).",
+        "tests": [
+            case("D040-cost-prereq", {"fields": 2, "occupations": 1}, {"play": "D040"},
+                 {"can_play": True}, scope="legal_play"),
+            case("D040-prereq-fail", {"fields": 1, "occupations": 1}, {"play": "D040"},
+                 {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("D040-normal", {"round": 10}, {"play": "D040"},
+                 {"marked_rounds": [11, 12, 13, 14],
+                  "goods_per_space": [{"clay": 1}, {"boar": 1}, {"clay": 1}, {"boar": 1}]}),
+            case("D040-last-round", {"round": 14}, {"play": "D040"},
+                 {"marked_rounds": []}),
+        ],
+    },
+    "D041": {
+        "post": "played_area",
+        "effects": [
+            effect(
+                "on_play",
+                [special(
+                    "place_on_round_spaces",
+                    schedule={
+                        "mode": "alternating_remaining",
+                        "sequence": [
+                            {"good": "food", "amount": 1},
+                            {"good": "sheep", "amount": 1},
+                        ],
+                        "overflow": "discard",
+                    },
+                )],
+            ),
+        ],
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-03",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            }
+        ],
+        "checked_on": "2026-12-14",
+        "implementation_status": "tested",
+        "notes": "On play, place 1 food and 1 sheep alternately on all remaining round spaces starting with food; collect each at its round start. Stays in played_area (Issue #715).",
+        "tests": [
+            case("D041-cost-prereq", {"occupations": 3, "wood": 2}, {"play": "D041"},
+                 {"can_play": True}, scope="legal_play"),
+            case("D041-prereq-fail", {"occupations": 2, "wood": 2}, {"play": "D041"},
+                 {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("D041-normal", {"round": 10}, {"play": "D041"},
+                 {"marked_rounds": [11, 12, 13, 14],
+                  "goods_per_space": [{"food": 1}, {"sheep": 1}, {"food": 1}, {"sheep": 1}]}),
+            case("D041-last-round", {"round": 14}, {"play": "D041"},
+                 {"marked_rounds": []}),
         ],
     },
     "D043": {
