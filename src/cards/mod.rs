@@ -2464,6 +2464,9 @@ pub enum PassiveRule {
         scope: MajorViaMinorScope,
         discounts: Vec<(Good, u32)>,
     },
+    /// Credited immediately before the owner pays for a later occupation.
+    /// Read from the played area, never installed as a second persistent rule.
+    BeforeOccupationCost(crate::field_sow_occ_ops::BeforePayOccupationCostRule),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -3914,8 +3917,64 @@ pub(crate) fn payable_costs(
     payable_costs_with_plan(card, player, extra_food, None).ok()
 }
 
+/// Raw affordability without a card set. Use `can_play` for an actual play,
+/// including effects from cards already in front of the owner.
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
     payable_costs(card, player, extra_food).is_some()
+}
+
+/// Project mandatory income without changing the game. A failed payment
+/// or a declined play must not leave a credit behind. Moonshine (B003)
+/// shares this step but retains its own replacement fee.
+pub(crate) fn payer_before_card_cost<'a>(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &'a Player,
+) -> Result<std::borrow::Cow<'a, Player>, String> {
+    let mut payer = std::borrow::Cow::Borrowed(player);
+    if card.kind == CardKind::Occupation {
+        for id in &player.played_cards {
+            let Some(source) = definitions.iter().find(|def| &def.id == id) else {
+                continue;
+            };
+            for effect in &source.effects {
+                let CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(rule),
+                } = effect
+                else {
+                    continue;
+                };
+                if rule.source_card != source.id {
+                    continue;
+                }
+                let food = crate::field_sow_occ_ops::total_before_pay_occupation_food(
+                    std::slice::from_ref(rule),
+                    &card.id,
+                );
+                if food != 0 {
+                    safe_gain(payer.to_mut(), Good::Food, food)?;
+                }
+            }
+        }
+    }
+    Ok(payer)
+}
+
+/// Legality, policy detail selection and commit use the same post-payment supply.
+/// The full fee still reaches the cost resolver and after-play effects.
+pub(crate) fn projected_card_supply(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<crate::model::Supply, String> {
+    let payer = payer_before_card_cost(definitions, card, player)?;
+    let mut supply = payer.supply.clone();
+    for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, plan)? {
+        supply.pay(good, amount)?;
+    }
+    Ok(supply)
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
@@ -4144,7 +4203,8 @@ pub(crate) fn can_play_in_context(
     context: CardPlayContext<'_>,
     extra_food: u32,
 ) -> bool {
-    affordable(card, player, extra_food) && prerequisites_met_in_context(set, card, player, context)
+    projected_card_supply(&set.definitions, card, player, extra_food, None).is_ok()
+        && prerequisites_met_in_context(set, card, player, context)
 }
 
 #[cfg(test)]
@@ -4350,10 +4410,13 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
     if !prerequisites_met_in_context(set, card, player, context) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    let costs = payable_costs_with_plan(card, player, extra_food, substitution_plan)?;
-    for (good, amount) in costs {
-        player.supply.pay(good, amount)?;
-    }
+    player.supply = projected_card_supply(
+        &set.definitions,
+        card,
+        player,
+        extra_food,
+        substitution_plan,
+    )?;
     Ok(())
 }
 
@@ -4648,7 +4711,8 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
                 PassiveRule::AllowMajorViaMinor { .. }
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
-                | PassiveRule::ScopedMajorDiscount { .. } => {}
+                | PassiveRule::ScopedMajorDiscount { .. }
+                | PassiveRule::BeforeOccupationCost(_) => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
