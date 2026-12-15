@@ -1,6 +1,13 @@
 {
   "kind": "structural_conflict",
-  "reason": "Merging origin/main into atelier/pr-825 (PR #825, D126 card stacking tests) cannot be completed without modifying protected paths: tests/card_accumulation_state.rs and tests/card_stack_state.rs are in conflict, and AGENTS.md rule 3 forbids modifying tests/. Nine additional core src files are also conflicted (src/card_events.rs, src/card_events/resolve.rs, src/card_stack.rs, src/cards/mod.rs, src/engine.rs, src/lib.rs, src/model.rs, src/policy.rs, src/registry.rs), plus docs/card-implementation-diff.json/.md. Per the card's abort criteria, the merge was aborted and this branch is left untouched.",
-  "evidence": "git merge --no-commit origin/main stopped with 13 conflicted files (9 core src, 2 protected tests/, 2 docs); `git merge --abort` ran successfully; working tree clean; HEAD remains 7990c1a8 on atelier/pr-825; origin/main is ed9d54ffd. D126 work is NOT superseded in origin/main (commits cbd12f24/ba0e1e9b/a310947a are absent from origin/main).",
-  "requested_action": "Create a fresh branch from origin/main (no rebase of this branch, so a fast-forward push succeeds), re-port the D126 implementation/tests (cbd12f24, ba0e1e9b, a310947a) onto it, retry merging origin/main, and resolve conflicts without touching tests/, .github/workflows/, or Cargo.toml. Do not close PR #825."
+  "cause_key": "card_storage_architecture_divergence",
+  "unresolved_reason": "Main branch has implemented V07 comprehensive card storage system (card_storage, round_placement_history, space_extra_goods, CardStackRegistry) while PR branch implements simpler card_stack mechanism for D126 only. CardEffect enum diverged (main added 8 variants, PR added CardStackLoad). CardStackToken/CardStack implementations use incompatible serialization (flat string keys vs derive snake_case). 9 core source files have structural conflicts requiring architectural reconciliation.",
+  "question": "How to proceed with D126 card stacking implementation given main's V07 architecture?",
+  "options": [
+    "A (Recommended): Create fresh branch from current main, implement D126 within V07 card_storage/CardStackRegistry framework",
+    "B: Attempt to merge by adopting main's V07 types in PR branch (major refactor of card_stack.rs, model.rs, CardEffect enum)"
+  ],
+  "recommendation": "A",
+  "evidence": "Conflicts in src/model.rs (PublicState fields), src/cards/mod.rs (CardEffect enum), src/card_stack.rs (both added, incompatible), src/engine.rs (dispatch_play_with_accumulations vs _and_space), src/registry.rs (validation), src/policy.rs (heuristics), src/card_events.rs, src/card_events/resolve.rs, src/lib.rs (modules). Main's V07 system (card_storage, round_placement_history, space_extra_goods) subsumes card stacks but with different design.",
+  "resume_plan": "Create new branch from origin/main, port D126 implementation using V07 CardStackRegistry and CardStorageState types, update CardEffect enum with CardStackLoad variant compatible with V07 serialization, add tests using new architecture."
 }
