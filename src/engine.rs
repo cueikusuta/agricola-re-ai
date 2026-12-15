@@ -450,12 +450,18 @@ fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
 }
 
 fn apply_global_major_discounts(p: &Player, cost: Vec<(Good, u32)>) -> Vec<(Good, u32)> {
+    let clay_discount = if p.played_cards.iter().any(|id| id == "C122") {
+        1
+    } else {
+        0
+    };
     cost.into_iter()
         .map(|(good, amount)| {
             (
                 good,
                 match good {
                     Good::Wood => amount.saturating_sub(p.improvement_wood_discount),
+                    Good::Clay => amount.saturating_sub(clay_discount),
                     Good::Stone => {
                         let bonus = if p.major_stone_discount_by_rooms {
                             p.rooms().saturating_sub(2) as u32
@@ -527,12 +533,33 @@ fn payable_major_cost_with_plan(
     via_minor: bool,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<BTreeMap<Good, u32>> {
+    payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
+}
+
+fn payable_major_cost_with_plan_on_space(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
     let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
         .into_iter()
         .collect();
+    let discounted = if p.space_scoped_discounts.is_empty() {
+        base
+    } else {
+        crate::field_sow_occ_ops::apply_space_scoped_discounts(
+            &base,
+            &p.space_scoped_discounts,
+            active_space,
+            crate::field_sow_occ_ops::DiscountTarget::ImprovementCost,
+        )
+    };
     p.resolve_cost_with_substitution_plan(
         crate::model::CostSubstitutionScope::ImprovementCost,
-        &base,
+        &discounted,
         plan,
     )
 }
@@ -4047,9 +4074,14 @@ impl Game {
                     }
                     for &i in rooms {
                         if wood_sites.contains(&i) {
-                            build_room_paid(p, i, Some(&self.card_set))?;
+                            build_room_paid_at_round(
+                                p,
+                                i,
+                                Some(&self.card_set),
+                                Some(self.public.round),
+                            )?;
                         } else {
-                            build_room(p, i)?;
+                            build_room_paid_at_round(p, i, None, Some(self.public.round))?;
                         }
                     }
                     for &i in stables {
@@ -4515,7 +4547,7 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if let Some(i) = bonus_improvement {
-                        buy_improvement(
+                        buy_improvement_on_space(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -4530,6 +4562,7 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: false,
                             },
+                            Some(Space::HouseRedevelopment),
                         )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
@@ -4547,7 +4580,7 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if let Some(improvement) = bonus_improvement {
-                        buy_improvement(
+                        buy_improvement_on_space(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -4582,7 +4615,13 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if !pastures.is_empty() {
-                        build_pastures_with_plan(p, pastures, None, substitution_plan)?;
+                        build_pastures_with_plan_on_space(
+                            p,
+                            pastures,
+                            None,
+                            substitution_plan,
+                            Some(Space::FarmRedevelopment),
+                        )?;
                     }
                 }
                 Detail::RenovateDetailed {
@@ -4601,11 +4640,12 @@ impl Game {
                     }
                     renovate_for_action(p, &self.card_set, wood_renovation)?;
                     if !pastures.is_empty() {
-                        build_pastures_with_plan(
+                        build_pastures_with_plan_on_space(
                             p,
                             pastures,
                             occupancy.as_deref(),
                             substitution_plan,
+                            Some(Space::FarmRedevelopment),
                         )?;
                     }
                 }
@@ -5145,6 +5185,29 @@ fn buy_improvement(
     item: Improvement,
     options: PurchaseArgs<'_>,
 ) -> Result<()> {
+    buy_improvement_on_space(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn buy_improvement_on_space(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+) -> Result<()> {
     let PurchaseArgs {
         instant_bake,
         allocation,
@@ -5191,7 +5254,14 @@ fn buy_improvement(
         p.improvements.remove(index);
         market.push(old);
     } else {
-        let costs = payable_major_cost_with_plan(card_defs, p, item, via_minor, substitution_plan)?;
+        let costs = payable_major_cost_with_plan_on_space(
+            card_defs,
+            p,
+            item,
+            via_minor,
+            substitution_plan,
+            active_space,
+        )?;
         for (good, n) in costs {
             p.supply.pay(good, n)?;
         }
