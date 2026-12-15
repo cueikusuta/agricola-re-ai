@@ -454,3 +454,76 @@ fn d070_real_play_preview_save_and_replay_agree() {
         assert_eq!(restored.public, s.game.public);
     }
 }
+
+#[test]
+fn d070_second_seat_failure_restores_first_seat_and_harvest_window() {
+    use agricola_re_ai::harvest_window_and_adjacency::{
+        HarvestDecisionChoice, HarvestDecisionOffer, HarvestSubStage, QueuedHarvestOffer,
+    };
+    use agricola_re_ai::pending::{Continuation, PendingResolution, Transition};
+
+    let mut s = Scenario::new(2);
+    s.set_round(4).place_played_card(0, "D070");
+    for seat in 0..2 {
+        s.set_good(seat, Good::Grain, 1)
+            .set_good(seat, Good::Food, 4)
+            .set_field(seat, 2, Some((Crop::Vegetable, 1)));
+    }
+    s.must_apply(Space::Forest, Detail::None)
+        .must_apply(Space::Fishing, Detail::None)
+        .must_apply(Space::DayLaborer, Detail::None);
+    let plans = vec![
+        FeedingPlan {
+            d070_fields: vec![2],
+            ..Default::default()
+        };
+        2
+    ];
+    // Only seat zero owns the card. The attempted payment by seat one
+    // rejects the whole last placement, not just the second payment.
+    let before = s.game.save_json().unwrap();
+    let err = s
+        .apply_with_feeding(Space::ClayPit, Detail::None, plans.clone())
+        .unwrap_err();
+    assert!(err.contains("requires a played D070"));
+    assert_eq!(s.game.save_json().unwrap(), before);
+
+    // A bad second plan normally fails before the pause. Use a synthetic
+    // continuation fixture to exercise the resume transaction independently.
+    s.game.enqueue_harvest_offer(QueuedHarvestOffer {
+        offer: HarvestDecisionOffer {
+            offer_id: "optional-before-field".into(),
+            card_id: "fixture".into(),
+            player: 0,
+            stage: HarvestSubStage::FieldPhase,
+            discard_down_to: vec![],
+            follow_up: None,
+            optional: true,
+        },
+        follow_up_choices: vec![],
+    });
+    let transition = s
+        .game
+        .apply_with_decisions(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let pending = s.game.pending.as_mut().unwrap();
+    let Continuation::HarvestWindow(cont) = &mut pending.continuation else {
+        panic!("expected a field-phase harvest window");
+    };
+    cont.feeding = plans;
+    let paused = s.game.save_json().unwrap();
+    let err = s
+        .game
+        .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+            choice: HarvestDecisionChoice::Decline,
+            chosen_follow_up: None,
+            sites: vec![],
+        })
+        .unwrap_err();
+    assert!(err.contains("requires a played D070"), "{err}");
+    assert_eq!(s.game.save_json().unwrap(), paused);
+}
