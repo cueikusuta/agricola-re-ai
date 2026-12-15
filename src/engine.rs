@@ -897,7 +897,7 @@ impl Game {
         if let Err(err) = play_from_hand(&mut ctx, player_id, card_id) {
             self.public = snapshot_public;
             self.cards = snapshot_cards;
-            return Err(err);
+            return Err(err.to_string());
         }
         Ok(())
     }
