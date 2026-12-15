@@ -161,6 +161,31 @@ fn has_dwelling_plan_grant(game: &Game, player: usize, grant: &OnPlayRealActionG
             if *owner == player && resume.step == ChainStep::AfterCardPlay)
 }
 
+fn hollow_warden_pending_options<'a>(
+    game: &'a Game,
+    player: usize,
+    grant: &OnPlayRealActionGrant,
+) -> Option<&'a [crate::pending::ImprovementOption]> {
+    let pending = game.pending()?;
+    if pending.player != player
+        || game.public.active_player != player
+        || !matches!(grant, OnPlayRealActionGrant::MajorImprovement(g)
+            if *g == OnPlayMajorGrant::hollow_warden_a139())
+        || !matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
+            if *owner == player && resume.step == ChainStep::AfterCardPlay)
+    {
+        return None;
+    }
+    match &pending.kind {
+        PendingKind::ImprovementAction {
+            source_card,
+            available_improvements,
+            ..
+        } if source_card == "A139" => Some(available_improvements),
+        _ => None,
+    }
+}
+
 /// Specification for an immediate `on_play` Sow action.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OnPlaySowGrant {
@@ -354,6 +379,10 @@ pub fn can_execute_on_play_grant(
         Some(p) => p,
         None => return false,
     };
+    if grant.source_card_id() == "A139" {
+        return hollow_warden_pending_options(game, player_id, grant)
+            .is_some_and(|options| !options.is_empty());
+    }
     if grant.source_card_id() == "D002" && !has_dwelling_plan_grant(game, player_id, grant) {
         return false;
     }
@@ -381,6 +410,33 @@ pub fn execute_on_play_real_action(
         return Err(format!("invalid player id {player_id}"));
     }
     let source_card_id = grant.source_card_id().to_string();
+    if source_card_id == "A139" {
+        let options = hollow_warden_pending_options(game, player_id, grant)
+            .ok_or("A139 requires a pending Fireplace purchase for the active player")?;
+        let OnPlayRealActionChoice::BuildMajor { improvement, mode } = choice else {
+            return Err("A139 requires choosing an offered Fireplace".into());
+        };
+        if matches!(mode, PurchaseMode::Exchange(_)) {
+            return Err("A139 does not authorize an improvement exchange".into());
+        }
+        let improvement_index = options
+            .iter()
+            .position(|option| option.improvement_id == improvement.id())
+            .ok_or("A139 only authorizes an offered Fireplace")?;
+        game.resolve_pending_and_resume(PendingResolution::ImprovementAction {
+            improvement_index,
+        })?;
+        return Ok(OnPlayRealActionOutcome {
+            source_card_id: source_card_id.clone(),
+            executed: true,
+            triggers: vec![OnPlayActionTrigger::MajorImprovementBuilt {
+                player: player_id,
+                source_card_id,
+                improvement,
+                exchanged_fireplace: None,
+            }],
+        });
+    }
     if source_card_id == "D002" {
         if !has_dwelling_plan_grant(game, player_id, grant) {
             return Err("D002 requires a pending renovation for the active player".into());
@@ -527,7 +583,7 @@ pub fn single_field_plant(cell: usize, crop: Crop) -> Plant {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Config, CostSubstitutionRule, CostSubstitutionScope, Good};
+    use crate::model::Config;
 
     fn test_game() -> Game {
         Game::new(Config {
@@ -559,142 +615,23 @@ mod tests {
     }
 
     #[test]
-    fn a139_builds_fireplace_only_and_deducts_cost() {
+    fn a139_affordability_does_not_authorize_a_purchase_before_play() {
         let mut game = test_game();
         game.public.players[0].supply.clay = 5;
-        game.public.players[0].supply.wood = 5;
-        game.public.players[0].supply.stone = 5;
-
-        let grant = OnPlayRealActionGrant::for_card("A139").expect("A139 grant");
-        assert!(game.can_execute_on_play_real_action(0, &grant));
-
-        let major_grant = OnPlayMajorGrant::hollow_warden_a139();
-        let legal = legal_major_improvements(
-            &game.public.players[0],
-            &game.public.improvement_market,
-            &major_grant,
-        );
-        assert_eq!(
-            legal,
-            vec![Improvement::Fireplace2, Improvement::Fireplace3]
-        );
-
-        // Rejects non-Fireplace improvements even when affordable.
-        let err = game
-            .execute_on_play_real_action(
-                0,
-                &grant,
-                OnPlayRealActionChoice::BuildMajor {
-                    improvement: Improvement::Hearth4,
-                    mode: PurchaseMode::Pay,
-                },
-            )
-            .expect_err("Hearth4 must be rejected by A139");
-        assert!(err.contains("not permitted"));
-        assert_eq!(game.public.players[0].supply.clay, 5);
-
-        // Builds Fireplace2 cleanly.
-        let outcome = game
-            .execute_on_play_real_action(
-                0,
-                &grant,
-                OnPlayRealActionChoice::BuildMajor {
-                    improvement: Improvement::Fireplace2,
-                    mode: PurchaseMode::Pay,
-                },
-            )
-            .expect("Fireplace2 should succeed");
-        assert!(outcome.executed);
-        assert_eq!(game.public.players[0].supply.clay, 3);
-        assert!(game.public.players[0]
-            .improvements
-            .contains(&Improvement::Fireplace2));
-        assert!(!game
-            .public
-            .improvement_market
-            .contains(&Improvement::Fireplace2));
-        assert_eq!(
-            outcome.triggers,
-            vec![OnPlayActionTrigger::MajorImprovementBuilt {
-                player: 0,
-                source_card_id: "A139".to_string(),
-                improvement: Improvement::Fireplace2,
-                exchanged_fireplace: None,
-            }]
-        );
-    }
-
-    #[test]
-    fn a139_honors_improvement_cost_substitution_and_decline() {
-        let mut game = test_game();
-        game.public.players[0].supply.clay = 1;
-        game.public.players[0].supply.food = 2;
-        game.public.players[0]
-            .cost_substitutions
-            .push(CostSubstitutionRule {
-                scope: CostSubstitutionScope::ImprovementCost,
-                material_from: Good::Clay,
-                material_to: Good::Food,
-                max_per_action: Some(1),
-            });
-
-        let grant = OnPlayRealActionGrant::for_card("A139").expect("A139 grant");
-        assert!(game.can_execute_on_play_real_action(0, &grant));
-
-        // Mandatory while executable: Decline is rejected and state is unchanged.
+        let grant = OnPlayRealActionGrant::for_card("A139").unwrap();
+        assert!(!game.can_execute_on_play_real_action(0, &grant));
+        let before = game.state_hash();
         assert!(game
-            .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Decline)
+            .execute_on_play_real_action(
+                0,
+                &grant,
+                OnPlayRealActionChoice::BuildMajor {
+                    improvement: Improvement::Fireplace2,
+                    mode: PurchaseMode::Pay,
+                },
+            )
             .is_err());
-        assert_eq!(game.public.players[0].supply.clay, 1);
-        assert_eq!(game.public.players[0].supply.food, 2);
-
-        // Executing uses substitution (1 clay + 1 food for Fireplace2).
-        let outcome = game
-            .execute_on_play_real_action(
-                0,
-                &grant,
-                OnPlayRealActionChoice::BuildMajor {
-                    improvement: Improvement::Fireplace2,
-                    mode: PurchaseMode::Pay,
-                },
-            )
-            .expect("substituted Fireplace2 should succeed");
-        assert!(outcome.executed);
-        assert_eq!(game.public.players[0].supply.clay, 0);
-        assert_eq!(game.public.players[0].supply.food, 1);
-
-        // No legal execution remains (no clay): Mandatory grant may be declined.
-        let declined = game
-            .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Decline)
-            .expect("decline succeeds when no legal execution remains");
-        assert!(!declined.executed);
-        assert!(declined.triggers.is_empty());
-    }
-
-    #[test]
-    fn a139_unexecutable_when_no_fireplaces_left_or_insufficient_clay() {
-        let mut game = test_game();
-        game.public.players[0].supply.clay = 1;
-        let grant = OnPlayRealActionGrant::for_card("A139").expect("A139 grant");
-        assert!(!game.can_execute_on_play_real_action(0, &grant));
-
-        game.public.players[0].supply.clay = 5;
-        game.public
-            .improvement_market
-            .retain(|i| !matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3));
-        assert!(!game.can_execute_on_play_real_action(0, &grant));
-
-        let err = game
-            .execute_on_play_real_action(
-                0,
-                &grant,
-                OnPlayRealActionChoice::BuildMajor {
-                    improvement: Improvement::Fireplace2,
-                    mode: PurchaseMode::Pay,
-                },
-            )
-            .expect_err("unavailable fireplace must fail");
-        assert!(err.contains("unavailable"));
+        assert_eq!(game.state_hash(), before);
     }
 
     #[test]

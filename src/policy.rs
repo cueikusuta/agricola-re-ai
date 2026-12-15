@@ -765,6 +765,9 @@ fn card_priority(
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                // This projection has no improvement market;
+                                // do not pretend the paid Fireplace is a gain.
+                                | CardEffect::OnPlayBuildFireplace
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
