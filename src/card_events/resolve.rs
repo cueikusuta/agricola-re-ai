@@ -913,6 +913,42 @@ pub(super) fn resolve_effect(
         // On-play effects handled by apply_on_play_effects in the play path
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
+        CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
+            crate::pass_left_special_ops::apply_c001_overhaul_auto(
+                ctx.player,
+                usize::from(*free_fences),
+            )?;
+            EffectResult::Applied
+        }
+        CardEffect::OnPlayAddGoodToSingleRemainingFields => {
+            crate::pass_left_special_ops::apply_c008_plant_fertilizer(ctx.player);
+            EffectResult::Applied
+        }
+        CardEffect::OnPlayPlowZigzagField => {
+            crate::pass_left_special_ops::apply_d001_zigzag_plow(ctx.player);
+            EffectResult::Applied
+        }
+        CardEffect::OnPlayReturnWorkerFromSpace { .. } => {
+            // Engine play arm executes worker return against PublicState.used_by_player.
+            EffectResult::NoOp
+        }
+        CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
+            crate::pass_left_special_ops::apply_e004_lightning_strike(ctx.player, *wood_per_grain)?;
+            EffectResult::Applied
+        }
+        CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => {
+            if let Some(acc) = ctx.accumulations.as_deref_mut() {
+                crate::pass_left_special_ops::apply_e005_night_loot_auto(
+                    ctx.player,
+                    acc,
+                    player_count,
+                    usize::from(*count),
+                )?;
+                EffectResult::Applied
+            } else {
+                EffectResult::NoOp
+            }
+        }
         CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
             handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
         }

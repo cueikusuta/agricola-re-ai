@@ -417,6 +417,12 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | crate::cards::CardEffect::OnPlayGainIfRound { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+                                | crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
+                                | crate::cards::CardEffect::OnPlayPlowZigzagField
+                                | crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                                | crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                                | crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft
                                 // A019/A044/A047/B020/D043: the placement is a
@@ -965,6 +971,18 @@ impl CardRegistryBuilder {
                             pay_amount,
                             ..
                         } => (*gain_amount).max(*pay_amount),
+                        crate::cards::CardEffect::OnPlayDiscardGrainFieldForWood {
+                            wood_per_grain,
+                        } => *wood_per_grain,
+                        crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences {
+                            free_fences,
+                        } => u32::from(*free_fences),
+                        crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+                            count,
+                        } => u32::from(*count),
+                        crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
+                        | crate::cards::CardEffect::OnPlayPlowZigzagField
+                        | crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { .. } => 0,
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
                         } => *amount,

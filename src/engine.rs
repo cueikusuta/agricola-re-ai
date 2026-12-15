@@ -12,7 +12,7 @@ pub(crate) use construction::{
 mod fencing;
 use fencing::*;
 pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture,
+    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture, fence_edges,
     free_single_cell_pasture_candidates,
 };
 pub use fencing::{
@@ -1223,6 +1223,7 @@ impl Game {
         let can_minor = own_cards.iter().any(|c| {
             c.kind == crate::cards::CardKind::MinorImprovement
                 && crate::cards::can_play(&self.card_set, c, me, self.public.round, 0)
+                && self.engine_card_prereqs_met(c, self.public.active_player)
         });
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -1408,6 +1409,69 @@ impl Game {
             .copied()
             .unwrap_or(0);
         (occupied == 1).then_some(first)
+    }
+
+    fn engine_card_prereqs_met(&self, card: &crate::cards::CardDefinition, player: usize) -> bool {
+        for effect in &card.effects {
+            match effect {
+                crate::cards::CardEffect::Prerequisite {
+                    rule: crate::cards::CardRequirement::WorkerOnSpace(space),
+                } => {
+                    if !crate::pass_left_special_ops::has_worker_on_space(
+                        &self.public.used_by_player,
+                        player,
+                        *space,
+                    ) {
+                        return false;
+                    }
+                }
+                crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
+                    count,
+                } => {
+                    if crate::pass_left_special_ops::distinct_building_resource_types(
+                        &self.public.accumulations,
+                        self.public.players.len(),
+                    ) < usize::from(*count)
+                    {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
+    fn apply_post_play_engine_effects(&mut self, player: usize, card_id: &str) -> Result<()> {
+        let Some(card) = self.card_set.definition(card_id).cloned() else {
+            return Ok(());
+        };
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::Prerequisite {
+                rule: crate::cards::CardRequirement::WorkerOnSpace(space),
+            } = effect
+            {
+                if !crate::pass_left_special_ops::has_worker_on_space(
+                    &self.public.used_by_player,
+                    player,
+                    *space,
+                ) {
+                    return Err("worker must be on required action space".into());
+                }
+            }
+        }
+        for effect in &card.effects {
+            if let crate::cards::CardEffect::OnPlayReturnWorkerFromSpace { space } = effect {
+                crate::pass_left_special_ops::apply_e003_return_worker(
+                    &mut self.public.used,
+                    &mut self.public.used_by_player,
+                    &mut self.public.workers_placed,
+                    player,
+                    *space,
+                )?;
+            }
+        }
+        Ok(())
     }
 
     /// Whether `player` holds a played card granting `rule` (A025 Bassinet).
@@ -1760,6 +1824,7 @@ impl Game {
                                 self.public.round,
                                 fee,
                             )
+                            && self.engine_card_prereqs_met(card, active)
                     })
                 })
                 .cloned()
@@ -3715,6 +3780,7 @@ impl Game {
                             true, // is_improvement_action
                             Some(space),
                         )?;
+                        self.apply_post_play_engine_effects(id, card_id)?;
                         // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
                         // the card to the left neighbor's hand.
                         {
@@ -4149,6 +4215,7 @@ impl Game {
                         false, // is_improvement_action
                         Some(space),
                     )?;
+                    self.apply_post_play_engine_effects(id, card_id)?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
                     // destination rule applies when the minor is played via
                     // family growth.
@@ -4326,6 +4393,7 @@ impl Game {
                         true, // is_improvement_action
                         Some(space),
                     )?;
+                    self.apply_post_play_engine_effects(id, card_id)?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
                     // card to the left neighbor's hand after the play resolves.
                     {
@@ -4440,6 +4508,7 @@ impl Game {
                             *option,
                         )?;
                     }
+                    self.apply_post_play_engine_effects(id, card_id)?;
                     // Post-play pass (C006/C007 `PostPlayPassLeft`).
                     {
                         let num_players = self.public.players.len();
