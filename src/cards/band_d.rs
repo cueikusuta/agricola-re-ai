@@ -823,20 +823,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
 }
 
-/// D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
-/// On play, gain 1 grain. Each time you use the Grain Seeds action space
-/// (not Sow / Grain Utilization), gain 1 additional grain. Spec:
-/// data/bga-card-specs/D141.json; BGA wiki ?p=2780.
-///
-/// Retained as an empty pool after the PR #630 merge resolution: D141
-/// (the only card this pool held, from #1482) is now defined once,
-/// without its MinimumPlayers(3) guard, in [`verified_band_d_cards`]
-/// (see the note there). Keeping a second D141 definition here made
-/// the card a duplicate-id hard finding in
-/// `scripts/card_impl_diff.py`. The function stays so existing
-/// collectors (registry builder, parity catalog) keep compiling.
+/// Player-count-restricted D deck. D141 remains in the base band only.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![]
+    vec![CardDefinition {
+        use_limit: None,
+        id: "D152".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::Passive {
+                rule: PassiveRule::BeforeOccupationCost(
+                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                ),
+            },
+        ],
+        post_play: super::PostPlayDestination::PlayedArea,
+    }]
 }
 
 #[cfg(test)]

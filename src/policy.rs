@@ -321,10 +321,8 @@ fn card_play_detail(
             });
         }
     }
-    let mut supply = player.supply.clone();
-    for (good, amount) in crate::cards::payable_costs(card, player, fee)? {
-        supply.pay(good, amount).ok()?;
-    }
+    let mut supply =
+        crate::cards::projected_card_supply(&obs.card_definitions, card, player, fee, None).ok()?;
     let mut selected = None;
     for effect in &card.effects {
         let CardEffect::OnPlayPlaceOnRoundSpaces {
