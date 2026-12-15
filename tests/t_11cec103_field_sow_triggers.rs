@@ -28,7 +28,7 @@ fn new_game_with_played(played_p0: &[&str]) -> Game {
         seed: 909,
         additional_action_space_enabled: false,
     };
-    let mut g = Game::with_cards_and_hands(cfg, full_card_set(), vec![vec![], vec![]]).unwrap();
+    let mut g = Game::with_cards(cfg, full_card_set()).unwrap();
     for id in played_p0 {
         g.cards.hands[0].retain(|c| c != id);
         g.public.players[0].played_cards.push((*id).to_owned());
