@@ -2,7 +2,7 @@ use agricola_re_ai::cards::{
     verified_band_c_cards, verified_band_d_cards, verified_basic_card_set, CardKind,
 };
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
-use agricola_re_ai::model::{Animal, Config, Game, Good, Improvement, Pasture, Space};
+use agricola_re_ai::model::{Animal, Config, Game, Good, Improvement, Pasture, RoundCard, Space};
 
 fn setup_game(target_id: &str, extra_defs: Vec<agricola_re_ai::cards::CardDefinition>) -> Game {
     let mut set = verified_basic_card_set(2).unwrap();
@@ -83,6 +83,9 @@ fn c052_requires_cooking_improvement_and_grants_food_per_new_boar() {
     .unwrap();
 
     // Put 2 boars on PigMarket and take them into the pasture -> +2 food.
+    if !game.public.revealed.contains(&RoundCard::PigMarket) {
+        game.public.revealed.push(RoundCard::PigMarket);
+    }
     game.public.animal_accumulations.insert(Space::PigMarket, 2);
     let food_before = game.public.players[0].supply.food;
     let mut plan = AnimalPlan::discard_all(Animal::Boar, 0);
@@ -121,6 +124,9 @@ fn c052_grants_zero_food_when_all_boars_discarded() {
     })
     .unwrap();
 
+    if !game.public.revealed.contains(&RoundCard::PigMarket) {
+        game.public.revealed.push(RoundCard::PigMarket);
+    }
     game.public.animal_accumulations.insert(Space::PigMarket, 2);
     let food_before = game.public.players[0].supply.food;
     game.apply(Action {
