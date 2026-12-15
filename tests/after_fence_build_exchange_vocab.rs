@@ -57,7 +57,7 @@ fn after_fence_build_exchange_effect_metadata_and_optional_decision_resolution()
         food_amount: 1,
         points: 1,
     };
-    assert_eq!(effect.effect_name(), "after_fence_build_exchange");
+    assert_eq!(effect.public_tag(), "after_fence_build_exchange");
 
     let mut player = Player::new(0, 3);
     player.supply.wood = 3;
