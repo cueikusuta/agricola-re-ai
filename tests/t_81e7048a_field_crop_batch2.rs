@@ -1,3 +1,4 @@
+use agricola_re_ai::breeding::{BirthChoice, BirthDestination, BreedingPlan};
 use agricola_re_ai::cards::{
     verified_band_a_cards, verified_band_b_cards, verified_band_c_cards, verified_basic_card_set,
     CardKind,
@@ -173,6 +174,19 @@ fn b165_exchanges_grain_fields_for_boar_before_harvest() {
                 self.0.clone()
             } else {
                 FeedingPlan::default()
+            }
+        }
+        fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
+            if obs.player_id == 0 {
+                BreedingPlan {
+                    births: vec![BirthChoice {
+                        species: Animal::Boar,
+                        destination: BirthDestination::Discard,
+                    }],
+                    before_birth: None,
+                }
+            } else {
+                BreedingPlan::default()
             }
         }
     }
