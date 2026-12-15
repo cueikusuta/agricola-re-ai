@@ -1199,7 +1199,6 @@ pub(super) fn resolve_effect(
             amount,
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
-        CardEffect::HardCluster1Card { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainBySpace {
             space,

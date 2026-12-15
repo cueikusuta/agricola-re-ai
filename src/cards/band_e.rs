@@ -503,61 +503,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "E085".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::E085MasterTanner,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "E091".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::E091PlowBuilder,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "E092".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::E092FieldDoctor,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "E099".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::E099UncaringParents,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "E142".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::E142Smuggler,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
     ]
 }
 

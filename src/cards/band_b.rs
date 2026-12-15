@@ -1149,39 +1149,6 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "B018".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 2)],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::B018GrasslandHarrow,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "B101".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::B101FurnitureCarpenter,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "B125".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster1Card {
-                kind: crate::hard_cluster_1_ops::HardCluster1CardKind::B125EstateWorker,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
     ]
 }
 

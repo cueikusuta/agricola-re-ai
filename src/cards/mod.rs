@@ -1588,10 +1588,6 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
-    /// Priority 4 Hard Unimplemented Card Cluster 1 (`hard_cluster_1_ops`).
-    HardCluster1Card {
-        kind: crate::hard_cluster_1_ops::HardCluster1CardKind,
-    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2242,7 +2238,6 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
-            CardEffect::HardCluster1Card { .. } => "hard_cluster_1_card",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
@@ -3379,7 +3374,6 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
-                        CardEffect::HardCluster1Card { .. } => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

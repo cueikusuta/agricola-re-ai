@@ -65,7 +65,6 @@ pub mod future_round_reservation_ops;
 pub mod game_clock;
 pub mod game_clock_ops;
 pub mod gumbel_sequential_halving;
-pub mod hard_cluster_1_ops;
 pub mod harvest;
 pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
