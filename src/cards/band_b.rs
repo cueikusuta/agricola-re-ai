@@ -812,6 +812,18 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B165 獲物調達人 (Game Provider): cost 0, 0 points. Before each
+        // harvest, discard 1 grain each from 1, 3, or 4 distinct grain fields
+        // to gain 1, 2, or 3 boar respectively.
+        CardDefinition {
+            use_limit: None,
+            id: "B165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeHarvestGrainFieldsToBoar],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1109,18 +1121,6 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                 receive: Good::Food,
                 receive_amount: 4,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B165 獲物調達人 (Game Provider): cost 0, 0 points. Before each
-        // harvest, discard 1 grain each from 1, 3, or 4 distinct grain fields
-        // to gain 1, 2, or 3 boar respectively.
-        CardDefinition {
-            use_limit: None,
-            id: "B165".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::BeforeHarvestGrainFieldsToBoar],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
