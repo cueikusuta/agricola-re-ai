@@ -933,6 +933,21 @@ fn card_priority(
                         - card_good_value(Good::Grain) * i64::from(*grain))
                         * horizon
                 }
+                CardEffect::NonHarvestRoundEndChooseExchange { options } => {
+                    let best_gain = options
+                        .iter()
+                        .map(|(g, ga, r, ra)| {
+                            card_good_value(*r) * i64::from(*ra)
+                                - card_good_value(*g) * i64::from(*ga)
+                        })
+                        .max()
+                        .unwrap_or(0)
+                        .max(0);
+                    best_gain * horizon / 2
+                }
+                CardEffect::NonHarvestRoundEndBakeBread => {
+                    card_good_value(Good::Food) * horizon / 2
+                }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
                                 // cannot read; approximate with a typical mid-game

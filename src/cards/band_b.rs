@@ -1131,6 +1131,22 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B053 彫刻学科 (Sculpture Course): minor improvement, cost 1 grain, 0 VP.
+        // At the end of each non-harvest round, exchange 1 wood -> 2 food or
+        // 1 stone -> 4 food.
+        CardDefinition {
+            id: "B053".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Grain, 1)],
+            points: 0,
+            effects: vec![CardEffect::NonHarvestRoundEndChooseExchange {
+                options: vec![
+                    (Good::Wood, 1, Good::Food, 2),
+                    (Good::Stone, 1, Good::Food, 4),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

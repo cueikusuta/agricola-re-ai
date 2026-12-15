@@ -1672,6 +1672,15 @@ pub enum CardEffect {
     },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
+    /// B053 彫刻学科 (Sculpture Course): at the end of each round without a
+    /// harvest, the owner may perform at most one exchange from `options`
+    /// (`(give, give_amount, receive, receive_amount)`).
+    NonHarvestRoundEndChooseExchange {
+        options: Vec<(Good, u32, Good, u32)>,
+    },
+    /// D064 焼き菓子教室 (Baking Course): at the end of each round without a
+    /// harvest, the owner may take one Bake Bread action.
+    NonHarvestRoundEndBakeBread,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2190,6 +2199,10 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces"
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
+            CardEffect::NonHarvestRoundEndChooseExchange { .. } => {
+                "non_harvest_round_end_choose_exchange"
+            }
+            CardEffect::NonHarvestRoundEndBakeBread => "non_harvest_round_end_bake_bread",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
             CardEffect::OnPlayPlaceOnCard { .. } => "on_play_place_on_card",
             CardEffect::AfterWorkerPlaceOnCard { .. } => "after_worker_place_on_card",
@@ -3284,6 +3297,13 @@ impl CardSet {
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
                         CardEffect::SpecialBreed { grain, .. } => (*grain).clamp(1, 30),
+                        CardEffect::NonHarvestRoundEndChooseExchange { options } => options
+                            .iter()
+                            .map(|(_, _, _, receive)| *receive)
+                            .max()
+                            .unwrap_or(1)
+                            .clamp(1, 30),
+                        CardEffect::NonHarvestRoundEndBakeBread => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

@@ -1014,6 +1014,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A084 穀物飼料 (Silage): minor improvement, free, prereq 2 fields, 0 VP.
+        // At the end of each non-harvest round, pay 1 grain (from supply or sown
+        // field) to breed 1 eligible animal type (not a breeding phase).
+        CardDefinition {
+            id: "A084".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(2),
+                },
+                CardEffect::SpecialBreed {
+                    grain: 1,
+                    allow_field_grain: true,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
