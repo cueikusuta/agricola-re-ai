@@ -89,7 +89,8 @@
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715)."
   },
   "review": {
     "status": "bga_checked",

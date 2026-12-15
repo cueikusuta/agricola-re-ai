@@ -106,7 +106,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "A162-normal"
+      "A162-normal",
+      "A162-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
