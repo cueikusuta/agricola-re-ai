@@ -52,6 +52,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
+        // B052 成育農場: on-play gain amount equals current round — Before phase.
+        CardEffect::OnPlayGainAmountEqualRound { .. } => TriggerPhase::Before,
+        // C038 キリスト教: on-play grant to other players — Before phase.
+        CardEffect::OnPlayGainEachOtherPlayer { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerStored { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHouse { .. } => TriggerPhase::Before,
         // B073 贈り物かご's room-count table is an instantaneous play-time
@@ -751,6 +755,7 @@ fn resolve_phase_scan(
                 // scan; `harvest::FeedingPlan::e091_plow_buys` executes it
                 // inside Game::harvest (plan-driven, like A118's purchase).
                 CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
+                CardEffect::OnPlayGainEachOtherPlayer { .. } => EffectResult::Resolved,
                 // C019 耕運鋤, on-play half: stack the printed tiles on the card.
                 CardEffect::CardFieldTiles { tiles } if phase == TriggerPhase::Before => {
                     handle_card_field_tiles(ctx, card_id, *tiles)?
@@ -839,6 +844,10 @@ fn resolve_phase_scan(
                 }
                 CardEffect::OnPlayGain { good, amount } => {
                     handle_on_play_gain(ctx, player, good, *amount)?
+                }
+                // B052 成育農場: on-play gain food equal to the current round.
+                CardEffect::OnPlayGainAmountEqualRound { good } => {
+                    handle_on_play_gain_amount_equal_round(ctx, player, good)?
                 }
                 CardEffect::OnPlayGainPerStored {
                     stored,
@@ -1910,6 +1919,9 @@ fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
+        // B052/C038: on-play effects, not triggered by worker/harvest/round events.
+        CardEffect::OnPlayGainAmountEqualRound { .. } => false,
+        CardEffect::OnPlayGainEachOtherPlayer { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestStartGain { .. } => trigger.site == EventKind::Harvest,
@@ -2960,6 +2972,7 @@ pub fn execute_chosen_triggers(
             // E091 畑作り, harvest half: dormant in every scan path (see
             // effect_phase); the plan-driven harvest step owns it.
             CardEffect::HarvestFieldPayFoodToPlow => EffectResult::Resolved,
+            CardEffect::OnPlayGainEachOtherPlayer { .. } => EffectResult::Resolved,
             // Never fires via the generic phase scan (see
             // effect_condition_holds); dispatch_play's after-play scan owns it.
             CardEffect::AfterOccupationGainPerFoodCost { .. } => EffectResult::Resolved,
@@ -3036,6 +3049,10 @@ pub fn execute_chosen_triggers(
             )?,
             CardEffect::OnPlayGain { good, amount } => {
                 handle_on_play_gain(ctx, player, good, *amount)?
+            }
+            // B052 成育農場: on-play gain food equal to the current round.
+            CardEffect::OnPlayGainAmountEqualRound { good } => {
+                handle_on_play_gain_amount_equal_round(ctx, player, good)?
             }
             CardEffect::OnPlayGainPerStored {
                 stored,
@@ -3966,6 +3983,10 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
+        // B052 成育農場: 牧場数が完了ラウンド数（round - 1）以上ならプレイ可能。
+        crate::cards::CardRequirement::PastureCountAtLeastCompletedRounds => {
+            p.pastures.len() >= usize::from(ctx.round.saturating_sub(1))
+        }
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
         // and no C006 stone (a stone field counts as sown, not empty).
         crate::cards::CardRequirement::MinimumEmptyFields(min) => {
@@ -4020,6 +4041,46 @@ fn handle_on_play_gain(
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
+}
+
+/// B052 成育農場 (Growing Farm): on play, gain `good` in an amount equal
+/// to the current round number.
+fn handle_on_play_gain_amount_equal_round(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let amount = ctx.round as u32;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// C038 キリスト教 (Christianity): on play, each player EXCEPT the owner
+/// gains `amount` of `good`; the owner gains nothing.
+fn grant_on_play_gain_each_other_player(
+    players: &mut [Player],
+    owner: usize,
+    good: &Good,
+    amount: u32,
+) -> Result<(), String> {
+    for (idx, p) in players.iter_mut().enumerate() {
+        if idx == owner {
+            continue;
+        }
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(())
 }
 
 /// C006 石取り作業 (Stone Clearing): on play, place `amount` stones on each
@@ -8068,6 +8129,16 @@ fn dispatch_play_inner(
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
     let mut _card_uses_game = BTreeMap::new();
+    // C038 キリスト教 (Christianity): on play, each player except the owner
+    // gains `amount` of `good`. Applied here, before `ctx` borrows
+    // `players[player]` mutably, against the mutable table.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        for effect in &new_card.effects {
+            if let CardEffect::OnPlayGainEachOtherPlayer { good, amount } = effect {
+                grant_on_play_gain_each_other_player(players, player, good, *amount)?;
+            }
+        }
+    }
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],

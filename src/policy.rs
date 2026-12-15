@@ -658,6 +658,8 @@ fn card_priority(
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                | CardEffect::OnPlayGainAmountEqualRound { .. }
+                                | CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | CardEffect::Prerequisite { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 // End-of-work-phase trigger chapter (t_7b45f356)

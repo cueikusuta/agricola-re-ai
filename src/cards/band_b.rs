@@ -1052,6 +1052,24 @@ pub fn verified_b_onplay_simple_cards_extended() -> Vec<CardDefinition> {
             // effect yet (implementation_status = in_progress).
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B052 成育農場 (Growing Farm): minor improvement, cost 2 clay + 1 reed, 2 points;
+        // playable only when pasture count >= completed rounds; on play gain food = current round.
+        CardDefinition {
+            use_limit: None,
+            id: "B052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Reed, 1)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCountAtLeastCompletedRounds,
+                },
+                CardEffect::OnPlayGainAmountEqualRound {
+                    good: Good::Food,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]);
     cards
 }

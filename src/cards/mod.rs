@@ -183,6 +183,17 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B052 成育農場 (Growing Farm): on play, gain `good` in an amount equal
+    /// to the current round number.
+    OnPlayGainAmountEqualRound {
+        good: Good,
+    },
+    /// C038 キリスト教 (Christianity): on play, each player EXCEPT the owner
+    /// gains `amount` of `good`; the owner gains nothing.
+    OnPlayGainEachOtherPlayer {
+        good: Good,
+        amount: u32,
+    },
     AfterWorkerGain {
         space: Space,
         good: Good,
@@ -1892,6 +1903,8 @@ impl CardEffect {
             #[cfg(test)]
             CardEffect::PendingProbe { .. } => "pending_probe",
             CardEffect::OnPlayGain { .. } => "on_play_gain",
+            CardEffect::OnPlayGainAmountEqualRound { .. } => "on_play_gain_amount_equal_round",
+            CardEffect::OnPlayGainEachOtherPlayer { .. } => "on_play_gain_each_other_player",
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
@@ -2381,6 +2394,9 @@ pub enum CardRequirement {
     /// C007 刈り鋏 (Blade Shears): prerequisite is `pasture_count = n` — the
     /// player must have at least `n` pastures.
     PastureCount(u8),
+    /// B052 成育農場 (Growing Farm): playable only when the owner's pasture
+    /// count is at least the number of completed rounds (`round - 1`).
+    PastureCountAtLeastCompletedRounds,
     MinimumPlayers(u8),
     MaximumPlayers(u8),
     MinimumImprovements(u8),
@@ -2666,6 +2682,8 @@ impl CardSet {
                             points_per_round: amount,
                         }
                         | CardEffect::RoundEndPayOrBegging { amount, .. } => *amount,
+                        CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
+                        CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainIfRoundAtMost {
                             goods,
                             animals,
@@ -3533,6 +3551,10 @@ pub fn can_play(
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
+            // B052 成育農場: 牧場数が完了ラウンド数（round - 1）以上ならプレイ可能。
+            CardRequirement::PastureCountAtLeastCompletedRounds => {
+                player.pastures.len() >= usize::from(round.saturating_sub(1))
+            }
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
             // and no C006 stone (a stone field counts as sown, not empty).
             CardRequirement::MinimumEmptyFields(min) => {
