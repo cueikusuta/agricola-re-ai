@@ -578,7 +578,16 @@ impl CardRegistryBuilder {
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
-                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                | crate::cards::CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseSowSingleCrop
+                | crate::cards::CardEffect::AfterWorkPhaseSowInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => {
                     EventKind::WorkPhaseEnd
                 }
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
@@ -800,7 +809,16 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => *amount,
                                                 crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                                                 | crate::cards::CardEffect::AfterWorkerRoundGatedGain { .. }
-                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+                                                | crate::cards::CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+                                                | crate::cards::CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+                                                | crate::cards::CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+                                                | crate::cards::CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                                                | crate::cards::CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+                                                | crate::cards::CardEffect::AfterWorkPhaseSowSingleCrop
+                                                | crate::cards::CardEffect::AfterWorkPhaseSowInRounds { .. }
+                                                | crate::cards::CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. } => 1,

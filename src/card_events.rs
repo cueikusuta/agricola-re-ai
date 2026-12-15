@@ -349,6 +349,15 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+        | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+        | CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+        | CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+        | CardEffect::AfterWorkPhaseSowSingleCrop
+        | CardEffect::AfterWorkPhaseSowInRounds { .. }
+        | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. } => TriggerPhase::Interrupt,
     }

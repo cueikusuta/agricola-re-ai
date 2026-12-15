@@ -1670,6 +1670,52 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// B140 農場労働者 (Farmyard Worker): at end of work phase, gain `amount`
+    /// of `good` if owner placed at least 1 non-animal item onto their farmyard.
+    AfterWorkPhaseGainIfFarmyardPlaced {
+        good: Good,
+        amount: u32,
+    },
+    /// D142 じゃがいも植え (Potato Planter): at end of work phase, if owner has
+    /// a worker on `owner_space` and `unoccupied_space` is unoccupied, gain `good`.
+    AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied {
+        owner_space: Space,
+        unoccupied_space: Space,
+        good: Good,
+        amount: u32,
+    },
+    /// E143 炭鉱夫 (Hewer): at end of work phase from `min_round` onward, if
+    /// all clay accumulation spaces are unoccupied, gain `gains`.
+    AfterWorkPhaseGainIfAllClaySpacesUnoccupied {
+        min_round: u8,
+        gains: Vec<(Good, u32)>,
+    },
+    /// E158 石材保管人 (Stone Custodian): at end of work phase, gain
+    /// `amount_per_space` of `good` for each stone accumulation space with stone.
+    AfterWorkPhaseGainPerNonEmptyStoneSpace {
+        good: Good,
+        amount_per_space: u32,
+    },
+    /// D130 日曜大工 (Recreational Carpenter): at end of work phase, if owner
+    /// did not use MeetingPlace, optionally build rooms without placing a person.
+    AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace,
+    /// E020 鉄のくわ (Iron Hoe): at end of work phase, if owner occupies all
+    /// listed `spaces`, optionally plow 1 field.
+    AfterWorkPhasePlowIfOwnerOnBothSpaces {
+        spaces: Vec<Space>,
+    },
+    /// E023 養蜂場 (Apiary): at end of work phase, optionally sow 1 crop on 1 field.
+    AfterWorkPhaseSowSingleCrop,
+    /// E026 日時計 (Sundial): at end of work phase in `rounds`, optionally sow
+    /// without placing a person.
+    AfterWorkPhaseSowInRounds {
+        rounds: Vec<u8>,
+    },
+    /// E087 改築名人 (Master Renovator): at end of work phase in `rounds`,
+    /// optionally renovate without placing a person, 1 building resource cheaper.
+    AfterWorkPhaseRenovateDiscountedInRounds {
+        rounds: Vec<u8>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2154,6 +2200,29 @@ impl CardEffect {
                 "after_worker_gain_if_revealed_in_rounds"
             }
             CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
+            CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. } => {
+                "after_work_phase_gain_if_farmyard_placed"
+            }
+            CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. } => {
+                "after_work_phase_gain_if_owner_on_space_and_other_unoccupied"
+            }
+            CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. } => {
+                "after_work_phase_gain_if_all_clay_spaces_unoccupied"
+            }
+            CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. } => {
+                "after_work_phase_gain_per_non_empty_stone_space"
+            }
+            CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace => {
+                "after_work_phase_build_rooms_if_not_used_meeting_place"
+            }
+            CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. } => {
+                "after_work_phase_plow_if_owner_on_both_spaces"
+            }
+            CardEffect::AfterWorkPhaseSowSingleCrop => "after_work_phase_sow_single_crop",
+            CardEffect::AfterWorkPhaseSowInRounds { .. } => "after_work_phase_sow_in_rounds",
+            CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => {
+                "after_work_phase_renovate_discounted_in_rounds"
+            }
             CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
             CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
                 "start_round_buy_crops_if_harvest_round"
@@ -3086,7 +3155,18 @@ impl CardSet {
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
-                        | CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                        | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+                        | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied {
+                            ..
+                        }
+                        | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+                        | CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+                        | CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                        | CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+                        | CardEffect::AfterWorkPhaseSowSingleCrop
+                        | CardEffect::AfterWorkPhaseSowInRounds { .. }
+                        | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }

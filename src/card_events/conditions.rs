@@ -720,6 +720,15 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+        | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+        | CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+        | CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+        | CardEffect::AfterWorkPhaseSowSingleCrop
+        | CardEffect::AfterWorkPhaseSowInRounds { .. }
+        | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => false,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
             min_rooms,
             min_stables,

@@ -774,6 +774,150 @@ impl Game {
         outcomes
     }
 
+    /// D130 日曜大工 (Recreational Carpenter): at end of work phase, if owner
+    /// did not use `MeetingPlace` this round, build rooms without placing a person.
+    pub fn apply_d130_recreational_carpenter(
+        &mut self,
+        player_id: usize,
+        rooms: &[usize],
+    ) -> Result<()> {
+        if rooms.is_empty() {
+            return Err("D130 requires at least one room".into());
+        }
+        let owns_d130 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(
+                            eff,
+                            crate::cards::CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                        )
+                    })
+                })
+            })
+        });
+        if !owns_d130 {
+            return Err("player does not own D130".into());
+        }
+        if crate::harvest_window_and_adjacency::is_space_occupied_by(
+            &self.public,
+            Space::MeetingPlace,
+            player_id,
+        ) {
+            return Err("D130 cannot be used when owner used MeetingPlace this round".into());
+        }
+        let snapshot_public = self.public.clone();
+        for &cell in rooms {
+            if let Err(err) = build_room(&mut self.public.players[player_id], cell) {
+                self.public = snapshot_public;
+                return Err(err);
+            }
+        }
+        Ok(())
+    }
+
+    /// E020 鉄のくわ (Iron Hoe): at end of work phase, if owner occupies both
+    /// `GrainSeeds` and `VegetableSeeds`, plow 1 field.
+    pub fn apply_e020_iron_hoe(&mut self, player_id: usize) -> Result<()> {
+        let required_spaces = self.public.players.get(player_id).and_then(|p| {
+            p.played_cards.iter().find_map(|card_id| {
+                self.card_set.definition(card_id).and_then(|def| {
+                    def.effects.iter().find_map(|eff| match eff {
+                        crate::cards::CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces {
+                            spaces,
+                        } => Some(spaces.clone()),
+                        _ => None,
+                    })
+                })
+            })
+        });
+        let Some(spaces) = required_spaces else {
+            return Err("player does not own E020".into());
+        };
+        if !spaces.iter().all(|&sp| {
+            crate::harvest_window_and_adjacency::is_space_occupied_by(&self.public, sp, player_id)
+        }) {
+            return Err("E020 requires owner workers on both GrainSeeds and VegetableSeeds".into());
+        }
+        self.public.players[player_id].plow_field()
+    }
+
+    /// E023 養蜂場 (Apiary): at end of work phase, sow exactly 1 crop on 1 field.
+    pub fn apply_e023_apiary(&mut self, player_id: usize, cell: usize, crop: Crop) -> Result<()> {
+        let owns_e023 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|card_id| {
+                self.card_set.definition(card_id).is_some_and(|def| {
+                    def.effects.iter().any(|eff| {
+                        matches!(eff, crate::cards::CardEffect::AfterWorkPhaseSowSingleCrop)
+                    })
+                })
+            })
+        });
+        if !owns_e023 {
+            return Err("player does not own E023".into());
+        }
+        sow(&mut self.public.players[player_id], &[(cell, crop)])
+    }
+
+    /// E026 日時計 (Sundial): at end of work phase in rounds 7 and 9, sow
+    /// without placing a person.
+    pub fn apply_e026_sundial(
+        &mut self,
+        player_id: usize,
+        plantings: &[(usize, Crop)],
+    ) -> Result<()> {
+        if plantings.is_empty() {
+            return Err("E026 requires at least one planting".into());
+        }
+        let allowed_rounds = self.public.players.get(player_id).and_then(|p| {
+            p.played_cards.iter().find_map(|card_id| {
+                self.card_set.definition(card_id).and_then(|def| {
+                    def.effects.iter().find_map(|eff| match eff {
+                        crate::cards::CardEffect::AfterWorkPhaseSowInRounds { rounds } => {
+                            Some(rounds.clone())
+                        }
+                        _ => None,
+                    })
+                })
+            })
+        });
+        let Some(rounds) = allowed_rounds else {
+            return Err("player does not own E026".into());
+        };
+        if !rounds.contains(&self.public.round) {
+            return Err("E026 is only usable at end of work phase in rounds 7 and 9".into());
+        }
+        sow(&mut self.public.players[player_id], plantings)
+    }
+
+    /// E087 改築名人 (Master Renovator): at end of work phase in rounds 7 and 9,
+    /// renovate without placing a person, 1 building resource cheaper.
+    pub fn apply_e087_master_renovator(&mut self, player_id: usize) -> Result<()> {
+        let allowed_rounds = self.public.players.get(player_id).and_then(|p| {
+            p.played_cards.iter().find_map(|card_id| {
+                self.card_set.definition(card_id).and_then(|def| {
+                    def.effects.iter().find_map(|eff| match eff {
+                        crate::cards::CardEffect::AfterWorkPhaseRenovateDiscountedInRounds {
+                            rounds,
+                        } => Some(rounds.clone()),
+                        _ => None,
+                    })
+                })
+            })
+        });
+        let Some(rounds) = allowed_rounds else {
+            return Err("player does not own E087".into());
+        };
+        if !rounds.contains(&self.public.round) {
+            return Err("E087 is only usable at end of work phase in rounds 7 and 9".into());
+        }
+        renovate_player_with_cost(
+            &mut self.public.players[player_id],
+            crate::cards::RenovateCost::DiscountOneBuildingResource,
+            None,
+        )
+    }
+
     /// Plow up to `max_fields` legal farmyard tiles for `player_id` and dispatch
     /// `after_field_gained` rewards (Issue #1015: A020/A105).
     pub fn plow_up_to_fields_with_rewards(
@@ -1626,6 +1770,68 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
         )?;
+        let mut grants: Vec<(usize, Good, u32)> = Vec::new();
+        for (seat, player) in self.public.players.iter().enumerate() {
+            for card_id in &player.played_cards {
+                let Some(def) = self.card_set.definition(card_id) else {
+                    continue;
+                };
+                for effect in &def.effects {
+                    match effect {
+                        crate::cards::CardEffect::AfterWorkPhaseGainIfFarmyardPlaced {
+                            good,
+                            amount,
+                        } => {
+                            if self.public.b140_farmyard_placed_this_round.contains(&seat) {
+                                grants.push((seat, *good, *amount));
+                            }
+                        }
+                        crate::cards::CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied {
+                            owner_space,
+                            unoccupied_space,
+                            good,
+                            amount,
+                        } => {
+                            if self.public.used.get(owner_space) == Some(&seat)
+                                && !self.public.used.contains_key(unoccupied_space)
+                            {
+                                grants.push((seat, *good, *amount));
+                            }
+                        }
+                        crate::cards::CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied {
+                            min_round,
+                            gains,
+                        } => {
+                            if self.public.round >= *min_round
+                                && !self.public.used.contains_key(&Space::ClayPit)
+                                && !self.public.used.contains_key(&Space::Hollow)
+                            {
+                                for (g, amt) in gains {
+                                    grants.push((seat, *g, *amt));
+                                }
+                            }
+                        }
+                        crate::cards::CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace {
+                            good,
+                            amount_per_space,
+                        } => {
+                            let non_empty_count = [Space::WesternQuarry, Space::EasternQuarry]
+                                .iter()
+                                .filter(|sp| self.public.accum.get(sp).copied().unwrap_or(0) > 0)
+                                .count() as u32;
+                            if non_empty_count > 0 {
+                                grants.push((seat, *good, non_empty_count * *amount_per_space));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        for (seat, good, amount) in grants {
+            add_good(&mut self.public.players[seat].supply, good, amount);
+        }
+        self.public.b140_farmyard_placed_this_round.clear();
         Ok(())
     }
 
@@ -3398,7 +3604,19 @@ impl Game {
         Ok(())
     }
     fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
-        if let Detail::WithCostSubstitution {
+        let before_farm: Vec<(Tile, bool)> = self
+            .public
+            .players
+            .get(id)
+            .map(|p| p.farm.iter().map(|c| (c.tile, c.stable)).collect())
+            .unwrap_or_default();
+        let before_pastures: Vec<Vec<usize>> = self
+            .public
+            .players
+            .get(id)
+            .map(|p| p.pastures.iter().map(|pa| pa.cells.clone()).collect())
+            .unwrap_or_default();
+        let res = if let Detail::WithCostSubstitution {
             detail: inner,
             plan,
         } = &act.detail
@@ -3406,9 +3624,22 @@ impl Game {
             if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
                 return Err("nested cost substitution details are not allowed".into());
             }
-            return self.execute_work_with_substitution(id, act.space, inner, Some(plan));
+            self.execute_work_with_substitution(id, act.space, inner, Some(plan))
+        } else {
+            self.execute_work_with_substitution(id, act.space, &act.detail, None)
+        };
+        if res.is_ok() {
+            if let Some(p) = self.public.players.get(id) {
+                let after_farm: Vec<(Tile, bool)> =
+                    p.farm.iter().map(|c| (c.tile, c.stable)).collect();
+                let after_pastures: Vec<Vec<usize>> =
+                    p.pastures.iter().map(|pa| pa.cells.clone()).collect();
+                if after_farm != before_farm || after_pastures != before_pastures {
+                    self.public.b140_farmyard_placed_this_round.insert(id);
+                }
+            }
         }
-        self.execute_work_with_substitution(id, act.space, &act.detail, None)
+        res
     }
 
     fn execute_work_with_substitution(

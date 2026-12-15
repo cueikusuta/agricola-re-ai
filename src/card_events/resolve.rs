@@ -1203,6 +1203,15 @@ pub(super) fn resolve_effect(
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+        | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+        | CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+        | CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+        | CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+        | CardEffect::AfterWorkPhaseSowSingleCrop
+        | CardEffect::AfterWorkPhaseSowInRounds { .. }
+        | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {
                 House::Wood => Animal::Sheep,

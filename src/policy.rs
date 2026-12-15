@@ -787,7 +787,16 @@ fn card_priority(
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
                 | CardEffect::AfterWorkerBonusPoints { .. }
-                | CardEffect::OpenAirFarmer => 0,
+                | CardEffect::OpenAirFarmer
+                | CardEffect::AfterWorkPhaseGainIfFarmyardPlaced { .. }
+                | CardEffect::AfterWorkPhaseGainIfOwnerOnSpaceAndOtherUnoccupied { .. }
+                | CardEffect::AfterWorkPhaseGainIfAllClaySpacesUnoccupied { .. }
+                | CardEffect::AfterWorkPhaseGainPerNonEmptyStoneSpace { .. }
+                | CardEffect::AfterWorkPhaseBuildRoomsIfNotUsedMeetingPlace
+                | CardEffect::AfterWorkPhasePlowIfOwnerOnBothSpaces { .. }
+                | CardEffect::AfterWorkPhaseSowSingleCrop
+                | CardEffect::AfterWorkPhaseSowInRounds { .. }
+                | CardEffect::AfterWorkPhaseRenovateDiscountedInRounds { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
