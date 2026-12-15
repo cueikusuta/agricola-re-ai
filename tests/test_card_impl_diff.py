@@ -165,7 +165,7 @@ class ReportHonestyTests(unittest.TestCase):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
         # Updated after V05/V10 spec port (PR #1230) which revealed new cost/points diffs.
-        # Updated 2026-12: A005 spec now records cost/points, so it no longer has hard findings.
+        # Updated 2026-12: A005 spec now records cost/points (PR #1222), so it no longer has hard findings.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -184,15 +184,17 @@ class ReportHonestyTests(unittest.TestCase):
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
-        # New hard findings from V05/V10 spec port
+        # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
         self.assertIn("cost-differs-from-spec", hard["B021"])
+        self.assertIn("spec-cost-unrecorded", hard["B048"])
+        self.assertIn("points-differ-from-spec", hard["B048"])
         self.assertIn("cost-differs-from-spec", hard["B055"])
         self.assertIn("cost-differs-from-spec", hard["C075"])
         self.assertIn("cost-differs-from-spec", hard["C120"])
         self.assertIn("cost-differs-from-spec", hard["D020"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
-        self.assertIn("cost-differs-from-spec", hard["E051"])
         self.assertIn("points-differ-from-spec", hard["E038"])
+        self.assertIn("cost-differs-from-spec", hard["E051"])
         self.assertIn("cost-differs-from-spec", hard["E052"])
         self.assertIn("points-differ-from-spec", hard["E052"])
         self.assertIn("cost-differs-from-spec", hard["E056"])
@@ -240,6 +242,7 @@ class ReportHonestyTests(unittest.TestCase):
     def test_a005_spec_cost_is_now_recorded(self):
         # After the BGA spec update (Lane-C Batch C0), A005 now has its cost
         # recorded in the spec JSON. The diff should no longer report a gap.
+        # Also verified by PR #1222 which added the V04 cost/points for A005.
         row = {card["card_id"]: card for card in self.report["cards"]}["A005"]
         self.assertEqual(row["cost_code"], [{"good": "food", "amount": 1}])
         self.assertEqual(row["cost_spec"], [{"good": "food", "amount": 1}])

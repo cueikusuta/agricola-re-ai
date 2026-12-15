@@ -5,14 +5,76 @@
     {
       "id": "D041-cost-prereq",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "occupations": 3,
+        "wood": 2
+      },
       "action": {
         "play": "D041"
       },
       "expected": {
         "can_play": true
+      }
+    },
+    {
+      "id": "D041-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 2,
+        "wood": 2
       },
-      "notes": "Verify cost and prerequisite for D041"
+      "action": {
+        "play": "D041"
+      },
+      "expected": {
+        "can_play": false,
+        "error": "prerequisite_not_met"
+      }
+    },
+    {
+      "id": "D041-normal",
+      "scope": "effect_only",
+      "setup": {
+        "round": 10
+      },
+      "action": {
+        "play": "D041"
+      },
+      "expected": {
+        "marked_rounds": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "goods_per_space": [
+          {
+            "food": 1
+          },
+          {
+            "sheep": 1
+          },
+          {
+            "food": 1
+          },
+          {
+            "sheep": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "D041-last-round",
+      "scope": "effect_only",
+      "setup": {
+        "round": 14
+      },
+      "action": {
+        "play": "D041"
+      },
+      "expected": {
+        "marked_rounds": []
+      }
     }
   ]
 }
