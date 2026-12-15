@@ -294,7 +294,7 @@ fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
 
     game.public.players[0].supply.stone = 2;
     game.public.players[0].supply.reed = 1;
-    game.public.players[0].supply.wood = 1;
+    game.public.players[0].supply.wood = 2;
     game.public.revealed.push(RoundCard::FarmRedevelopment);
     game.public.active_player = 0;
     game.public.workers_placed[0] = 0;
@@ -303,7 +303,7 @@ fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
         detail: Detail::Renovate {
             bonus_improvement: None,
             instant_bake: 0,
-            pastures: vec![vec![14]],
+            pastures: vec![vec![9, 14]],
         },
     })
     .expect("FarmRedevelopment fences discounted by 3 wood");
