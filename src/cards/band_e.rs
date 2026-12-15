@@ -1082,6 +1082,7 @@ mod verified_band_e_tests {
     /// entered the played area, matching the production play path.
     fn dispatch_e135_play(set: &CardSet, player: &mut Player, round: u8) {
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["E135".to_owned()], vec![]],
             ..Default::default()
         };

@@ -387,6 +387,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
                 | crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkerRoundGatedGain { .. }
                 | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -801,6 +802,7 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => *amount,
                                                 crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                                                | crate::cards::CardEffect::AfterWorkerRoundGatedGain { .. }
                                                 | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,

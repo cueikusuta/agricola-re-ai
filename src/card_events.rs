@@ -161,7 +161,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => TriggerPhase::After,
-        CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerRoundGatedGain { .. }
+        | CardEffect::AfterWorkerChoiceGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
@@ -710,6 +711,7 @@ fn resolve_phase_scan(
             revealed_round_cards: trigger_data.revealed_round_cards.clone(),
             c066_take_food_instead: trigger_data.c066_take_food_instead,
             sow_detail: trigger_data.sow_detail.clone(),
+            worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
         };
 
@@ -1004,6 +1006,10 @@ pub struct PhaseTriggerData {
     /// payload and silently disable the sow effects at resolution time).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sow_detail: Option<Detail>,
+    /// Explicit round-gated worker bonus, retained across trigger ordering.
+    /// Omitting the default keeps legacy saves and pending hashes unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_gain: Option<Good>,
     /// True when the triggering worker action took animals from an animal
     /// accumulation space (`SheepMarket`/`PigMarket`/`CattleMarket`) and
     /// accommodated all of them on the farm without cooking or discarding.
@@ -1030,6 +1036,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             // After-sow payload; absent in pre-sow saves and in every
             // non-sow trigger, so it deserializes to `None` there.
             sow_detail: Option<Detail>,
+            worker_gain: Option<Good>,
             #[serde(default)]
             all_accumulated_animals_accommodated: bool,
         }
@@ -1051,6 +1058,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             revealed_round_cards: h.revealed_round_cards.unwrap_or_default(),
             c066_take_food_instead: h.c066_take_food_instead.unwrap_or(false),
             sow_detail: h.sow_detail,
+            worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
         })
     }
