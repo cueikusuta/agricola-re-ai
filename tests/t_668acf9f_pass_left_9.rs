@@ -8,7 +8,13 @@ use agricola_re_ai::model::{Animal, Config, Crop, Game, House, Pasture, Space, T
 
 fn set_with(extra: Vec<CardDefinition>) -> CardSet {
     let mut set = verified_basic_card_set(2).unwrap();
-    set.definitions.extend(extra);
+    let mut seen: std::collections::HashSet<String> =
+        set.definitions.iter().map(|d| d.id.clone()).collect();
+    for def in extra {
+        if seen.insert(def.id.clone()) {
+            set.definitions.push(def);
+        }
+    }
     set
 }
 
@@ -19,12 +25,18 @@ fn start_game(
     minor_hands: [Vec<String>; 2],
     occ_hands: [Vec<String>; 2],
 ) -> Game {
+    let mut seen_cards = std::collections::HashSet::new();
     let hands: Vec<Vec<String>> = minor_hands
         .into_iter()
         .zip(occ_hands)
-        .map(|(mut m, o)| {
-            m.extend(o);
-            m
+        .map(|(m, o)| {
+            let mut combined = Vec::new();
+            for id in m.into_iter().chain(o) {
+                if seen_cards.insert(id.clone()) {
+                    combined.push(id);
+                }
+            }
+            combined
         })
         .collect();
     let cfg = Config {
