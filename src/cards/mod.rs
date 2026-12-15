@@ -2502,6 +2502,8 @@ pub enum PassiveRule {
     IgnoreOccupationStoneAndBuildingResource,
     /// E150 Rock Beater: stone room construction costs `n` fewer stone.
     StoneRoomDiscount(u32),
+    /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
+    ConstructionReedForWood,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4705,7 +4707,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::IgnoreOccupationUrgentWishFirstPerson
                 | PassiveRule::IgnoreOccupationWishForChildren
                 | PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
-                | PassiveRule::IgnoreOccupationStoneAndBuildingResource => {}
+                | PassiveRule::IgnoreOccupationStoneAndBuildingResource
+                | PassiveRule::ConstructionReedForWood => {}
                 PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,

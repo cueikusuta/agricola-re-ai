@@ -1427,7 +1427,8 @@ fn handle_passive(
         | crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson
         | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
         | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
-        | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource => {}
+        | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
+        | crate::cards::PassiveRule::ConstructionReedForWood => {}
         crate::cards::PassiveRule::StoneRoomDiscount(n) => {
             p.stone_room_cost_discount += n;
         }
