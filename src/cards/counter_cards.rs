@@ -444,8 +444,8 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E052".to_owned(),
             kind: minor,
-            cost: vec![(Good::Reed, 1), (Good::Wood, 1)],
-            points: 1,
+            cost: vec![],
+            points: 0,
             effects: vec![
                 CardEffect::AfterRoomBuildPlaceOnCard {
                     good: Good::Food,

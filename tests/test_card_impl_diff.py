@@ -201,7 +201,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "B054", "B117", "B151", "B160", "C117", "D043",
+                "A037", "B054", "B117", "B151", "B160", "C117", "D043", "E052",
             ],
         )
         self.assertEqual(
@@ -209,6 +209,8 @@ class ReportHonestyTests(unittest.TestCase):
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
+        self.assertIn("cost-differs-from-spec", hard["E052"])
+        self.assertIn("points-differ-from-spec", hard["E052"])
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}
