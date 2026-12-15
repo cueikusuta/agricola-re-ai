@@ -960,60 +960,86 @@ impl Game {
                     }
                     // Newly played cards in this action: check for OnPlayBuildFireplace
                     // (A139 Hollow Warden) and OnPlayRenovate (A013, etc.).
-                    else if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
-                        let available_improvements = self.payable_fireplace_options(player)?;
-                        if !available_improvements.is_empty() {
-                            let decision = crate::pending::PendingDecision::new(
-                                0,
-                                player,
-                                crate::pending::PendingKind::ImprovementAction {
-                                    source_card: card_id.clone(),
-                                    available_improvements,
-                                    trigger_space: action.space,
-                                    must_spend_stone: false,
-                                },
-                                String::new(),
-                                serde_json::json!({
-                                    "card_index": card_index,
-                                    "effect_index": effect_index,
-                                    "phase": "After",
-                                }),
+                    else {
+                        if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
+                            && crate::on_play_real_actions::is_furrows(card)
+                        {
+                            let options = crate::on_play_real_actions::furrows_sow_options(
+                                &self.public.players[player],
                             );
-                            return Ok((
-                                Transition::Paused(Box::new(decision)),
-                                Some(crate::pending::ChainStep::AfterCardPlay),
-                            ));
+                            if !options.is_empty() {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::FurrowsSow { options },
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "After",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
                         }
-                    } else if let crate::cards::CardEffect::OnPlayRenovate {
-                        cost,
-                        optional: true,
-                        target_house,
-                    } = effect
-                    {
-                        if can_renovate_with_cost(
-                            &self.public.players[player],
-                            *cost,
-                            *target_house,
-                        ) {
-                            let decision = crate::pending::PendingDecision::new(
-                                0,
-                                player,
-                                crate::pending::PendingKind::Renovate {
-                                    source_card: card_id.clone(),
-                                    cost: *cost,
-                                    target_house: *target_house,
-                                },
-                                String::new(),
-                                serde_json::json!({
-                                    "card_index": card_index,
-                                    "effect_index": effect_index,
-                                    "phase": "After",
-                                }),
-                            );
-                            return Ok((
-                                Transition::Paused(Box::new(decision)),
-                                Some(crate::pending::ChainStep::AfterCardPlay),
-                            ));
+                        if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
+                            let available_improvements = self.payable_fireplace_options(player)?;
+                            if !available_improvements.is_empty() {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::ImprovementAction {
+                                        source_card: card_id.clone(),
+                                        available_improvements,
+                                        trigger_space: action.space,
+                                        must_spend_stone: false,
+                                    },
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "After",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        } else if let crate::cards::CardEffect::OnPlayRenovate {
+                            cost,
+                            optional: true,
+                            target_house,
+                        } = effect
+                        {
+                            if can_renovate_with_cost(
+                                &self.public.players[player],
+                                *cost,
+                                *target_house,
+                            ) {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::Renovate {
+                                        source_card: card_id.clone(),
+                                        cost: *cost,
+                                        target_house: *target_house,
+                                    },
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "After",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
                         }
                     }
                 }
@@ -1559,12 +1585,11 @@ impl Game {
     /// `Player::last_sow_payload`. Called by the engine's sow sites
     /// (GrainUtilization / Cultivation) right after `engine::sow` succeeded with
     /// at least one planting.
-    fn dispatch_after_sow_with_payload(
+    pub(crate) fn dispatch_after_sow_with_payload(
         &mut self,
         player: usize,
         payload: crate::sow_hooks::SowPayload,
     ) -> Result<()> {
-        self.public.players[player].last_sow_payload = Some(payload.clone());
         crate::card_events::dispatch_after_sow_with_payload(
             &self.card_set,
             player,
@@ -2560,6 +2585,16 @@ impl Game {
             })
         {
             crate::on_play_real_actions::finish_dwelling_plan(&mut next, id, true)?;
+        }
+        // Headless Furrows declines. A preview never chooses a field or seed.
+        let has_furrows = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "D003");
+        if !has_furrows(&self.public.players[id])
+            && has_furrows(&next.public.players[id])
+            && next.card_set.definition("D003").is_some_and(|card| {
+                crate::on_play_real_actions::can_defer_furrows(card, &next.public.players[id])
+            })
+        {
+            crate::on_play_real_actions::finish_furrows(&mut next, id, None)?;
         }
         let (transition, _) = next.apply_post_work_card_effects(
             id,
