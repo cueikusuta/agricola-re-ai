@@ -5,8 +5,8 @@ fn setup_player_with_rooms(house: House, rooms: usize, family: u8, cards: &[&str
     let mut player = Player::new(0, 3);
     player.house = house;
     player.family = family;
-    for idx in 0..rooms {
-        player.farm[idx].tile = Tile::Room;
+    for cell in player.farm.iter_mut().take(rooms) {
+        cell.tile = Tile::Room;
     }
     for &id in cards {
         player.played_cards.push(id.to_string());
