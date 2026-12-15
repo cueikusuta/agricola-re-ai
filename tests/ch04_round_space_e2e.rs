@@ -610,32 +610,57 @@ fn filler_round(game: &mut Game) {
 #[test]
 fn a044_engine_play_collects_food_over_three_round_starts() {
     let (mut game, hands) = game_with_chapter_card("A044", 0);
-    // The start seat's starting food (seat 0 starts with 2).
+    let occs: Vec<String> = hands[0]
+        .iter()
+        .filter(|id| {
+            game.card_set
+                .definition(id)
+                .map(|c| c.kind == CardKind::Occupation)
+                .unwrap_or(false)
+        })
+        .take(2)
+        .cloned()
+        .collect();
+    assert_eq!(occs.len(), 2, "seat 0 needs 2 filler occupations for A044");
     let base_food = game.public.players[0].supply.food;
-    // Round 1: seat0 takes the wood A044 costs.
-    filler_round(&mut game);
+    run_round(
+        &mut game,
+        [
+            (Space::Forest, none()),
+            (Space::ClayPit, none()),
+            (
+                Space::Lessons,
+                agricola_re_ai::engine::Detail::PlayOccupation {
+                    card_id: occs[0].clone(),
+                },
+            ),
+            (Space::ReedBank, none()),
+        ],
+    );
     assert_eq!(game.public.round, 2, "round 1 complete");
-    // The start seat begins with its starting food and the filler round
-    // grants none, so the stock is exactly the starting food.
     assert_eq!(
         game.public.players[0].supply.food, base_food,
         "no food granted yet"
     );
-
-    // Round 2: seat0 plays A044 through the Meeting Place. Round 2 + 1/2/3
-    // puts the three deliveries on rounds 3/4/5, and the round-3 start
-    // collects the first one as soon as round 2 closes.
+    let expected_base = base_food - 1;
     run_round(
         &mut game,
         [
-            (Space::MeetingPlace, play_minor("A044")),
+            (
+                Space::Lessons,
+                agricola_re_ai::engine::Detail::PlayOccupation {
+                    card_id: occs[1].clone(),
+                },
+            ),
             (Space::Forest, none()),
-            (Space::ReedBank, none()),
+            (Space::MeetingPlace, play_minor("A044")),
             (Space::ClayPit, none()),
         ],
     );
     assert_eq!(game.public.round, 3, "round 2 complete");
-    assert_eq!(game.public.players[0].played_cards, &["A044"]);
+    assert!(game.public.players[0]
+        .played_cards
+        .contains(&"A044".to_owned()));
     assert_eq!(
         scheduled_rounds(&game.public.players[0], "A044"),
         vec![4, 5],
@@ -643,21 +668,17 @@ fn a044_engine_play_collects_food_over_three_round_starts() {
     );
     assert_eq!(
         game.public.players[0].supply.food,
-        base_food + 1,
+        expected_base + 1,
         "the round-3 start collects the first scheduled food"
     );
-
-    // Round 3 closes into round 4: the second delivery is collected.
     filler_round(&mut game);
     assert_eq!(game.public.round, 4, "the second scheduled round opened");
-    assert_eq!(game.public.players[0].supply.food, base_food + 2);
+    assert_eq!(game.public.players[0].supply.food, expected_base + 2);
     assert_eq!(scheduled_rounds(&game.public.players[0], "A044"), vec![5]);
-
-    // Save/load: the surviving schedule and the food both survive.
     let saved = game.save_json().expect("save");
     let loaded = Game::load_json(&saved).expect("load");
     assert_eq!(loaded.state_hash(), game.state_hash());
-    assert_eq!(loaded.public.players[0].supply.food, base_food + 2);
+    assert_eq!(loaded.public.players[0].supply.food, expected_base + 2);
     assert_eq!(scheduled_rounds(&loaded.public.players[0], "A044"), vec![5]);
 
     // Round 4 closes into round 5: the last delivery is collected. Round 4
@@ -817,4 +838,177 @@ fn a047_engine_play_schedules_by_the_fences_built_before_the_play() {
         scheduled_rounds(&game.public.players[0], "A047"),
         vec![7, 8]
     );
+}
+
+/// #687: real C-deck cards use the same public schedule as the chapter cards.
+/// The two players each have one occupation and one minor in their starting
+/// hands, plus six unrelated cards of each kind to complete the deal.
+#[test]
+fn c_deck_deliveries_keep_owners_across_save_replay_and_pre_well_judgment() {
+    use agricola_re_ai::cards::verified_band_c_cards;
+
+    let mut set = verified_basic_card_set(2).unwrap();
+    let mut hands = vec![
+        vec!["C118".to_owned(), "C074".to_owned()],
+        vec!["C111".to_owned(), "C077".to_owned()],
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+        for hand in &mut hands {
+            hand.extend(cards.by_ref().take(6).map(|c| c.id.clone()));
+        }
+    }
+    set.definitions.extend(
+        verified_band_c_cards()
+            .into_iter()
+            .filter(|c| matches!(c.id.as_str(), "C118" | "C074" | "C111" | "C077")),
+    );
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 0,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands.clone(),
+        0,
+    )
+    .unwrap();
+    let occupation = |id: &str| Detail::PlayOccupation {
+        card_id: id.to_owned(),
+    };
+    run_round(
+        &mut game,
+        [
+            (Space::Lessons, occupation("C118")),
+            (Space::MeetingPlace, play_minor("C077")),
+            (Space::ReedBank, none()),
+            (Space::DayLaborer, none()),
+        ],
+    );
+    // Seat 1 took Meeting Place, so it acts first in round 2.
+    assert_eq!(game.public.active_player, 1);
+    run_round(
+        &mut game,
+        [
+            (Space::Lessons, occupation("C111")),
+            (Space::MeetingPlace, play_minor("C074")),
+            (Space::Forest, none()),
+            (Space::ReedBank, none()),
+        ],
+    );
+    assert_eq!(game.public.round, 3);
+    for viewer in 0..2 {
+        let obs = game.observation(viewer).unwrap();
+        for owner in 0..2 {
+            assert_eq!(
+                obs.public.players[owner].round_space_deliveries,
+                game.public.players[owner].round_space_deliveries
+            );
+        }
+    }
+    assert_eq!(
+        scheduled_rounds(&game.public.players[0], "C074"),
+        [4, 6, 8, 10, 12, 14]
+    );
+    assert_eq!(scheduled_rounds(&game.public.players[0], "C118"), [4, 5, 6]);
+    assert_eq!(scheduled_rounds(&game.public.players[1], "C077"), [4]);
+    let mut restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+    assert_eq!(restored.integrity_hash(), game.integrity_hash());
+    // No wood or clay from these placements: round 4 pays both wood cards
+    // to seat 0 and only the last clay to seat 1, once each.
+    let finish_round_three = |game: &mut Game| {
+        run_round(
+            game,
+            [
+                (Space::ReedBank, none()),
+                (Space::GrainSeeds, none()),
+                (Space::DayLaborer, none()),
+                (Space::Farmland, Detail::Plow { cell: 2 }),
+            ],
+        )
+    };
+    let mut boundary = restored.clone();
+    finish_round_three(&mut game);
+    finish_round_three(&mut restored);
+    assert_eq!(game.public.round, 4);
+    let first = &game.public.players[0];
+    let second = &game.public.players[1];
+    assert_eq!((first.supply.wood, first.supply.clay), (4, 0));
+    assert_eq!(second.supply.clay, 3);
+    assert_eq!(second.supply.wood, boundary.public.players[1].supply.wood);
+    assert_eq!(scheduled_rounds(first, "C074"), [6, 8, 10, 12, 14]);
+    assert_eq!(scheduled_rounds(first, "C118"), [5, 6]);
+    assert!(second.round_space_deliveries.is_empty());
+    let replay = Game::replay_with_setup_and_start_player(
+        game.config.clone(),
+        (*game.card_set).clone(),
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    for other in [restored, replay] {
+        assert_eq!(other.public, game.public);
+        assert_eq!(other.state_hash(), game.state_hash());
+        assert_eq!(other.integrity_hash(), game.integrity_hash());
+    }
+
+    // As in c111_well_food_timing, set up the threshold in an isolated
+    // copy. Seat 1 starts one food short and may only receive the well food.
+    boundary.public.players[1].supply.food = 3;
+    boundary.delayed_well.entry(4).or_default().push(1);
+    boundary
+        .public
+        .well_food_schedule
+        .entry(4)
+        .or_default()
+        .push(1);
+    finish_round_three(&mut boundary);
+    assert_eq!(boundary.public.players[1].supply.food, 4);
+    assert_eq!(boundary.public.players[1].supply.clay, 3);
+    assert_eq!(boundary.public.players[0].supply.wood, 4);
+}
+
+#[test]
+fn c_deck_delivery_targets_stop_at_round_fourteen_in_the_experimental_pool() {
+    use agricola_re_ai::cards::{card_set_for_game, CardEffect};
+
+    let player = Player::new(0, 0);
+    for players in 2..=4 {
+        let official = card_set_for_game(players, false);
+        let experimental = card_set_for_game(players, true);
+        for id in ["C074", "C077", "C078", "C079", "C118"] {
+            assert!(
+                official.definition(id).is_none(),
+                "unexpected official {id}"
+            );
+            let def = experimental.definition(id).unwrap();
+            let targets = def
+                .effects
+                .iter()
+                .find_map(|effect| match effect {
+                    CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => Some(targets),
+                    _ => None,
+                })
+                .expect("missing round-space placement");
+            for now in 1u8..=14 {
+                let due = targets
+                    .resolve(now, &player)
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>();
+                let expected = ((now + 1)..=14)
+                    .filter(|round| match id {
+                        "C074" | "C079" => round % 2 == 0,
+                        "C077" => round - now <= 3,
+                        "C078" => [5, 7, 9, 11, 13].contains(&(round - now)),
+                        "C118" => round - now <= 5,
+                        _ => unreachable!(),
+                    })
+                    .collect::<Vec<_>>();
+                assert_eq!(due, expected, "{players}p {id} played in round {now}");
+            }
+        }
+    }
 }

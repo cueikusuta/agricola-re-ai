@@ -841,6 +841,13 @@ pub fn dispatch_play_with_accumulations_and_space(
             card.post_play,
             crate::cards::PostPlayDestination::LeftNeighborHand
         ) && players.len() >= 2
+            // D002's optional effect is resolved in AfterCardPlay by the
+            // normal worker-action engine, not in this Before-play arm.
+            && !(matches!(
+                played_on_space,
+                Some(Space::MeetingPlace | Space::MajorImprovement
+                    | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth)
+            ) && crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player]))
         {
             let left = (player + 1) % players.len();
             // Use canonical move_card API for zone transition (Issue #266).
@@ -1038,6 +1045,7 @@ pub fn dispatch_after_worker(
         None,
         None,
         0,
+        Vec::new(),
     )
 }
 
@@ -1071,6 +1079,11 @@ pub fn dispatch_after_worker_with_previous(
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
+    // t_45273004: `revealed[i]` is the round card revealed in round i+1,
+    // threaded from `public.revealed` so the round-card identity
+    // predicates (B112 pre-harvest card, D144 round-4 card) compare the
+    // real shuffle instead of an empty list.
+    revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
     let player_count = players.len();
     dispatch_after_worker_with_board_context(
@@ -1101,6 +1114,7 @@ pub fn dispatch_after_worker_with_previous(
         previous_accumulations,
         previous_animal_accumulations,
         worker_ordinal,
+        revealed_round_cards,
     )
 }
 
@@ -1159,6 +1173,7 @@ pub fn dispatch_after_worker_with_accumulations(
         None,
         0,
         false,
+        Vec::new(),
     )
 }
 
@@ -1191,6 +1206,7 @@ pub fn dispatch_after_worker_with_board_context(
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
     let mut card_accumulations = BTreeMap::new();
     dispatch_after_worker_with_board_context_and_accumulations(
@@ -1223,6 +1239,7 @@ pub fn dispatch_after_worker_with_board_context(
         previous_animal_accumulations,
         worker_ordinal,
         false,
+        revealed_round_cards,
     )
 }
 
@@ -1257,6 +1274,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -1269,7 +1287,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
-        revealed_round_cards: Vec::new(),
+        revealed_round_cards,
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
         all_accumulated_animals_accommodated,

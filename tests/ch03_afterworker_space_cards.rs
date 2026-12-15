@@ -1287,8 +1287,27 @@ fn resolution_events(game: &Game) -> usize {
 /// The deal is engine-generated for the seed, so no card-state edit happens
 /// before the first logged action and the log stays replayable.
 fn dealt_game_with_card(card_id: &str) -> Option<(Game, usize)> {
+    let mut card_set = ch03_card_set();
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let count = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind)
+            .count();
+        for i in count..14 {
+            card_set.definitions.push(filler_card(kind, i));
+        }
+    }
     for seed in 0..128u64 {
-        let game = game_with_valid_cards(2, seed);
+        let game = Game::with_cards(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            card_set.clone(),
+        )
+        .unwrap();
         let player = game.public.active_player;
         if game.cards.hands[player].iter().any(|id| id == card_id) {
             return Some((game, player));
@@ -1311,6 +1330,60 @@ fn forest_action() -> Action {
 fn logged_game_with_card_played(card_id: &str) -> (Game, usize) {
     let (mut game, owner) =
         dealt_game_with_card(card_id).expect("card is dealt to a start player within 128 seeds");
+    let required_occupations = game
+        .card_set
+        .definition(card_id)
+        .map(|def| {
+            def.effects
+                .iter()
+                .filter_map(|effect| match effect {
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::MinimumOccupations(min),
+                    } => Some(*min as usize),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    for _ in 0..required_occupations {
+        let occ_id = game.cards.hands[owner]
+            .iter()
+            .filter(|id| {
+                game.card_set
+                    .definition(id)
+                    .map(|c| c.kind == CardKind::Occupation)
+                    .unwrap_or(false)
+            })
+            .min_by_key(|id| {
+                game.card_set
+                    .definition(id)
+                    .map(|c| c.effects.len())
+                    .unwrap_or(usize::MAX)
+            })
+            .cloned()
+            .expect("owner must hold enough occupations to satisfy prerequisite");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id: occ_id },
+        })
+        .unwrap(); // start player worker 1: play occupation
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .unwrap(); // opponent worker 1
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap(); // start player worker 2: +2 food
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap(); // opponent worker 2 -> round advances
+    }
     game.apply(forest_action()).unwrap(); // start player worker 1: +3 wood
     game.apply(Action {
         space: Space::GrainSeeds,
