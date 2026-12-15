@@ -871,15 +871,18 @@ fn pass_left_with_nonzero_points_subtraction() {
 fn pass_left_requires_two_players() {
     // Test that pass-left is a no-op in 1-player games (P2-4 guard).
     // The card should stay in the owner's played area.
-    let set = new_set(vec![CardDefinition {
-        use_limit: None,
-        id: "B003".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![],
-        points: 0,
-        effects: vec![CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost: 2 }],
-        post_play: PostPlayDestination::LeftNeighborHand,
-    }]);
+    let set = new_set(vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B003".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost: 2 }],
+            post_play: PostPlayDestination::LeftNeighborHand,
+        },
+        occ_def("test_occ"),
+    ]);
     let mut player = Player::new(0, 0);
     player.supply.food = 0; // Force pass branch
                             // B003 NOT in hand - already in played_cards
@@ -923,7 +926,11 @@ fn pass_left_requires_two_players() {
         "B003 should stay in played area in 1-player game"
     );
     // No left neighbor hand exists, so no transfer
-    assert_eq!(cards.hands.len(), 1, "only 1 hand in 1-player game");
+    assert_eq!(
+        cards.hands,
+        vec![vec!["test_occ".to_owned()]],
+        "the lone player's hand must not change without a left neighbor"
+    );
 
     agricola_re_ai::card_zones::validate_card_partition(&set, &cards, &players)
         .expect("card partition must remain valid");
