@@ -1641,7 +1641,8 @@ impl Game {
         }
         if let Some(p) = self.public.players.get_mut(player) {
             for (g, amt) in grants {
-                add_good(&mut p.supply, g, amt);
+                let cur = p.supply.get(g);
+                p.supply.set(g, cur.saturating_add(amt));
             }
             if pasture_adj_extra > 0 {
                 for rec in &payload.sown_fields {
@@ -3562,7 +3563,8 @@ impl Game {
             }
             if let Some(p) = self.public.players.get_mut(id) {
                 for (g, amt) in unused_grants {
-                    add_good(&mut p.supply, g, amt);
+                    let cur = p.supply.get(g);
+                    p.supply.set(g, cur.saturating_add(amt));
                 }
             }
         }
@@ -3619,15 +3621,17 @@ impl Game {
             .get_mut(player_id)
             .ok_or_else(|| format!("invalid player id {player_id}"))?;
         for (g, cost) in &required_costs {
-            if good_count(&p.supply, *g) < *cost {
+            if p.supply.get(*g) < *cost {
                 return Err("insufficient resources to place field tile (C037)".into());
             }
         }
         for (g, cost) in required_costs {
-            spend_good(&mut p.supply, g, cost)?;
+            let cur = p.supply.get(g);
+            p.supply.set(g, cur - cost);
         }
         for (g, amt) in grants {
-            add_good(&mut p.supply, g, amt);
+            let cur = p.supply.get(g);
+            p.supply.set(g, cur.saturating_add(amt));
         }
         for (animal, count) in animals {
             let mut rem = count;
@@ -3715,8 +3719,15 @@ impl Game {
             .players
             .get_mut(player_id)
             .ok_or_else(|| format!("invalid player id {player_id}"))?;
-        spend_good(&mut p.supply, give, give_amt * count)?;
-        add_good(&mut p.supply, recv, recv_amt * count);
+        let need = give_amt * count;
+        let cur_give = p.supply.get(give);
+        if cur_give < need {
+            return Err("insufficient resources for C080 exchange".into());
+        }
+        p.supply.set(give, cur_give - need);
+        let cur_recv = p.supply.get(recv);
+        p.supply
+            .set(recv, cur_recv.saturating_add(recv_amt * count));
         Ok(())
     }
 
