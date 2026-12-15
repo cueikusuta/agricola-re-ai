@@ -1670,6 +1670,22 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// D138 動物好き (Pet Lover): when using an animal accumulation space with
+    /// exactly 1 animal, leave that animal on the space, gain 1 of the same
+    /// species from common supply, plus `food` food and `grain` grain.
+    LeaveSingleAnimalForBonus {
+        food: u32,
+        grain: u32,
+    },
+    /// E015 釘入れかご (Nail Basket): when using a wood accumulation space,
+    /// place 1 stone from supply onto that space to take a build-fences action.
+    AfterWoodSpacePlaceStoneToFence,
+    /// E152 バーゲンハンター (Bargain Hunter): at round start, place 1 food from
+    /// supply onto Traveling Players to play a minor improvement paying its cost.
+    RoundStartPlaceFoodOnTravelingPlayersPlayMinor,
+    /// E166 肉焼き名人 (Roastmaster): when using Fishing or Traveling Players,
+    /// move 1 food to the other space of the pair to gain 1 cattle.
+    AfterFoodPairMoveFoodForCattle,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2240,6 +2256,12 @@ impl CardEffect {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
+            CardEffect::LeaveSingleAnimalForBonus { .. } => "leave_single_animal_for_bonus",
+            CardEffect::AfterWoodSpacePlaceStoneToFence => "after_wood_space_place_stone_to_fence",
+            CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor => {
+                "round_start_place_food_on_traveling_players_play_minor"
+            }
+            CardEffect::AfterFoodPairMoveFoodForCattle => "after_food_pair_move_food_for_cattle",
         }
     }
 }
@@ -3352,6 +3374,12 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::LeaveSingleAnimalForBonus { food, grain } => {
+                            (*food).max(*grain).max(1)
+                        }
+                        CardEffect::AfterWoodSpacePlaceStoneToFence
+                        | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
+                        | CardEffect::AfterFoodPairMoveFoodForCattle => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

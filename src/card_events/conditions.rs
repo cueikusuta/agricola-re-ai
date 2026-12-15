@@ -716,6 +716,10 @@ pub(super) fn effect_condition_holds(
         }
         // D070 is executed plan-driven by `Game::harvest` before `harvest_fields`.
         CardEffect::HarvestFieldOptionalAddCrop { .. } => false,
+        CardEffect::LeaveSingleAnimalForBonus { .. }
+        | CardEffect::AfterWoodSpacePlaceStoneToFence
+        | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
+        | CardEffect::AfterFoodPairMoveFoodForCattle => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,

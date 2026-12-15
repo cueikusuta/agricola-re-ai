@@ -351,6 +351,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. } => TriggerPhase::Interrupt,
+        CardEffect::LeaveSingleAnimalForBonus { .. } => TriggerPhase::Interrupt,
+        CardEffect::AfterWoodSpacePlaceStoneToFence
+        | CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
+        | CardEffect::AfterFoodPairMoveFoodForCattle => TriggerPhase::After,
     }
 }
 

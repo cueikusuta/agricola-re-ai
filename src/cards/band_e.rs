@@ -476,6 +476,45 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E015 釘入れかご (Nail Basket): minor improvement, cost 1 reed, 1 VP.
+        // Each time you use a wood accumulation space, you may place 1 stone
+        // from your supply onto that space (for the next visitor) to take a
+        // Build Fences action. Spec: data/bga-card-specs/E015.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E015".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWoodSpacePlaceStoneToFence],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E152 バーゲンハンター (Bargain Hunter): occupation, cost 0, 0 points.
+        // At the start of each round, you may place 1 food from your supply
+        // onto Traveling Players to play a minor improvement paying its cost.
+        // Spec: data/bga-card-specs/E152.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E152".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E166 肉焼き名人 (Roastmaster): occupation, cost 0, 0 points. Each time
+        // you use Traveling Players or Fishing, you may move 1 food from that
+        // space to the other space to gain 1 cattle. Spec:
+        // data/bga-card-specs/E166.json.
+        CardDefinition {
+            use_limit: None,
+            id: "E166".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterFoodPairMoveFoodForCattle],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

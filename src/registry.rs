@@ -690,6 +690,14 @@ impl CardRegistryBuilder {
                     EventKind::Harvest
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::LeaveSingleAnimalForBonus { .. }
+                | crate::cards::CardEffect::AfterWoodSpacePlaceStoneToFence
+                | crate::cards::CardEffect::AfterFoodPairMoveFoodForCattle => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor => {
+                    EventKind::RoundStart
+                }
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -1143,6 +1151,12 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::PlowField { amount, .. }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
+                        crate::cards::CardEffect::LeaveSingleAnimalForBonus { food, grain } => {
+                            (*food).max(*grain).max(1)
+                        }
+                        crate::cards::CardEffect::AfterWoodSpacePlaceStoneToFence
+                        | crate::cards::CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor
+                        | crate::cards::CardEffect::AfterFoodPairMoveFoodForCattle => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

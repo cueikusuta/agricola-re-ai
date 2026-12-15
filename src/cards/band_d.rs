@@ -803,6 +803,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+        // D138 動物好き (Pet Lover): occupation, cost 0, 0 points. When using an
+        // animal accumulation space with exactly 1 animal, leave that animal on
+        // the space, gain 1 of the same species from common supply, plus 3 food
+        // and 1 grain. Spec: data/bga-card-specs/D138.json.
+        card(
+            "D138",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::LeaveSingleAnimalForBonus { food: 3, grain: 1 }],
+        ),
     ]
 }
 

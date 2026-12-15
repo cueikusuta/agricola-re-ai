@@ -794,6 +794,188 @@ impl Game {
         )
     }
 
+    /// E015 釘入れかご (Nail Basket): after using a wood accumulation space,
+    /// place 1 stone from `player_id`'s supply onto `wood_space` (for the next
+    /// visitor) and execute a build-fences action with `pastures`.
+    pub fn apply_e015_nail_basket(
+        &mut self,
+        player_id: usize,
+        wood_space: Space,
+        pastures: &[Vec<usize>],
+    ) -> Result<()> {
+        if !matches!(
+            wood_space,
+            Space::Forest | Space::Copse | Space::Grove | Space::Hollow
+        ) {
+            return Err("E015 requires a wood accumulation space".into());
+        }
+        let owns_e015 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|c| c == "E015"))
+            && self.card_set.definition("E015").is_some_and(|def| {
+                def.effects
+                    .contains(&crate::cards::CardEffect::AfterWoodSpacePlaceStoneToFence)
+            });
+        if !owns_e015 {
+            return Err("E015 Nail Basket must be in play".into());
+        }
+        if self.public.players[player_id].supply.stone < 1 {
+            return Err("E015 requires at least 1 stone in supply".into());
+        }
+        let snapshot = self.public.clone();
+        let players_len = self.public.players.len();
+        if let Err(err) = crate::accum_hetero_ops::place_good_on_space(
+            &mut self.public,
+            players_len,
+            wood_space,
+            Good::Stone,
+            1,
+            crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+        ) {
+            self.public = snapshot;
+            return Err(err);
+        }
+        let p = &mut self.public.players[player_id];
+        if let Err(err) = build_pastures_with_plan(p, pastures, None, None) {
+            self.public = snapshot;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// E152 バーゲンハンター (Bargain Hunter): at round start, place 1 food
+    /// from `player_id`'s supply onto `Space::TravelingPlayers` and play
+    /// `card_id` (minor improvement) from hand paying its normal cost.
+    pub fn apply_e152_bargain_hunter(&mut self, player_id: usize, card_id: &str) -> Result<()> {
+        let owns_e152 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|c| c == "E152"))
+            && self.card_set.definition("E152").is_some_and(|def| {
+                def.effects.contains(
+                    &crate::cards::CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor,
+                )
+            });
+        if !owns_e152 {
+            return Err("E152 Bargain Hunter must be in play".into());
+        }
+        let snapshot_public = self.public.clone();
+        let snapshot_cards = self.cards.clone();
+        let players_len = self.public.players.len();
+        if let Err(err) = crate::accum_hetero_ops::place_good_on_space(
+            &mut self.public,
+            players_len,
+            Space::TravelingPlayers,
+            Good::Food,
+            1,
+            crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+        ) {
+            self.public = snapshot_public;
+            return Err(err);
+        }
+        if let Err(err) = crate::cards::play_validate_pay(
+            &self.card_set,
+            &mut self.cards.hands[player_id],
+            &mut self.public.players[player_id],
+            card_id,
+            crate::cards::CardKind::MinorImprovement,
+            self.public.round,
+            0,
+        ) {
+            self.public = snapshot_public;
+            self.cards = snapshot_cards;
+            return Err(err);
+        }
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        if let Err(err) = play_from_hand(&mut ctx, player_id, card_id) {
+            self.public = snapshot_public;
+            self.cards = snapshot_cards;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// E166 肉焼き名人 (Roastmaster): when using `Space::Fishing` or
+    /// `Space::TravelingPlayers`, move 1 food to the other space of the pair
+    /// (from the space if still present, or from `player_id`'s supply if
+    /// already collected) and gain 1 cattle placed via `animal_plan`.
+    pub fn apply_e166_roastmaster(
+        &mut self,
+        player_id: usize,
+        used_space: Space,
+        animal_plan: &AnimalPlan,
+    ) -> Result<()> {
+        if !matches!(used_space, Space::Fishing | Space::TravelingPlayers) {
+            return Err("E166 requires Fishing or TravelingPlayers".into());
+        }
+        if animal_plan.animal != Animal::Cattle {
+            return Err("E166 grants Cattle".into());
+        }
+        let owns_e166 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|c| c == "E166"))
+            && self.card_set.definition("E166").is_some_and(|def| {
+                def.effects
+                    .contains(&crate::cards::CardEffect::AfterFoodPairMoveFoodForCattle)
+            });
+        if !owns_e166 {
+            return Err("E166 Roastmaster must be in play".into());
+        }
+        let snapshot = self.public.clone();
+        let players_len = self.public.players.len();
+        let transfer = if crate::accum_hetero_ops::good_on_space(
+            &self.public,
+            players_len,
+            used_space,
+            Good::Food,
+        ) >= 1
+        {
+            crate::accum_hetero_ops::move_good_across_pair(
+                &mut self.public,
+                players_len,
+                crate::accum_hetero_ops::SpacePair::FishingTravelingPlayers,
+                used_space,
+                Good::Food,
+                1,
+            )
+            .map(|_| ())
+        } else {
+            crate::accum_hetero_ops::place_good_on_pair_other(
+                &mut self.public,
+                players_len,
+                crate::accum_hetero_ops::SpacePair::FishingTravelingPlayers,
+                used_space,
+                Good::Food,
+                1,
+                crate::accum_hetero_ops::ItemSource::PlayerSupply(player_id),
+            )
+            .map(|_| ())
+        };
+        if let Err(err) = transfer {
+            self.public = snapshot;
+            return Err(err);
+        }
+        if let Err(err) = place_animals(
+            &mut self.public.players[player_id],
+            animal_plan,
+            1,
+            &self.card_set.definitions,
+        ) {
+            self.public = snapshot;
+            return Err(err);
+        }
+        Ok(())
+    }
+
     /// Resolve an active worker-space bonus plow rule (e.g. C020 Mole Plow on
     /// Farmland / Cultivation) for `player_id`.
     pub fn apply_worker_space_bonus_plow(
@@ -4521,6 +4703,33 @@ impl Game {
                         self.public.animal_accumulations.remove(&space).unwrap_or(0)
                     };
                     place_animals(p, plan, quantity, &self.card_set.definitions)?;
+                    // D138 動物好き (Pet Lover): when using an animal accumulation
+                    // space with exactly 1 animal, leave that animal on the space
+                    // (taking 1 of the same species from common supply) and gain
+                    // 3 food + 1 grain.
+                    if space != Space::AnimalMarket && quantity == 1 {
+                        let d138_bonus = p
+                            .played_cards
+                            .iter()
+                            .any(|c| c == "D138")
+                            .then(|| {
+                                self.card_set.definition("D138").and_then(|def| {
+                                    def.effects.iter().find_map(|eff| match eff {
+                                        crate::cards::CardEffect::LeaveSingleAnimalForBonus {
+                                            food,
+                                            grain,
+                                        } => Some((*food, *grain)),
+                                        _ => None,
+                                    })
+                                })
+                            })
+                            .flatten();
+                        if let Some((food, grain)) = d138_bonus {
+                            self.public.animal_accumulations.insert(space, 1);
+                            p.supply.food += food;
+                            p.supply.grain += grain;
+                        }
+                    }
                     // A153/B154: market/accumulation acquisition completed —
                     // the spec trigger `after_animal_acquisition` evaluates
                     // after every acquisition route.
