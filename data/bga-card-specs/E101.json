@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-30",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E101.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-15",
+        "note": "Printed card face: 1+, once at play for each unstarted stage, and no more occupations for this owner."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-15",
+        "note": "Lookout 2016 revised rules, pp. 6 and 9: each stage ends in a harvest; the current stage has already begun."
       }
     ]
   },
@@ -89,11 +101,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.points uses the V02 count source 'remaining_stages' (5 - completed_harvest), but docs/bga-card-effect-vocabulary.md on current main does not define remaining_stages: the vocabulary addendum was removed from main by the rollback tracked in Issue #842. Kept at needs_resolution until the vocabulary term is restored (Issue #842) and Rust engine support plus regression tests land on main.",
-      "effects[1].steps[0].params uses the V05 vocabulary form 'forbid_action' ('action': 'play_occupation'), but forbid_action is likewise absent from docs/bga-card-effect-vocabulary.md on current main (rolled back, Issue #842). Kept at needs_resolution until the vocabulary term is restored and Rust engine enforcement covers both action-space and card-triggered occupation plays (e.g. B003)."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E101-stages-left-early",
       "E101-stages-left-mid",
@@ -103,9 +112,9 @@
       "E101-minor-improvement-still-allowed",
       "E101-blocks-card-triggered-occupation"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-30",
-    "implementation_status": "not_started",
-    "notes": "2026-12-04 pass re-aligned only the effect encoding to vocabulary features V02 (remaining_stages = 5 - completed_harvest) and V05 (forbid_action: play_occupation) and fixed the test contract card-kind bug (A001 minor improvement -> A085 occupation) while adding harvest-boundary, minor-allowed, and card-triggered occupation cases; primary sources were not re-checked on that date, so checked_on keeps the original 2026-11-30 source check. V02/V05 are currently missing from the canonical docs/bga-card-effect-vocabulary.md because of the main rollback tracked in Issue #842 - see unresolved_fields. bga.eligibility 2/3/4 'unknown' means player-count eligibility has not been cross-checked yet; it does not mean the card is playable at every player count."
+    "checked_by": "AI printed-card and rulebook comparison",
+    "checked_on": "2026-12-15",
+    "implementation_status": "tested",
+    "notes": "Printed 1+ on the E101 card face. Play awards only for future stages (5 through 0). The owner cannot play any later occupation, independent of cost or whether a worker is used. Eligibility affects the experimental pool only."
   }
 }

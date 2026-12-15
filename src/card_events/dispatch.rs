@@ -95,6 +95,10 @@ pub fn dispatch_after_sow_with_payload(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    // The rich payload is authoritative only for this dispatch. Legacy
+    // callers without one retain their existing state and sow semantics.
+    let previous_payload =
+        std::mem::replace(&mut players[player].last_sow_payload, sow_payload.cloned());
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
         card_set,
@@ -133,16 +137,21 @@ pub fn dispatch_after_sow_with_payload(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
-    resolve_phase(
+    let result = resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::After,
         &trigger,
         &all_players,
         false, // the after-sow chain is not the post-work chain
-    )?;
+    );
+    if sow_payload.is_none() || result.is_err() {
+        ctx.player.last_sow_payload = previous_payload;
+    }
+    result?;
     Ok(Transition::Completed)
 }
 
@@ -260,6 +269,7 @@ pub fn dispatch_work_phase_start_with_accumulations(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            worker_gain: None,
             all_accumulated_animals_accommodated: false,
         };
         let transition = resolve_phase(
@@ -343,6 +353,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
     // The context borrows several `players` fields at once (`player` plus the
@@ -550,6 +561,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
 
@@ -841,13 +853,14 @@ pub fn dispatch_play_with_accumulations_and_space(
             card.post_play,
             crate::cards::PostPlayDestination::LeftNeighborHand
         ) && players.len() >= 2
-            // D002's optional effect is resolved in AfterCardPlay by the
-            // normal worker-action engine, not in this Before-play arm.
+            // D002 and D003 finish their pending choice before passing left
+            // in the normal worker path; other play routes still pass here.
             && !(matches!(
                 played_on_space,
                 Some(Space::MeetingPlace | Space::MajorImprovement
                     | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth)
-            ) && crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player]))
+            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player],card_set)
+                || crate::on_play_real_actions::can_defer_furrows(card, &players[player])))
         {
             let left = (player + 1) % players.len();
             // Use canonical move_card API for zone transition (Issue #266).
@@ -1248,7 +1261,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     card_set: &CardSet,
     player: usize,
     space: Space,
-    sow_detail: Option<Detail>,
+    worker_detail: Option<Detail>,
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
@@ -1278,6 +1291,10 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    let (sow_detail, worker_gain) = match worker_detail {
+        Some(Detail::DayLaborerGain(good)) => (None, Some(good)),
+        other => (other, None),
+    };
 
     let trigger = PhaseTriggerData {
         space: Some(space),
@@ -1290,6 +1307,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         revealed_round_cards,
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
+        worker_gain,
         all_accumulated_animals_accommodated,
     };
 
@@ -1394,6 +1412,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail,
+        worker_gain,
         all_accumulated_animals_accommodated,
     };
     // Interrupts pause the chain after the passive phase has resolved
@@ -1534,6 +1553,7 @@ pub fn dispatch_start_round_with_accumulations(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            worker_gain: None,
             all_accumulated_animals_accommodated: false,
         };
 
@@ -1667,6 +1687,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
 
@@ -1803,6 +1824,7 @@ pub fn dispatch_harvest_field_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
 
@@ -1933,6 +1955,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
 
@@ -2053,6 +2076,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
 
@@ -2144,6 +2168,7 @@ pub fn dispatch_before_bake_bread(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
     let before = resolve_phase(
@@ -2225,6 +2250,7 @@ pub fn dispatch_after_bake_bread(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
     let after = resolve_phase(
@@ -2309,6 +2335,7 @@ pub fn dispatch_round_end_with_accumulations(
         revealed_round_cards: Vec::new(),
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
     #[allow(clippy::needless_range_loop)]
