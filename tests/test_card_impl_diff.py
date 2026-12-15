@@ -164,7 +164,8 @@ class ReportHonestyTests(unittest.TestCase):
     def test_the_hard_findings_are_the_reviewed_ones(self):
         # Pinned: changing this list means re-reading each card in `src/cards`.
         # Each entry was confirmed against the source, not inferred from the diff.
-        # Updated after E-band 11 cards sync (PR #1200): 19 cards now have hard findings.
+        # Updated after V05/V10 spec port (PR #1230) which revealed new cost/points diffs.
+        # Updated 2026-12: A005 spec now records cost/points (PR #1222), so it no longer has hard findings.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -173,7 +174,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A005", "A037", "B021", "B048", "B054", "B055", "B117", "B151",
+                "A037", "B021", "B048", "B054", "B055", "B117", "B151",
                 "B160", "C075", "C117", "C120", "D020", "D043", "E031", "E038",
                 "E051", "E052", "E056",
             ],
@@ -183,6 +184,21 @@ class ReportHonestyTests(unittest.TestCase):
         )
         self.assertIn("duplicate-id-across-builders", hard["B054"])
         self.assertIn("kind-differs-from-spec", hard["C117"])
+        # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
+        self.assertIn("cost-differs-from-spec", hard["B021"])
+        self.assertIn("spec-cost-unrecorded", hard["B048"])
+        self.assertIn("points-differ-from-spec", hard["B048"])
+        self.assertIn("cost-differs-from-spec", hard["B055"])
+        self.assertIn("cost-differs-from-spec", hard["C075"])
+        self.assertIn("cost-differs-from-spec", hard["C120"])
+        self.assertIn("cost-differs-from-spec", hard["D020"])
+        self.assertIn("cost-differs-from-spec", hard["E031"])
+        self.assertIn("points-differ-from-spec", hard["E038"])
+        self.assertIn("cost-differs-from-spec", hard["E051"])
+        self.assertIn("cost-differs-from-spec", hard["E052"])
+        self.assertIn("points-differ-from-spec", hard["E052"])
+        self.assertIn("cost-differs-from-spec", hard["E056"])
+        self.assertIn("points-differ-from-spec", hard["E056"])
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}
@@ -223,13 +239,16 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("情報提供", text)
         self.assertIn("D043", text)
 
-    def test_a005_code_cost_and_spec_gap_are_both_recorded(self):
+    def test_a005_spec_cost_is_now_recorded(self):
+        # After the BGA spec update (Lane-C Batch C0), A005 now has its cost
+        # recorded in the spec JSON. The diff should no longer report a gap.
+        # Also verified by PR #1222 which added the V04 cost/points for A005.
         row = {card["card_id"]: card for card in self.report["cards"]}["A005"]
         self.assertEqual(row["cost_code"], [{"good": "food", "amount": 1}])
-        # The spec JSON still records the cost as unknown; the diff reports the
-        # gap instead of filling it in.
-        self.assertIn("spec-cost-unrecorded", row["findings"])
-        self.assertIn("spec-points-unrecorded", row["findings"])
+        self.assertEqual(row["cost_spec"], [{"good": "food", "amount": 1}])
+        self.assertNotIn("spec-cost-unrecorded", row["findings"])
+        self.assertNotIn("spec-points-unrecorded", row["findings"])
+        self.assertEqual(row["findings"], [])
 
     def test_a_card_the_preliminary_ledger_misses_is_reported(self):
         undeclared = set(self.report["consistency"]["implemented_but_not_declared"])

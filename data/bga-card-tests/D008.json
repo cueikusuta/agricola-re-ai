@@ -15,30 +15,62 @@
       "expected": {
         "play_allowed": true,
         "food_gained": 2,
-        "grain_gained": 1,
+        "grain_gained_and_sown": 1,
         "passes_to_left_neighbor": true
       },
-      "notes": "D008 is free; requires 1 empty field and 2 cultivated fields; gains food2 and grain1; rotates to left neighbor"
+      "notes": "D008 is free; requires at least 1 empty field and 2 planted/cultivated fields; gains 2 food and 1 grain (sown immediately); passes to left neighbor's hand"
     },
     {
       "id": "D008-grain-must-sow",
       "scope": "effect_only",
       "setup": {
-        "empty_fields": 1,
-        "cultivated_fields": 2
+        "empty_fields": 2,
+        "cultivated_fields": 2,
+        "supply_grain_before": 1
       },
       "action": {
         "play": "D008",
-        "gain": {
-          "good": "grain",
-          "amount": 1
-        }
+        "sow_target_field": 0
       },
       "expected": {
         "sow_obligation": true,
-        "grain_must_be_sown_immediately": true
+        "grain_must_be_sown_immediately": true,
+        "sown_grain_stack_size": 3,
+        "additional_supply_sow_allowed": false
       },
-      "notes": "The grain gained from D008 must be sown immediately (follow-up action; formalization unresolved)"
+      "notes": "The 1 grain gained from D008 must be sown immediately into an empty field (owner chooses which if multiple exist); does not grant a general Sow action for other crops in supply"
+    },
+    {
+      "id": "D008-missing-empty-field",
+      "scope": "legal_play",
+      "setup": {
+        "empty_fields": 0,
+        "cultivated_fields": 3
+      },
+      "action": {
+        "play": "D008"
+      },
+      "expected": {
+        "play_allowed": false,
+        "reason": "requires at least 1 empty field"
+      },
+      "notes": "Cannot play D008 without at least 1 empty field"
+    },
+    {
+      "id": "D008-missing-cultivated-fields",
+      "scope": "legal_play",
+      "setup": {
+        "empty_fields": 2,
+        "cultivated_fields": 1
+      },
+      "action": {
+        "play": "D008"
+      },
+      "expected": {
+        "play_allowed": false,
+        "reason": "requires at least 2 planted/cultivated fields"
+      },
+      "notes": "Cannot play D008 with fewer than 2 planted/cultivated fields"
     }
   ]
 }

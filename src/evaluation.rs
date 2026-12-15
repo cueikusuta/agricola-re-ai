@@ -1219,6 +1219,22 @@ impl WeightedEvaluationPolicy {
         details: &dyn DetailPolicy,
         variant: EvaluationVariant,
     ) -> Option<Space> {
+        self.select_with_variant_before(obs, legal, rng, details, variant, None)
+    }
+
+    fn select_with_variant_before(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        details: &dyn DetailPolicy,
+        variant: EvaluationVariant,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
+        if expired() {
+            return None;
+        }
         let mut best = f64::NEG_INFINITY;
         let mut candidates = Vec::new();
         // State-only terms do not depend on the candidate action, so they are
@@ -1234,11 +1250,17 @@ impl WeightedEvaluationPolicy {
             obs.public.players.get(obs.player_id)?,
         );
         for &space in legal {
+            if expired() {
+                break;
+            }
             let Some(state_delta) =
                 action_value_with_baseline(obs, space, details, before, card_bonus_before, variant)
             else {
                 continue;
             };
+            if expired() {
+                break;
+            }
             let value =
                 self.state_weight * state_delta + self.prior_weight * f64::from(weight(obs, space));
             if value > best + 1e-9 {
@@ -1287,6 +1309,23 @@ impl SpacePolicy for DetailAwareEvaluationPolicy<'_> {
     fn select(&self, obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
         self.weights
             .select_with_details(obs, legal, rng, self.details)
+    }
+
+    fn select_with_deadline(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        self.weights.select_with_variant_before(
+            obs,
+            legal,
+            rng,
+            self.details,
+            EvaluationVariant::Baseline,
+            deadline,
+        )
     }
 }
 

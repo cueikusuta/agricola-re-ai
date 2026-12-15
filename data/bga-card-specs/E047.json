@@ -20,28 +20,57 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2706",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost (1 wood + 1 stone), no prereq, 1 VP, effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1; confirms 1VP, Cost 1W+1S, place 1 food on next round space on gaining >=1 wood from an action space"
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": null,
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      },
+      {
+        "good": "stone",
+        "amount": 1
+      }
+    ],
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "1 木 + 1石",
+    "alternative_cost_notes": null,
     "cost_expr": {
       "type": "all_of",
       "items": [
-        { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 1 } },
-        { "type": "item", "item": { "kind": "good", "good": "stone", "amount": 1 } }
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 1
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "stone",
+            "amount": 1
+          }
+        }
       ]
     }
   },
@@ -71,10 +100,11 @@
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Each time you gain at least 1 wood from an action space, place 1 food on the next round space (if triggered in round 14, no round 15 exists and the food is not placed)."
     },
     {
       "trigger": "round_start",
@@ -89,21 +119,24 @@
       ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "kind": "take_all_goods_from_round_space",
             "good": "food",
-            "amount": 1,
-            "source": "round_space"
+            "source": "this_card_round_markers",
+            "consume_markers": true,
+            "amount": "all"
           }
         }
       ],
       "optional": false,
       "frequency": "every_round",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "At the start of a round with food placed by this card, collect all food markers placed on that round space by this card."
     }
   ],
   "post_play": {
@@ -112,16 +145,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "the wiki reports 1 wood + 1 stone as an alternative cost; the printed base resource cost is not stated"
+      "effects[0].trigger: 'after_wood_gain' is not registered in docs/bga-card-effect-vocabulary.md, and no formal predicate expresses gaining >= 1 wood specifically from an action space (resource_at_least only checks stock)",
+      "effects[0].steps[0]: non-on_play place_on_round_spaces with same-round multi-trigger stacking and round-14 overflow discard (V09) is not yet formalized in the engine"
     ],
     "test_case_ids": [
       "E047-wood-gain",
       "E047-round-start",
-      "E047-no-wood"
+      "E047-no-wood",
+      "E047-double-wood-same-round",
+      "E047-round-14-overflow"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Each time you get at least 1 wood from an action space, place 1 food on the next round space; at the start of that round you get the food."
+    "notes": "Cost confirmed as fixed 1 wood + 1 stone via BGA wiki (?p=2706) and Compendium v4.1 (base ledger had unknown due to '+' formatting, not an alternative cost). Updated round_start collection to take_all_goods_from_round_space for multi-trigger stacking. Kept needs_resolution due to missing formal vocabulary for action-space wood-gain trigger/predicate and non-on_play V09 round-space placement."
   }
 }

@@ -105,7 +105,7 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
+    "status": "partial",
     "unresolved_fields": [
       "effects.1.trigger: once-per-round anytime exchange window (2 food -> 1 stone from next round on) lacks anytime free-action API vocabulary (timing confirmed in docs/rule-decisions.md)"
     ],
@@ -117,6 +117,6 @@
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: on play buy 2 stone for 1 food; from next round on, once per round at any time buy 1 stone for 2 food. Kept needs_resolution due to missing anytime window API."
+    "notes": "The existing source record confirms: on play, the owner may pay 1 food for exactly 2 stone; beginning in the following round, the owner may once per round pay 2 food for exactly 1 stone. The Japanese BGA wiki card page (p=2946), its English card-list cross-check, and the Unofficial Compendium v4.1 entry are recorded in this spec as checked on 2026-11-14 and 2026-12-04 respectively. Neither cited record specifies a narrower phase or action window for the recurring purchase; the engine also lacks an anytime free-action API vocabulary to express it (docs/rule-decisions.md). Keep that timing unspecified rather than inventing a trigger; this is why review.status is partial. The repository does not contain a scan or transcription of the printed card, so a fresh direct comparison against the printed copy remains unverified. This record only documents the existing source evidence and its boundary; no engine implementation is included."
   }
 }

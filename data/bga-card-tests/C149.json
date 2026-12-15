@@ -22,7 +22,29 @@
         "rooms_delta": 1,
         "clay_delta": 0,
         "reed_delta": 0
-      }
+      },
+      "notes": "Another player renovates clay->stone while owner lives in a clay house; owner pays 2 food and builds 1 clay room with no material cost"
+    },
+    {
+      "id": "C149-wood-to-stone-triggers",
+      "scope": "effect_only",
+      "setup": {
+        "house_type": "clay",
+        "food": 2,
+        "rooms": 2
+      },
+      "action": {
+        "other_player_renovates": "wood_to_stone",
+        "pay_food": 2,
+        "build_clay_room": true
+      },
+      "expected": {
+        "food_delta": -2,
+        "rooms_delta": 1,
+        "clay_delta": 0,
+        "reed_delta": 0
+      },
+      "notes": "Per Compendium v4.1, direct wood-to-stone renovation by another player also triggers Resource Recycler"
     },
     {
       "id": "C149-not-clay-house",
@@ -40,6 +62,22 @@
       }
     },
     {
+      "id": "C149-other-renovates-to-clay",
+      "scope": "effect_only",
+      "setup": {
+        "house_type": "clay",
+        "food": 2,
+        "rooms": 2
+      },
+      "action": {
+        "other_player_renovates": "to_clay"
+      },
+      "expected": {
+        "build_room_option_available": false
+      },
+      "notes": "Another player renovating to clay does not trigger Resource Recycler"
+    },
+    {
       "id": "C149-scope-pending",
       "scope": "effect_only",
       "setup": {
@@ -47,12 +85,12 @@
         "food": 2
       },
       "action": {
-        "other_player_renovates": "to_clay"
+        "other_player_renovates": "to_stone"
       },
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Fail-closed: renovation-to-stone observed on another player is unresolved."
+      "notes": "Fail-closed: cross-player renovation_target_is and out-of-turn room-build decision window are not yet implemented."
     }
   ]
 }

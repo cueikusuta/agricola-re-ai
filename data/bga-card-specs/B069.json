@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3188",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Rules PDF p.9-10 (at-any-time free actions and future round space placement capped at round 14)"
       }
     ]
   },
@@ -120,16 +126,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "anytime_free_action_window_and_deterministic_replay"
+      "effects.0.trigger (V10): rule semantics are resolved (cost 2 wood, 1 VP, played_area, repeatable anytime 3 clay + 2 food -> 1 vegetable on each of the next 2 remaining round spaces clamped at round 14), but the V10 anytime free-action window contract (allowed_windows, repeatable execution, undo boundary, deterministic replay) is not finalized in vocabulary/engine."
     ],
     "test_case_ids": [
       "B069-normal",
       "B069-not-activated",
-      "B069-round-13-cap"
+      "B069-round-13-cap",
+      "B069-repeatable"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-04",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "At any time you may pay 3 clay and 2 food; if you do, place 1 vegetable on each of the next 2 round spaces and gain it at the start of those rounds. Stays in played_area (not pass-left); held at needs_resolution until anytime free-action window and deterministic replay contract are finalized."
+    "notes": "Rule semantics confirmed by Compendium v4.1, BGA wiki (?p=3188), and Official Rules PDF p.9-10: cost 2 wood, 1 VP, stays in played_area; at any time (repeatable) pay 3 clay and 2 food to place 1 vegetable on each of the next 2 existing round spaces (up to round 14) and gain them at those round starts. Held at needs_resolution solely for V10 anytime free-action window and deterministic replay contract."
   }
 }

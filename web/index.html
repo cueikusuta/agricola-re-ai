@@ -28,6 +28,7 @@ dialog::backdrop{background:#050b10c9}.details{display:grid;gap:12px;margin:12px
 .alert{background:#5a2b2b;border:1px solid #b96a6a;color:#ffe3e3;border-radius:8px;padding:10px 12px;font-size:15px;word-break:break-word}
 .alert[hidden]{display:none}
 #editorFooter{position:sticky;bottom:-18px;background:#1b2a31;padding-top:10px;border-top:1px solid #3a4a53}
+#actionPreviewStatus{margin:0;color:#e3f1ed}#actionPreviewStatus:not(:empty){margin-bottom:6px}
 #actions.actionBoard{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));align-items:start;gap:10px}
 .actionGroup{border:1px solid #435965;border-radius:9px;padding:9px;min-width:0}
 .actionGroup h3{margin:0 0 7px;font-size:15px;color:#d9e9ea}
@@ -73,7 +74,8 @@ dialog::backdrop{background:#050b10c9}.details{display:grid;gap:12px;margin:12px
  .statGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
  #cardBrowser{grid-template-columns:minmax(0,1fr)}
  dialog{width:calc(100vw - 14px);max-height:93vh;max-height:93dvh;padding:10px}
- #editorFooter{bottom:-10px;padding-bottom:6px;flex-wrap:nowrap}
+ #editorFooter{bottom:-10px;padding-bottom:6px}
+ #editorFooter .buttons{flex-wrap:nowrap}
  #editorFooter button{flex:1;min-width:0}
  .pickerCells button.cell{min-height:46px;font-size:12px}
  .buttons button,.tabs button{min-height:44px}
@@ -538,8 +540,9 @@ footer{font-size:10px;padding:0 4px}
 <footer>1Pが人間 · 詳細は各ⓘ・カード・農場マスで確認できます</footer>
 </div>
 <dialog id="editor"><h2 id="editorTitle"></h2><p class="minor" id="editorHint" role="alert"></p>
-<form id="detailForm"><div class="details" id="fields"></div><div class="buttons" id="editorFooter">
-<button class="primary" type="submit" id="confirm">確定</button><button type="button" id="cancel">戻る</button></div></form></dialog>
+<form id="detailForm"><div class="details" id="fields"></div><div id="editorFooter">
+<p id="actionPreviewStatus" class="minor" role="status"></p><div class="buttons">
+<button class="primary" type="submit" id="confirm">確定</button><button type="button" id="actionPreview" aria-label="実行可否を確認" hidden>事前確認</button><button type="button" id="cancel">戻る</button></div></div></form></dialog>
 <script>
 "use strict";
 const names={forest:"森林",clay_pit:"粘土坑",reed_bank:"葦",fishing:"漁",day_laborer:"日雇い",grain_seeds:"穀物",farmland:"畑",farm_expansion:"部屋・厩",meeting_place:"スタート",major_improvement:"改善",fencing:"柵",grain_utilization:"種まき・パン",sheep_market:"羊",family_growth_with_room:"家族を増やす",house_redevelopment:"改築",western_quarry:"採石場",vegetable_seeds:"野菜",pig_market:"猪",cattle_market:"牛",eastern_quarry:"採石場2",family_growth_no_room:"家族増員",cultivation:"耕作",farm_redevelopment:"改築・柵",copse:"林",resource_market:"資材市場",animal_market:"家畜市場",modest_family_growth:"追加家族増員",grove:"林地",hollow:"粘土の採取",traveling_players:"旅芸人",lessons:"職業",extra_lessons:"職業（追加）"};
@@ -937,7 +940,9 @@ case "meeting_place":case "family_growth_with_room":case "modest_family_growth":
 default:return "None";
 }}
 let editorRestoreFocus=null;
-function openEditor(title,hint,what,space){editorRestoreFocus=document.activeElement;mode=what;selectedSpace=space;$("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
+function openEditor(title,hint,what,space){editorRestoreFocus=document.activeElement;mode=what;selectedSpace=space;
+invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
+$("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function openBuildRooms(){
  const decision=state?.decision;
  if(!decision||decision.type!=="build_rooms")return;
@@ -997,7 +1002,7 @@ function openBuildRooms(){
  draw();$("fields").append(picker);
  picker.querySelector("[data-site]")?.focus();
 }
-$("editor").addEventListener("close",()=>{const target=editorRestoreFocus&&editorRestoreFocus.isConnected?editorRestoreFocus:$("actions").querySelector("button:not([disabled])")||$("free");if(target&&!target.disabled)target.focus();editorRestoreFocus=null;});
+$("editor").addEventListener("close",()=>{invalidateActionPreview();const target=editorRestoreFocus&&editorRestoreFocus.isConnected?editorRestoreFocus:$("actions").querySelector("button:not([disabled])")||$("free");if(target&&!target.disabled)target.focus();editorRestoreFocus=null;});
 function appendHint(space,hints){
 const parts=[];if(!(state.legal||[]).includes(space))parts.push("このスペースは現在のAI候補に含まれません。合法な詳細を入力すれば実行できます。");
 if(hints.plow_cells&&hints.plow_cells.length)parts.push("耕せるマス: "+hints.plow_cells.join(","));
@@ -1151,8 +1156,53 @@ const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species
 });
 return {breeding:{births,before_birth:checked("arrange")?getArrangement():null}};
 }
+let previewController=null;
+function invalidateActionPreview(){
+  previewController?.abort();
+  previewController=null;
+  $("actionPreview").disabled=false;
+  $("actionPreviewStatus").textContent="";
+}
+function editorPayload(){
+  if(mode==="work")return {space:selectedSpace,detail:workDetail(selectedSpace)};
+  if(mode==="free")return {action:freeAction()};
+  if(mode==="build_rooms")return {sites:roomBuildSelection};
+  return harvestPayload();
+}
+$("actionPreview").onclick=async()=>{
+  if(busy||previewController||!(mode==="work"||mode==="free"))return;
+  const body=()=>JSON.stringify({kind:mode,...editorPayload()});
+  let snapshot;
+  const status=$("actionPreviewStatus");
+  try{snapshot=body();}catch{status.textContent="入力を確認してください。";return;}
+  const controller=new AbortController();
+  previewController=controller;
+  $("actionPreview").disabled=true;
+  status.textContent="確認中…";
+  try{
+    const response=await fetch("/api/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:snapshot,signal:controller.signal});
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    if(previewController!==controller||!$("editor").open)return;
+    // Also compare the input in case a picker wrote a field programmatically.
+    if(body()!==snapshot){invalidateActionPreview();return;}
+    if(typeof result.legal!=="boolean")throw Error();
+    status.textContent=result.legal?"実行できます。まだ確定していません。":"現在の入力では実行できません。";
+  }catch{
+    if(previewController===controller&&$("editor").open)status.textContent="事前確認できませんでした。";
+  }finally{
+    if(previewController===controller){
+      previewController=null;
+      $("actionPreview").disabled=false;
+    }
+  }
+};
+// Click also covers chips and farm-grid shortcuts that update fields directly.
+for(const event of ["input","change"])$("fields").addEventListener(event,invalidateActionPreview,true);
+$("fields").addEventListener("click",event=>{if(event.target.closest("button"))invalidateActionPreview();},true);
+
 async function request(path,payload,rawBody){
-if(busy)return false;busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
+if(busy)return false;invalidateActionPreview();busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
 try{const opts=rawBody!==undefined?{method:"POST",headers:{"Content-Type":"application/json"},body:rawBody}:payload===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)};
 const response=await fetch(path,opts),result=await response.json();if(!response.ok)throw Error(result.error||"通信エラー");
 const first=state===null;
@@ -1185,7 +1235,7 @@ const available=harvest||decision?0:(state.available||[]).length;
 $("turnActions").textContent=p.finished?"":decision?"追加アクションの選択を指定してください":harvest?"収穫の詳細を指定してください":"使用可能アクション "+available+"件";
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
 }
-$("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=mode==="work"?{space:selectedSpace,detail:workDetail(selectedSpace)}:mode==="free"?{action:freeAction()}:mode==="build_rooms"?{sites:roomBuildSelection}:harvestPayload();
+$("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
 const path=mode==="work"?"/api/play":mode==="free"?"/api/free":mode==="build_rooms"?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
