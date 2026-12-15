@@ -4693,7 +4693,6 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::OtherFieldGain(_)
-                | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood => {}
                 PassiveRule::DeclineImprovementGrant(rule) => {

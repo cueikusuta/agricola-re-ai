@@ -5307,7 +5307,12 @@ impl Game {
                 })
             })
             .ok_or_else(|| "player does not own C096".to_string())?;
-        if self.public.used.get(&Space::MajorImprovement) != Some(&player_id) {
+        if self
+            .public
+            .space_occupant_owner
+            .get(&Space::MajorImprovement)
+            != Some(&player_id)
+        {
             return Err("C096 requires owner to have used MajorImprovement this round".into());
         }
         let mut working = self.clone();

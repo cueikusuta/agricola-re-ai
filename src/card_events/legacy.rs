@@ -191,7 +191,6 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::OtherFieldGain(_)
-                | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::ForbidOccupationPlay
                 | crate::cards::PassiveRule::ConstructionReedForWood => {}
                 crate::cards::PassiveRule::DeclineImprovementGrant(rule) => {
