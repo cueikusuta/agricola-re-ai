@@ -1,6 +1,8 @@
 use agricola_re_ai::cards::{verified_basic_card_set, CardSet};
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Animal, Config, Crop, Game, House, Improvement, Pasture, Space, Tile};
+use agricola_re_ai::model::{
+    Animal, Config, Crop, Game, House, Improvement, Pasture, RoundCard, Space, Tile,
+};
 use agricola_re_ai::score::score;
 
 fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
@@ -44,8 +46,8 @@ fn c014_straw_thatched_roof_waives_reed_on_room_and_renovation() {
     game.public.players[0].supply.food = 10;
     game.apply(Action {
         space: Space::MeetingPlace,
-        detail: Detail::Minor {
-            card: "C014".into(),
+        detail: Detail::PlayMinor {
+            card_id: "C014".into(),
         },
     })
     .expect("play C014");
@@ -53,7 +55,7 @@ fn c014_straw_thatched_roof_waives_reed_on_room_and_renovation() {
     game.public.players[0].supply.wood = 5;
     game.public.players[0].supply.reed = 0;
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -66,9 +68,9 @@ fn c014_straw_thatched_roof_waives_reed_on_room_and_renovation() {
 
     game.public.players[0].supply.clay = 3;
     game.public.players[0].supply.reed = 0;
-    game.public.round_cards.push(Space::HouseRedevelopment);
+    game.public.revealed.push(RoundCard::HouseRedevelopment);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::HouseRedevelopment,
         detail: Detail::Renovate {
@@ -85,9 +87,9 @@ fn c014_straw_thatched_roof_waives_reed_on_room_and_renovation() {
 fn c088_carpenters_apprentice_discounts_rooms_stables_and_late_fences() {
     let mut game = setup_game(2, "C088");
     game.apply(Action {
-        space: Space::Lessons1,
-        detail: Detail::Occupation {
-            card: "C088".into(),
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "C088".into(),
         },
     })
     .expect("play C088");
@@ -95,7 +97,7 @@ fn c088_carpenters_apprentice_discounts_rooms_stables_and_late_fences() {
     game.public.players[0].supply.wood = 3;
     game.public.players[0].supply.reed = 2;
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -110,8 +112,8 @@ fn c088_carpenters_apprentice_discounts_rooms_stables_and_late_fences() {
     game.public.players[0].farm[2].stable = true;
     game.public.players[0].supply.wood = 2;
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
-    game.public.occupied.remove(&Space::FarmExpansion);
+    game.public.workers_placed[0] = 0;
+    game.public.used.remove(&Space::FarmExpansion);
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -126,12 +128,12 @@ fn c088_carpenters_apprentice_discounts_rooms_stables_and_late_fences() {
         game.public.players[0].fences.insert((100 + i, 101 + i));
     }
     game.public.players[0].supply.wood = 1;
-    game.public.round_cards.push(Space::Fencing);
+    game.public.revealed.push(RoundCard::Fencing);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::Fencing,
-        detail: Detail::Fences {
+        detail: Detail::Fence {
             pastures: vec![vec![14]],
         },
     })
@@ -143,18 +145,18 @@ fn c088_carpenters_apprentice_discounts_rooms_stables_and_late_fences() {
 fn c122_bricklayer_discounts_clay_improvements_rooms_and_renovation() {
     let mut game = setup_game(2, "C122");
     game.apply(Action {
-        space: Space::Lessons1,
-        detail: Detail::Occupation {
-            card: "C122".into(),
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "C122".into(),
         },
     })
     .expect("play C122");
 
     game.public.players[0].supply.clay = 1;
     game.public.players[0].supply.reed = 1;
-    game.public.round_cards.push(Space::HouseRedevelopment);
+    game.public.revealed.push(RoundCard::HouseRedevelopment);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::HouseRedevelopment,
         detail: Detail::Renovate {
@@ -170,7 +172,7 @@ fn c122_bricklayer_discounts_clay_improvements_rooms_and_renovation() {
     game.public.players[0].supply.clay = 3;
     game.public.players[0].supply.reed = 2;
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -185,10 +187,10 @@ fn c122_bricklayer_discounts_clay_improvements_rooms_and_renovation() {
     game.public.players[0].supply.clay = 1;
     game.public.round_cards.push(Space::MajorImprovement);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::MajorImprovement,
-        detail: Detail::Improvement {
+        detail: Detail::Buy {
             improvement: Improvement::Fireplace2,
             instant_bake: 0,
         },
@@ -201,9 +203,9 @@ fn c122_bricklayer_discounts_clay_improvements_rooms_and_renovation() {
 fn c128_wooden_hut_extender_scales_by_round() {
     let mut game = setup_game(3, "C128");
     game.apply(Action {
-        space: Space::Lessons1,
-        detail: Detail::Occupation {
-            card: "C128".into(),
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "C128".into(),
         },
     })
     .expect("play C128");
@@ -212,7 +214,7 @@ fn c128_wooden_hut_extender_scales_by_round() {
     game.public.players[0].supply.wood = 3;
     game.public.players[0].supply.reed = 1;
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -237,8 +239,8 @@ fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
     });
     game.apply(Action {
         space: Space::MeetingPlace,
-        detail: Detail::Minor {
-            card: "D082".into(),
+        detail: Detail::PlayMinor {
+            card_id: "D082".into(),
         },
     })
     .expect("play D082 by returning 1 boar");
@@ -246,9 +248,9 @@ fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
 
     game.public.players[0].supply.clay = 3;
     game.public.players[0].supply.reed = 1;
-    game.public.round_cards.push(Space::HouseRedevelopment);
+    game.public.revealed.push(RoundCard::HouseRedevelopment);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::HouseRedevelopment,
         detail: Detail::Renovate {
@@ -263,9 +265,9 @@ fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
     game.public.players[0].supply.stone = 2;
     game.public.players[0].supply.reed = 1;
     game.public.players[0].supply.wood = 1;
-    game.public.round_cards.push(Space::FarmRedevelopment);
+    game.public.revealed.push(RoundCard::FarmRedevelopment);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::FarmRedevelopment,
         detail: Detail::Renovate {
@@ -282,9 +284,9 @@ fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
 fn d088_millwright_gains_grain_and_substitutes_building_resources() {
     let mut game = setup_game(2, "D088");
     game.apply(Action {
-        space: Space::Lessons1,
-        detail: Detail::Occupation {
-            card: "D088".into(),
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D088".into(),
         },
     })
     .expect("play D088");
@@ -292,7 +294,7 @@ fn d088_millwright_gains_grain_and_substitutes_building_resources() {
 
     game.public.players[0].supply.wood = 1;
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -309,9 +311,9 @@ fn d088_millwright_gains_grain_and_substitutes_building_resources() {
 fn d121_clay_plasterer_sets_clay_renovation_and_room_costs() {
     let mut game = setup_game(2, "D121");
     game.apply(Action {
-        space: Space::Lessons1,
-        detail: Detail::Occupation {
-            card: "D121".into(),
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D121".into(),
         },
     })
     .expect("play D121");
@@ -319,9 +321,9 @@ fn d121_clay_plasterer_sets_clay_renovation_and_room_costs() {
     game.public.players[0].farm[10].tile = Tile::Room;
     game.public.players[0].supply.clay = 1;
     game.public.players[0].supply.reed = 1;
-    game.public.round_cards.push(Space::HouseRedevelopment);
+    game.public.revealed.push(RoundCard::HouseRedevelopment);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::HouseRedevelopment,
         detail: Detail::Renovate {
@@ -338,7 +340,7 @@ fn d121_clay_plasterer_sets_clay_renovation_and_room_costs() {
     game.public.players[0].supply.clay = 3;
     game.public.players[0].supply.reed = 2;
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::FarmExpansion,
         detail: Detail::Build {
@@ -354,9 +356,9 @@ fn d121_clay_plasterer_sets_clay_renovation_and_room_costs() {
 fn d154_chimney_sweep_discounts_stone_renovation_and_scores_other_stone_houses() {
     let mut game = setup_game(4, "D154");
     game.apply(Action {
-        space: Space::Lessons1,
-        detail: Detail::Occupation {
-            card: "D154".into(),
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D154".into(),
         },
     })
     .expect("play D154");
@@ -364,9 +366,9 @@ fn d154_chimney_sweep_discounts_stone_renovation_and_scores_other_stone_houses()
     game.public.players[0].house = House::Clay;
     game.public.players[0].supply.stone = 0;
     game.public.players[0].supply.reed = 1;
-    game.public.round_cards.push(Space::HouseRedevelopment);
+    game.public.revealed.push(RoundCard::HouseRedevelopment);
     game.public.active_player = 0;
-    game.public.players[0].workers_left = 1;
+    game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::HouseRedevelopment,
         detail: Detail::Renovate {
