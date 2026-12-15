@@ -51,6 +51,69 @@ pub(super) fn a068_fence_count_reaches_round(
     }
 }
 
+// D089 厩番 (Stablehand): returns true when THIS worker action actually built
+// at least 1 new fence, measured against the pre-action player snapshot.
+pub(super) fn built_fences_in_action(trigger: &PhaseTriggerData, player: &Player) -> bool {
+    match trigger.previous_player.as_ref() {
+        Some(previous) => player.fences.len() > previous.fences.len(),
+        None => false,
+    }
+}
+
+// Round-card (Stage) reveal bookkeeping shared by the before/after-worker
+// round-card predicates. `revealed[i]` is the card revealed in round `i + 1`.
+pub(super) fn space_is_revealed_in(
+    trigger: &PhaseTriggerData,
+    space: Space,
+    rounds: &[u8],
+) -> bool {
+    rounds.iter().any(|&round| {
+        round >= 1
+            && trigger
+                .revealed_round_cards
+                .get((round - 1) as usize)
+                .is_some_and(|card| Space::from(*card) == space)
+    })
+}
+
+pub(super) fn used_space_is_revealed_in(trigger: &PhaseTriggerData, rounds: &[u8]) -> bool {
+    match trigger.space {
+        Some(space) => space_is_revealed_in(trigger, space, rounds),
+        None => false,
+    }
+}
+
+pub(super) fn used_space_is_most_recent_round_card(trigger: &PhaseTriggerData) -> bool {
+    match (trigger.space, trigger.revealed_round_cards.last()) {
+        (Some(space), Some(latest)) => space == Space::from(*latest),
+        _ => false,
+    }
+}
+
+/// B112 サイロ番: the card revealed immediately before the most recent
+/// completed harvest. Harvests end rounds 4/7/9/11/13/14, so the trigger card
+/// is revealed in rounds 4/7/9/11/13 (round 14 is the final harvest and is
+/// never "completed" while the game is still running). `round` is the round
+/// the action is played in; no completed harvest (round <= 4) means no
+/// trigger.
+pub(super) fn pre_harvest_revealed_round(round: u8) -> Option<u8> {
+    crate::model::HARVEST_ROUNDS
+        .iter()
+        .rev()
+        .find(|&&h| h < round)
+        .copied()
+}
+
+pub(super) fn used_space_is_pre_harvest_revealed_card(
+    trigger: &PhaseTriggerData,
+    round: u8,
+) -> bool {
+    match (trigger.space, pre_harvest_revealed_round(round)) {
+        (Some(space), Some(h)) => space_is_revealed_in(trigger, space, &[h]),
+        _ => false,
+    }
+}
+
 // Check if an effect's trigger condition holds, without consuming budget or card uses.
 // This is the "condition evaluation first" pass (EventTrigger integration / Issue #270).
 // Only effects whose condition holds proceed to budget/use consumption and execution.
@@ -61,10 +124,25 @@ pub(super) fn effect_condition_holds(
     _actor: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
-    _card_id: &str,
+    card_id: &str,
 ) -> bool {
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::BeforeWorkerGainIfRevealedInRounds { rounds, .. }
+        | CardEffect::AfterWorkerGainIfRevealedInRounds { rounds, .. } => {
+            trigger.site == EventKind::WorkerPlaced && used_space_is_revealed_in(trigger, rounds)
+        }
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && used_space_is_pre_harvest_revealed_card(trigger, round)
+        }
+        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+        | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => {
+            trigger.site == EventKind::WorkerPlaced && used_space_is_most_recent_round_card(trigger)
+        }
+        CardEffect::AfterWorkerChoiceGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerGainIfUsed {
@@ -603,6 +681,26 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+            if *amount == 0 || trigger.site != EventKind::WorkerPlaced {
+                return false;
+            }
+            if !built_fences_in_action(trigger, player) {
+                return false;
+            }
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return false;
+            }
+            if player.supply.wood < *wood_cost {
+                return false;
+            }
+            (0..crate::model::FARM_CELLS).any(|i| crate::engine::stable_site_available(player, i))
+        }
+        CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,

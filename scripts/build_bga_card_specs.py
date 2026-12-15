@@ -194,12 +194,22 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
+    "A018": [cond("occupation_count", n=2)],
     "A021": [cond("occupation_count", n=1)],
     "A024": [cond("occupation_count", n=2)],
     "A026": [cond("grain_field_count", n=2)],
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    # A044 池の小屋: 条件「ちょうど職業2」 (base ledger `prerequisite` column and
+    # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
+    # bound; PR #409 carried the same fix on a stale stack.
+    "A044": [cond("occupation_count", n=2, max=2)],
+    # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
+    # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
+    # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051
+    # 採掘シャベル carries the same printed condition as `round_in [7..14]`.
+    "A052": [cond("round_gte", n=7)],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
     "A069": [
@@ -284,7 +294,7 @@ CARDS = {
             "post": "left_neighbor_hand",
             "effects": [effect("on_play", [gain("grain", 1), gain("vegetable", 1)])],
             "notes": "Gain 1 grain and 1 vegetable; pass left.",
-            "implementation_status": "tested",
+            "implementation_status": "in_progress",
             "tests": [
                 case("A008-normal", {"grain": 0, "vegetable": 0}, {"play": "A008"},
                      {"grain_delta": 1, "vegetable_delta": 1}),
@@ -441,6 +451,7 @@ CARDS = {
                     gain("food", per(remaining_rounds(), 2))]),
         ],
         "notes": "Gain 1 point and 2 food for each complete round still to play.",
+        "implementation_status": "tested",
         "tests": [
             case("A033-normal", {"remaining_rounds": 5}, {"play": "A033"},
                  {"points_delta": 5, "food_delta": 10}),
@@ -516,6 +527,7 @@ CARDS = {
     },
     "A068": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_fence_build", [gain("vegetable", 1)],
                    cond=[cond("fence_count_at_least_round")],
@@ -609,6 +621,7 @@ CARDS = {
     },
     "A117": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("on_play", [gain("wood", per(count("improvement"), 1))]),
         ],
@@ -1312,6 +1325,9 @@ CARDS = {
             case("C002-normal", {"stables": 0, "wood": 0}, {"play": "C002"},
                  {"stables_delta": 1, "wood_delta": 0,
                   "post_play": "left_neighbor_hand"}),
+            case("C002-cost-check", {"wood": 0, "stables": 0}, {"play": "C002"},
+                 {"play_legal": False, "stables_delta": 0},
+                 "legal_play", "Costs 1 wood to play."),
         ],
     },
     "C005": {
@@ -1375,6 +1391,9 @@ CARDS = {
         "tests": [
             case("C017-normal", {"fields": 3}, {"play": "C017"},
                  {"fields_delta": 1, "adjacency_required": False}),
+            case("C017-prereq-fail", {"fields": 2}, {"play": "C017"},
+                 {"play_legal": False, "fields_delta": 0},
+                 "legal_play", "Prerequisite requires at least 3 fields."),
         ],
     },
     "C026": {
@@ -2348,6 +2367,10 @@ CARDS = {
         "notes": "Gain 4 food; pass left.",
         "tests": [
             case("E007-normal", {"food": 0}, {"play": "E007"}, {"food_delta": 4}),
+            case("E007-cost-and-pass", {"grain": 1, "food": 0}, {"play": "E007"},
+                 {"play_legal": True, "grain_delta": -1, "food_delta": 4,
+                  "post_play": "left_neighbor_hand"},
+                 "legal_play"),
         ],
     },
     "E008": {
@@ -2358,6 +2381,10 @@ CARDS = {
         "tests": [
             case("E008-normal", {"vegetable": 0}, {"play": "E008"},
                  {"vegetable_delta": 1}),
+            case("E008-cost-and-pass", {"food": 2, "vegetable": 0}, {"play": "E008"},
+                 {"play_legal": True, "food_delta": -2, "vegetable_delta": 1,
+                  "post_play": "left_neighbor_hand"},
+                 "legal_play"),
         ],
     },
     "E009": {
@@ -2550,6 +2577,9 @@ CARDS = {
         "tests": [
             case("E029-normal", {"points": 0}, {"play": "E029"},
                  {"points_delta": 2}),
+            case("E029-prereq-fail", {"worker_on_day_laborer": False},
+                 {"play": "E029"}, {"play_legal": False},
+                 "legal_play", "Prerequisite requires a worker on Day Laborer."),
         ],
     },
     "E031": {
@@ -3878,6 +3908,7 @@ CARDS = {
     },
     "A052": {
         "post": "played_area",
+        "implementation_status": "in_progress",
         "effects": [
             effect("after_worker_space", [gain("food", 2)],
                    cond=[cond("worker_space_used", spaces=["forest", "copse", "grove"]),
@@ -4012,6 +4043,7 @@ CARDS = {
     },
     "A065": {
         "post": "played_area",
+        "implementation_status": "in_progress",
         "effects": [
             effect("before_sow", [gain("grain", 1)],
                    cond=[cond("sow_unconditional")],
@@ -4026,6 +4058,7 @@ CARDS = {
     },
     "A066": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space", [gain("grain", 1)],
                    cond=[cond("worker_space_used", spaces=["sheep_market", "pig_market", "cattle_market"]),
@@ -4381,6 +4414,7 @@ CARDS = {
     },
     "A140": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("after_worker_space",
                    [gain("food", {"op": "count", "args": ["clay_on_other_accumulation"]})],
@@ -4393,6 +4427,160 @@ CARDS = {
                  {"food_delta": 2}),
             case("A140-empty", {"other_space_clay": 0}, {"use_space": "hollow"},
                  {"food_delta": 0}),
+        ],
+    },
+    "A099": {
+        "post": "played_area",
+        "implementation_status": "tested",
+        "effects": [
+            effect(
+                "end_scoring",
+                [
+                    {
+                        "operation": "gain_points",
+                        "target": "owner",
+                        "params": {
+                            "points": {
+                                "op": "multiply",
+                                "args": [
+                                    {"op": "custom", "args": ["count", "pastures_at_least_3_spaces"]},
+                                    2,
+                                ],
+                            }
+                        },
+                    }
+                ],
+                optional=False,
+                freq="end_of_game",
+                dur="permanent",
+                snap="live_state",
+                order=0,
+                decision="none",
+            )
+        ],
+        "notes": "Scoring: 2 bonus points per own pasture covering at least 3 farmyard spaces.",
+        "checked_on": "2026-11-09",
+        "tests": [
+            case("A099-normal", {"card_played": True, "pastures_covering": [4, 2]}, {"end_scoring": True}, {"bonus_points": 4}),
+            case("A099-not-triggered", {"card_played": True, "pastures_covering": [2]}, {"end_scoring": True}, {"bonus_points": 0}),
+            case("A099-boundary", {"card_played": True, "pastures_covering": [3]}, {"end_scoring": True}, {"bonus_points": 2}, notes="Exactly 3 farmyard spaces qualifies a pasture."),
+        ],
+    },
+    "A101": {
+        "post": "played_area",
+        "implementation_status": "in_progress",
+        "effects": [
+            effect(
+                "end_scoring",
+                [
+                    {
+                        "operation": "gain_points",
+                        "target": "owner",
+                        "params": {
+                            "points": {"op": "custom", "args": ["count", "cooking_improvements"]}
+                        },
+                    }
+                ],
+                optional=False,
+                freq="end_of_game",
+                dur="permanent",
+                snap="live_state",
+                order=0,
+                decision="none",
+            )
+        ],
+        "notes": "Scoring: 1 bonus point per own cooking improvement (pot icon category).",
+        "checked_on": "2026-11-09",
+        "tests": [
+            case("A101-normal", {"card_played": True, "improvements": {"cooking": 1, "oven": 1}}, {"end_scoring": True}, {"bonus_points": 1}, notes="Only cooking (pot icon) improvements count; oven-only ones do not."),
+            case("A101-not-triggered", {"card_played": True, "improvements": {"cooking": 0, "oven": 2}}, {"end_scoring": True}, {"bonus_points": 0}),
+            case("A101-boundary", {"card_played": True, "improvements": {"cooking": 2}}, {"end_scoring": True}, {"bonus_points": 2}),
+        ],
+    },
+    "A104": {
+        "post": "played_area",
+        "implementation_status": "tested",
+        "effects": [
+            effect(
+                "harvest_field_phase",
+                [
+                    {
+                        "operation": "gain_resource",
+                        "target": "owner",
+                        "params": {
+                            "good": "wood",
+                            "amount": {"op": "custom", "args": ["count", "wood_accumulation_spaces_with_exactly_2"]},
+                        },
+                    },
+                    {
+                        "operation": "gain_resource",
+                        "target": "owner",
+                        "params": {
+                            "good": "food",
+                            "amount": {"op": "custom", "args": ["count", "wood_accumulation_spaces_with_at_least_3"]},
+                        },
+                    },
+                ],
+                optional=False,
+                freq="every_harvest",
+                dur="instant",
+                snap="after_event",
+                order=0,
+                decision="none",
+                notes="Counts wood remaining on wood accumulation spaces at the field phase.",
+            )
+        ],
+        "notes": "At each harvest field phase: 1 wood per wood accumulation space holding exactly 2 wood and 1 food per space holding at least 3.",
+        "checked_on": "2026-11-09",
+        "tests": [
+            case("A104-normal", {"card_played": True, "wood_spaces": {"forest": 2, "copse": 2}}, {"advance_to_harvest_field_phase": True}, {"owner_wood_delta": 2, "owner_food_delta": 0}),
+            case("A104-boundary", {"card_played": True, "wood_spaces": {"forest": 4}}, {"advance_to_harvest_field_phase": True}, {"owner_wood_delta": 0, "owner_food_delta": 1}),
+            case("A104-not-triggered", {"card_played": True, "wood_spaces": {}}, {"advance_to_harvest_field_phase": True}, {"owner_wood_delta": 0, "owner_food_delta": 0}, notes="Wood counts of 0-1 give nothing."),
+        ],
+    },
+    "A106": {
+        "post": "played_area",
+        "implementation_status": "tested",
+        "effects": [
+            effect(
+                "harvest_field_phase",
+                [
+                    {
+                        "operation": "gain_resource",
+                        "target": "owner",
+                        "params": {
+                            "good": "food",
+                            "amount": {
+                                "op": "add",
+                                "args": [
+                                    {
+                                        "op": "multiply",
+                                        "args": [
+                                            {"op": "custom", "args": ["count", "fields_harvested_last_grain"]},
+                                            2,
+                                        ],
+                                    },
+                                    {"op": "custom", "args": ["count", "fields_harvested_last_vegetable"]},
+                                ],
+                            },
+                        },
+                    }
+                ],
+                optional=False,
+                freq="every_harvest",
+                dur="instant",
+                snap="after_event",
+                order=0,
+                decision="none",
+                notes="Counts fields whose last grain / last vegetable was taken in this field phase.",
+            )
+        ],
+        "notes": "Each harvest field phase: 2 food per own field emptied of its last grain plus 1 food per field emptied of its last vegetable.",
+        "checked_on": "2026-11-09",
+        "tests": [
+            case("A106-normal", {"card_played": True, "field_phase_takes": [{"field": 0, "crop": "grain", "taken": 3, "left": 0}]}, {"advance_to_harvest_field_phase": True}, {"owner_food_delta": 2}),
+            case("A106-vegetable", {"card_played": True, "field_phase_takes": [{"field": 0, "crop": "vegetable", "taken": 1, "left": 0}]}, {"advance_to_harvest_field_phase": True}, {"owner_food_delta": 1}, notes="Taking a field's last vegetable gives 1 food."),
+            case("A106-not-triggered", {"card_played": True, "field_phase_takes": [{"field": 0, "crop": "grain", "taken": 2, "left": 1}]}, {"advance_to_harvest_field_phase": True}, {"owner_food_delta": 0}, notes="Only taking the very last grain or vegetable counts, per field."),
         ],
     },
     "A141": {
@@ -4740,6 +4928,11 @@ CARDS = {
             case("A162-normal", {"forest_occupied": True, "clay_pit_occupied": True},
                  {"use_space": "combined_forest_clay"},
                  {"clay_delta": 2, "wood_delta": 3}),
+            case("A162-not-triggered", {"card_played": True, "forest_occupied": False,
+                                        "clay_pit_occupied": True},
+                 {"use_space": "forest"}, {"extra_clay_delta": 0},
+                 "effect_only",
+                 "Normal Forest use does not trigger combined space bonus."),
         ],
     },
     "A163": {
