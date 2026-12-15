@@ -22,6 +22,14 @@ fn collect(space: Space) -> Action {
     }
 }
 
+fn c063_control_set() -> CardSet {
+    // Retain the exact C063-only control now that C098 has its own registered
+    // field window. The combined, unfiltered deck is tested with C098.
+    let mut set = card_set_for_game(2, true);
+    set.definitions.retain(|card| card.id != "C098");
+    set
+}
+
 fn before_first_harvest(set: CardSet, plant: bool, no_food_reserve: bool) -> Game {
     assert!(set.definition("C063").is_some());
     assert!(set.definition("C098").is_none());
@@ -160,7 +168,7 @@ fn loaded_bytes(g: &Game) -> Game {
 
 #[test]
 fn both_grains_pay_once_for_food_and_earned_points_not_printed_points() {
-    let mut g = before_first_harvest(card_set_for_game(2, true), true, false);
+    let mut g = before_first_harvest(c063_control_set(), true, false);
     let before = loaded_bytes(&g);
     assert_eq!(before.public.players[0].farm[10].tile, grain(3));
     assert_eq!(before.public.players[0].supply.grain, 0);
@@ -189,7 +197,7 @@ fn both_grains_pay_once_for_food_and_earned_points_not_printed_points() {
 
 #[test]
 fn no_field_and_no_supply_preserve_the_unpaid_resources_and_replay() {
-    let set = card_set_for_game(2, true);
+    let set = c063_control_set();
     let mut no_field = before_first_harvest(set.clone(), false, false);
     let mut no_field_declined = no_field.clone();
     assert_eq!(no_field.public.players[0].supply.grain, 1);

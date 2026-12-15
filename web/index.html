@@ -857,9 +857,11 @@ const choosingFurrows=decision?.type==="furrows_sow";
 const cancelRoomId=state.cancel_room_build_id;
 const cancelDwellingPlanId=state.cancel_dwelling_plan_id??cancelRoomId;
 const choosingDwellingPlan=cancelDwellingPlanId!==undefined;
-$("saveGame").disabled=choosingFurrows||choosingDwellingPlan;
-$("quickSave").disabled=choosingFurrows||choosingDwellingPlan;
-$("saveGame").title=choosingFurrows?"あぜの溝の選択を確定してから保存してください":
+const cubeCutterId=state.cube_cutter_id;
+const choosingCubeCutter=typeof cubeCutterId==="number";
+$("saveGame").disabled=choosingFurrows||choosingDwellingPlan||choosingCubeCutter;
+$("quickSave").disabled=choosingFurrows||choosingDwellingPlan||choosingCubeCutter;
+$("saveGame").title=choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
  choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
 $("turn").textContent=p.finished?"対戦終了":decision?"追加アクションの選択":harvest?"収穫の詳細を決めてください":"ラウンド "+p.round+"/14・"+(p.active_player+1)+"Pの手番";
 $("summary").textContent=p.players.length+"人戦 / 追加タイル "+(p.additional_action_space_enabled?"ON":"OFF")+" / "+(state.card_enabled?"カードあり":"カードなし");
@@ -882,8 +884,23 @@ if(choosingDwellingPlan){
  const b=document.createElement("button");b.id="cancelDwellingPlan";b.textContent=cancelRoomId===undefined?"住居計画の手を取り消す":"増築の手を取り消す";
  b.onclick=()=>request("/api/decision",{decision_id:cancelDwellingPlanId,cancel:true});$("actions").append(b);
 }
+if(choosingCubeCutter){
+ const b=document.createElement("button");b.id="cancelCubeCutter";b.type="button";
+ b.textContent=p.active_player===0?"この手を取り消す":"収穫の入力をやり直す";
+ b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:cubeCutterId,cancel:true});
+ $("actions").append(b);
+}
 if(decision){
- if(decision.type==="build_rooms"){
+ if(decision.type==="cube_cutter"){
+  $("notice").textContent="サイコロ彫り：木材1と食料1でボーナス1点を得るか、辞退してください。";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
+   b.textContent=confirmed?"木材1・食料1を払う（＋1点）":"辞退する";
+   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="build_rooms"){
   $("notice").textContent="旅芸人の追加アクション：部屋を建てるか、辞退できます。";
   const b=document.createElement("button");b.textContent="塗装美術家：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
  }else if(decision.type==="furrows_sow"){
@@ -1244,7 +1261,9 @@ $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換
 function countAnimal(p,species){return p.pastures.filter(x=>x.animal===species).reduce((a,x)=>a+x.quantity,0)+p.farm.filter(x=>x.stable_animal===species).length+(p.pet===species?1:0);}
 function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();}
 function harvestPayload(){
-if(mode==="feeding")return {feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id))}};
+const id=state.harvest?.decision_id;
+const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
+if(mode==="feeding")return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id))}};
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
   let destination=selected;
@@ -1254,7 +1273,7 @@ const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species
   }
   return {species,destination};
 });
-return {breeding:{births,before_birth:checked("arrange")?getArrangement():null}};
+return {...stage,breeding:{births,before_birth:checked("arrange")?getArrangement():null}};
 }
 let previewController=null;
 function invalidateActionPreview(){
