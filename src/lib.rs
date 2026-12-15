@@ -114,7 +114,7 @@ pub mod counting {
             ALLOCATIONS.with(|c| c.set(c.get() + 1));
             ALLOCATED_BYTES.with(|c| c.set(c.get() + new_size as u64));
             TOTAL_ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
-            TOTAL_ALLOCATED_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
+            TOTAL_ALLOCATED_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
             unsafe { System.realloc(ptr, layout, new_size) }
         }
     }
@@ -206,6 +206,7 @@ pub mod space_resource_transfer_ops;
 pub mod space_subaction_triggers;
 pub mod space_transfer_group_a_ops;
 pub mod space_transfer_group_bc1_ops;
+pub mod space_transfer_group_c2_ops;
 pub mod space_transfer_group_d_ops;
 pub mod special_field_unified_ops;
 pub mod stone_house_bonus_ops;
