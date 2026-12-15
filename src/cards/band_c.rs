@@ -2701,7 +2701,7 @@ mod verified_band_c_tests {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
 
-        let mut set = verified_basic_card_set(3).unwrap();
+        let mut set = verified_basic_card_set(2).unwrap();
         let def = verified_band_c_cards()
             .into_iter()
             .find(|c| c.id == "C145")
