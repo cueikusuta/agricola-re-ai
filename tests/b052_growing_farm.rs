@@ -101,5 +101,5 @@ fn b052_gain_food_equal_current_round() {
     };
     assert_eq!(dispatch_b052(&set, 3, 4).unwrap(), 4);
     assert_eq!(dispatch_b052(&set, 5, 1).unwrap(), 1);
-    assert_eq!(dispatch_b052(&set, 4, 7).unwrap(), 7);
+    assert_eq!(dispatch_b052(&set, 6, 7).unwrap(), 7);
 }
