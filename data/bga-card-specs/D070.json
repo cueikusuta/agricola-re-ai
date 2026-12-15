@@ -91,16 +91,20 @@
     "notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715)."
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps[0].params.options[0].effect: add_good_to_single_crop_type_fields with max_fields=2 needs vocabulary confirmation",
+      "effects[0].trigger: harvest_field_phase timing for 'before field phase' vs standard harvest_field_phase needs clarification",
+      "effects[0].conditions: how to identify vegetable fields (vegetable_field_count) not in vocabulary"
+    ],
     "test_case_ids": [
       "D070-pay-grain-gain-vegetable",
       "D070-decline",
       "D070-insufficient-grain"
     ],
-    "checked_by": "AI source comparison (BGA wiki JP/EN card pages)",
-    "checked_on": "2026-12-10",
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "2026-12-10 仕様確認: JP効果文『収穫の畑フェイズの前に、ストックの小麦1を支払って、野菜畑最大2つにそれぞれ野菜1ずつを置ける。』(https://agricola.cloudfree.jp/?p=2851) / EN \"Before the field phase of each harvest, you can pay 1 grain from your supply to add 1 vegetable to each of up to 2 vegetable fields.\" (https://agricola.cloudfree.jp/cardlist_en/) を確認。コストなし、前提は畑2つ、得点0、常駐（played_area）。『各収穫』ごとに任意で発動する効果であり、カード本文に左隣へ渡す記載はないため post_play は played_area が正しい（Issue #715 の001-009移動カード規則とも整合）。main の実装・テストは harvest-field direct-ops 機構（FeedingPlan::d070_manure_fields）で畑フェイズ前の追加配置を実装済みだが、post_play を LeftNeighborHand として扱う点はカード本文と不整合（実装修正は本PRの範囲外）。"
+    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization. The official appendix restricts passing left to cards 001-009 in each deck (Issue #715); this card remains in played_area. Existing Rust pass-left behavior differs and is outside this spec-only change."
   }
 }
