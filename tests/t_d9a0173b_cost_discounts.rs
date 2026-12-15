@@ -257,8 +257,11 @@ fn c128_wooden_hut_extender_scales_by_round() {
 #[test]
 fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
     let mut game = setup_game(2, "D082");
+    game.public.players[0]
+        .fences
+        .extend(agricola_re_ai::model::cell_edges(14));
     game.public.players[0].pastures.push(Pasture {
-        id: 1,
+        id: 0,
         cells: vec![14],
         animal: Some(Animal::Boar),
         quantity: 1,
