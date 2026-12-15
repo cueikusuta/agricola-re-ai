@@ -5,6 +5,7 @@ pub mod action_space_condition_triggers;
 pub mod action_timing_ops;
 pub mod alt_action_access;
 pub mod api;
+pub mod b137_wholesaler_ops;
 pub mod benchmark;
 pub mod bonus_category_ops;
 pub mod bonus_ledger_replay_ops;
@@ -43,6 +44,7 @@ pub mod eval_harness;
 pub mod evaluation;
 pub mod exit_student;
 pub mod exit_teacher_dataset;
+pub mod farm_accum_vocab_ops;
 pub mod farm_geometry;
 pub mod fence_and_stable_triggers;
 pub mod fence_mixed_payment_ops;
@@ -65,6 +67,7 @@ pub mod harvest_breeding_and_extra_actions;
 pub mod harvest_conversion_ops;
 pub mod harvest_window_and_adjacency;
 pub mod hints;
+pub mod housing_family_exceptions_ops;
 pub mod improvement_acquisition_rules;
 pub mod infoset_card_tracker;
 pub mod interrupt_decision_queue;
@@ -83,6 +86,7 @@ pub mod on_play_conditional_gains;
 pub mod on_play_immediate_ops;
 pub mod other_player_reactions;
 pub mod other_player_space_reaction_ops;
+pub mod pass_left_extra_ops;
 pub mod pass_left_farm_ops;
 pub mod pass_left_immediate_ops;
 pub mod payment_plan;
@@ -213,4 +217,4 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
-pub mod farm_accum_vocab_ops;
+pub mod space_use_extra_action_ops;

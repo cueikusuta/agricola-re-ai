@@ -977,6 +977,7 @@ impl Game {
                 Some(previous_animal_accumulations),
                 self.public.workers_placed[player] + 1,
                 action_accommodated_all_accumulated_animals(action),
+                self.public.revealed.clone(),
             )?;
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
