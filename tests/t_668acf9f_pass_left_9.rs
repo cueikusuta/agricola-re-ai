@@ -363,6 +363,15 @@ fn e002_and_e009_play_and_pass_left() {
         animal: None,
         quantity: 0,
     });
+    if !game
+        .public
+        .revealed
+        .contains(&agricola_re_ai::model::RoundCard::MajorImprovement)
+    {
+        game.public
+            .revealed
+            .push(agricola_re_ai::model::RoundCard::MajorImprovement);
+    }
     game.apply(Action {
         space: Space::MajorImprovement,
         detail: Detail::PlayMinorChoice {
