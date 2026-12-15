@@ -25,6 +25,7 @@ use harvest::*;
 mod round;
 use round::*;
 mod counters;
+pub(crate) use counters::apply_room_build_counter;
 use counters::*;
 #[cfg(test)]
 mod counter_card_tests;
@@ -114,7 +115,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainPerImprovementPlayed { .. }
+        | CardEffect::OnPlayFirstOccupationImprovementBonus
+        | CardEffect::OnPlayUnstartedStageBonus => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before
@@ -351,7 +354,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
-        CardEffect::HarvestFieldOptionalAddCrop { .. } => TriggerPhase::Interrupt,
+        CardEffect::HarvestFieldOptionalAddCrop { .. }
+        | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
     }
 }
 
@@ -1416,7 +1420,10 @@ fn handle_passive(
         crate::cards::PassiveRule::AllowMajorViaMinor { .. }
         | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
         | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
-        | crate::cards::PassiveRule::BeforeOccupationCost(_) => {}
+        | crate::cards::PassiveRule::OtherFieldGain(_)
+        | crate::cards::PassiveRule::BeforeOccupationCost(_)
+        | crate::cards::PassiveRule::ForbidOccupationPlay
+        | crate::cards::PassiveRule::ConstructionReedForWood => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
