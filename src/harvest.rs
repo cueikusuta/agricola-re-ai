@@ -1014,8 +1014,10 @@ fn execute_harvest_feeding_exchanges(
                     player.supply.grain -= 1;
                     player.supply.food =
                         player.supply.food.checked_add(4).ok_or("food overflow")?;
-                    player.card_points =
-                        player.card_points.checked_add(2).ok_or("points overflow")?;
+                    player.bonus_points = player
+                        .bonus_points
+                        .checked_add(2)
+                        .ok_or("points overflow")?;
                 } else {
                     // Supply grain unavailable: restore field grain (indivisible exchange fails).
                     // The field phase may have cleared the crop to `None` when the secured grain
@@ -1622,7 +1624,8 @@ mod harvest_feeding_tests {
         let p = &mut players[0];
         assert_eq!(p.supply.grain, 0);
         assert_eq!(p.supply.food, 4);
-        assert_eq!(p.card_points, 2);
+        assert_eq!(p.card_points, 0);
+        assert_eq!(p.bonus_points, 2);
     }
 
     #[test]

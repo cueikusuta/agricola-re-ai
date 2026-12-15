@@ -3813,19 +3813,17 @@ impl Game {
                                     target_house,
                                 } = effect
                                 {
-                                    if crate::engine::can_renovate_with_cost(
+                                    if let Some(kind) = crate::engine::renovation_offer(
                                         &players[player],
+                                        &next.card_set,
+                                        card_id,
                                         *cost,
                                         *target_house,
                                     ) {
                                         let mut dec = crate::pending::PendingDecision::new(
                                             next.next_decision_id,
                                             player,
-                                            crate::pending::PendingKind::Renovate {
-                                                source_card: card_id.clone(),
-                                                cost: *cost,
-                                                target_house: *target_house,
-                                            },
+                                            kind,
                                             String::new(),
                                             serde_json::json!({
                                                 "card_index": card_index,
@@ -5014,12 +5012,29 @@ impl Game {
                     reed_discount_per_room,
                     ..
                 },
-                PendingResolution::BuildRooms { sites },
+                choice @ (PendingResolution::BuildRooms { sites }
+                | PendingResolution::BuildRoomsWithWood { sites, .. }),
             ) => {
+                let wood_sites = match choice {
+                    PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
+                        crate::engine::check_wood_sites(sites, wood_sites)?;
+                        wood_sites.as_slice()
+                    }
+                    _ => &[][..],
+                };
                 let mut projected = self.public.players[pending.player].clone();
                 for &site in sites {
                     if !valid_sites.contains(&site) {
                         return Err("chosen room site was not offered by the A149 action".into());
+                    }
+                    if wood_sites.contains(&site) {
+                        crate::engine::build_room_with_payment(
+                            &mut projected,
+                            site,
+                            *reed_discount_per_room,
+                            Some(&self.card_set),
+                        )?;
+                        continue;
                     }
                     if !crate::engine::can_build_room_with_reed_discount(
                         &projected,
@@ -5079,8 +5094,14 @@ impl Game {
                     source_card,
                     cost,
                     target_house,
+                }
+                | PendingKind::RenovationPayment {
+                    source_card,
+                    cost,
+                    target_house,
+                    ..
                 },
-                PendingResolution::Renovate { confirmed },
+                choice @ (PendingResolution::Renovate { .. } | PendingResolution::RenovateWithWood),
             ) => {
                 if source_card == "D002"
                     && self
@@ -5091,15 +5112,17 @@ impl Game {
                     return crate::on_play_real_actions::finish_dwelling_plan(
                         self,
                         pending.player,
-                        *confirmed,
+                        choice,
                     );
                 }
-                if *confirmed {
-                    let player = &mut self.public.players[pending.player];
-                    crate::engine::renovate_with_cost(player, *cost, *target_house)
-                        .map_err(|e| format!("card renovation failed: {e}"))?;
-                }
-                Ok(())
+                crate::engine::settle_renovation_decision(
+                    &mut self.public.players[pending.player],
+                    &self.card_set,
+                    *cost,
+                    *target_house,
+                    choice,
+                )
+                .map_err(|e| format!("card renovation failed: {e}"))
             }
             (PendingKind::FurrowsSow { .. }, PendingResolution::FurrowsSow { planting }) => {
                 if !crate::on_play_real_actions::is_furrows_pending(self, pending, pending.player) {
