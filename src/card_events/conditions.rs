@@ -405,6 +405,9 @@ pub(super) fn effect_condition_holds(
         // reports the effect triggerable.
         CardEffect::OnPlayBuildStable { .. } => true,
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
+        // Only the committed worker-play path has an improvement decision
+        // continuation; the direct play dispatcher must not buy here.
+        CardEffect::OnPlayBuildFireplace => false,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
@@ -700,6 +703,8 @@ pub(super) fn effect_condition_holds(
             }
             (0..crate::model::FARM_CELLS).any(|i| crate::engine::stable_site_available(player, i))
         }
+        // D070 is executed plan-driven by `Game::harvest` before `harvest_fields`.
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
