@@ -1200,6 +1200,52 @@ pub(super) fn resolve_effect(
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
+        CardEffect::OnPlayCanvasSack => {
+            let played_occupations = ctx
+                .player
+                .played_cards
+                .iter()
+                .filter(|id| {
+                    ctx.card_set
+                        .definition(id)
+                        .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+                })
+                .count() as u32;
+            let payment = if ctx.player.supply.get(Good::Reed) >= 1 {
+                Some(crate::on_play_immediate_ops::CanvasSackPayment::Reed)
+            } else if ctx.player.supply.get(Good::Grain) >= 1 {
+                Some(crate::on_play_immediate_ops::CanvasSackPayment::Grain)
+            } else {
+                None
+            };
+            if let Some(choice) = payment {
+                let _ = crate::on_play_immediate_ops::apply_canvas_sack_on_play(
+                    &mut ctx.player.supply,
+                    played_occupations,
+                    choice,
+                );
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
+            let major_count = ctx.player.improvements.len() as u32;
+            let grant = tiers
+                .iter()
+                .filter(|(min_majors, _)| major_count >= *min_majors)
+                .map(|(_, amount)| *amount)
+                .max()
+                .unwrap_or(0);
+            if grant > 0 {
+                let next = ctx
+                    .player
+                    .supply
+                    .get(*good)
+                    .checked_add(grant)
+                    .ok_or("resource overflow")?;
+                ctx.player.supply.set(*good, next);
+            }
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainBySpace {
             space,
             good,

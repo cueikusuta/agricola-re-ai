@@ -722,6 +722,10 @@ pub(super) fn effect_condition_holds(
         // dispatch also runs on previews and must not open a second window.
         | CardEffect::HarvestFieldBonusExchange { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayCanvasSack => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,

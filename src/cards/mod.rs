@@ -893,6 +893,15 @@ pub enum CardEffect {
     /// B149 屋外飼育人 (Open Air Farmer): remove 3 stables from the farm, pay
     /// 2 wood, and build one pasture covering exactly 2 farm spaces.
     OpenAirFarmer,
+    /// C040 ズタ袋 (Canvas Sack): on play with 0 played occupations, pay 1 grain
+    /// for +1 vegetable or pay 1 reed for +4 wood.
+    OnPlayCanvasSack,
+    /// D145 屋根点検者 (Roof Examiner): on play, gain `amount` of `good` for the
+    /// highest `(min_majors, amount)` tier reached by the owner's major improvements.
+    OnPlayGainByMajorImprovementsThresholds {
+        good: Good,
+        tiers: Vec<(u32, u32)>,
+    },
     /// D007 三つ又の矛 (Trident): on play, gain `amount` of `good` when the
     /// current round is exactly `round`. Four effects express the printed
     /// round/food table (3/6/9/12 -> 3/4/5/6); the play-time condition scan
@@ -2110,6 +2119,10 @@ impl CardEffect {
             CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
             CardEffect::OpenAirFarmer => "open_air_farmer",
+            CardEffect::OnPlayCanvasSack => "on_play_canvas_sack",
+            CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
+                "on_play_gain_by_major_improvements_thresholds"
+            }
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
@@ -3085,6 +3098,8 @@ impl CardSet {
                         | CardEffect::FreePlayRoundOneLaborStart
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
+                        | CardEffect::OnPlayCanvasSack
+                        | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }

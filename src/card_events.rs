@@ -349,6 +349,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         },
         CardEffect::AfterFenceBuildStable { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayCanvasSack => TriggerPhase::Before,
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,

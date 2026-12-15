@@ -34,6 +34,17 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C040 ズタ袋 (Canvas Sack): 1 VP, prereq 0 occupations; pay 1 grain ->
+        // +1 vegetable or pay 1 reed -> +4 wood.
+        CardDefinition {
+            use_limit: None,
+            id: "C040".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![CardEffect::OnPlayCanvasSack],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -2680,5 +2691,53 @@ mod verified_band_c_tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c040_canvas_sack_on_play_grain_and_reed_paths() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        for (pay_reed, expected_wood, expected_veg) in [(false, 0u32, 1u32), (true, 4u32, 0u32)] {
+            let mut set = verified_basic_card_set(2).unwrap();
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == "C040")
+                .unwrap();
+            set.definitions.push(def);
+            set.definitions.sort_by_key(|card| card.id != "C040");
+            let mut hands = vec![Vec::new(); 2];
+            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+                for hand in &mut hands {
+                    hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+                }
+            }
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 0,
+                    additional_action_space_enabled: false,
+                },
+                set,
+                hands,
+                0,
+            )
+            .unwrap();
+            if pay_reed {
+                game.public.players[0].supply.reed = 1;
+            } else {
+                game.public.players[0].supply.grain = 1;
+            }
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C040".into(),
+                },
+            })
+            .unwrap();
+            assert_eq!(game.public.players[0].supply.wood, expected_wood);
+            assert_eq!(game.public.players[0].supply.veg, expected_veg);
+        }
     }
 }

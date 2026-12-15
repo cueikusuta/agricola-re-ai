@@ -1466,6 +1466,15 @@ fn card_priority(
                                         * (2i64 - i64::from(*wood_cost)).max(0);
                                     net * i64::from(*amount) * horizon / 4
                                 }
+                                CardEffect::OnPlayCanvasSack => 14,
+                                CardEffect::OnPlayGainByMajorImprovementsThresholds {
+                                    good,
+                                    tiers,
+                                } => {
+                                    let max_amt =
+                                        tiers.iter().map(|(_, a)| *a).max().unwrap_or(0);
+                                    card_good_value(*good) * i64::from(max_amt) / 2
+                                }
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,

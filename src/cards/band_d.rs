@@ -33,6 +33,17 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D145 屋根点検者 (Roof Examiner): on play, gain 2/3/4/5 reed if owner
+        // has 1/2/3/4+ major improvements in play.
+        card(
+            "D145",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::OnPlayGainByMajorImprovementsThresholds {
+                good: Good::Reed,
+                tiers: vec![(1, 2), (2, 3), (3, 4), (4, 5)],
+            }],
+        ),
         // D002 住居計画 (Dwelling Plan): pay 1 food, then optionally
         // renovate at normal cost before passing the card to the left.
         CardDefinition {
@@ -2797,6 +2808,60 @@ mod verified_band_d_tests {
                 end_game_bonus(&set, &p),
                 expected_bonus,
                 "end-game bonus mismatch for {cattle} cattle"
+            );
+        }
+    }
+
+    #[test]
+    fn d145_roof_examiner_major_improvement_threshold_tiers() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let all_majors = [
+            Improvement::Fireplace2,
+            Improvement::Well,
+            Improvement::ClayOven,
+            Improvement::Joinery,
+            Improvement::Pottery,
+        ];
+        for (major_count, expected_reed) in [(0usize, 0u32), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
+        {
+            let mut set = verified_basic_card_set(2).unwrap();
+            let def = verified_band_d_cards()
+                .into_iter()
+                .find(|c| c.id == "D145")
+                .unwrap();
+            set.definitions.push(def);
+            set.definitions.sort_by_key(|card| card.id != "D145");
+            let mut hands = vec![Vec::new(); 2];
+            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+                for hand in &mut hands {
+                    hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+                }
+            }
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 0,
+                    additional_action_space_enabled: false,
+                },
+                set,
+                hands,
+                0,
+            )
+            .unwrap();
+            game.public.players[0].improvements = all_majors[..major_count].to_vec();
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "D145".into(),
+                },
+            })
+            .unwrap();
+            assert_eq!(
+                game.public.players[0].supply.reed, expected_reed,
+                "D145 reed mismatch for {major_count} major improvements"
             );
         }
     }
