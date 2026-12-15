@@ -24,7 +24,7 @@ fn a060_oriental_fireplace_return_rules_boar_exclusion_and_bake_bread() {
 
     assert_eq!(
         oriental_fireplace_anytime_rate(HearthConvertible::Vegetable),
-        Some(3)
+        Some(4)
     );
     assert_eq!(
         oriental_fireplace_anytime_rate(HearthConvertible::Animal(Animal::Sheep)),
@@ -36,7 +36,7 @@ fn a060_oriental_fireplace_return_rules_boar_exclusion_and_bake_bread() {
     );
     assert_eq!(
         oriental_fireplace_anytime_rate(HearthConvertible::Animal(Animal::Cattle)),
-        Some(4)
+        Some(5)
     );
 
     let mut supply = Supply::default();

@@ -67,10 +67,10 @@ pub enum HearthConvertible {
 /// Wild Boar is explicitly excluded (`None`).
 pub const fn oriental_fireplace_anytime_rate(item: HearthConvertible) -> Option<u32> {
     match item {
-        HearthConvertible::Vegetable => Some(3),
+        HearthConvertible::Vegetable => Some(4),
         HearthConvertible::Animal(Animal::Sheep) => Some(3),
         HearthConvertible::Animal(Animal::Boar) => None,
-        HearthConvertible::Animal(Animal::Cattle) => Some(4),
+        HearthConvertible::Animal(Animal::Cattle) => Some(5),
     }
 }
 
