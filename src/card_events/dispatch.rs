@@ -729,6 +729,39 @@ pub fn dispatch_play_with_accumulations_and_space(
                             *amount,
                         )?;
                     }
+                    // D042 教育手当 (Education Bonus): non-retroactive reward based on
+                    // the 1-indexed order of the occupation just played (already in
+                    // `ctx.player.played_cards`).
+                    if let CardEffect::AfterOccupationPlayOrderReward { rewards } = effect {
+                        let occ_order = crate::cards::occupation_count(card_set, ctx.player);
+                        if let Some(reward) =
+                            occ_order.checked_sub(1).and_then(|idx| rewards.get(idx))
+                        {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            match reward {
+                                crate::cards::OccupationOrderReward::Gain { good, amount } => {
+                                    let p = &mut ctx.player;
+                                    let next = p
+                                        .supply
+                                        .get(*good)
+                                        .checked_add(*amount)
+                                        .ok_or("resource overflow")?;
+                                    p.supply.set(*good, next);
+                                }
+                                crate::cards::OccupationOrderReward::PlowField { amount } => {
+                                    let _placed = crate::engine::auto_plow_up_to_fields(
+                                        ctx.player, *amount, true,
+                                    )?;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

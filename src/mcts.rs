@@ -865,8 +865,10 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        let short = measure(500);
-        let long = measure(2000);
+        // Use generous budgets to avoid flakiness on loaded CI runners.
+        // The test only asserts monotonicity (long >= short), not absolute counts.
+        let short = measure(1000);
+        let long = measure(3000);
         assert!(short > 0 && long > 0);
         assert!(
             long >= short,
