@@ -33,6 +33,66 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        card(
+            "D022",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 1)],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D080",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1), (Good::Food, 1)],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D085",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D096",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D097",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D099",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D102",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D107",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D113",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
+        card(
+            "D119",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HardCluster5Card],
+        ),
         // D002 住居計画 (Dwelling Plan): pay 1 food, then optionally
         // renovate at normal cost before passing the card to the left.
         CardDefinition {

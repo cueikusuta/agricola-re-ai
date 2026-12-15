@@ -226,6 +226,7 @@ pub mod accum_and_barter_ops;
 pub mod card_action_space_ops;
 pub mod end_scoring_c031_c033_ops;
 pub mod future_round_goods_ops;
+pub mod hard_cluster_5_ops;
 pub mod multi_type_hearth_ops;
 pub mod post_action_purchase_ops;
 pub mod scoring_and_pair_ops;

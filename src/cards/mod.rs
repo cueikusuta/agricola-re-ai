@@ -893,6 +893,8 @@ pub enum CardEffect {
     /// B149 屋外飼育人 (Open Air Farmer): remove 3 stables from the farm, pay
     /// 2 wood, and build one pasture covering exactly 2 farm spaces.
     OpenAirFarmer,
+    /// Priority 4 Hard Cluster 5 card mechanic marker.
+    HardCluster5Card,
     /// D007 三つ又の矛 (Trident): on play, gain `amount` of `good` when the
     /// current round is exactly `round`. Four effects express the printed
     /// round/food table (3/6/9/12 -> 3/4/5/6); the play-time condition scan
@@ -2110,6 +2112,7 @@ impl CardEffect {
             CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
             CardEffect::OpenAirFarmer => "open_air_farmer",
+            CardEffect::HardCluster5Card => "hard_cluster_5_card",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
@@ -3085,6 +3088,7 @@ impl CardSet {
                         | CardEffect::FreePlayRoundOneLaborStart
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
+                        | CardEffect::HardCluster5Card
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
