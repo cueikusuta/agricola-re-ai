@@ -1049,19 +1049,17 @@ impl Game {
                             target_house,
                         } = effect
                         {
-                            if can_renovate_with_cost(
+                            if let Some(kind) = crate::engine::renovation_offer(
                                 &self.public.players[player],
+                                &self.card_set,
+                                card_id,
                                 *cost,
                                 *target_house,
                             ) {
                                 let decision = crate::pending::PendingDecision::new(
                                     0,
                                     player,
-                                    crate::pending::PendingKind::Renovate {
-                                        source_card: card_id.clone(),
-                                        cost: *cost,
-                                        target_house: *target_house,
-                                    },
+                                    kind,
                                     String::new(),
                                     serde_json::json!({
                                         "card_index": card_index,
