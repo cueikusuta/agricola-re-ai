@@ -36,6 +36,24 @@
         "effect_allowed": false
       },
       "notes": "With food (3) < round number (4) the condition fails and nothing is gained."
+    },
+    {
+      "id": "C111-pre-well-boundary",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "round": 8,
+        "food_before_round_start": 7,
+        "well_food_on_round_8": 1
+      },
+      "action": {
+        "run_round_start": true
+      },
+      "expected": {
+        "c111_food_delta": 0,
+        "total_food_after": 8
+      },
+      "notes": "Before the start of round 8, owner has 7 food (< 8) before Well's +1 food is distributed; C111 does not fire (matches tests/c111_well_food_timing.rs)."
     }
   ]
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B087 entry: optional; build exactly 1 room or renovate."
       }
     ]
   },
@@ -50,16 +56,17 @@
               "build_room",
               "renovate"
             ],
-            "must_pay_cost": true
+            "must_pay_cost": true,
+            "max_rooms": 1
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -73,7 +80,7 @@
       "B087-renovate"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Each time you use the Day Laborer action space, you may build 1 room or renovate (paying the cost)."
   }

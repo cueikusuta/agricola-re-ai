@@ -100,6 +100,261 @@
     }
    },
    "notes": "0 minors -> 0 vegetables"
+  },
+  {
+   "id": "B133-vegetable-0-to-1",
+   "scope": "integration",
+   "setup": {
+    "players": 3,
+    "round": 14,
+    "player": "p1",
+    "cards_in_play": [
+     "B133"
+    ],
+    "major_improvements": 1,
+    "minor_improvements": 1,
+    "occupations": 1,
+    "initial_vegetable": 0
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "finish_round_14_harvest_and_pending"
+     },
+     {
+      "action": "resolve_pre_scoring"
+     },
+     {
+      "action": "score_with_cards",
+      "player": "p1"
+     }
+    ]
+   },
+   "expected": {
+    "p1": {
+     "goods_delta": {
+      "vegetable": 1
+     },
+     "final_vegetable_supply": 1,
+     "category_vegetables_before": -1,
+     "category_vegetables_after": 1,
+     "total_score_delta_vs_no_b133": 2
+    }
+   },
+   "notes": "0 -> 1 vegetable raises the vegetables category from -1 to +1 (+2 total delta), proving it is not a flat +1 bonus (Issue #699)."
+  },
+  {
+   "id": "B133-vegetable-3-to-4-with-d100",
+   "scope": "integration",
+   "setup": {
+    "players": 3,
+    "round": 14,
+    "player": "p1",
+    "cards_in_play": [
+     "B133",
+     "D100"
+    ],
+    "major_improvements": 1,
+    "minor_improvements": 1,
+    "occupations": 2,
+    "initial_vegetable": 3
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "finish_round_14_harvest_and_pending"
+     },
+     {
+      "action": "resolve_pre_scoring"
+     },
+     {
+      "action": "score_with_cards",
+      "player": "p1"
+     }
+    ]
+   },
+   "expected": {
+    "p1": {
+     "goods_delta": {
+      "vegetable": 1
+     },
+     "final_vegetable_supply": 4,
+     "category_vegetables_after": 4,
+     "d100_card_bonus_delta": 1,
+     "total_score_delta_vs_no_b133": 2
+    }
+   },
+   "notes": "3 -> 4 vegetables increases the vegetables category from 3 to 4 (+1) and pushes D100 CategoriesAtMaxFour across the 4-point threshold (+1 card_bonus), yielding +2 total delta (Issue #699)."
+  },
+  {
+   "id": "B133-vegetable-4-to-5",
+   "scope": "integration",
+   "setup": {
+    "players": 3,
+    "round": 14,
+    "player": "p1",
+    "cards_in_play": [
+     "B133"
+    ],
+    "major_improvements": 1,
+    "minor_improvements": 1,
+    "occupations": 1,
+    "initial_vegetable": 4
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "finish_round_14_harvest_and_pending"
+     },
+     {
+      "action": "resolve_pre_scoring"
+     },
+     {
+      "action": "score_with_cards",
+      "player": "p1"
+     }
+    ]
+   },
+   "expected": {
+    "p1": {
+     "goods_delta": {
+      "vegetable": 1
+     },
+     "final_vegetable_supply": 5,
+     "category_vegetables_before": 4,
+     "category_vegetables_after": 4,
+     "total_score_delta_vs_no_b133": 0
+    }
+   },
+   "notes": "4 -> 5 vegetables increases supply to 5 while the vegetables category stays capped at 4, yielding 0 total score delta without C059 (Issue #699)."
+  },
+  {
+   "id": "B133-begging-unused-standings",
+   "scope": "integration",
+   "setup": {
+    "players": 3,
+    "round": 14,
+    "p1": {
+     "cards_in_play": [
+      "B133"
+     ],
+     "major_improvements": 1,
+     "minor_improvements": 1,
+     "occupations": 1,
+     "initial_vegetable": 0,
+     "begging": 1,
+     "unused_spaces": 5
+    },
+    "p2_total_offset_against_p1_pre_b133": 1
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "finish_round_14_harvest_and_pending"
+     },
+     {
+      "action": "resolve_pre_scoring"
+     },
+     {
+      "action": "standings_with_cards"
+     }
+    ]
+   },
+   "expected": {
+    "p1_total_delta": 2,
+    "p1_overtakes_p2_rank": true
+   },
+   "notes": "Combined with negative categories (begging -3, unused -5), B133's 0 -> 1 vegetable gain (+2) changes p1's total score and standings rank (Issue #699)."
+  },
+  {
+   "id": "B133-idempotent-terminal-scoring",
+   "scope": "integration",
+   "setup": {
+    "players": 3,
+    "round": 14,
+    "cards_in_play": [
+     "B133"
+    ],
+    "major_improvements": 2,
+    "minor_improvements": 2,
+    "occupations": 2
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "finish_round_14_harvest_and_pending"
+     },
+     {
+      "action": "episode_result_repeat",
+      "repeat": 3
+     },
+     {
+      "action": "web_state_json_repeat",
+      "repeat": 3
+     }
+    ]
+   },
+   "expected": {
+    "goods_delta_applied_once": true,
+    "repeated_calls_identical": true
+   },
+   "notes": "Repeated terminal queries (Episode::result, standings_with_cards, WebSession::state_json) must remain read-only and never double-grant B133 vegetables (Issue #699)."
+  },
+  {
+   "id": "B133-save-load-replay",
+   "scope": "saved_replay",
+   "setup": {
+    "players": 3,
+    "cards_in_play": [
+     "B133"
+    ],
+    "play_full_game_to_round_14": true
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "save_json"
+     },
+     {
+      "action": "load_json"
+     },
+     {
+      "action": "replay_with_cards"
+     }
+    ]
+   },
+   "expected": {
+    "state_hash_matches": true,
+    "vegetable_supply_matches": true,
+    "standings_match": true
+   },
+   "notes": "Persisting B133's pre-scoring vegetable grant once at Round 14 completion keeps save_json/load_json, Game::replay_with_cards, and EpisodeRecord::verify identical in state_hash and standings (Issue #699)."
+  },
+  {
+   "id": "B133-search-api-parity",
+   "scope": "integration",
+   "setup": {
+    "players": 3,
+    "cards_in_play": [
+     "B133"
+    ],
+    "play_full_game_to_round_14": true
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "mcts_terminal_standings"
+     },
+     {
+      "action": "episode_result"
+     }
+    ]
+   },
+   "expected": {
+    "standings_match": true,
+    "ranks_match": true
+   },
+   "notes": "Terminal standings_with_cards evaluated by MCTS/PUCT search rollouts must exactly match Episode::result() on the same Round 14 terminal state (Issue #699)."
   }
  ]
 }

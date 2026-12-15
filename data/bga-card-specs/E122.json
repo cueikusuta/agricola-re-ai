@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -39,41 +45,30 @@
   },
   "effects": [
     {
-      "trigger": "on_card_played_or_built",
+      "trigger": "after_improvement_played",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "wood",
-            "amount": 1
+            "choice": [
+              {
+                "good": "wood",
+                "amount": 1
+              },
+              {
+                "good": "clay",
+                "amount": 1
+              }
+            ],
+            "mutually_exclusive": true
           }
         }
       ],
-      "optional": true,
-      "frequency": "once_per_event",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "owner"
-    },
-    {
-      "trigger": "on_card_played_or_built",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "brick",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": true,
-      "frequency": "once_per_event",
-      "duration": "instant",
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner"
@@ -83,16 +78,14 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: whether player chooses wood OR brick (exclusive choice) or can gain both - wiki says '木1かレンガ1を得る' suggesting exclusive choice"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E122-normal"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Whenever you play or build an improvement/construction, after paying cost, gain 1 wood or 1 brick. Occupations stay in play area."
+    "notes": "Exclusive choice (1 wood OR 1 clay, not both) each time you play/build a major or minor improvement (after paying its cost). Verified against Compendium v4.1."
   }
 }

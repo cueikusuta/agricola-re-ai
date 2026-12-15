@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 B081 entry: played_area, optional before each work phase, once_per_round."
       }
     ]
   },
@@ -63,16 +69,16 @@
           }
         }
       ],
-      "optional": false,
-      "frequency": "once",
+      "optional": true,
+      "frequency": "once_per_round",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand"
+    "destination": "played_area"
   },
   "review": {
     "status": "bga_checked",
@@ -83,7 +89,7 @@
       "B081-threshold-not-met"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Before each work phase, you may take 1 building resource from at most 1 accumulation space that has 6+/5+/4+/4+ wood/clay/reed/stone respectively."
   }
