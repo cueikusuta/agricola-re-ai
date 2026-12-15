@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2761",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and action space definitions"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout 2016 Revised Edition Appendix (§6 Action Spaces: Basic Wish for Children and Urgent Wish for Children both grant a Family Growth action)"
       }
     ]
   },
@@ -37,63 +49,24 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "on_action_use",
-      "conditions": [
-        {
-          "predicate": "actor_is_other_player",
-          "params": {}
-        },
-        {
-          "predicate": "owner_action_ordinal_is_first_in_round",
-          "params": {
-            "ordinal": 1
-          }
-        },
-        {
-          "predicate": "action_space_used_by_actor_in",
-          "params": {
-            "spaces": [
-              "family_growth_with_room",
-              "modest_family_growth",
-              "family_growth_no_room"
-            ]
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "grain",
-            "amount": 1
-          },
-          "notes": "Granted to the CARD OWNER, not the acting player."
-        }
-      ],
-      "optional": false,
-      "frequency": "per_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "他のプレイヤーがそのラウンド最初の人物で「子を産む」アクションを行ったとき、麦1を得る。Implemented as CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain, resolved by the any-player scan. The first-person test reads the public work ledger before the engine commits the placement (workers_placed[actor] == 0 at dispatch time)."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "D160-other-player-family-growth"
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: 語彙・基盤不足（V01 / V02） — 他プレイヤーの当該ラウンド1人目の人物配置による「家族を増やす」アクション実行を検知するイベントペイロード（after_family_growth + other_player_only + 行動者配置順 ordinal=1）が語彙・エンジンに未確定"
     ],
-    "checked_by": "Rust implementation audit (D-band high-count PR)",
-    "checked_on": "2026-12-08",
+    "test_case_ids": [
+      "D160-other-player-family-growth",
+      "D160-other-player-urgent-wish-first-person",
+      "D160-other-player-second-person-no-effect",
+      "D160-owner-first-person-no-effect"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
     "implementation_status": "implemented",
-    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only (deck-D 148-168 rule). Trigger: ANOTHER player's FIRST person of the round taking a family-growth action -> the owner gains 1 grain. The three family-growth spaces are Family Growth with Room, Urgent Wish for Children and (The) Wish for Children. Implemented via the new cross-player effect; tests cover the positive case, a second worker of the round, a non-growth space, and the owner's own growth."
+    "notes": "ルール意味論確定（公式付録§6 / Compendium v4.1 / BGA wiki ?p=2761）: 他のプレイヤーがそのラウンドで自分の1人目に配置した人物で「家族を増やす」アクション（Basic Wish for Children の家族成長および Urgent Wish for Children の両方、さらに1人目の配置で行うカード付与の家族成長を含む。Basic Wish で小進歩のみ行い家族を増やさない場合は不発）を行うたび、所有者は共通ストックから小麦1を強制獲得する。所有者の家族成長や他プレイヤーの2人目以降の人物では不発。残課題は V01/V02 語彙・基盤不足のみのため fail-closed で needs_resolution 維持。"
   }
 }

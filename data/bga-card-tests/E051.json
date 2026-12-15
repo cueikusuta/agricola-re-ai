@@ -27,8 +27,9 @@
       },
       "expected": {
         "food_delta": 2,
-        "food_on_card": 0
-      }
+        "food_on_card": 2
+      },
+      "notes": "Food on card is not removed; gain equal food from general supply."
     }
   ]
 }

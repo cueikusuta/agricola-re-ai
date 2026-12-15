@@ -40,24 +40,49 @@
   },
   "effects": [
     {
-      "trigger": "ongoing",
+      "trigger": "on_play",
       "conditions": [],
       "steps": [
         {
-          "operation": "other",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "action": "On play: gain 2 brick. Once per round, anytime: pay 2 food to buy 2 brick."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+            "good": "clay",
+            "amount": 2
+          }
         }
       ],
       "optional": false,
-      "frequency": "continuous",
-      "duration": "permanent",
+      "frequency": "once_per_play",
+      "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": {
+              "food": 2
+            },
+            "receive": {
+              "clay": 2
+            }
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "購入は任意。登場時の獲得は購入回数に含めない。"
     }
   ],
   "post_play": {
@@ -67,16 +92,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1]: repeatable exchange action (2 food -> 2 brick) once per round needs grant_action or other formalization",
-      "effects[1]: 'anytime' timing scope needs precise phase/window definition"
+      "effects[1] V10: docs/vocab-design/anytime-free-actions.md の購入窓共通案とD122個別例で給餌時の受付が一致しない。台帳の「いつでも」を狭めず、窓の割当と全窓共通のラウンド別回数管理は実装時に検証する。"
     ],
     "test_case_ids": [
-      "D122-on-play-gain-brick",
-      "D122-exchange-food-for-brick"
+      "D122-on-play-gain-clay",
+      "D122-exchange-food-for-clay",
+      "D122-exchange-once-per-round"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. Immediate gain 2 brick on play. Repeatable once per round: spend 2 food to gain 2 brick. Status: needs_resolution due to repeatable action formalization."
+    "notes": "台帳 card_text・#1317 のBGA Wiki照合結果：2〜4人用。登場時にレンガ2を得る。各ラウンド1回まで、いつでも食料2でレンガ2を購入できる。"
   }
 }

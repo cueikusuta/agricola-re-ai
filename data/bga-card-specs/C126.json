@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C126 entry; after each Day Laborer use, gain 1 wood + 1 clay, and optionally buy 1 stone for 1 food"
       }
     ]
   },
@@ -39,10 +45,10 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_used",
+          "predicate": "worker_space_used",
           "params": {
             "space": "day_laborer"
           }
@@ -67,18 +73,18 @@
         }
       ],
       "optional": false,
-      "frequency": "always",
+      "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time Day Laborer space is used, gain 1 wood and 1 clay"
+      "notes": "After each Day Laborer use, gain 1 wood and 1 clay."
     },
     {
-      "trigger": "passive",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_used",
+          "predicate": "worker_space_used",
           "params": {
             "space": "day_laborer"
           }
@@ -86,46 +92,47 @@
       ],
       "steps": [
         {
-          "operation": "other",
+          "operation": "exchange",
           "target": "owner",
           "params": {
-            "kind": "pay_for_resource",
-            "cost": {
-              "food": 1
-            },
-            "gain": {
-              "stone": 1
-            }
+            "give": [
+              {
+                "good": "food",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "stone",
+                "amount": 1
+              }
+            ]
           }
         }
       ],
       "optional": true,
-      "frequency": "always",
+      "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Additionally, may pay 1 food to gain 1 stone when using Day Laborer"
+      "notes": "After each Day Laborer use, optionally buy 1 stone for 1 food."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact name of 'Day Laborer' action space in BGA",
-      "effects: whether food payment for stone is per use or once per round",
-      "effects: timing of stone gain relative to wood/clay gain"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C126-normal",
       "C126-day-laborer",
       "C126-day-laborer-with-stone"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Each time you use the Day Laborer action space, gain 1 wood and 1 clay. May also pay 1 food to gain 1 stone."
+    "notes": "Confirmed via Compendium v4.1: after each Day Laborer use, gain 1 wood + 1 clay and optionally buy 1 stone for 1 food. See docs/rule-decisions.md."
   }
 }

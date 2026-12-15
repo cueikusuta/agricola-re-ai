@@ -18,28 +18,40 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=3420",
-        "language": "ja",
-        "checked_on": "2026-12-09",
-        "note": "BGA Wiki card page; cost 1 food, no prerequisite, 0 points, clay gain and pass to left neighbor's hand"
-      },
-      {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
         "language": "en",
-        "checked_on": "2026-12-09",
-        "note": "English list row; cross-checks id, name and effect text (You immediately get 1 clay for every 2 clay you already have in your supply)"
-      },
-      {
-        "url": "https://db.agricolajp.dev/AG2/card/A005/",
-        "language": "ja",
-        "checked_on": "2026-12-09",
-        "note": "AgricolaDB transcription of the official Japanese card text (2016 Revised Edition); cost 1 food and pass-left wording"
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout 2016 Revised Edition Appendix (p.3); defines traveling minor improvements (arrow next to illustration) passed to the left neighbor's hand after play"
       },
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-09",
-        "note": "Unofficial Compendium v4.1 A005 entry; Cost 1F and English printed text"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms Cost 1F, 0 VP, no prerequisite, immediate gain of 1 clay per 2 clay in supply, and that cards 001-009 are passing minor improvements"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=7383",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "PlayAgricola card DB (id=7383); confirms Cost=1F, Vps=0, Prereq=none and immediate 1 clay per 2 clay already in supply"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3420",
+        "language": "ja",
+        "checked_on": "2026-12-14",
+        "note": "Third-party BGA wiki card page; confirms cost 1 food, no prerequisite, 0 VP, floor(clay/2) gain, and transfer to left neighbor's hand"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist/",
+        "language": "ja",
+        "checked_on": "2026-11-09",
+        "note": "Japanese community-wiki row; specifies transfer to left neighbor's hand"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-09",
+        "note": "English list page row used to cross-check the card id and name"
       }
     ]
   },
@@ -86,22 +98,24 @@
       "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Gain 1 clay per 2 clay held before this gain (floor division). The 1-food cost does not change the clay count, so before-effect and after-cost snapshots coincide for clay."
+      "notes": "Evaluates clay in owner's supply before adding the gained clay (floor(clay / 2))."
     }
   ],
   "post_play": {
     "destination": "left_neighbor_hand",
-    "notes": "The card is not placed in front of the owner; it goes to the left neighbor's hand (printed text and BGA Wiki agree). Independent from the clay gain."
+    "notes": "Traveling (passing) minor improvement (001-009 series; Lookout Appendix EN p.3): after resolving on_play, pass to the left neighbor's hand rather than placing in owner's played area."
   },
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "A005-basic-6-clay"
+      "A005-basic-6-clay",
+      "A005-odd-5-clay-floor",
+      "A005-cost-1-food-and-pass-left"
     ],
-    "checked_by": "Printed card text + BGA Wiki + Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
-    "notes": "Cost 1 food, no prerequisite and 0 printed points confirmed by the printed Japanese text (AgricolaDB), the BGA Wiki page and Compendium v4.1 ('Cost 1F'). Effect is floor(clay held before the gain / 2) clay gained on play, then the card goes to the left neighbor's hand instead of the owner's played area. Eligibility 2/3/4 yes comes from the base ledger row for A005 (no printed prerequisite or player-count restriction). This entry records the specification only; official verification (verified) remains a separate axis."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
+    "implementation_status": "implemented",
+    "notes": "Lane-C Batch C0 (2026-12-14): BGA/Compendium/PlayAgricola/Appendix semantics resolved (cost 1 food, no prereq, 0 VP, immediate floor(clay/2) gain, traveling card passed to left neighbor's hand). Known Rust discrepancy (out of scope for spec PR): src/cards/presets.rs:705 currently sets post_play to PlayedArea instead of LeftNeighborHand. Official physical printed card check (2016 base A005) remains required before promoting docs/card-catalog-ae-audit.csv from unverified."
   }
 }

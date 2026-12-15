@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -44,7 +50,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects"
+      "effects: 語彙・基盤不足 — 第1〜6収穫開始時に収穫番号以上の小麦畑数（grain_field_count >= harvest_index）を判定しボーナス1点を得る語彙・エンジンが未定義"
     ],
     "test_case_ids": [
       "D153-harvest-scoring"
@@ -52,6 +58,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Harvest-scoring VP based on grain field count at each harvest. Exact trigger timing per harvest number unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "解釈確定（Compendium v4.1）: 第1〜6収穫の開始時、小麦畑がそれぞれ1/2/3/4/5/6以上あればボーナス1点を得る。残課題は収穫番号参照と収穫時ボーナス点付与の基盤不足のみ。"
   }
 }
