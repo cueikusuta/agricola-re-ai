@@ -98,9 +98,19 @@ fn d166_grants_one_cattle_when_building_2_or_more_stables_same_turn() {
     .unwrap();
     assert_eq!(g.public.players[0].animal_count(Animal::Cattle), 0);
 
-    // P1 takes a turn.
+    // P1 takes a turn, then both players finish round 1 so FarmExpansion reopens in round 2.
     g.apply(Action {
         space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    g.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    g.apply(Action {
+        space: Space::ClayPit,
         detail: Detail::None,
     })
     .unwrap();
