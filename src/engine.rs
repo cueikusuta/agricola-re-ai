@@ -856,7 +856,14 @@ impl Game {
         if !owns_e023 {
             return Err("player does not own E023".into());
         }
-        sow(&mut self.public.players[player_id], &[(cell, crop)])
+        sow(
+            &mut self.public.players[player_id],
+            &[Plant {
+                cell,
+                crop,
+                extra: false,
+            }],
+        )
     }
 
     /// E026 日時計 (Sundial): at end of work phase in rounds 7 and 9, sow
@@ -887,7 +894,15 @@ impl Game {
         if !rounds.contains(&self.public.round) {
             return Err("E026 is only usable at end of work phase in rounds 7 and 9".into());
         }
-        sow(&mut self.public.players[player_id], plantings)
+        let plants: Vec<Plant> = plantings
+            .iter()
+            .map(|&(cell, crop)| Plant {
+                cell,
+                crop,
+                extra: false,
+            })
+            .collect();
+        sow(&mut self.public.players[player_id], &plants)
     }
 
     /// E087 改築名人 (Master Renovator): at end of work phase in rounds 7 and 9,
