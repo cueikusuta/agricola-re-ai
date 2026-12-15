@@ -1315,6 +1315,9 @@ CARDS = {
             case("C002-normal", {"stables": 0, "wood": 0}, {"play": "C002"},
                  {"stables_delta": 1, "wood_delta": 0,
                   "post_play": "left_neighbor_hand"}),
+            case("C002-cost-check", {"wood": 0, "stables": 0}, {"play": "C002"},
+                 {"play_legal": False, "stables_delta": 0},
+                 "legal_play", "Costs 1 wood to play."),
         ],
     },
     "C005": {
@@ -1378,6 +1381,9 @@ CARDS = {
         "tests": [
             case("C017-normal", {"fields": 3}, {"play": "C017"},
                  {"fields_delta": 1, "adjacency_required": False}),
+            case("C017-prereq-fail", {"fields": 2}, {"play": "C017"},
+                 {"play_legal": False, "fields_delta": 0},
+                 "legal_play", "Prerequisite requires at least 3 fields."),
         ],
     },
     "C026": {
@@ -2351,6 +2357,10 @@ CARDS = {
         "notes": "Gain 4 food; pass left.",
         "tests": [
             case("E007-normal", {"food": 0}, {"play": "E007"}, {"food_delta": 4}),
+            case("E007-cost-and-pass", {"grain": 1, "food": 0}, {"play": "E007"},
+                 {"play_legal": True, "grain_delta": -1, "food_delta": 4,
+                  "post_play": "left_neighbor_hand"},
+                 "legal_play"),
         ],
     },
     "E008": {
@@ -2361,6 +2371,10 @@ CARDS = {
         "tests": [
             case("E008-normal", {"vegetable": 0}, {"play": "E008"},
                  {"vegetable_delta": 1}),
+            case("E008-cost-and-pass", {"food": 2, "vegetable": 0}, {"play": "E008"},
+                 {"play_legal": True, "food_delta": -2, "vegetable_delta": 1,
+                  "post_play": "left_neighbor_hand"},
+                 "legal_play"),
         ],
     },
     "E009": {
@@ -2553,6 +2567,9 @@ CARDS = {
         "tests": [
             case("E029-normal", {"points": 0}, {"play": "E029"},
                  {"points_delta": 2}),
+            case("E029-prereq-fail", {"worker_on_day_laborer": False},
+                 {"play": "E029"}, {"play_legal": False},
+                 "legal_play", "Prerequisite requires a worker on Day Laborer."),
         ],
     },
     "E031": {
@@ -4901,6 +4918,11 @@ CARDS = {
             case("A162-normal", {"forest_occupied": True, "clay_pit_occupied": True},
                  {"use_space": "combined_forest_clay"},
                  {"clay_delta": 2, "wood_delta": 3}),
+            case("A162-not-triggered", {"card_played": True, "forest_occupied": False,
+                                        "clay_pit_occupied": True},
+                 {"use_space": "forest"}, {"extra_clay_delta": 0},
+                 "effect_only",
+                 "Normal Forest use does not trigger combined space bonus."),
         ],
     },
     "A163": {
