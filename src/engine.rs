@@ -884,6 +884,8 @@ impl Game {
         if !self.card_set.enabled() {
             return Ok((Transition::Completed, None));
         }
+        // Immediate purchases and optional renovations from newly played cards
+        // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
         // (e.g., A013 Renovation Company) and post-play improvement choices
         // (e.g., E122 Cottar). Runs BEFORE `AfterClayConstruction` so
@@ -903,6 +905,9 @@ impl Game {
                     continue;
                 };
                 for (effect_index, effect) in card.effects.iter().enumerate() {
+                    // Cards already in play before this action: check for
+                    // AfterImprovementChooseGain (E122 Cottar) when a minor
+                    // improvement was just played.
                     if card_index < prev_len {
                         if played_minor_improvement {
                             if let crate::cards::CardEffect::AfterImprovementChooseGain {
@@ -934,6 +939,33 @@ impl Game {
                                     Some(crate::pending::ChainStep::AfterCardPlay),
                                 ));
                             }
+                        }
+                    }
+                    // Newly played cards in this action: check for OnPlayBuildFireplace
+                    // (A139 Hollow Warden) and OnPlayRenovate (A013, etc.).
+                    else if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
+                        let available_improvements = self.payable_fireplace_options(player)?;
+                        if !available_improvements.is_empty() {
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::ImprovementAction {
+                                    source_card: card_id.clone(),
+                                    available_improvements,
+                                    trigger_space: action.space,
+                                    must_spend_stone: false,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
                         }
                     } else if let crate::cards::CardEffect::OnPlayRenovate {
                         cost,
@@ -4803,6 +4835,32 @@ struct PurchaseArgs<'a> {
 }
 
 impl Game {
+    fn payable_fireplace_options(
+        &self,
+        player: usize,
+    ) -> Result<Vec<crate::pending::ImprovementOption>> {
+        let mut options = Vec::new();
+        let p = &self.public.players[player];
+        for (index, &item) in self.public.improvement_market.iter().enumerate() {
+            if !matches!(item, Improvement::Fireplace2 | Improvement::Fireplace3) {
+                continue;
+            }
+            if let Some(mut cost) =
+                payable_major_cost_with_cards(&self.card_set.definitions, p, item, false)?
+            {
+                cost.retain(|_, quantity| *quantity > 0);
+                let costs_stone = cost.contains_key(&Good::Stone);
+                options.push(crate::pending::ImprovementOption {
+                    index,
+                    improvement_id: item.id().into(),
+                    cost,
+                    costs_stone,
+                });
+            }
+        }
+        Ok(options)
+    }
+
     pub(crate) fn buy_major_improvement_from_pending(
         &mut self,
         player_id: usize,
