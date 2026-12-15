@@ -228,3 +228,4 @@ pub mod multi_type_hearth_ops;
 pub mod post_action_purchase_ops;
 pub mod space_use_extra_action_ops;
 pub mod stone_house_and_alt_ops;
+pub mod trigger_bonus_ops;
