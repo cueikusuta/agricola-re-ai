@@ -10,7 +10,11 @@ fn set_with(extra: Vec<CardDefinition>) -> CardSet {
     let mut set = verified_basic_card_set(2).unwrap();
     let mut seen: std::collections::HashSet<String> =
         set.definitions.iter().map(|d| d.id.clone()).collect();
-    for def in extra {
+    for def in extra.into_iter().chain(
+        verified_band_a_cards()
+            .into_iter()
+            .filter(|d| matches!(d.id.as_str(), "A016" | "A084")),
+    ) {
         if seen.insert(def.id.clone()) {
             set.definitions.push(def);
         }
