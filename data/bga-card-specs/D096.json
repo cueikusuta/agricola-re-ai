@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 (p.38); English text and ruling that the improvement need not cost any wood"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=51078",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA fixed bug #51078 confirming multi-room builds trigger Furnisher once per room built"
+      },
+      {
+        "url": "http://play-agricola.com/Agricola/Cards/index.php?id=6705",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "PlayAgricola card entry confirming per-room wording for build or play 1 improvement"
       }
     ]
   },
@@ -61,7 +73,7 @@
       "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
-      "snapshot": "before_event",
+      "snapshot": "before_effect",
       "order": 0,
       "decision_owner": "none"
     },
@@ -70,42 +82,55 @@
       "conditions": [],
       "steps": [
         {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "major_or_minor_improvement",
+            "must_pay_cost": true,
+            "per_room_built": true,
+            "notes": "新たに1部屋建設するたび、大進歩の建設または小進歩のプレイを1回行える（複数部屋同時建設時は部屋数分）"
+          }
+        },
+        {
           "operation": "discount_cost",
           "target": "owner",
           "params": {
             "good": "wood",
             "amount": 1,
-            "scope": "minor_improvement",
-            "segment_cap": 1,
-            "notes": "部屋を建てるたび、進歩1つを木材1安く出せる"
+            "scope": "this_granted_improvement",
+            "requires_wood_in_cost": false,
+            "notes": "その進歩の木材コストを1軽減（木材コストを含まない進歩も対象）"
           }
         }
       ],
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "before_event",
+      "snapshot": "before_effect",
       "order": 1,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "After each new room built, may build a major improvement or play a minor improvement for 1 wood less (wood cost not required)."
     }
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "出した時木材2。継続効果: 部屋建設ごとに小進歩1つを木材1安く出せる"
+    "notes": "出した時木材2。継続効果: 新たに1部屋建設するたび、木材1軽減で大小進歩を1つ建設・プレイできる"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 部屋建設後トリガー（after_room_construction）での大小進歩1枚の木材1割引（discount_cost scope=any_improvement）が語彙・エンジンに未定義"
+      "effects (V04 vocabulary/engine blocker): per-room after_room_construction multiplicity (firing once per room in a multi-room build) coupled with a granted major_or_minor_improvement action and action-scoped 1-wood discount (scope=this_granted_improvement, requires_wood_in_cost=false) is not yet in core vocabulary/engine."
     ],
     "test_case_ids": [
       "D096-on-play-gain-wood-2",
       "D096-build-room-discount-minor-improvement",
-      "D096-build-room-discount-major-improvement"
+      "D096-build-room-discount-major-improvement",
+      "D096-build-room-improvement-without-wood-cost",
+      "D096-build-multiple-rooms-triggers-per-room"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #51078）: プレイ時に木2獲得。部屋を1つ建てるたび、大進歩・小進歩のいずれか1枚を木1安く出せる（1部屋につき1回）。残課題は部屋建設トリガーと割引基盤不足のみ。"
+    "notes": "ルール解釈確定（Compendium v4.1 p.38 / BGA #51078 / PlayAgricola id=6705）: プレイ時に木材2獲得。新たに1部屋建てるたび（同時複数建設なら部屋数分）、大進歩・小進歩のいずれか1枚を木材1安く建設・プレイできる（木材コストを含まない進歩も対象）。残課題は部屋単位トリガーと付与進歩限定の割引基盤（V04）の語彙・エンジン不足のみ。"
   }
 }

@@ -64,6 +64,13 @@ fn player_with(improvements: &[Improvement]) -> Player {
 /// the state dispatch_play expects — see its Phase 3 comment). Returns the
 /// owner after play, the owner's hand and the left neighbour's hand.
 fn dispatch_a006(set: &CardSet, player: &Player) -> (Player, Vec<String>, Vec<String>) {
+    try_dispatch_a006(set, player).expect("A006 play must dispatch cleanly")
+}
+
+fn try_dispatch_a006(
+    set: &CardSet,
+    player: &Player,
+) -> Result<(Player, Vec<String>, Vec<String>), String> {
     let mut cards = agricola_re_ai::cards::CardState {
         hands: vec![vec![], vec![]],
         ..Default::default()
@@ -92,13 +99,51 @@ fn dispatch_a006(set: &CardSet, player: &Player) -> (Player, Vec<String>, Vec<St
         &limits,
         &mut pending,
         true,
-    )
-    .expect("A006 play must dispatch cleanly");
-    (
+    )?;
+    Ok((
         players[0].clone(),
         cards.hands[0].clone(),
         cards.hands[1].clone(),
-    )
+    ))
+}
+
+#[test]
+fn a006_projection_and_dispatch_agree_for_all_ownership_combinations() {
+    let set = set_with_a006();
+    let majors = [
+        Improvement::Well,
+        Improvement::Joinery,
+        Improvement::Pottery,
+        Improvement::Basketry,
+    ];
+    for mask in 0..16 {
+        let owned: Vec<_> = majors
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &major)| (mask & (1 << i) != 0).then_some(major))
+            .collect();
+        let mut projected = player_with(&owned);
+        projected.supply.wood = 2;
+        let (actual, _, _) = dispatch_a006(&set, &projected);
+        apply_on_play_effects(&set, &mut projected, "A006").unwrap();
+        assert_eq!(actual.supply, projected.supply, "mask {mask}");
+    }
+}
+
+#[test]
+fn a006_overflow_preserves_each_entry_points_diagnostic() {
+    let set = set_with_a006();
+    let mut player = player_with(&[Improvement::Well]);
+    player.supply.stone = u32::MAX;
+    assert_eq!(
+        try_dispatch_a006(&set, &player).unwrap_err(),
+        "resource overflow"
+    );
+    assert_eq!(
+        apply_on_play_effects(&set, &mut player, "A006").unwrap_err(),
+        "card resource overflow"
+    );
+    assert_eq!(player.supply.stone, u32::MAX);
 }
 
 #[test]

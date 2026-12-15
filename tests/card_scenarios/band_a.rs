@@ -981,6 +981,7 @@ fn a119_all_four_spaces_and_non_matching() {
                 plantings: vec![Plant {
                     cell: 2,
                     crop: Crop::Grain,
+                    extra: false,
                 }],
                 bake: 0,
             },
