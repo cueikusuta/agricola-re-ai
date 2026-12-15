@@ -1,10 +1,10 @@
-use agricola_re_ai::cards::{verified_basic_card_set, CardKind, CardSet};
-use agricola_re_ai::engine::{Action, Detail, Game};
-use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, Pasture, Space, Tile};
+use agricola_re_ai::cards::{verified_basic_card_set, CardSet};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{Animal, Config, Crop, Game, House, Improvement, Pasture, Space, Tile};
 use agricola_re_ai::score::score;
 
 fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
-    let mut base = verified_basic_card_set(players);
+    let mut base = verified_basic_card_set(players).unwrap();
     for id in extra_ids {
         assert!(
             base.definition(id).is_some(),
@@ -18,14 +18,18 @@ fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
 
 fn setup_game(players: usize, card_id: &str) -> Game {
     let set = set_with(players, &[card_id]);
-    let mut minors = vec![vec![]; players];
-    let mut occs = vec![vec![]; players];
-    let def = set.definition(card_id).expect("card exists");
-    match def.kind {
-        CardKind::MinorImprovement => minors[0].push(card_id.to_string()),
-        CardKind::Occupation => occs[0].push(card_id.to_string()),
-    }
-    Game::with_cards_and_hands(players, 42, set, minors, occs).expect("game init")
+    let mut hands = vec![vec![]; players];
+    assert!(set.definition(card_id).is_some(), "card exists");
+    hands[0].push(card_id.to_string());
+    let cfg = Config {
+        players,
+        seed: 42,
+        additional_action_space_enabled: false,
+    };
+    let mut g = Game::with_cards_and_hands(cfg, set, hands).expect("game init");
+    g.public.start_player = 0;
+    g.public.active_player = 0;
+    g
 }
 
 #[test]
