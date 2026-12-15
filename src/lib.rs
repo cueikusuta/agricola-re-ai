@@ -213,4 +213,5 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
+pub mod farm_accum_vocab_ops;
 pub mod space_use_extra_action_ops;
