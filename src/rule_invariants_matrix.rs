@@ -775,19 +775,21 @@ mod tests {
         .expect("2p cardless builds");
         game.public.players[0].supply.food = 0;
         game.public.players[1].supply.food = 4;
-        for _ in 0..4 {
-            for space in [
-                Space::Forest,
-                Space::ReedBank,
-                Space::ClayPit,
-                Space::DayLaborer,
-            ] {
-                game.apply(crate::engine::Action {
-                    space,
-                    detail: crate::engine::Detail::None,
-                })
+        while game.public.round < 5 {
+            let candidates = if game.public.active_player == 0 {
+                [Space::Forest, Space::ClayPit]
+            } else {
+                [Space::ReedBank, Space::DayLaborer]
+            };
+            let space = candidates
+                .into_iter()
+                .find(|s| !game.public.used.contains(s))
                 .unwrap();
-            }
+            game.apply(crate::engine::Action {
+                space,
+                detail: crate::engine::Detail::None,
+            })
+            .unwrap();
         }
         assert_eq!(game.public.round, 5);
         assert_eq!(
