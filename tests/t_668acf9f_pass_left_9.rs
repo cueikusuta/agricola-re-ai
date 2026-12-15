@@ -3,13 +3,39 @@ use agricola_re_ai::cards::{
     verified_band_d_cards, verified_band_e_cards, verified_basic_card_set, CardDefinition,
     CardKind, CardSet,
 };
-use agricola_re_ai::engine::{Action, Detail, Game};
-use agricola_re_ai::model::{Animal, Crop, Good, House, Pasture, Space, Tile};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, House, Pasture, Space, Tile};
 
 fn set_with(extra: Vec<CardDefinition>) -> CardSet {
-    let mut set = verified_basic_card_set(2);
+    let mut set = verified_basic_card_set(2).unwrap();
     set.definitions.extend(extra);
     set
+}
+
+fn start_game(
+    set: CardSet,
+    players: usize,
+    seed: u64,
+    minor_hands: [Vec<String>; 2],
+    occ_hands: [Vec<String>; 2],
+) -> Game {
+    let hands: Vec<Vec<String>> = minor_hands
+        .into_iter()
+        .zip(occ_hands)
+        .map(|(mut m, o)| {
+            m.extend(o);
+            m
+        })
+        .collect();
+    let cfg = Config {
+        players,
+        seed,
+        additional_action_space_enabled: false,
+    };
+    let mut g = Game::with_cards_and_hands(cfg, set, hands).expect("game");
+    g.public.start_player = 0;
+    g.public.active_player = 0;
+    g
 }
 
 fn find_card(cards: Vec<CardDefinition>, id: &str) -> CardDefinition {
@@ -26,12 +52,11 @@ fn a004_baseboards_alternative_cost_and_room_wood_bonus() {
     let occ0 = vec!["A084".to_string(); 7];
     let hand1 = vec!["A016".to_string(); 7];
     let occ1 = vec!["A084".to_string(); 7];
-    let mut game =
-        Game::with_cards_and_hands(set, 2, 1, [hand0, hand1], [occ0, occ1]).expect("game");
+    let mut game = start_game(set, 2, 1, [hand0, hand1], [occ0, occ1]);
     game.public.players[0].farm[1].tile = Tile::Room;
     game.public.players[0].supply.grain = 1;
     game.public.players[0].supply.food = 0;
-    game.step(Action {
+    game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinorChoice {
             card_id: "A004".into(),
@@ -47,20 +72,19 @@ fn a004_baseboards_alternative_cost_and_room_wood_bonus() {
 #[test]
 fn a009_young_animal_market_exchanges_sheep_for_cattle_and_passes_left() {
     let set = set_with(vec![find_card(verified_band_a_cards(), "A009")]);
-    let mut game = Game::with_cards_and_hands(
+    let mut game = start_game(
         set,
         2,
         1,
         [vec!["A009".to_string(); 7], vec!["A016".to_string(); 7]],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
-    )
-    .expect("game");
+    );
     game.public.players[0].pastures.push(Pasture {
         cells: vec![1],
         capacity: 2,
         animals: Some((Animal::Sheep, 1)),
     });
-    game.step(Action {
+    game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
             card_id: "A009".into(),
@@ -78,7 +102,7 @@ fn b001_and_b004_play_and_pass_left() {
         find_card(verified_band_b_cards(), "B001"),
         find_card(verified_band_b_cards(), "B004"),
     ]);
-    let mut game = Game::with_cards_and_hands(
+    let mut game = start_game(
         set,
         2,
         1,
@@ -95,19 +119,18 @@ fn b001_and_b004_play_and_pass_left() {
             vec!["A016".to_string(); 7],
         ],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
-    )
-    .expect("game");
-    game.step(Action {
+    );
+    game.apply(Action {
         space: Space::Forest,
         detail: Detail::None,
     })
     .expect("P0 Forest");
-    game.step(Action {
+    game.apply(Action {
         space: Space::DayLaborer,
         detail: Detail::None,
     })
     .expect("P1 DayLaborer");
-    game.step(Action {
+    game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
             card_id: "B004".into(),
@@ -139,22 +162,22 @@ fn b001_and_b004_play_and_pass_left() {
 #[test]
 fn c009_automatic_water_trough_buys_boar_for_one_food() {
     let set = set_with(vec![find_card(verified_band_c_cards(), "C009")]);
-    let mut game = Game::with_cards_and_hands(
+    let mut game = start_game(
         set,
         2,
         1,
         [vec!["C009".to_string(); 7], vec!["A016".to_string(); 7]],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
-    )
-    .expect("game");
+    );
     game.public.players[0].supply.wood = 1;
     game.public.players[0].supply.food = 1;
     game.public.players[0].pastures.push(Pasture {
+        id: 0,
         cells: vec![1],
-        capacity: 2,
-        animals: None,
+        animal: None,
+        quantity: 0,
     });
-    game.step(Action {
+    game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinorChoice {
             card_id: "C009".into(),
@@ -174,7 +197,7 @@ fn d006_and_d008_play_and_pass_left() {
         find_card(verified_band_d_cards(), "D006"),
         find_card(verified_band_d_cards(), "D008"),
     ]);
-    let mut game = Game::with_cards_and_hands(
+    let mut game = start_game(
         set,
         2,
         1,
@@ -191,12 +214,11 @@ fn d006_and_d008_play_and_pass_left() {
             vec!["A016".to_string(); 7],
         ],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
-    )
-    .expect("game");
+    );
     game.public.players[0].played_cards.push("A084".into());
     game.public.players[0].played_cards.push("A084".into());
     game.public.players[0].supply.wood = 3;
-    game.step(Action {
+    game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinorChoice {
             card_id: "D006".into(),
@@ -248,7 +270,7 @@ fn e002_and_e009_play_and_pass_left() {
         find_card(verified_band_e_cards(), "E002"),
         find_card(verified_band_e_cards(), "E009"),
     ]);
-    let mut game = Game::with_cards_and_hands(
+    let mut game = start_game(
         set,
         2,
         1,
@@ -265,11 +287,10 @@ fn e002_and_e009_play_and_pass_left() {
             vec!["A016".to_string(); 7],
         ],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
-    )
-    .expect("game");
+    );
     game.public.players[0].supply.clay = 3;
     game.public.players[0].supply.reed = 1;
-    game.step(Action {
+    game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
             card_id: "E002".into(),
@@ -284,11 +305,12 @@ fn e002_and_e009_play_and_pass_left() {
     game.public.players[1].supply.wood = 1;
     game.public.players[1].supply.stone = 1;
     game.public.players[1].pastures.push(Pasture {
+        id: 0,
         cells: vec![1],
-        capacity: 2,
-        animals: None,
+        animal: None,
+        quantity: 0,
     });
-    game.step(Action {
+    game.apply(Action {
         space: Space::MajorImprovement,
         detail: Detail::PlayMinorChoice {
             card_id: "E009".into(),
