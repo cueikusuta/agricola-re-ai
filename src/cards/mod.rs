@@ -3367,7 +3367,7 @@ impl CardSet {
                             ..
                         } => (*give_amount).max(*receive_amount).max(1),
                         CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
-                        CardEffect::OnPlayGainPerRemainingRoundCardEffect::OnPlayGainPerRemainingRound {
+                        CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
                             ..
