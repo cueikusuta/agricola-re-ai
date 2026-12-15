@@ -880,6 +880,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+    ]
+}
+
+/// Player-count-restricted D deck. D141 remains in the base band only.
+pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
+    vec![
         CardDefinition {
             use_limit: None,
             id: "D138".to_owned(),
@@ -899,29 +905,25 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "D152".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
-}
-
-/// Player-count-restricted D deck. D141 remains in the base band only.
-pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D152".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(4),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::BeforeOccupationCost(
-                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
-                ),
-            },
-        ],
-        post_play: super::PostPlayDestination::PlayedArea,
-    }]
 }
 
 #[cfg(test)]
