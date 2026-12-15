@@ -803,6 +803,17 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+        CardDefinition {
+            use_limit: None,
+            id: "D095".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::D095SiteManager,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

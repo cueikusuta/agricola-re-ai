@@ -253,7 +253,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // On-play choice gain / stone placement — instantaneous at play time — Before phase
         CardEffect::OnPlayChoiceGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayReturnStablesForGood { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayImmediateAction { .. }
+        | CardEffect::OnPlayAddStoneToEmptyFields { .. } => TriggerPhase::Before,
         // PostPlayPassLeft is zone-move metadata; classify as Before so the
         // play-time scan sees it, but the handler is a no-op (the engine arm
         // performs the move).
@@ -1262,6 +1263,9 @@ fn handle_prerequisite(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     let ok = match rule {
+        crate::cards::CardRequirement::HasFireplaceAndCookingHearth => {
+            crate::on_play_immediate_ops::has_fireplace_and_cooking_hearth(p)
+        }
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p

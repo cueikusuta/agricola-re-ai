@@ -1,692 +1,748 @@
-//! Shared foundation for `on_play` immediate actions, exchanges, purchases, and builds (#573).
-//!
-//! Provides pure domain primitives for:
-//! - Optional vs mandatory immediate sub-actions and chained `on_play` steps (A013/B088/E094/E097)
-//! - Fixed/substitute-cost Major Improvement payment checks (A027/C095/D095)
-//! - Family growth without room with max-family-size guard (B127/C127)
-//! - Capacity-gated animal gain (B167 all-or-nothing 3-animal housing, E138 doubling)
-//! - Farmyard stable return with pasture/unfenced capacity impact checks (E076)
+//! On-play immediate actions, exchanges, purchases, and constructions
+//! (Issue #573 / Kanban `t_b3cca13c`, 15 cards):
+//! - `A027` 窯置き場 (Oven Site)
+//! - `B088` 成功者 (Achiever / High Flyer)
+//! - `B123` 屋根付け (Roofer)
+//! - `B127` 女たらし (Lothario)
+//! - `B167` 厩舎長 (Stable Master)
+//! - `C095` カゴ編み (Basket Weaver)
+//! - `C127` 愛人 (Lover)
+//! - `C165` 獲物捕り (Game Catcher)
+//! - `D095` 現場監督 (Site Manager)
+//! - `E078` 手品 (Sleight of Hand)
+//! - `E094` 預言者 (Prophet)
+//! - `E097` 受益者 (Beneficiary)
+//! - `E106` 急ぎの売り手 (Hasty Seller)
+//! - `E127` 勤勉な農夫 (Diligent Farmer)
+//! - `E138` 家畜の専門家 (Livestock Expert)
 
-use crate::model::{Animal, Good, Supply};
 use serde::{Deserialize, Serialize};
 
-/// Maximum number of family members allowed on a player's board in Agricola Revised Edition.
-pub const MAX_FAMILY_MEMBERS: u8 = 5;
+use crate::cards::{CardKind, CardSet};
+use crate::model::{Animal, Crop, Good, House, Improvement, Player, Tile};
 
-/// Whether an immediate `on_play` sub-action may be declined by the player.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ActionObligation {
-    Optional,
-    Mandatory,
+const FARM_ROWS: usize = 3;
+const FARM_COLS: usize = 5;
+const HARVEST_ROUNDS: [u8; 6] = [4, 7, 9, 11, 13, 14];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImmediateOnPlayKind {
+    A027OvenSite,
+    B088AchieverRenovate,
+    B123RooferStonePerRoom,
+    B127LotharioFamilyGrowth,
+    B167StableMasterThreeAnimals,
+    C095BasketWeaver,
+    C127LoverFamilyGrowth,
+    C165GameCatcher,
+    D095SiteManager,
+    E078SleightOfHand,
+    E094ProphetRenovate,
+    E097BeneficiaryThirdOcc,
+    E106HastySeller,
+    E127DiligentFarmerFreeRoom,
+    E138LivestockExpert,
 }
 
-/// Immediate sub-action kind triggered inside an `on_play` hook.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ImmediateSubAction {
-    /// Gain resources immediately (e.g. A013 gain 3 Clay).
-    GainGoods(Vec<(Good, u32)>),
-    /// Renovate immediately with optional building-material waiver (A013/B088).
-    Renovate { free_building_materials: bool },
-    /// Build a Major Improvement using a fixed or substitute cost bundle (A027/C095/D095).
-    BuildMajorImprovement { cost: Vec<(Good, u32)> },
-    /// Grow family without requiring an empty room (B127/C127).
-    FamilyGrowthWithoutRoom,
-    /// Build fences immediately.
-    BuildFences,
-    /// Exchange resources immediately.
-    Exchange {
-        pay: Vec<(Good, u32)>,
-        gain: Vec<(Good, u32)>,
-    },
-}
-
-/// A single step inside a chained `on_play` immediate sequence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ImmediateActionStep {
-    pub action: ImmediateSubAction,
-    pub obligation: ActionObligation,
-}
-
-/// Legal execution decision for an `ImmediateActionStep`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StepExecutionOptions {
-    pub can_execute: bool,
-    pub can_skip: bool,
-}
-
-/// Determines whether a step can be executed and/or skipped given its feasibility and obligation.
-/// Even a `Mandatory` step is skipped cleanly when its preconditions cannot be met.
-pub const fn resolve_step_options(
-    obligation: ActionObligation,
-    is_executable: bool,
-) -> StepExecutionOptions {
-    match obligation {
-        ActionObligation::Optional => StepExecutionOptions {
-            can_execute: is_executable,
-            can_skip: true,
-        },
-        ActionObligation::Mandatory => StepExecutionOptions {
-            can_execute: is_executable,
-            can_skip: !is_executable,
-        },
+fn add_good(player: &mut Player, good: Good, amount: u32) {
+    if amount == 0 {
+        return;
     }
+    let cur = player.supply.get(good);
+    player.supply.set(good, cur + amount);
 }
 
-/// Checks whether `supply` can pay all `(Good, u32)` entries in `cost` (handling duplicate goods).
-pub fn can_afford_bundle(supply: &Supply, cost: &[(Good, u32)]) -> bool {
-    let mut scratch = supply.clone();
-    for &(good, amount) in cost {
-        if scratch.pay(good, amount).is_err() {
+fn can_afford(player: &Player, cost: &[(Good, u32)]) -> bool {
+    cost.iter().all(|&(g, n)| player.supply.get(g) >= n)
+}
+
+fn try_pay(player: &mut Player, cost: &[(Good, u32)]) -> bool {
+    if !can_afford(player, cost) {
+        return false;
+    }
+    for &(g, n) in cost {
+        if n > 0 && player.supply.pay(g, n).is_err() {
             return false;
         }
     }
     true
 }
 
-/// Pays all `(Good, u32)` entries in `cost` atomically from `supply`.
-/// Leaves `supply` unchanged and returns `false` if any resource is insufficient.
-pub fn pay_bundle_atomic(supply: &mut Supply, cost: &[(Good, u32)]) -> bool {
-    if !can_afford_bundle(supply, cost) {
-        return false;
+fn remove_one_animal(player: &mut Player, animal: Animal) -> bool {
+    for pasture in &mut player.pastures {
+        if pasture.animal == Some(animal) && pasture.quantity > 0 {
+            pasture.quantity -= 1;
+            if pasture.quantity == 0 {
+                pasture.animal = None;
+            }
+            return true;
+        }
     }
-    for &(good, amount) in cost {
-        let paid = supply.pay(good, amount);
-        debug_assert!(paid.is_ok());
+    for cell in &mut player.farm {
+        if cell.stable_animal == Some(animal) {
+            if cell.stable_extra > 0 {
+                cell.stable_extra -= 1;
+            } else {
+                cell.stable_animal = None;
+            }
+            return true;
+        }
     }
+    if player.pet == Some(animal) {
+        player.pet = None;
+        return true;
+    }
+    false
+}
+
+/// Prerequisite for `A027` 窯置き場: owner must have BOTH a Fireplace (`Fireplace2` or `Fireplace3`)
+/// AND a Cooking Hearth (`Hearth4` or `Hearth5`).
+pub fn has_fireplace_and_cooking_hearth(player: &Player) -> bool {
+    let has_fireplace = player
+        .improvements
+        .iter()
+        .any(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3));
+    let has_hearth = player
+        .improvements
+        .iter()
+        .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5));
+    has_fireplace && has_hearth
+}
+
+/// Returns the number of harvest rounds remaining including `current_round` (`C165`).
+pub fn remaining_harvests(current_round: u8) -> u32 {
+    HARVEST_ROUNDS
+        .iter()
+        .filter(|&&r| r >= current_round)
+        .count() as u32
+}
+
+/// Returns the number of unstarted rounds remaining after `current_round` (`C127`).
+pub const fn unstarted_rounds(current_round: u8) -> u32 {
+    14u8.saturating_sub(current_round) as u32
+}
+
+/// Counts scoring categories at their maximum 4 points (`E127` 勤勉な農夫),
+/// including fenced stables (4 fenced stables = 4 points).
+pub fn max_four_point_categories(player: &Player) -> usize {
+    let fields = player.fields();
+    let pastures = player.pastures.len();
+    let mut grain = player.supply.get(Good::Grain);
+    let mut veg = player.supply.get(Good::Vegetable);
+    let mut fenced_stables = 0usize;
+    for cell in &player.farm {
+        match cell.tile {
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining,
+            } => grain += u32::from(remaining),
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining,
+            } => veg += u32::from(remaining),
+            Tile::Pasture { .. } if cell.stable => fenced_stables += 1,
+            _ => {}
+        }
+    }
+    let sheep = player.animal_count(Animal::Sheep);
+    let boar = player.animal_count(Animal::Boar);
+    let cattle = player.animal_count(Animal::Cattle);
+
+    let checks = [
+        fields >= 5,
+        pastures >= 4,
+        grain >= 8,
+        veg >= 4,
+        sheep >= 8,
+        boar >= 7,
+        cattle >= 6,
+        fenced_stables >= 4,
+    ];
+    checks.into_iter().filter(|&ok| ok).count()
+}
+
+fn find_adjacent_room_site(player: &Player) -> Option<usize> {
+    for idx in 0..player.farm.len() {
+        if player.farm[idx].tile != Tile::Empty
+            || player.farm[idx].stable
+            || crate::cards::future_site_locked(player, idx)
+        {
+            continue;
+        }
+        let r = idx / FARM_COLS;
+        let c = idx % FARM_COLS;
+        let mut adj_room = false;
+        if r > 0 && player.farm[(r - 1) * FARM_COLS + c].tile == Tile::Room {
+            adj_room = true;
+        }
+        if r + 1 < FARM_ROWS && player.farm[(r + 1) * FARM_COLS + c].tile == Tile::Room {
+            adj_room = true;
+        }
+        if c > 0 && player.farm[r * FARM_COLS + (c - 1)].tile == Tile::Room {
+            adj_room = true;
+        }
+        if c + 1 < FARM_COLS && player.farm[r * FARM_COLS + (c + 1)].tile == Tile::Room {
+            adj_room = true;
+        }
+        if adj_room {
+            return Some(idx);
+        }
+    }
+    None
+}
+
+fn try_house_all_animals_strict(
+    player: &mut Player,
+    card_set: &CardSet,
+    grants: &[(Animal, u32)],
+) -> bool {
+    let mut clone = player.clone();
+    for &(animal, amount) in grants {
+        if amount == 0 {
+            continue;
+        }
+        let before = clone.animal_count(animal);
+        let plan = crate::card_events::auto_animal_plan(&clone, animal, amount);
+        if crate::engine::place_animals(&mut clone, &plan, amount, &card_set.definitions).is_err() {
+            return false;
+        }
+        if clone.animal_count(animal) < before + amount {
+            return false;
+        }
+    }
+    *player = clone;
     true
 }
 
-/// Validates whether family growth without room (B127/C127) is legal.
-pub const fn can_grow_family_without_room(current_family_members: u8) -> bool {
-    current_family_members < MAX_FAMILY_MEMBERS
-}
-
-/// Error returned when a capacity-gated animal gain cannot be completed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AnimalHousingError {
-    InsufficientCapacity {
-        animal: Animal,
-        required: u32,
-        available: u32,
-    },
-}
-
-/// Validates an all-or-nothing animal gain that requires housing all `required_count` animals
-/// simultaneously (e.g. B167 requiring 3 simultaneous animal slots).
-pub const fn validate_all_or_nothing_animal_gain(
-    animal: Animal,
-    required_count: u32,
-    available_capacity: u32,
-) -> Result<u32, AnimalHousingError> {
-    if available_capacity < required_count {
-        Err(AnimalHousingError::InsufficientCapacity {
-            animal,
-            required: required_count,
-            available: available_capacity,
-        })
-    } else {
-        Ok(required_count)
+fn grant_animals_best_effort(
+    player: &mut Player,
+    card_set: &CardSet,
+    grants: &[(Animal, u32)],
+) -> Result<(), String> {
+    for &(animal, amount) in grants {
+        if amount == 0 {
+            continue;
+        }
+        let plan = crate::card_events::auto_animal_plan(player, animal, amount);
+        crate::engine::place_animals(player, &plan, amount, &card_set.definitions)?;
+        crate::card_events::award_animal_acquisition_bonuses(card_set, player)?;
     }
+    Ok(())
 }
 
-/// Validates doubling the player's current count of `animal` (e.g. E138).
-/// Returns the number of newly added animals (`current_count`) if `available_capacity` fits them.
-pub const fn validate_animal_doubling(
-    animal: Animal,
-    current_count: u32,
-    available_capacity: u32,
-) -> Result<u32, AnimalHousingError> {
-    if available_capacity < current_count {
-        Err(AnimalHousingError::InsufficientCapacity {
-            animal,
-            required: current_count,
-            available: available_capacity,
-        })
-    } else {
-        Ok(current_count)
+/// `A027` 窯置き場: gain 2 wood, then optionally build ClayOven or StoneOven from `market`
+/// for 1 clay + 1 stone (prefers StoneOven if available).
+pub fn apply_a027_oven_site(
+    player: &mut Player,
+    market: &mut Vec<Improvement>,
+) -> Option<Improvement> {
+    add_good(player, Good::Wood, 2);
+    let cost = [(Good::Clay, 1), (Good::Stone, 1)];
+    if !can_afford(player, &cost) {
+        return None;
     }
-}
-
-/// Location of a stable on the player's farmyard when evaluating a stable return (E076).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum StableReturnLocation {
-    /// Standalone unfenced stable (holds 1 animal -> 0 after return).
-    UnfencedTile { current_animals: u32 },
-    /// Stable inside a fenced pasture (removing 1 stable halves the pasture's capacity).
-    InsidePasture {
-        pasture_capacity_before: u32,
-        pasture_animals: u32,
-    },
-}
-
-/// Capacity impact of returning a stable from the farmyard to the general supply (E076).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StableReturnImpact {
-    pub capacity_before: u32,
-    pub capacity_after: u32,
-    /// Number of animals that exceed `capacity_after` and must be relocated or released.
-    pub overflow_animals: u32,
-}
-
-/// Computes the housing capacity impact of returning a farmyard stable (E076).
-pub const fn evaluate_stable_return(location: StableReturnLocation) -> StableReturnImpact {
-    match location {
-        StableReturnLocation::UnfencedTile { current_animals } => StableReturnImpact {
-            capacity_before: 1,
-            capacity_after: 0,
-            overflow_animals: current_animals,
-        },
-        StableReturnLocation::InsidePasture {
-            pasture_capacity_before,
-            pasture_animals,
-        } => {
-            let capacity_after = pasture_capacity_before / 2;
-            StableReturnImpact {
-                capacity_before: pasture_capacity_before,
-                capacity_after,
-                overflow_animals: pasture_animals.saturating_sub(capacity_after),
+    for target in [Improvement::StoneOven, Improvement::ClayOven] {
+        if let Some(pos) = market.iter().position(|&imp| imp == target) {
+            if try_pay(player, &cost) {
+                market.remove(pos);
+                player.improvements.push(target);
+                return Some(target);
             }
         }
     }
+    None
 }
 
-/// Harvest round numbers in Agricola: Revised Edition (14-round game).
-pub const HARVEST_ROUNDS: [u8; 6] = [4, 7, 9, 11, 13, 14];
-
-/// Maximum number of building resources exchangeable via E078 Sleight of Hand.
-pub const SLEIGHT_OF_HAND_MAX_EXCHANGE: u32 = 4;
-
-/// Minimum played occupations required to play E078 Sleight of Hand.
-pub const SLEIGHT_OF_HAND_MIN_OCCUPATIONS: u32 = 3;
-
-/// Returns `true` if `good` is one of the four building resources (wood, clay, reed, stone).
-pub const fn is_building_resource(good: Good) -> bool {
-    matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+/// `B088` 成功者: if house has exactly 2 rooms, renovate immediately for free (`Wood->Clay` or `Clay->Stone`).
+pub fn apply_b088_achiever_renovate(player: &mut Player) -> bool {
+    if player.rooms() != 2 {
+        return false;
+    }
+    match player.house {
+        House::Wood => {
+            player.house = House::Clay;
+            true
+        }
+        House::Clay => {
+            player.house = House::Stone;
+            true
+        }
+        House::Stone => false,
+    }
 }
 
-/// Returns whether the player can pay the 1 food required by B123 Roof Ballaster (屋根付け).
-pub fn can_use_roof_ballaster(supply: &Supply) -> bool {
-    supply.get(Good::Food) >= 1
-}
-
-/// Applies B123 Roof Ballaster (屋根付け) `on_play` optional exchange:
-/// pay 1 food to immediately receive 1 stone per room.
-pub fn apply_roof_ballaster_exchange(supply: &mut Supply, room_count: u32) -> Result<u32, String> {
-    supply.pay(Good::Food, 1)?;
-    let next_stone = supply.get(Good::Stone).saturating_add(room_count);
-    supply.set(Good::Stone, next_stone);
-    Ok(room_count)
-}
-
-/// Counts how many harvests remain in the game from the given `round` (inclusive).
-/// Rounds 1..=4 have 6 remaining harvests; round 14 has 1.
-pub fn remaining_harvests_from_round(round: u8) -> u32 {
-    if round == 0 || round > 14 {
+/// `B123` 屋根付け: optionally pay 1 food to gain `rooms()` stone.
+pub fn apply_b123_roofer(player: &mut Player) -> u32 {
+    let rooms = player.rooms() as u32;
+    if rooms == 0 || !try_pay(player, &[(Good::Food, 1)]) {
         return 0;
     }
-    HARVEST_ROUNDS.iter().filter(|&&r| r >= round).count() as u32
+    add_good(player, Good::Stone, rooms);
+    rooms
 }
 
-/// Play-legality or payment error for C165 Game Catcher (獲物捕り).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum GameCatcherPlayError {
-    InvalidRound { round: u8 },
-    InsufficientFood { required: u32, available: u32 },
+/// `B127` 女たらし: if `round >= 5` and `family < 5`, pay 1 stone + 1 grain + 1 veg + 1 sheep
+/// to grow family without room.
+pub fn apply_b127_lothario(player: &mut Player, round: u8) -> bool {
+    if round < 5 || player.family >= 5 || player.animal_count(Animal::Sheep) == 0 {
+        return false;
+    }
+    let cost = [(Good::Stone, 1), (Good::Grain, 1), (Good::Vegetable, 1)];
+    if !can_afford(player, &cost) {
+        return false;
+    }
+    if !try_pay(player, &cost) {
+        return false;
+    }
+    if !remove_one_animal(player, Animal::Sheep) {
+        return false;
+    }
+    player.family += 1;
+    player.newborns += 1;
+    true
 }
 
-/// Resolution result for C165 Game Catcher (獲物捕り) `on_play`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GameCatcherResolution {
-    pub remaining_harvests: u32,
-    pub total_food_paid: u32,
-    pub gained_animals: [(Animal, u32); 2],
+/// `B167` 厩舎長: pay 2 food to gain 1 sheep + 1 boar + 1 cattle ONLY IF all 3 can be housed.
+pub fn apply_b167_stable_master(player: &mut Player, card_set: &CardSet) -> Result<bool, String> {
+    if player.supply.get(Good::Food) < 2 {
+        return Ok(false);
+    }
+    let mut trial = player.clone();
+    if !try_pay(&mut trial, &[(Good::Food, 2)]) {
+        return Ok(false);
+    }
+    let grants = [(Animal::Sheep, 1), (Animal::Boar, 1), (Animal::Cattle, 1)];
+    if !try_house_all_animals_strict(&mut trial, card_set, &grants) {
+        return Ok(false);
+    }
+    *player = trial;
+    crate::card_events::award_animal_acquisition_bonuses(card_set, player)?;
+    Ok(true)
 }
 
-/// Computes `(remaining_harvests, total_food_cost)` for playing C165 Game Catcher
-/// in `round`, adding the mandatory 1 food per remaining harvest to `occupation_cost_food`.
-pub fn evaluate_game_catcher_cost(
+/// `C095` カゴ編み: build Basketry from `market` paying 1 stone + 1 reed.
+pub fn apply_c095_basket_weaver(player: &mut Player, market: &mut Vec<Improvement>) -> bool {
+    let cost = [(Good::Stone, 1), (Good::Reed, 1)];
+    let Some(pos) = market.iter().position(|&imp| imp == Improvement::Basketry) else {
+        return false;
+    };
+    if !try_pay(player, &cost) {
+        return false;
+    }
+    market.remove(pos);
+    player.improvements.push(Improvement::Basketry);
+    true
+}
+
+/// `C127` 愛人: pay `unstarted_rounds(round)` food to grow family without room.
+pub fn apply_c127_lover(player: &mut Player, round: u8) -> bool {
+    if player.family >= 5 {
+        return false;
+    }
+    let food_cost = unstarted_rounds(round);
+    if !try_pay(player, &[(Good::Food, food_cost)]) {
+        return false;
+    }
+    player.family += 1;
+    player.newborns += 1;
+    true
+}
+
+/// `C165` 獲物捕り: pay `remaining_harvests(round)` food to gain 1 cattle + 1 boar.
+pub fn apply_c165_game_catcher(
+    player: &mut Player,
+    card_set: &CardSet,
     round: u8,
-    occupation_cost_food: u32,
-) -> Result<(u32, u32), GameCatcherPlayError> {
-    if !(1..=14).contains(&round) {
-        return Err(GameCatcherPlayError::InvalidRound { round });
+) -> Result<bool, String> {
+    let food_cost = remaining_harvests(round);
+    if !try_pay(player, &[(Good::Food, food_cost)]) {
+        return Ok(false);
     }
-    let remaining_harvests = remaining_harvests_from_round(round);
-    let total_food_cost = occupation_cost_food.saturating_add(remaining_harvests);
-    Ok((remaining_harvests, total_food_cost))
+    grant_animals_best_effort(player, card_set, &[(Animal::Cattle, 1), (Animal::Boar, 1)])?;
+    Ok(true)
 }
 
-/// Applies C165 Game Catcher (獲物捕り) mandatory on-play food payment (occupation cost +
-/// 1 food per remaining harvest) and returns the gained animals (1 cattle + 1 wild boar).
-/// Fails atomically without mutating `supply` if the player lacks enough food.
-pub fn apply_game_catcher_on_play(
-    supply: &mut Supply,
-    round: u8,
-    occupation_cost_food: u32,
-) -> Result<GameCatcherResolution, GameCatcherPlayError> {
-    let (remaining_harvests, total_food_paid) =
-        evaluate_game_catcher_cost(round, occupation_cost_food)?;
-    let available = supply.get(Good::Food);
-    if available < total_food_paid {
-        return Err(GameCatcherPlayError::InsufficientFood {
-            required: total_food_paid,
-            available,
-        });
-    }
-    let _ = supply.pay(Good::Food, total_food_paid);
-    Ok(GameCatcherResolution {
-        remaining_harvests,
-        total_food_paid,
-        gained_animals: [(Animal::Cattle, 1), (Animal::Boar, 1)],
-    })
-}
-
-/// Validation and payment errors for E078 Sleight of Hand and E106 Emergency Seller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BuildingResourceExchangeError {
-    PrerequisiteNotMet {
-        required_occupations: u32,
-        actual_occupations: u32,
-    },
-    NonBuildingResource(Good),
-    ExceedsLimit {
-        requested: u32,
-        max: u32,
-    },
-    MismatchedTotals {
-        given: u32,
-        received: u32,
-    },
-    InsufficientSupply {
-        good: Good,
-        required: u32,
-        available: u32,
-    },
-}
-
-fn aggregate_building_resources(
-    entries: &[(Good, u32)],
-) -> Result<([u32; 4], u32), BuildingResourceExchangeError> {
-    let mut totals = [0u32; 4];
-    let mut grand_total = 0u32;
-    for &(good, count) in entries {
-        let idx = match good {
-            Good::Wood => 0,
-            Good::Clay => 1,
-            Good::Reed => 2,
-            Good::Stone => 3,
-            other => return Err(BuildingResourceExchangeError::NonBuildingResource(other)),
-        };
-        totals[idx] = totals[idx].saturating_add(count);
-        grand_total = grand_total.saturating_add(count);
-    }
-    Ok((totals, grand_total))
-}
-
-const BUILDING_RESOURCES: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
-
-/// Applies E078 Sleight of Hand (手品) `on_play` optional exchange:
-/// requires at least 3 played occupations; exchanges up to 4 building resources
-/// for an equal total number of building resources. Atomic on error.
-pub fn apply_sleight_of_hand_exchange(
-    supply: &mut Supply,
-    played_occupations: u32,
-    give: &[(Good, u32)],
-    receive: &[(Good, u32)],
-) -> Result<u32, BuildingResourceExchangeError> {
-    if played_occupations < SLEIGHT_OF_HAND_MIN_OCCUPATIONS {
-        return Err(BuildingResourceExchangeError::PrerequisiteNotMet {
-            required_occupations: SLEIGHT_OF_HAND_MIN_OCCUPATIONS,
-            actual_occupations: played_occupations,
-        });
-    }
-    let (give_counts, give_total) = aggregate_building_resources(give)?;
-    let (receive_counts, receive_total) = aggregate_building_resources(receive)?;
-    if give_total != receive_total {
-        return Err(BuildingResourceExchangeError::MismatchedTotals {
-            given: give_total,
-            received: receive_total,
-        });
-    }
-    if give_total > SLEIGHT_OF_HAND_MAX_EXCHANGE {
-        return Err(BuildingResourceExchangeError::ExceedsLimit {
-            requested: give_total,
-            max: SLEIGHT_OF_HAND_MAX_EXCHANGE,
-        });
-    }
-    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
-        let req = give_counts[idx];
-        let avail = supply.get(good);
-        if avail < req {
-            return Err(BuildingResourceExchangeError::InsufficientSupply {
-                good,
-                required: req,
-                available: avail,
-            });
+/// Computes whether `imp` can be paid by `player` with at most 1 of each building resource
+/// substituted with 1 food (`D095` 現場監督), returning the exact payment plan if affordable.
+pub fn d095_payment_plan(player: &Player, imp: Improvement) -> Option<Vec<(Good, u32)>> {
+    let mut plan = Vec::new();
+    let mut food_needed = 0u32;
+    for (good, need) in imp.cost() {
+        let have = player.supply.get(good);
+        if have >= need {
+            plan.push((good, need));
+        } else if matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+            && have + 1 >= need
+        {
+            if have > 0 {
+                plan.push((good, have));
+            }
+            food_needed += 1;
+        } else {
+            return None;
         }
     }
-    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
-        let given = give_counts[idx];
-        let received = receive_counts[idx];
-        let next = supply
-            .get(good)
-            .saturating_sub(given)
-            .saturating_add(received);
-        supply.set(good, next);
-    }
-    Ok(give_total)
-}
-
-/// Returns the food conversion rate per unit for E106 Emergency Seller (急ぎの売り手):
-/// wood/clay => 2 food, reed/stone => 3 food.
-pub const fn emergency_seller_food_rate(good: Good) -> Option<u32> {
-    match good {
-        Good::Wood | Good::Clay => Some(2),
-        Good::Reed | Good::Stone => Some(3),
-        _ => None,
-    }
-}
-
-/// Applies E106 Emergency Seller (急ぎの売り手) `on_play` optional exchange:
-/// converts up to `person_count` building resources into food (2 per wood/clay, 3 per reed/stone).
-/// Atomic on error.
-pub fn apply_emergency_seller_exchange(
-    supply: &mut Supply,
-    person_count: u32,
-    give: &[(Good, u32)],
-) -> Result<u32, BuildingResourceExchangeError> {
-    let (give_counts, give_total) = aggregate_building_resources(give)?;
-    if give_total > person_count {
-        return Err(BuildingResourceExchangeError::ExceedsLimit {
-            requested: give_total,
-            max: person_count,
-        });
-    }
-    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
-        let req = give_counts[idx];
-        let avail = supply.get(good);
-        if avail < req {
-            return Err(BuildingResourceExchangeError::InsufficientSupply {
-                good,
-                required: req,
-                available: avail,
-            });
+    if food_needed > 0 {
+        if player.supply.get(Good::Food) < food_needed {
+            return None;
         }
+        plan.push((Good::Food, food_needed));
     }
+    Some(plan)
+}
+
+/// `D095` 現場監督: build the highest-VP affordable Major Improvement from `market`,
+/// substituting up to 1 of each building resource with 1 food.
+pub fn apply_d095_site_manager(
+    player: &mut Player,
+    market: &mut Vec<Improvement>,
+) -> Option<Improvement> {
+    let best = market
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, &imp)| d095_payment_plan(player, imp).map(|plan| (idx, imp, plan)))
+        .max_by_key(|&(_, imp, _)| imp.points())?;
+    let (pos, imp, plan) = best;
+    if !try_pay(player, &plan) {
+        return None;
+    }
+    market.remove(pos);
+    player.improvements.push(imp);
+    Some(imp)
+}
+
+/// `E078` 手品: exchange up to `max_count` (4) building resources 1:1 into other building resources.
+pub fn apply_e078_sleight_of_hand(
+    player: &mut Player,
+    exchanges: &[(Good, Good)],
+    max_count: usize,
+) -> Result<usize, String> {
+    if exchanges.len() > max_count {
+        return Err(format!("E078 allows at most {max_count} exchanges"));
+    }
+    let is_bldg = |g: Good| matches!(g, Good::Wood | Good::Clay | Good::Reed | Good::Stone);
+    let mut trial = player.clone();
+    for &(from, to) in exchanges {
+        if !is_bldg(from) || !is_bldg(to) || from == to {
+            return Err("E078 requires distinct building resources".into());
+        }
+        if trial.supply.pay(from, 1).is_err() {
+            return Err("insufficient building resource for E078 exchange".into());
+        }
+        add_good(&mut trial, to, 1);
+    }
+    *player = trial;
+    Ok(exchanges.len())
+}
+
+/// `E094` 預言者: perform immediate normal-cost Renovate (`1 Reed + rooms * (Clay|Stone)`).
+pub fn apply_e094_prophet_renovate(player: &mut Player) -> bool {
+    let rooms = player.rooms() as u32;
+    let (next_house, mat) = match player.house {
+        House::Wood => (House::Clay, Good::Clay),
+        House::Clay => (House::Stone, Good::Stone),
+        House::Stone => return false,
+    };
+    let cost = [(Good::Reed, 1), (mat, rooms)];
+    if !try_pay(player, &cost) {
+        return false;
+    }
+    player.house = next_house;
+    true
+}
+
+/// `E097` 受益者: returns `true` if `player` has exactly 3 occupations in front (eligible for bonus play).
+pub fn e097_is_third_occupation(card_set: &CardSet, player: &Player) -> bool {
+    let occ_count = player
+        .played_cards
+        .iter()
+        .filter(|id| {
+            card_set
+                .definition(id)
+                .is_some_and(|c| c.kind == CardKind::Occupation)
+        })
+        .count();
+    occ_count == 3
+}
+
+/// `E106` 急ぎの売り手: sell up to `player.family` building resources for food
+/// (`Wood/Clay -> 2 Food`, `Reed/Stone -> 3 Food`).
+pub fn apply_e106_hasty_seller(player: &mut Player, goods: &[Good]) -> Result<u32, String> {
+    if goods.len() > usize::from(player.family) {
+        return Err("E106 cannot sell more resources than family size".into());
+    }
+    let mut trial = player.clone();
     let mut food_gained = 0u32;
-    for (idx, &good) in BUILDING_RESOURCES.iter().enumerate() {
-        let req = give_counts[idx];
-        if req > 0 {
-            supply.set(good, supply.get(good).saturating_sub(req));
-            let rate = emergency_seller_food_rate(good).unwrap_or(0);
-            food_gained = food_gained.saturating_add(req.saturating_mul(rate));
+    for &g in goods {
+        let rate = match g {
+            Good::Wood | Good::Clay => 2u32,
+            Good::Reed | Good::Stone => 3u32,
+            _ => return Err("E106 only sells building resources".into()),
+        };
+        if trial.supply.pay(g, 1).is_err() {
+            return Err("insufficient resource for E106 sale".into());
         }
+        food_gained += rate;
     }
-    supply.set(
-        Good::Food,
-        supply.get(Good::Food).saturating_add(food_gained),
-    );
+    add_good(&mut trial, Good::Food, food_gained);
+    *player = trial;
     Ok(food_gained)
 }
 
-/// Payment option for C040 Canvas Sack (ズタ袋).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CanvasSackPayment {
-    /// Pay 1 grain -> immediately gain 1 vegetable.
-    Grain,
-    /// Pay 1 reed -> immediately gain 4 wood.
-    Reed,
-}
-
-/// Validation and payment errors for C040 Canvas Sack (ズタ袋).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CanvasSackError {
-    /// Requires exactly 0 played occupations.
-    PrerequisiteNotMet {
-        played_occupations: u32,
-    },
-    InsufficientResource {
-        good: Good,
-    },
-}
-
-/// Applies C040 Canvas Sack (ズタ袋) `on_play` alternative cost + immediate gain:
-/// requires 0 played occupations; pay 1 grain -> +1 vegetable, or pay 1 reed -> +4 wood.
-pub fn apply_canvas_sack_on_play(
-    supply: &mut Supply,
-    played_occupations: u32,
-    payment: CanvasSackPayment,
-) -> Result<(Good, u32), CanvasSackError> {
-    if played_occupations != 0 {
-        return Err(CanvasSackError::PrerequisiteNotMet { played_occupations });
+/// `E127` 勤勉な農夫: if at least 3 scoring categories are at maximum 4 points, build 1 free room.
+pub fn apply_e127_diligent_farmer(player: &mut Player) -> Option<usize> {
+    if max_four_point_categories(player) < 3 {
+        return None;
     }
-    let (cost_good, gain_good, gain_amount) = match payment {
-        CanvasSackPayment::Grain => (Good::Grain, Good::Vegetable, 1),
-        CanvasSackPayment::Reed => (Good::Reed, Good::Wood, 4),
-    };
-    if supply.get(cost_good) < 1 {
-        return Err(CanvasSackError::InsufficientResource { good: cost_good });
-    }
-    let _ = supply.pay(cost_good, 1);
-    supply.set(gain_good, supply.get(gain_good).saturating_add(gain_amount));
-    Ok((gain_good, gain_amount))
+    let site = find_adjacent_room_site(player)?;
+    player.farm[site].tile = Tile::Room;
+    Some(site)
 }
 
-/// Resource choice for E145 Parvenu (成金) `on_play` supply doubling.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ParvenuResource {
-    Clay,
-    Reed,
-}
-
-/// Applies E145 Parvenu (成金) `on_play` conditional doubling:
-/// if played in round 1..=7, doubles current personal supply of Clay or Reed;
-/// if played in round 8..=14, no resource is gained (returns `Ok(0)`).
-pub fn apply_parvenu_on_play(
-    supply: &mut Supply,
-    current_round: u8,
-    choice: ParvenuResource,
-) -> Result<u32, String> {
-    if !(1..=14).contains(&current_round) {
-        return Err(format!("invalid round for E145 Parvenu: {current_round}"));
-    }
-    if current_round > 7 {
-        return Ok(0);
-    }
-    let good = match choice {
-        ParvenuResource::Clay => Good::Clay,
-        ParvenuResource::Reed => Good::Reed,
-    };
-    let current = supply.get(good);
-    supply.set(good, current.saturating_add(current));
-    Ok(current)
-}
-
-/// Outcome of A054 Credit (信用貸し) at the end of a round.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CreditRoundEndOutcome {
-    /// Harvest round: no repayment due.
-    HarvestRoundExempt,
-    /// Non-harvest round: paid 1 food.
-    PaidOneFood,
-    /// Non-harvest round with 0 food: took 1 begging marker.
-    TookBeggingMarker,
-}
-
-/// Applies A054 Credit (信用貸し) `on_play`: immediately gain 5 food.
-pub fn apply_credit_on_play(supply: &mut Supply) {
-    supply.set(Good::Food, supply.get(Good::Food).saturating_add(5));
-}
-
-/// Applies A054 Credit (信用貸し) end-of-round upkeep:
-/// at the end of each non-harvest round, pay 1 food or take 1 begging marker.
-pub fn apply_credit_non_harvest_round_end(
-    supply: &mut Supply,
+/// `E138` 家畜の専門家: if `round <= 11`, double the count of one animal species (auto-picks
+/// the species with highest existing count, tie-break Cattle > Boar > Sheep).
+pub fn apply_e138_livestock_expert(
+    player: &mut Player,
+    card_set: &CardSet,
     round: u8,
-) -> Result<CreditRoundEndOutcome, String> {
-    if !(1..=14).contains(&round) {
-        return Err(format!("invalid round for A054 Credit: {round}"));
+) -> Result<Option<(Animal, u32)>, String> {
+    if round > 11 {
+        return Ok(None);
     }
-    if HARVEST_ROUNDS.contains(&round) {
-        return Ok(CreditRoundEndOutcome::HarvestRoundExempt);
-    }
-    if supply.get(Good::Food) >= 1 {
-        let _ = supply.pay(Good::Food, 1);
-        Ok(CreditRoundEndOutcome::PaidOneFood)
-    } else {
-        Ok(CreditRoundEndOutcome::TookBeggingMarker)
-    }
+    let best = [Animal::Cattle, Animal::Boar, Animal::Sheep]
+        .into_iter()
+        .map(|a| (a, player.animal_count(a)))
+        .filter(|&(_, n)| n > 0)
+        .max_by_key(|&(_, n)| n);
+    let Some((animal, count)) = best else {
+        return Ok(None);
+    };
+    grant_animals_best_effort(player, card_set, &[(animal, count)])?;
+    Ok(Some((animal, count)))
 }
 
-/// Action space trigger for C121 Clay Kneader (レンガこね) passive clay gain.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClayKneaderTriggerSpace {
-    GrainSeeds,
-    VegetableSeeds,
-}
-
-/// Applies C121 Clay Kneader (レンガこね) `on_play`: immediately gain 1 wood and 2 clay.
-pub fn apply_clay_kneader_on_play(supply: &mut Supply) {
-    supply.set(Good::Wood, supply.get(Good::Wood).saturating_add(1));
-    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(2));
-}
-
-/// Applies C121 Clay Kneader (レンガこね) passive trigger after using Grain Seeds or Vegetable Seeds:
-/// immediately gain 1 clay (confirmed via Compendium v4.1).
-pub fn apply_clay_kneader_after_seeds_space(
-    supply: &mut Supply,
-    _space: ClayKneaderTriggerSpace,
-) -> u32 {
-    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(1));
-    1
+/// Unified dispatcher called from `card_events/resolve.rs` and `cards/mod.rs`.
+pub fn resolve_immediate_on_play(
+    player: &mut Player,
+    card_set: &CardSet,
+    market: Option<&mut Vec<Improvement>>,
+    round: u8,
+    kind: ImmediateOnPlayKind,
+) -> Result<(), String> {
+    match kind {
+        ImmediateOnPlayKind::A027OvenSite => {
+            if let Some(m) = market {
+                apply_a027_oven_site(player, m);
+            } else {
+                add_good(player, Good::Wood, 2);
+            }
+        }
+        ImmediateOnPlayKind::B088AchieverRenovate => {
+            apply_b088_achiever_renovate(player);
+        }
+        ImmediateOnPlayKind::B123RooferStonePerRoom => {
+            apply_b123_roofer(player);
+        }
+        ImmediateOnPlayKind::B127LotharioFamilyGrowth => {
+            apply_b127_lothario(player, round);
+        }
+        ImmediateOnPlayKind::B167StableMasterThreeAnimals => {
+            apply_b167_stable_master(player, card_set)?;
+        }
+        ImmediateOnPlayKind::C095BasketWeaver => {
+            if let Some(m) = market {
+                apply_c095_basket_weaver(player, m);
+            }
+        }
+        ImmediateOnPlayKind::C127LoverFamilyGrowth => {
+            apply_c127_lover(player, round);
+        }
+        ImmediateOnPlayKind::C165GameCatcher => {
+            apply_c165_game_catcher(player, card_set, round)?;
+        }
+        ImmediateOnPlayKind::D095SiteManager => {
+            if let Some(m) = market {
+                apply_d095_site_manager(player, m);
+            }
+        }
+        ImmediateOnPlayKind::E078SleightOfHand => {
+            // Optional player-chosen 1:1 building resource exchange (no-op in auto mode).
+        }
+        ImmediateOnPlayKind::E094ProphetRenovate => {
+            apply_e094_prophet_renovate(player);
+        }
+        ImmediateOnPlayKind::E097BeneficiaryThirdOcc => {
+            // Optional bonus occ/minor play when played as 3rd occupation (eligibility helper exposed).
+            let _ = e097_is_third_occupation(card_set, player);
+        }
+        ImmediateOnPlayKind::E106HastySeller => {
+            // Optional player-chosen resource sale (no-op in auto mode; explicit API provided).
+        }
+        ImmediateOnPlayKind::E127DiligentFarmerFreeRoom => {
+            apply_e127_diligent_farmer(player);
+        }
+        ImmediateOnPlayKind::E138LivestockExpert => {
+            apply_e138_livestock_expert(player, card_set, round)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Pasture;
 
     #[test]
-    fn optional_vs_mandatory_step_options() {
-        assert_eq!(
-            resolve_step_options(ActionObligation::Optional, true),
-            StepExecutionOptions {
-                can_execute: true,
-                can_skip: true
-            }
-        );
-        assert_eq!(
-            resolve_step_options(ActionObligation::Optional, false),
-            StepExecutionOptions {
-                can_execute: false,
-                can_skip: true
-            }
-        );
-        assert_eq!(
-            resolve_step_options(ActionObligation::Mandatory, true),
-            StepExecutionOptions {
-                can_execute: true,
-                can_skip: false
-            }
-        );
-        assert_eq!(
-            resolve_step_options(ActionObligation::Mandatory, false),
-            StepExecutionOptions {
-                can_execute: false,
-                can_skip: true
-            }
-        );
+    fn a027_prereq_and_discounted_oven_build() {
+        let mut p = Player::new(0, 0);
+        p.improvements.push(Improvement::Fireplace2);
+        assert!(!has_fireplace_and_cooking_hearth(&p));
+        p.improvements.push(Improvement::Hearth4);
+        assert!(has_fireplace_and_cooking_hearth(&p));
+
+        p.supply.set(Good::Clay, 1);
+        p.supply.set(Good::Stone, 1);
+        let mut market = vec![Improvement::ClayOven, Improvement::StoneOven];
+        let built = apply_a027_oven_site(&mut p, &mut market);
+        assert_eq!(built, Some(Improvement::StoneOven));
+        assert_eq!(p.supply.get(Good::Wood), 2);
+        assert_eq!(p.supply.get(Good::Clay), 0);
+        assert_eq!(p.supply.get(Good::Stone), 0);
+        assert!(p.improvements.contains(&Improvement::StoneOven));
     }
 
     #[test]
-    fn atomic_substitute_cost_payment() {
-        let mut supply = Supply::default();
-        supply.gain(Good::Clay, 2);
-        supply.gain(Good::Stone, 1);
+    fn b088_and_b123_and_b127_behavior() {
+        let mut p = Player::new(0, 0);
+        assert!(apply_b088_achiever_renovate(&mut p));
+        assert_eq!(p.house, House::Clay);
+        p.farm[1].tile = Tile::Room; // now 3 rooms -> B088 does not trigger
+        assert!(!apply_b088_achiever_renovate(&mut p));
 
-        let cost = [(Good::Clay, 2), (Good::Stone, 2)];
-        assert!(!can_afford_bundle(&supply, &cost));
-        assert!(!pay_bundle_atomic(&mut supply, &cost));
-        // Supply untouched on failed atomic payment.
-        assert_eq!(supply.get(Good::Clay), 2);
-        assert_eq!(supply.get(Good::Stone), 1);
+        p.supply.set(Good::Food, 1);
+        assert_eq!(apply_b123_roofer(&mut p), 3);
+        assert_eq!(p.supply.get(Good::Stone), 3);
 
-        supply.gain(Good::Stone, 1);
-        assert!(pay_bundle_atomic(&mut supply, &cost));
-        assert_eq!(supply.get(Good::Clay), 0);
-        assert_eq!(supply.get(Good::Stone), 0);
+        // B127: round 4 -> fails; round 5 with bundle + sheep -> succeeds
+        p.supply.set(Good::Grain, 1);
+        p.supply.set(Good::Vegetable, 1);
+        p.pet = Some(Animal::Sheep);
+        assert!(!apply_b127_lothario(&mut p, 4));
+        assert!(apply_b127_lothario(&mut p, 5));
+        assert_eq!(p.family, 3);
+        assert_eq!(p.newborns, 1);
+        assert_eq!(p.pet, None);
     }
 
     #[test]
-    fn b127_c127_family_growth_without_room_cap() {
-        assert!(can_grow_family_without_room(2));
-        assert!(can_grow_family_without_room(4));
-        assert!(!can_grow_family_without_room(5));
+    fn b167_requires_housing_for_all_three_animals() {
+        let set = CardSet::default();
+        let mut p = Player::new(0, 0);
+        p.supply.set(Good::Food, 2);
+        // Only pet slot (1 animal capacity) -> cannot house all 3, must NOT pay food
+        assert!(!apply_b167_stable_master(&mut p, &set).unwrap());
+        assert_eq!(p.supply.get(Good::Food), 2);
+
+        // Give 3 separate 1-cell pastures -> can house Sheep, Boar, Cattle
+        for (i, cell) in [1usize, 2, 3].into_iter().enumerate() {
+            let id = (i + 1) as u8;
+            p.farm[cell].tile = Tile::Pasture { id };
+            p.pastures.push(Pasture {
+                id,
+                cells: vec![cell],
+                animal: None,
+                quantity: 0,
+            });
+        }
+        assert!(apply_b167_stable_master(&mut p, &set).unwrap());
+        assert_eq!(p.supply.get(Good::Food), 0);
+        assert_eq!(p.animal_count(Animal::Sheep), 1);
+        assert_eq!(p.animal_count(Animal::Boar), 1);
+        assert_eq!(p.animal_count(Animal::Cattle), 1);
     }
 
     #[test]
-    fn b167_all_or_nothing_and_e138_doubling() {
-        assert_eq!(
-            validate_all_or_nothing_animal_gain(Animal::Sheep, 3, 2),
-            Err(AnimalHousingError::InsufficientCapacity {
-                animal: Animal::Sheep,
-                required: 3,
-                available: 2
-            })
-        );
-        assert_eq!(
-            validate_all_or_nothing_animal_gain(Animal::Sheep, 3, 3),
-            Ok(3)
-        );
+    fn c095_c127_c165_d095_behavior() {
+        let set = CardSet::default();
+        let mut p = Player::new(0, 0);
+        p.supply.set(Good::Stone, 1);
+        p.supply.set(Good::Reed, 1);
+        let mut market = vec![Improvement::Basketry, Improvement::Joinery];
+        assert!(apply_c095_basket_weaver(&mut p, &mut market));
+        assert!(p.improvements.contains(&Improvement::Basketry));
 
-        assert_eq!(validate_animal_doubling(Animal::Boar, 0, 0), Ok(0));
-        assert_eq!(validate_animal_doubling(Animal::Boar, 2, 2), Ok(2));
+        // C127: round 11 -> 3 unstarted rounds -> costs 3 food
+        p.supply.set(Good::Food, 3);
+        assert!(apply_c127_lover(&mut p, 11));
+        assert_eq!(p.family, 3);
+        assert_eq!(p.supply.get(Good::Food), 0);
+
+        // C165: round 13 -> 2 remaining harvests (13, 14) -> costs 2 food
+        p.supply.set(Good::Food, 2);
+        assert!(apply_c165_game_catcher(&mut p, &set, 13).unwrap());
+        assert_eq!(p.supply.get(Good::Food), 0);
+
+        // D095: Joinery costs Wood 2 + Stone 2; player has Wood 1 + Stone 1 + Food 2 -> affordable
+        p.supply.set(Good::Wood, 1);
+        p.supply.set(Good::Stone, 1);
+        p.supply.set(Good::Food, 2);
         assert_eq!(
-            validate_animal_doubling(Animal::Boar, 2, 1),
-            Err(AnimalHousingError::InsufficientCapacity {
-                animal: Animal::Boar,
-                required: 2,
-                available: 1
-            })
+            apply_d095_site_manager(&mut p, &mut market),
+            Some(Improvement::Joinery)
         );
+        assert_eq!(p.supply.get(Good::Food), 0);
     }
 
     #[test]
-    fn e076_stable_return_capacity_and_overflow() {
-        let unfenced =
-            evaluate_stable_return(StableReturnLocation::UnfencedTile { current_animals: 1 });
+    fn e078_e094_e106_e127_e138_behavior() {
+        let set = CardSet::default();
+        let mut p = Player::new(0, 0);
+        p.supply.set(Good::Wood, 2);
         assert_eq!(
-            unfenced,
-            StableReturnImpact {
-                capacity_before: 1,
-                capacity_after: 0,
-                overflow_animals: 1
-            }
+            apply_e078_sleight_of_hand(&mut p, &[(Good::Wood, Good::Stone)], 4).unwrap(),
+            1
         );
+        assert_eq!(p.supply.get(Good::Stone), 1);
 
-        let pasture_ok = evaluate_stable_return(StableReturnLocation::InsidePasture {
-            pasture_capacity_before: 8,
-            pasture_animals: 4,
+        // E106: sell 1 wood (2 food) + 1 stone (3 food) = 5 food (family=2)
+        let food = apply_e106_hasty_seller(&mut p, &[Good::Wood, Good::Stone]).unwrap();
+        assert_eq!(food, 5);
+        assert_eq!(p.supply.get(Good::Food), 5);
+
+        // E094: renovate Wood -> Clay for 1 reed + 2 clay
+        p.supply.set(Good::Reed, 1);
+        p.supply.set(Good::Clay, 2);
+        assert!(apply_e094_prophet_renovate(&mut p));
+        assert_eq!(p.house, House::Clay);
+
+        // E127: 3 categories at 4 points (grain>=8, veg>=4, fields>=5) -> builds free room
+        p.supply.set(Good::Grain, 8);
+        p.supply.set(Good::Vegetable, 4);
+        for idx in [10usize, 11, 12, 13, 14] {
+            p.farm[idx].tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        assert!(apply_e127_diligent_farmer(&mut p).is_some());
+        assert_eq!(p.rooms(), 3);
+
+        // E138: round 11 with 2 sheep in a 2-cell pasture -> doubles to 4 sheep
+        p.farm[2].tile = Tile::Pasture { id: 1 };
+        p.farm[3].tile = Tile::Pasture { id: 1 };
+        p.pastures.push(Pasture {
+            id: 1,
+            cells: vec![2, 3],
+            animal: Some(Animal::Sheep),
+            quantity: 2,
         });
         assert_eq!(
-            pasture_ok,
-            StableReturnImpact {
-                capacity_before: 8,
-                capacity_after: 4,
-                overflow_animals: 0
-            }
+            apply_e138_livestock_expert(&mut p, &set, 11).unwrap(),
+            Some((Animal::Sheep, 2))
         );
-
-        let pasture_overflow = evaluate_stable_return(StableReturnLocation::InsidePasture {
-            pasture_capacity_before: 8,
-            pasture_animals: 6,
-        });
-        assert_eq!(
-            pasture_overflow,
-            StableReturnImpact {
-                capacity_before: 8,
-                capacity_after: 4,
-                overflow_animals: 2
-            }
-        );
+        assert_eq!(p.animal_count(Animal::Sheep), 4);
+        assert_eq!(apply_e138_livestock_expert(&mut p, &set, 12).unwrap(), None);
     }
 }

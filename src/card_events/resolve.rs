@@ -913,6 +913,16 @@ pub(super) fn resolve_effect(
         // On-play effects handled by apply_on_play_effects in the play path
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
+        CardEffect::OnPlayImmediateAction { kind } => {
+            crate::on_play_immediate_ops::resolve_immediate_on_play(
+                ctx.player,
+                ctx.card_set,
+                Some(ctx.improvement_market),
+                ctx.round,
+                *kind,
+            )?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
             handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
         }

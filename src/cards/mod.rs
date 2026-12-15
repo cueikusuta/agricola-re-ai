@@ -184,6 +184,11 @@ pub enum CardEffect {
     OnPlayChoiceGain {
         options: Vec<ChoiceGainOption>,
     },
+    /// Issue #573 / Kanban `t_b3cca13c`: immediate on-play actions, exchanges,
+    /// purchases, and constructions (15 cards).
+    OnPlayImmediateAction {
+        kind: crate::on_play_immediate_ops::ImmediateOnPlayKind,
+    },
     /// C006 石取り作業 (Stone Clearing): on play, place `amount` of `good`
     /// (stone) on each of the owner's empty fields. Fields count as cultivated
     /// until the stones are harvested at the next field phase.
@@ -1988,6 +1993,7 @@ impl CardEffect {
             }
             CardEffect::AfterAnyWorkerGain { .. } => "after_any_worker_gain",
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
+            CardEffect::OnPlayImmediateAction { .. } => "on_play_immediate_action",
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
             CardEffect::AfterHarvestGain { .. } => "after_harvest_gain",
@@ -2772,6 +2778,8 @@ pub enum CardRequirement {
     /// E001 簡易納屋 (Pole Barns): at least `fences` fence segments built on
     /// the farm (2016 Lookout caps a farm at 15, so the printed card asks for
     /// all 15). Read from the player's fence set.
+    /// A027 窯置き場 (Oven Site): owner must have both a Fireplace and a Cooking Hearth.
+    HasFireplaceAndCookingHearth,
     MinimumFences(u8),
     /// Strict upper bound on a species count ("fewer than N"), the mirror of
     /// [`CardRequirement::MinimumAnimals`] (B154 羊持ち: playable only with
@@ -3212,6 +3220,7 @@ impl CardSet {
                             ..
                         }
                         | CardEffect::OnPlayAddStoneToEmptyFields { amount, .. } => *amount,
+                        CardEffect::OnPlayImmediateAction { .. } => 1,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft => 1,
@@ -4224,6 +4233,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::HasFireplaceAndCookingHearth => {
+                crate::on_play_immediate_ops::has_fireplace_and_cooking_hearth(player)
+            }
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
@@ -4767,6 +4779,15 @@ pub(crate) fn apply_on_play_effects_at_round(
                 vegetable_only,
             } => {
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
+            }
+            CardEffect::OnPlayImmediateAction { kind } => {
+                crate::on_play_immediate_ops::resolve_immediate_on_play(
+                    player,
+                    set,
+                    None,
+                    round.unwrap_or(1),
+                    *kind,
+                )?;
             }
             CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
                 for cell in &mut player.farm {
