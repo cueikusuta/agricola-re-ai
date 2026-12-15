@@ -10,7 +10,8 @@ pub(crate) use construction::{
 mod fencing;
 use fencing::*;
 pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_specified_pasture, free_single_cell_pasture_candidates,
+    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture,
+    free_single_cell_pasture_candidates,
 };
 pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
