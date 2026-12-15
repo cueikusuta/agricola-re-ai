@@ -249,7 +249,7 @@ fn e017_reduces_sow_yield_by_one_and_grants_bonus_plow() {
     // Sowing grain normally places 3; with E017 (`sow_yield_delta = -1`) it places 2.
     game.apply(Action {
         space: Space::GrainUtilization,
-        detail: Detail::SowBake {
+        detail: Detail::SowDetailed {
             plantings: vec![(1, Crop::Grain)],
             baking: vec![],
         },
