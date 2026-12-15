@@ -857,7 +857,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::B088AchieverRenovate,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B088AchieverRenovate,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -868,7 +868,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -879,7 +879,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -890,7 +890,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

@@ -692,7 +692,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::C095BasketWeaver,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C095BasketWeaver,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -703,7 +703,8 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
+                kind:
+                    crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -714,7 +715,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::C165GameCatcher,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C165GameCatcher,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

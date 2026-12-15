@@ -1264,7 +1264,7 @@ fn handle_prerequisite(
     let p = &mut ctx.player;
     let ok = match rule {
         crate::cards::CardRequirement::HasFireplaceAndCookingHearth => {
-            crate::on_play_immediate_ops::has_fireplace_and_cooking_hearth(p)
+            crate::on_play_immediate_batch_ops::has_fireplace_and_cooking_hearth(p)
         }
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumOccupations(min) => {

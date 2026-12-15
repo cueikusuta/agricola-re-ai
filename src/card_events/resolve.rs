@@ -914,7 +914,7 @@ pub(super) fn resolve_effect(
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
         CardEffect::OnPlayImmediateAction { kind } => {
-            crate::on_play_immediate_ops::resolve_immediate_on_play(
+            crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
                 ctx.player,
                 ctx.card_set,
                 Some(ctx.improvement_market),

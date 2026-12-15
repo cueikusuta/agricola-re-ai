@@ -810,7 +810,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::D095SiteManager,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::D095SiteManager,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

@@ -514,7 +514,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumOccupations(3),
                 },
                 CardEffect::OnPlayImmediateAction {
-                    kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::E078SleightOfHand,
+                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E078SleightOfHand,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -526,7 +526,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::E094ProphetRenovate,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E094ProphetRenovate,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -537,7 +537,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::E097BeneficiaryThirdOcc,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E097BeneficiaryThirdOcc,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -548,7 +548,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::E106HastySeller,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E106HastySeller,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -559,7 +559,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::E127DiligentFarmerFreeRoom,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E127DiligentFarmerFreeRoom,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -570,7 +570,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::E138LivestockExpert,
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E138LivestockExpert,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

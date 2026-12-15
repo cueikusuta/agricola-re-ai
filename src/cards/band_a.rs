@@ -1025,7 +1025,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::HasFireplaceAndCookingHearth,
                 },
                 CardEffect::OnPlayImmediateAction {
-                    kind: crate::on_play_immediate_ops::ImmediateOnPlayKind::A027OvenSite,
+                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::A027OvenSite,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

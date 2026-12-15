@@ -187,7 +187,7 @@ pub enum CardEffect {
     /// Issue #573 / Kanban `t_b3cca13c`: immediate on-play actions, exchanges,
     /// purchases, and constructions (15 cards).
     OnPlayImmediateAction {
-        kind: crate::on_play_immediate_ops::ImmediateOnPlayKind,
+        kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind,
     },
     /// C006 石取り作業 (Stone Clearing): on play, place `amount` of `good`
     /// (stone) on each of the owner's empty fields. Fields count as cultivated
@@ -4234,7 +4234,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::HasFireplaceAndCookingHearth => {
-                crate::on_play_immediate_ops::has_fireplace_and_cooking_hearth(player)
+                crate::on_play_immediate_batch_ops::has_fireplace_and_cooking_hearth(player)
             }
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
@@ -4781,7 +4781,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 crate::engine::auto_plow_fields(player, *fields, *adjacent, *vegetable_only)?;
             }
             CardEffect::OnPlayImmediateAction { kind } => {
-                crate::on_play_immediate_ops::resolve_immediate_on_play(
+                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
                     player,
                     set,
                     None,
