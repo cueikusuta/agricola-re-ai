@@ -108,7 +108,7 @@ fn c096_allows_extra_major_improvement_for_one_food() {
         .unwrap();
     assert_eq!(g.public.players[0].supply.food, 0);
     assert!(g.public.players[0]
-        .majors
+        .improvements
         .contains(&Improvement::Fireplace2));
 }
 
@@ -126,7 +126,7 @@ fn c140_gains_grain_on_play_and_registers_alternative_action_rule() {
     assert_eq!(g.public.players[0].supply.grain, grain_before + 1);
     assert_eq!(g.public.players[0].alternative_action_rules.len(), 1);
     assert_eq!(
-        g.public.players[0].alternative_action_rules[0].source_action,
+        g.public.players[0].alternative_action_rules[0].trigger,
         ActionSourceKind::MinorImprovement
     );
 }
@@ -139,9 +139,9 @@ fn d021_grants_family_growth_when_minor_declined_with_empty_room() {
     assert!(g.apply_d021_after_minor_declined(0).is_err());
     // Add 3rd room so an empty room exists.
     g.public.players[0].farm[2].tile = Tile::Room;
-    let people_before = g.public.players[0].people;
+    let people_before = g.public.players[0].family;
     g.apply_d021_after_minor_declined(0).unwrap();
-    assert_eq!(g.public.players[0].people, people_before + 1);
+    assert_eq!(g.public.players[0].family, people_before + 1);
 }
 
 #[test]
@@ -165,14 +165,14 @@ fn d131_gains_stone_on_play_and_allows_five_bottom_row_majors_via_minor() {
         Improvement::Basketry,
     ] {
         assert!(major_via_minor_allowed(
-            &g.public.players[0],
-            &g.card_set.definitions,
+            &g.card_set,
+            &g.public.players[0].played_cards,
             imp
         ));
     }
     assert!(!major_via_minor_allowed(
-        &g.public.players[0],
-        &g.card_set.definitions,
+        &g.card_set,
+        &g.public.players[0].played_cards,
         Improvement::Well
     ));
 }
