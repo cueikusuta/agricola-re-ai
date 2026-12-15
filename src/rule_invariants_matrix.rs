@@ -775,10 +775,20 @@ mod tests {
         .expect("2p cardless builds");
         game.public.players[0].supply.food = 0;
         game.public.players[1].supply.food = 4;
-        assert!(
-            advance_to_round(&mut game, 5),
-            "must reach round 5 after the round-4 harvest"
-        );
+        for _ in 0..4 {
+            for space in [
+                Space::Forest,
+                Space::ReedBank,
+                Space::ClayPit,
+                Space::DayLaborer,
+            ] {
+                game.apply(crate::engine::Action {
+                    space,
+                    detail: crate::engine::Detail::None,
+                })
+                .unwrap();
+            }
+        }
         assert_eq!(game.public.round, 5);
         assert_eq!(
             game.public.players[0].begging, 4,
