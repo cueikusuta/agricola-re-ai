@@ -159,10 +159,18 @@ fn d101_confectioner_places_food_on_grain_utilization_for_next_user() {
     );
 
     // Next player using GrainUtilization receives the placed food automatically.
+    game.public.players[1].farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[1].supply.grain = 1;
     game.public.active_player = 1;
     game.apply(Action {
         space: Space::GrainUtilization,
-        detail: Detail::None,
+        detail: Detail::Sow {
+            plantings: vec![(2, agricola_re_ai::model::Crop::Grain)],
+            bake: 0,
+        },
     })
     .unwrap();
     assert_eq!(game.public.players[1].supply.food, p1_food_before + 1);
