@@ -3375,15 +3375,7 @@ impl CardSet {
                         CardEffect::SkipNextHarvest
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
-                        CardEffect::SowYieldDelta { delta } => {
-                            if *delta == 0 {
-                                return Err(format!(
-                                    "{}: SowYieldDelta requires non-zero delta",
-                                    card.id
-                                ));
-                            }
-                            delta.unsigned_abs()
-                        }
+                        CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

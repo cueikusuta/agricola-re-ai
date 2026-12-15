@@ -238,7 +238,49 @@ impl Game {
             }
             apply_d070_straw_fertilizer(&mut player.farm, &mut player.supply, &plan.d070_fields)?;
         }
-        self.harvest_fields()
+        self.harvest_fields()?;
+        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+            if player.c108_next_harvest_skip.armed {
+                continue;
+            }
+            if !plan.d072_extra_harvest_fields.is_empty() {
+                if !player.played_cards.iter().any(|id| id == "D072")
+                    || !self.card_set.definition("D072").is_some_and(|card| {
+                        card.effects
+                            .contains(&crate::cards::CardEffect::StableFertilizerExtraHarvest)
+                    })
+                {
+                    return Err("D072 extra harvest requires D072 Stable Fertilizer".into());
+                }
+                crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
+                    &mut player.farm,
+                    &mut player.supply,
+                    &plan.d072_extra_harvest_fields,
+                    crate::field_crop_batch3_ops::D072TargetPolicy::DistinctFieldsOnly,
+                )?;
+            }
+            if !plan.d071_replants.is_empty() {
+                if !player.played_cards.iter().any(|id| id == "D071")
+                    || !self.card_set.definition("D071").is_some_and(|card| {
+                        card.effects
+                            .contains(&crate::cards::CardEffect::ReplantLastCropAfterHarvest)
+                    })
+                {
+                    return Err("D071 replanting requires D071 Replanting".into());
+                }
+                for &(cell_index, new_crop) in &plan.d071_replants {
+                    crate::field_crop_batch3_ops::apply_d071_replanting(
+                        &mut player.farm,
+                        &mut player.supply,
+                        cell_index,
+                        new_crop,
+                        true,
+                        crate::field_crop_batch3_ops::D071ReplantPolicy::AfterFieldHarvestOnly,
+                    )?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Only an internal preview copy is used to query policies at the
@@ -277,7 +319,6 @@ impl Game {
             if self.public.players[p].c108_next_harvest_skip.armed {
                 continue;
             }
-            let plan = &plans[p];
             // Route the harvest trigger through the dispatcher so the event
             // budget and per-card use limits apply.
             if carded {
@@ -333,40 +374,6 @@ impl Game {
             // [`crate::cards::harvest_field_stones`].
             crate::cards::harvest_field_stones(&self.card_set, p)?;
             let _card_field_events = crate::card_field::harvest_card_fields(p);
-            if !plan.d072_extra_harvest_fields.is_empty() {
-                if !p.played_cards.iter().any(|id| id == "D072")
-                    || !self.card_set.definition("D072").is_some_and(|card| {
-                        card.effects
-                            .contains(&crate::cards::CardEffect::StableFertilizerExtraHarvest)
-                    })
-                {
-                    return Err("D072 extra harvest requires D072 Stable Fertilizer".into());
-                }
-                crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
-                    &mut p.farm,
-                    &mut p.supply,
-                    &plan.d072_extra_harvest_fields,
-                    crate::field_crop_batch3_ops::D072TargetPolicy::DistinctFieldsOnly,
-                )?;
-            }
-            if !plan.d071_replants.is_empty() {
-                if !p.played_cards.iter().any(|id| id == "D071")
-                    || !self.card_set.definition("D071").is_some_and(|card| {
-                        card.effects
-                            .contains(&crate::cards::CardEffect::ReplantLastCropAfterHarvest)
-                    })
-                {
-                    return Err("D071 replanting requires D071 Replanting".into());
-                }
-                for &(cell_index, new_crop) in &plan.d071_replants {
-                    crate::field_crop_batch3_ops::apply_d071_replanting(
-                        &mut p.farm,
-                        &mut p.supply,
-                        cell_index,
-                        new_crop,
-                    )?;
-                }
-            }
         }
         Ok(())
     }
