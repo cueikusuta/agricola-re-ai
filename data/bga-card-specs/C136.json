@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C136 entry; effect semantics confirmed"
       }
     ]
   },
@@ -104,9 +110,9 @@
       "C136-late-play",
       "C136-scoring-highest-capacity"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
     "notes": "On play: exactly one row of the printed table (3/6/9 remaining rounds -> 2/3/4 wood) resolves. At scoring: the player(s) with the highest capacity in ONE fenced pasture gain 3 bonus points (tied players share). Not available in 2-player games."
   }
 }

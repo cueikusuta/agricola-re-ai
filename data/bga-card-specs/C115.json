@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2974",
         "language": "ja",
-        "checked_on": "2026-11-23",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-13",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect (places reed on this card)"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C115 entry (places 1 reed from general supply on that major improvement card; unconditional Sow definition)"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=115289",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA bug #115289 confirming anytime Sow is not available after the final harvest in round 14"
       }
     ]
   },
@@ -66,44 +78,26 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
-    },
-    {
-      "trigger": "round_start",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "card",
-          "params": {
-            "kind": "take_goods_from_card",
-            "good": "reed",
-            "take": "all",
-            "to_owner": true
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_round",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Engine policy for the printed anytime-move: applied at each round start."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0.conditions (語彙不足 V02): 大進歩建設のみに絞る predicate `improvement_matches(kind=\"major\")` は V02 提案段階でありコア語彙未登録（`after_improvement` は大小両進歩で発火するため raw_text 保持）",
+      "effects.0.target (出典差分・未確認): 英語原文/Compendium v4.1 は建設した大進歩カード上（\"on that card\"）、BGA日本語Wikiは本カード上（\"このカードの上に\"）と表記が食い違う。かまど→調理場等の大進歩返却時に葦が残るか要BGA実機確認",
+      "effects.1 (語彙/基盤不足 V07+V10): カード上在庫からの任意取り出し（`take_from_card_storage`）と、手元移動または一般ストック返却による無条件「種をまく」アクション交換の `anytime` フリーアクション受付窓API（手番境界・収穫中・R14最終収穫後不可・取消境界・再演ハッシュ）が未定義のため effect を削除し未解決"
+    ],
     "test_case_ids": [
       "C115-normal",
+      "C115-minor-no-trigger",
       "C115-edge"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
-    "implementation_status": "implemented",
-    "notes": "Each time you build a major improvement, place 1 reed from the general supply on that card. At any time, you can move the reed to your supply or exchange it for a \"Sow\" action. | Issue #595 engine: Major-improvement trigger resolved as AfterMajorImprovementBuilt (ClayConstruction event, bought improvement present). The printed anytime-move is applied by engine policy at each round start (TakeGoodsFromCard All to owner stock); the sow-action exchange alternative is not represented (documented limitation)."
+    "checked_by": "Lane-C Batch C2-1 source audit",
+    "checked_on": "2026-12-13",
+    "implementation_status": "in_progress",
+    "notes": "Resolved semantics: triggers only on building a major improvement (not minor); places 1 reed from general supply; exchanging that reed returns it to general supply for an unconditional Sow action; anytime window does not extend past end of final harvest in round 14 (BGA #115289). Remaining blockers: EN ('on that card') vs JA ('このカードの上に') placement target when major improvement is returned, plus V02/V07/V10 vocabulary & anytime free-action API."
   }
 }

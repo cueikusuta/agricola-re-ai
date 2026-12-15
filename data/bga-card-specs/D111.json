@@ -49,18 +49,49 @@
             "kind": "place_on_round_spaces",
             "good": "food",
             "amount": 1,
-            "rounds": [{"op": "add", "args": [{"op": "round_number", "args": []}, 1]}, {"op": "add", "args": [{"op": "round_number", "args": []}, 6]}],
-            "marker_kind": "food"
+            "schedule": {
+              "mode": "next_n",
+              "n": 6,
+              "overflow": "discard"
+            }
           }
         }
       ],
       "optional": false,
       "frequency": "every_use",
       "duration": "instant",
-      "snapshot": "before_effect",
+      "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each renovation: place 1 food on each of the next 6 round spaces. At start of those rounds, gain the food. Rounds param may need specific round numbers 1-6 from current."
+      "notes": "Each renovation: place 1 food on each of the next 6 round spaces (rounds past 14 discarded); repeated renovations stack their markers."
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_placed_good",
+          "params": {
+            "good": "food"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At the start of each marked round take the food this card placed there."
     }
   ],
   "post_play": {
@@ -69,16 +100,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: place_on_round_spaces rounds parameter - 'next 6 rounds' needs specific round number calculation (current_round+1 to current_round+6, clamped at 14). Overlap with multiple renovations: markers stack per renovation event."
+      "effects: V09 schedule (next 6 rounds per renovation, rounds past 14 discarded, stacking across renovations) is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
       "D111-renovation-rounds",
       "D111-multiple-renovations",
-      "D111-round-14-clamp"
+      "D111-overflow"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Classification: stage 3 (house type / renovation + round reservation overlap). Uses PS, TR-SITE, STACK. Round reservation overlap is noted but stage 3 takes priority per classification."
+    "notes": "After each renovation, place 1 food on each of the next 6 round spaces (rounds past 14 discarded; multiple renovations stack their markers). At the start of those rounds, gain the food."
   }
 }

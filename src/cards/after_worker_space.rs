@@ -48,9 +48,6 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
             vec![CardEffect::AfterWorkerSpacePlowFields {
                 spaces: vec![Space::Farmland, Space::Cultivation],
                 amount: 2,
-                food_cost: 0,
-                first_person_only: true,
-                once_per_game: true,
             }],
         ),
         // A021 家族向け住宅 (Family Friendly Home)
@@ -79,9 +76,6 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
             vec![CardEffect::AfterWorkerSpaceImprovementAction {
                 spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
                 must_spend_stone: true,
-                cost_discount: 0,
-                minor_card_ids: false,
-                max_food_gain: None,
             }],
         ),
         // A024 脱穀板 (Threshing Board)
@@ -96,7 +90,6 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpaceBakeBread {
                     spaces: vec![Space::Farmland, Space::Cultivation],
-                    any_accumulation: false,
                 },
             ],
         ),

@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2629",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=101927",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA developer reply confirming wood/stone held in supply for C133 Soldier still incur E124 negative points at scoring"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=121892",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA report confirming voluntary discarding of wood or stone is prohibited until game end"
       }
     ]
   },
@@ -67,33 +85,78 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "end_game_scoring",
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "forbid_action",
+            "action": "discard_goods",
+            "goods": [
+              "wood",
+              "stone"
+            ]
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Cannot voluntarily discard wood or stone from personal supply until the end of the game (spending as costs/exchanges remains legal)."
+    },
+    {
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": -1,
-            "per_resource": "wood"
+            "points": {
+              "op": "multiply",
+              "args": [
+                -1,
+                {
+                  "op": "resource_count",
+                  "args": [
+                    "wood"
+                  ]
+                }
+              ]
+            }
           }
         },
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": -1,
-            "per_resource": "stone"
+            "points": {
+              "op": "multiply",
+              "args": [
+                -1,
+                {
+                  "op": "resource_count",
+                  "args": [
+                    "stone"
+                  ]
+                }
+              ]
+            }
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_game",
+      "frequency": "end_of_game",
       "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
+      "snapshot": "live_state",
+      "order": 2,
       "decision_owner": "none",
-      "notes": "At scoring, -1 point per wood and -1 point per stone in stock. Cannot discard wood or stone until game end."
+      "notes": "At scoring, -1 point per wood and -1 point per stone remaining in personal supply (including supply resources referenced by C133 Soldier per BGA #101927)."
     }
   ],
   "post_play": {
@@ -102,16 +165,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: cannot discard wood/stone until game end - mechanism for this restriction unclear",
-      "effects: exact scoring penalty calculation timing"
+      "effects.1: 語彙・基盤不足（V05提案） — 資材の任意破棄禁止制約（forbid_action: discard_goods [wood, stone]）がエンジン未実装（コスト支払い・交換は許可）",
+      "effects.1: 残論点 — 他カード効果による木・石の破棄（例: D129 材木の名手）まで禁止するか、通常フリーアクションの任意破棄のみ禁止するか一次裁定未確認（docs/rule-decisions.md 参照）",
+      "effects.2: 語彙・基盤不足 — 終了時の個人ストック木・石1個につき-1点減点スコア計算のエンジン配線が未実装"
     ],
     "test_case_ids": [
       "E124-normal",
-      "E124-scoring"
+      "E124-forbid-discard",
+      "E124-scoring",
+      "E124-scoring-zero"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "On play: gain 2 wood and 2 stone. At scoring: -1 point per wood and per stone in stock. Cannot discard wood/stone until game end. Occupations stay in play area."
+    "notes": "主効果解釈確定（Compendium v4.1 / BGA wiki ?p=2629 / BGA #101927, #121892）: プレイ時に木2・石2獲得。ゲーム終了まで個人ストックの木・石の任意破棄を禁止（コスト支払い・交換は可）。得点計算時に個人ストックに残る木・石1個につき-1点（C133 兵士のようにストック参照のみで消費しないカードとは重複計上）。残課題は V05 forbid_action 基盤・負の資源点数配線およびカード効果由来の木・石破棄の扱い。"
   }
 }
