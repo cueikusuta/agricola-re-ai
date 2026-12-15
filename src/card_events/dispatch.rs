@@ -95,6 +95,10 @@ pub fn dispatch_after_sow_with_payload(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    // The rich payload is authoritative only for this dispatch. Legacy
+    // callers without one retain their existing state and sow semantics.
+    let previous_payload =
+        std::mem::replace(&mut players[player].last_sow_payload, sow_payload.cloned());
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
         card_set,
@@ -136,14 +140,18 @@ pub fn dispatch_after_sow_with_payload(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
-    resolve_phase(
+    let result = resolve_phase(
         &mut ctx,
         player,
         TriggerPhase::After,
         &trigger,
         &all_players,
         false, // the after-sow chain is not the post-work chain
-    )?;
+    );
+    if sow_payload.is_none() || result.is_err() {
+        ctx.player.last_sow_payload = previous_payload;
+    }
+    result?;
     Ok(Transition::Completed)
 }
 
@@ -845,13 +853,14 @@ pub fn dispatch_play_with_accumulations_and_space(
             card.post_play,
             crate::cards::PostPlayDestination::LeftNeighborHand
         ) && players.len() >= 2
-            // D002's optional effect is resolved in AfterCardPlay by the
-            // normal worker-action engine, not in this Before-play arm.
+            // D002 and D003 finish their pending choice before passing left
+            // in the normal worker path; other play routes still pass here.
             && !(matches!(
                 played_on_space,
                 Some(Space::MeetingPlace | Space::MajorImprovement
                     | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth)
-            ) && crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player]))
+            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player])
+                || crate::on_play_real_actions::can_defer_furrows(card, &players[player])))
         {
             let left = (player + 1) % players.len();
             // Use canonical move_card API for zone transition (Issue #266).
