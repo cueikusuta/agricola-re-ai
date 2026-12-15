@@ -228,9 +228,9 @@ pub enum PendingKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
-    /// A023 Stone Company: choose an improvement to play (must spend 1+ stone).
+    /// Choose a payable improvement offered by a card (A023 or A139).
     ImprovementAction {
-        /// Source card ID (always "A023").
+        /// Source card ID.
         source_card: String,
         /// Available improvements with their indices and costs.
         available_improvements: Vec<ImprovementOption>,
@@ -311,6 +311,8 @@ pub enum PendingKind {
     /// Virtuoso): optionally discard resources down to `keep_max` and/or take
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
+    /// D003: legal choices for one optional planting.
+    FurrowsSow { options: Vec<crate::engine::Plant> },
 }
 
 /// A single gain option.
@@ -326,7 +328,7 @@ pub struct PaymentOption {
     pub cost: BTreeMap<Good, u32>,
 }
 
-/// An available improvement option for A023.
+/// An available improvement option for a card-triggered purchase.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementOption {
     /// Index in the improvement market.
@@ -430,6 +432,10 @@ pub enum PendingResolution {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sites: Vec<usize>,
     },
+    /// Choose one offered planting or decline Furrows without spending seed.
+    FurrowsSow {
+        planting: Option<crate::engine::Plant>,
+    },
 }
 
 impl PendingKind {
@@ -461,8 +467,8 @@ impl PendingKind {
             Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
                 site_indices: (0..*amount as usize).collect(),
             }),
-            // A023: the handler only lists stone-affordable improvements; take
-            // the first candidate.
+            // A023/A139: only currently payable improvements are offered;
+            // choose the first in headless play.
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
             }),
@@ -493,6 +499,8 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            // No player input: decline rather than choose a crop or field.
+            Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -641,6 +649,16 @@ impl PendingDecision {
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
+            (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
+                if planting
+                    .as_ref()
+                    .is_none_or(|plant| options.contains(plant))
+                {
+                    Ok(())
+                } else {
+                    Err("planting was not offered by Furrows".into())
+                }
+            }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
@@ -1427,6 +1445,7 @@ mod tests {
             .filter_map(|c| c.use_limit.map(|l| (c.id.clone(), l)))
             .collect();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };
@@ -1486,6 +1505,7 @@ mod tests {
             .filter_map(|c| c.use_limit.map(|l| (c.id.clone(), l)))
             .collect();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };
@@ -1796,6 +1816,7 @@ mod tests {
         game.card_set = std::sync::Arc::new(set.clone());
         game.card_use_limits = std::collections::BTreeMap::new();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };

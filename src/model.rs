@@ -121,6 +121,37 @@ pub struct CostSubstitutionRule {
     pub max_per_action: Option<u32>,
 }
 
+/// One explicit substitution entry chosen by a player for a single action:
+/// replace `amount` units of `material_from` in the base cost with `amount` units
+/// of `material_to` (1-for-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CostSubstitutionEntry {
+    pub material_from: Good,
+    pub material_to: Good,
+    pub amount: u32,
+}
+
+/// Explicit player-chosen cost substitution plan for a single action.
+///
+/// An empty plan means "pay the base cost with no substitutions". Non-empty plans
+/// specify exact `(material_from, material_to, amount)` substitutions to apply
+/// (even when base materials are sufficient, or when mixing multiple rules).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CostSubstitutionPlan {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub substitutions: Vec<CostSubstitutionEntry>,
+}
+
+impl CostSubstitutionPlan {
+    pub fn new(substitutions: Vec<CostSubstitutionEntry>) -> Self {
+        Self { substitutions }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.substitutions.is_empty()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Animal {
@@ -777,6 +808,227 @@ impl Player {
         }
     }
 
+    /// Resolve a post-discount cost map using either an explicit player-chosen
+    /// [`CostSubstitutionPlan`] (`Some(plan)`) or the deterministic automatic
+    /// shortfall-only fallback (`None`).
+    ///
+    /// When `plan` is `Some(plan)`:
+    /// - Every entry must have `amount > 0` and `material_from != material_to`.
+    /// - Duplicate `(material_from, material_to)` pairs are rejected.
+    /// - Total substituted units per `material_from` must not exceed the base cost
+    ///   of `material_from` (no chained substitutions).
+    /// - Each entry must be authorized by active `CostSubstitutionRule`s for `scope`
+    ///   without exceeding their `max_per_action` caps.
+    /// - Resulting net payment must be affordable from `self.supply`.
+    pub fn resolve_cost_with_substitution_plan(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+        plan: Option<&CostSubstitutionPlan>,
+    ) -> Result<BTreeMap<Good, u32>, String> {
+        let Some(plan) = plan else {
+            return self
+                .resolve_cost_with_substitutions_auto(scope, base_costs)
+                .ok_or_else(|| "insufficient goods to pay cost".to_string());
+        };
+        let mut actual_payment: BTreeMap<Good, u32> = base_costs
+            .iter()
+            .filter(|(_, &amount)| amount > 0)
+            .map(|(&good, &amount)| (good, amount))
+            .collect();
+        if !plan.substitutions.is_empty() {
+            let mut base_remaining = actual_payment.clone();
+            let mut rule_remaining: Vec<Option<u32>> = self
+                .cost_substitutions
+                .iter()
+                .map(|r| r.max_per_action)
+                .collect();
+            let mut seen_pairs = BTreeSet::<(Good, Good)>::new();
+            for entry in &plan.substitutions {
+                if entry.amount == 0 {
+                    return Err("cost substitution amount must be positive".into());
+                }
+                if entry.material_from == entry.material_to {
+                    return Err("cost substitution source and target goods must differ".into());
+                }
+                if !seen_pairs.insert((entry.material_from, entry.material_to)) {
+                    return Err("duplicate cost substitution pair in plan".into());
+                }
+                let base_avail = base_remaining
+                    .get(&entry.material_from)
+                    .copied()
+                    .unwrap_or(0);
+                if entry.amount > base_avail {
+                    return Err(format!(
+                        "cannot substitute {} {:?}: only {} {:?} in base cost",
+                        entry.amount, entry.material_from, base_avail, entry.material_from
+                    ));
+                }
+                let mut needed = entry.amount;
+                let mut matched_any = false;
+                for (idx, rule) in self.cost_substitutions.iter().enumerate() {
+                    if rule.scope != scope
+                        || rule.material_from != entry.material_from
+                        || rule.material_to != entry.material_to
+                    {
+                        continue;
+                    }
+                    matched_any = true;
+                    match rule_remaining[idx] {
+                        None => {
+                            needed = 0;
+                            break;
+                        }
+                        Some(rem) => {
+                            let take = needed.min(rem);
+                            rule_remaining[idx] = Some(rem - take);
+                            needed -= take;
+                            if needed == 0 {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if !matched_any {
+                    return Err(format!(
+                        "no active {:?} substitution rule allows {:?} -> {:?}",
+                        scope, entry.material_from, entry.material_to
+                    ));
+                }
+                if needed > 0 {
+                    return Err(format!(
+                        "cost substitution {:?} -> {:?} exceeds active per-action cap",
+                        entry.material_from, entry.material_to
+                    ));
+                }
+                base_remaining.insert(entry.material_from, base_avail - entry.amount);
+                let cur_from = actual_payment
+                    .get(&entry.material_from)
+                    .copied()
+                    .unwrap_or(0);
+                let new_from = cur_from - entry.amount;
+                if new_from == 0 {
+                    actual_payment.remove(&entry.material_from);
+                } else {
+                    actual_payment.insert(entry.material_from, new_from);
+                }
+                let to_entry = actual_payment.entry(entry.material_to).or_default();
+                *to_entry = to_entry
+                    .checked_add(entry.amount)
+                    .ok_or_else(|| "cost substitution payment overflow".to_string())?;
+            }
+        }
+        for (&good, &needed) in &actual_payment {
+            let avail = self.supply.get(good);
+            if avail < needed {
+                return Err(format!(
+                    "insufficient {good:?} to pay cost: need {needed}, have {avail}"
+                ));
+            }
+        }
+        Ok(actual_payment)
+    }
+
+    /// Enumerate all legal, deterministic [`CostSubstitutionPlan`]s for `base_costs`
+    /// under `scope`, `self.cost_substitutions`, and `self.supply`.
+    pub fn enumerate_cost_substitution_plans(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+    ) -> Vec<CostSubstitutionPlan> {
+        let mut plans = Vec::new();
+        let empty = CostSubstitutionPlan::default();
+        if self
+            .resolve_cost_with_substitution_plan(scope, base_costs, Some(&empty))
+            .is_ok()
+        {
+            plans.push(empty);
+        }
+        // Collect unique (material_from, material_to) pairs applicable to `scope` and `base_costs`.
+        let mut pairs = BTreeSet::<(Good, Good)>::new();
+        for rule in &self.cost_substitutions {
+            if rule.scope == scope
+                && rule.material_from != rule.material_to
+                && base_costs.get(&rule.material_from).copied().unwrap_or(0) > 0
+            {
+                pairs.insert((rule.material_from, rule.material_to));
+            }
+        }
+        let pair_list: Vec<(Good, Good)> = pairs.into_iter().collect();
+        if pair_list.is_empty() {
+            return plans;
+        }
+        struct EnumerateDfsCtx<'a> {
+            player: &'a Player,
+            scope: CostSubstitutionScope,
+            base_costs: &'a BTreeMap<Good, u32>,
+            pairs: &'a [(Good, Good)],
+            base_rem: BTreeMap<Good, u32>,
+            current: Vec<CostSubstitutionEntry>,
+            out: Vec<CostSubstitutionPlan>,
+        }
+        fn dfs(ctx: &mut EnumerateDfsCtx<'_>, idx: usize) {
+            if idx == ctx.pairs.len() {
+                if !ctx.current.is_empty() {
+                    let candidate = CostSubstitutionPlan::new(ctx.current.clone());
+                    if ctx
+                        .player
+                        .resolve_cost_with_substitution_plan(
+                            ctx.scope,
+                            ctx.base_costs,
+                            Some(&candidate),
+                        )
+                        .is_ok()
+                    {
+                        ctx.out.push(candidate);
+                    }
+                }
+                return;
+            }
+            // Branch 0: do not use pair `idx`.
+            dfs(ctx, idx + 1);
+            let (from, to) = ctx.pairs[idx];
+            let rem_from = ctx.base_rem.get(&from).copied().unwrap_or(0);
+            let cap_sum: u32 = ctx
+                .player
+                .cost_substitutions
+                .iter()
+                .filter(|r| r.scope == ctx.scope && r.material_from == from && r.material_to == to)
+                .fold(0u32, |acc, r| match r.max_per_action {
+                    None => u32::MAX,
+                    Some(c) => acc.saturating_add(c),
+                });
+            let max_amt = rem_from.min(cap_sum).min(ctx.player.supply.get(to));
+            for amt in 1..=max_amt {
+                ctx.base_rem.insert(from, rem_from - amt);
+                ctx.current.push(CostSubstitutionEntry {
+                    material_from: from,
+                    material_to: to,
+                    amount: amt,
+                });
+                dfs(ctx, idx + 1);
+                ctx.current.pop();
+                ctx.base_rem.insert(from, rem_from);
+            }
+        }
+        let base_rem: BTreeMap<Good, u32> = base_costs
+            .iter()
+            .filter(|(_, &v)| v > 0)
+            .map(|(&g, &v)| (g, v))
+            .collect();
+        let mut ctx = EnumerateDfsCtx {
+            player: self,
+            scope,
+            base_costs,
+            pairs: &pair_list,
+            base_rem,
+            current: Vec::new(),
+            out: plans,
+        };
+        dfs(&mut ctx, 0);
+        ctx.out
+    }
+
     /// Resolve a post-discount cost map using active `CostSubstitutionRule`s for `scope`.
     ///
     /// Primary `material_from` goods are paid from `self.supply` first; any shortfall is
@@ -784,6 +1036,14 @@ impl Player {
     /// goods already committed to primary costs or earlier substitutions. Returns `None` if
     /// the cost cannot be paid in full.
     pub fn resolve_cost_with_substitutions(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+    ) -> Option<BTreeMap<Good, u32>> {
+        self.resolve_cost_with_substitutions_auto(scope, base_costs)
+    }
+
+    fn resolve_cost_with_substitutions_auto(
         &self,
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
@@ -836,6 +1096,21 @@ impl Player {
         Some(actual_payment)
     }
 
+    /// Pay `base_costs` from `self.supply`, applying either an explicit
+    /// [`CostSubstitutionPlan`] or the automatic shortfall-only fallback.
+    pub fn pay_with_substitution_plan(
+        &mut self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+        plan: Option<&CostSubstitutionPlan>,
+    ) -> Result<(), String> {
+        let resolved = self.resolve_cost_with_substitution_plan(scope, base_costs, plan)?;
+        for (good, amount) in resolved {
+            self.supply.pay(good, amount)?;
+        }
+        Ok(())
+    }
+
     /// Pay `base_costs` from `self.supply`, applying any active cost-substitution rules
     /// matching `scope`.
     pub fn pay_with_substitutions(
@@ -843,13 +1118,7 @@ impl Player {
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
     ) -> Result<(), String> {
-        let resolved = self
-            .resolve_cost_with_substitutions(scope, base_costs)
-            .ok_or_else(|| "insufficient goods to pay cost".to_string())?;
-        for (good, amount) in resolved {
-            self.supply.pay(good, amount)?;
-        }
-        Ok(())
+        self.pay_with_substitution_plan(scope, base_costs, None)
     }
 
     /// Total fence segments affordable from wood, free fence wood, and any active
@@ -1109,24 +1378,39 @@ impl Player {
                 .count() as u32
             + u32::from(self.pet == Some(kind))
     }
-    /// Remove animals from the player's pastures.
+    /// Remove animals in pasture order, without changing the enclosures.
+    /// A shortage leaves all livestock unchanged. Other housing is not
+    /// touched by this pasture-only operation.
     pub fn remove_animals(&mut self, kind: Animal, count: u32) -> Result<(), String> {
-        let mut remaining = count;
-        for pasture in &mut self.pastures {
-            if pasture.animal == Some(kind) {
-                let take = remaining.min(pasture.quantity);
-                pasture.quantity -= take;
-                remaining -= take;
-                if remaining == 0 {
-                    break;
-                }
-            }
+        if count == 0 {
+            return Ok(());
         }
-        if remaining > 0 {
+        let available = self
+            .pastures
+            .iter()
+            .filter(|pasture| pasture.animal == Some(kind))
+            .fold(0u32, |total, pasture| {
+                total.saturating_add(pasture.quantity)
+            });
+        if available < count {
             return Err("not enough animals to remove".into());
         }
-        // Clean up empty pastures
-        self.pastures.retain(|p| p.quantity > 0);
+
+        let mut remaining = count;
+        for pasture in &mut self.pastures {
+            if pasture.animal != Some(kind) {
+                continue;
+            }
+            let take = remaining.min(pasture.quantity);
+            pasture.quantity -= take;
+            remaining -= take;
+            if pasture.quantity == 0 {
+                pasture.animal = None;
+            }
+            if remaining == 0 {
+                break;
+            }
+        }
         Ok(())
     }
     /// Total animals on this farm, all species combined (card holdings,
@@ -1894,6 +2178,16 @@ fn is_zero_u16(v: &u16) -> bool {
     *v == 0
 }
 
+/// Only carried by a child decision inside a chosen order. Its normal
+/// PostWork continuation still points past the whole simultaneous group.
+#[derive(Serialize, Deserialize)]
+struct OrderedEffects {
+    card_owner: usize,
+    phase: crate::card_events::TriggerPhase,
+    trigger_data: crate::card_events::PhaseTriggerData,
+    effects: Vec<crate::card_events::TriggerableEffect>,
+}
+
 /// Maximum effect resolutions inside one action's effect chain (loop guard).
 pub const DEFAULT_EVENT_BUDGET: u32 = 64;
 
@@ -1960,6 +2254,12 @@ pub struct Observation {
     /// Only this viewer's own cards. Neither opponent hands nor undealt IDs appear.
     pub hand: Vec<String>,
     pub hand_counts: Vec<usize>,
+    /// Ordered discard IDs are visible only to the seat that discarded them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_discarded: Vec<String>,
+    /// Public discard counts by seat; omitted when no cards have been discarded.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discard_counts: Vec<usize>,
     /// The implemented card vocabulary is public; its randomized locations are not.
     pub card_definitions: Vec<CardDefinition>,
 }
@@ -2149,6 +2449,8 @@ impl Game {
             public: self.public.clone(),
             hand: self.cards.hands[player_id].clone(),
             hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
+            own_discarded: self.cards.discarded_for(player_id).to_vec(),
+            discard_counts: self.cards.discard_counts(),
             card_definitions: self.card_set.definitions.clone(),
         })
     }
@@ -3255,7 +3557,28 @@ impl Game {
         // Apply the resolution WITHOUT logging it: the pending_resolution event
         // must chain from the paused state to the FINAL state (after the
         // continuation), so it is appended at the end of this method.
-        let apply_result = self.apply_pending_resolution(&pending, &resolution);
+        let apply_result = self
+            .apply_pending_resolution(&pending, &resolution)
+            .and_then(|()| {
+                // Finish the saved suffix in the same rollback boundary as the
+                // child's answer, before advancing the original work chain.
+                if let Some(tail) = pending.context.get("ordered_effects") {
+                    // A child must finish before its siblings can run. Never
+                    // overwrite a separate decision queued by its handler.
+                    if self.pending.is_some()
+                        || !matches!(
+                            pending.continuation,
+                            crate::pending::Continuation::PostWork { .. }
+                        )
+                    {
+                        return Err("cannot resume an ordered suffix over another decision".into());
+                    }
+                    let order: OrderedEffects =
+                        serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
+                    self.run_ordered_effects(&pending, order)?;
+                }
+                Ok(())
+            });
         if let Err(err) = apply_result {
             // Restore all state on error (pending was already restored by *self)
             *self = state_snapshot;
@@ -3298,13 +3621,23 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                match self.resume_post_work(player, resume, *completion) {
-                    Err(err) => {
-                        // Restore all state on error
-                        *self = state_snapshot;
-                        return Err(err);
+                if let Some(child) = self
+                    .pending
+                    .as_ref()
+                    .filter(|decision| decision.context.get("ordered_effects").is_some())
+                {
+                    // Only a decision from this chosen group suspends the
+                    // original work step. Record that resolution below.
+                    Transition::Paused(Box::new(child.clone()))
+                } else {
+                    match self.resume_post_work(player, resume, *completion) {
+                        Err(err) => {
+                            // Restore all state on error
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
                     }
-                    Ok(t) => t,
                 }
             }
             crate::pending::Continuation::BeforeWork {
@@ -3544,6 +3877,7 @@ impl Game {
                             revealed_round_cards: Vec::new(),
                             c066_take_food_instead: false,
                             sow_detail: None,
+                            worker_gain: None,
                             all_accumulated_animals_accommodated: false,
                         };
                         // After phase. If THIS is the paused step and the pause
@@ -3696,6 +4030,7 @@ impl Game {
                         revealed_round_cards: Vec::new(),
                         c066_take_food_instead: false,
                         sow_detail: None,
+                        worker_gain: None,
                         all_accumulated_animals_accommodated: false,
                     };
                     // After phase. If THIS is the paused step and the pause was
@@ -3841,6 +4176,7 @@ impl Game {
                         revealed_round_cards: next.public.revealed.clone(),
                         c066_take_food_instead: false,
                         sow_detail,
+                        worker_gain: completion.action.day_laborer_gain(),
                         all_accumulated_animals_accommodated:
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,
@@ -3969,8 +4305,9 @@ impl Game {
         };
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
-            preview.harvest_fields()?;
-            preview.feed_after_fields(harvest_plans.as_deref().expect("feeding plans"))?;
+            let feeding = harvest_plans.as_deref().expect("feeding plans");
+            preview.harvest_fields_with_plan(feeding)?;
+            preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -4111,6 +4448,95 @@ impl Game {
         Ok(())
     }
 
+    fn run_ordered_effects(
+        &mut self,
+        pending: &PendingDecision,
+        mut order: OrderedEffects,
+    ) -> Result<(), String> {
+        if order.effects.is_empty() {
+            return Ok(());
+        }
+        let card_owner = order.card_owner;
+        let player_count = self.public.players.len();
+        let placement = match &pending.continuation {
+            crate::pending::Continuation::PostWork { completion, .. }
+            | crate::pending::Continuation::BeforeWork { completion, .. } => {
+                completion.placement.as_ref()
+            }
+            crate::pending::Continuation::None
+            | crate::pending::Continuation::RoundSpace
+            | crate::pending::Continuation::RoundBoundary(_)
+            | crate::pending::Continuation::HarvestWindow(_) => None,
+        };
+        // Build dispatch context for the card owner
+        let mut ctx = crate::card_events::DispatchContext {
+            card_set: &self.card_set,
+            player: self
+                .public
+                .players
+                .get_mut(card_owner)
+                .ok_or("invalid trigger owner")?,
+            card_accumulations: &mut self.public.card_accumulations,
+            cards: &mut self.cards,
+            improvement_market: &mut self.public.improvement_market,
+            delayed_well: &mut self.delayed_well,
+            round: self.public.round,
+            start_player: self.public.start_player,
+            used_spaces: &self.public.used,
+            // A140 ショベル運搬人 reads the OTHER clay accumulation
+            well_food_schedule: Some(&mut self.public.well_food_schedule),
+            // at resolution time; the paused state was committed after
+            // the core action's take, so the current public map holds
+            // exactly the amounts the original scan saw.
+            accumulations: Some(&mut self.public.accumulations),
+            animal_accumulations: Some(&self.public.animal_accumulations),
+            event_budget: &mut self.event_budget,
+            card_uses: &mut self.public.card_uses,
+            card_uses_game: &mut self.public.card_uses_game,
+            card_use_limits: &self.card_use_limits,
+            pending: &mut self.pending,
+            actor: pending.player,
+            card_owner,
+            beneficiary: card_owner,
+            pause_permitted: false,
+            previous_accumulations: placement.map(|p| &p.accumulations),
+            previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
+            worker_ordinal: placement.map_or(0, |p| p.ordinal),
+        };
+
+        let Some((consumed, mut child)) = crate::card_events::execute_ordered_effects(
+            &mut ctx,
+            card_owner,
+            order.phase,
+            &order.trigger_data,
+            player_count,
+            order.effects.iter(),
+        )?
+        else {
+            return Ok(());
+        };
+        if !matches!(
+            pending.continuation,
+            crate::pending::Continuation::PostWork { .. }
+        ) || !matches!(child.continuation, crate::pending::Continuation::None)
+            || child.player != pending.player
+        {
+            return Err("unexpected ordered effect continuation".into());
+        }
+        // Keep the handler's payload and the parent's resume point. The
+        // child concerns one effect; its card position is NOT the position
+        // from which regular post-work scanning should restart.
+        order.effects.drain(..consumed);
+        child.context["ordered_effects"] =
+            serde_json::to_value(order).map_err(|e| e.to_string())?;
+        child.id = self.next_decision_id;
+        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+        child.continuation = pending.continuation.clone();
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -4219,28 +4645,15 @@ impl Game {
                 },
                 PendingResolution::ChooseTriggerOrder { chosen_order },
             ) => {
-                // Execute the triggers in the chosen order
-                // Reconstruct triggerable effects from context
-                let triggerable_json = pending
-                    .context
-                    .get("triggerable_effects")
-                    .and_then(|v| v.as_array())
-                    .ok_or("missing triggerable_effects in context")?;
-
-                let triggerable: Vec<crate::card_events::TriggerableEffect> = triggerable_json
-                    .iter()
-                    .filter_map(|v| {
-                        let card_id = v.get("card_id")?.as_str()?.to_string();
-                        let effect_index = v.get("effect_index")?.as_u64()? as usize;
-                        let description = v.get("description")?.as_str()?.to_string();
-                        Some(crate::card_events::TriggerableEffect {
-                            card_id,
-                            effect_index,
-                            description,
-                        })
-                    })
-                    .collect();
-
+                let triggerable: Vec<crate::card_events::TriggerableEffect> =
+                    serde_json::from_value(
+                        pending
+                            .context
+                            .get("triggerable_effects")
+                            .cloned()
+                            .ok_or("missing triggerable_effects in context")?,
+                    )
+                    .map_err(|e| e.to_string())?;
                 if triggerable.len() != triggers.len() {
                     return Err("triggerable effects count mismatch".into());
                 }
@@ -4265,62 +4678,20 @@ impl Game {
                     .and_then(|v| serde_json::from_value(v).ok())
                     .ok_or("missing trigger_data in ChooseTriggerOrder context")?;
 
-                // Collect all players for snapshot
-                let all_players = self.public.players.clone();
-
-                let placement = match &pending.continuation {
-                    crate::pending::Continuation::PostWork { completion, .. }
-                    | crate::pending::Continuation::BeforeWork { completion, .. } => {
-                        completion.placement.as_ref()
-                    }
-                    crate::pending::Continuation::None
-                    | crate::pending::Continuation::RoundSpace
-                    | crate::pending::Continuation::RoundBoundary(_)
-                    | crate::pending::Continuation::HarvestWindow(_) => None,
-                };
-                // Build dispatch context for the card owner
-                let mut ctx = crate::card_events::DispatchContext {
-                    card_set: &self.card_set,
-                    player: &mut self.public.players[card_owner],
-                    card_accumulations: &mut self.public.card_accumulations,
-                    cards: &mut self.cards,
-                    improvement_market: &mut self.public.improvement_market,
-                    delayed_well: &mut self.delayed_well,
-                    round: self.public.round,
-                    start_player: self.public.start_player,
-                    used_spaces: &self.public.used,
-                    // A140 ショベル運搬人 reads the OTHER clay accumulation
-                    well_food_schedule: Some(&mut self.public.well_food_schedule),
-                    // at resolution time; the paused state was committed after
-                    // the core action's take, so the current public map holds
-                    // exactly the amounts the original scan saw.
-                    accumulations: Some(&mut self.public.accumulations),
-                    animal_accumulations: Some(&self.public.animal_accumulations),
-                    event_budget: &mut self.event_budget,
-                    card_uses: &mut self.public.card_uses,
-                    card_uses_game: &mut self.public.card_uses_game,
-                    card_use_limits: &self.card_use_limits,
-                    pending: &mut self.pending,
-                    actor: pending.player,
-                    card_owner,
-                    beneficiary: card_owner,
-                    pause_permitted: false,
-                    previous_accumulations: placement.map(|p| &p.accumulations),
-                    previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
-                    worker_ordinal: placement.map_or(0, |p| p.ordinal),
-                };
-
-                // Execute in chosen order
-                crate::card_events::execute_chosen_triggers(
-                    &mut ctx,
-                    card_owner,
-                    *phase,
-                    &trigger_data,
-                    &all_players,
-                    chosen_order,
-                    &triggerable,
-                )?;
-                Ok(())
+                // validate_resolution checked the full permutation above.
+                let effects = chosen_order
+                    .iter()
+                    .map(|&i| triggerable[i].clone())
+                    .collect();
+                self.run_ordered_effects(
+                    pending,
+                    OrderedEffects {
+                        card_owner,
+                        phase: *phase,
+                        trigger_data,
+                        effects,
+                    },
+                )
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 // C142 てき屋 (Market Crier): atomic owner yes/no on the
@@ -4331,10 +4702,13 @@ impl Game {
                 if pending.context.get("type").and_then(|v| v.as_str())
                     == Some("after_worker_optional_bundle_gain")
                 {
-                    let confirmed = payload
-                        .get("confirmed")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false);
+                    let confirmed = match payload.get("confirmed").and_then(|v| v.as_bool()) {
+                        Some(choice) => choice,
+                        None if pending.context.get("ordered_effects").is_some() => {
+                            return Err("expected a boolean bundle decision".into())
+                        }
+                        None => false, // preserve legacy stand-alone decisions
+                    };
                     if confirmed {
                         let owner = pending
                             .context
@@ -4489,7 +4863,10 @@ impl Game {
                 // built from (same convention as the A023 candidate list).
                 let site = valid_sites[position];
                 let player = &mut self.public.players[pending.player];
-                if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {
+                if !matches!(
+                    player.farm[site].tile,
+                    crate::model::Tile::Empty | crate::model::Tile::Pasture { .. }
+                ) {
                     return Err("site not empty for stable".into());
                 }
                 crate::engine::build_free_stable(player, site, *wood_cost)
@@ -4632,16 +5009,36 @@ impl Game {
             }
             (
                 PendingKind::Renovate {
-                    cost, target_house, ..
+                    source_card,
+                    cost,
+                    target_house,
                 },
                 PendingResolution::Renovate { confirmed },
             ) => {
+                if source_card == "D002"
+                    && self
+                        .card_set
+                        .definition(source_card)
+                        .is_some_and(crate::on_play_real_actions::is_dwelling_plan)
+                {
+                    return crate::on_play_real_actions::finish_dwelling_plan(
+                        self,
+                        pending.player,
+                        *confirmed,
+                    );
+                }
                 if *confirmed {
                     let player = &mut self.public.players[pending.player];
                     crate::engine::renovate_with_cost(player, *cost, *target_house)
                         .map_err(|e| format!("card renovation failed: {e}"))?;
                 }
                 Ok(())
+            }
+            (PendingKind::FurrowsSow { .. }, PendingResolution::FurrowsSow { planting }) => {
+                if !crate::on_play_real_actions::is_furrows_pending(self, pending, pending.player) {
+                    return Err("Furrows requires a normal play by the active player".into());
+                }
+                crate::on_play_real_actions::finish_furrows(self, pending.player, planting.as_ref())
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),

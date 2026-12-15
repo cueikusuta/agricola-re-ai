@@ -1,5 +1,5 @@
 //! Replaceable AI and subaction detail policies. Only Observation is accepted.
-use crate::decision_budget::{DecisionBudgetSpec, DecisionOutcome};
+use crate::decision_budget::{DecisionBudget, DecisionBudgetSpec, DecisionOutcome};
 use crate::engine::{Action, AnimalPlan, BakeAllocation, Detail, Plant};
 use crate::harvest::{HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -765,6 +765,11 @@ fn card_priority(
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                // This projection has no improvement market;
+                                // do not pretend the paid Fireplace is a gain.
+                                | CardEffect::OnPlayBuildFireplace
+                                // The headless default declines without choosing a crop.
+                                | CardEffect::OnPlayFurrows
                                 // A006 納屋: the owned-pair gains are simulated
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
@@ -779,6 +784,7 @@ fn card_priority(
                                 | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
                                 | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                                 | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerRoundGatedGain { .. }
                                 | CardEffect::AfterWorkerChoiceGain { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart
@@ -1454,6 +1460,11 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+                                    let net = card_good_value(Good::Wood)
+                                        * (2i64 - i64::from(*wood_cost)).max(0);
+                                    net * i64::from(*amount) * horizon / 4
+                                }
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
@@ -1489,6 +1500,8 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
+                                // No guaranteed gain: the owner needs standing crops and pays once.
+                                CardEffect::HarvestFieldOptionalAddCrop { .. } => 0,
                                 };
     }
     Some(value)
@@ -1858,11 +1871,30 @@ pub fn resolve_decision(
     rng: &mut ChaCha8Rng,
     decision_budget: Option<DecisionBudgetSpec>,
 ) -> Result<(Action, DecisionOutcome), String> {
+    resolve_decision_with_clock(
+        obs,
+        legal,
+        space_policy,
+        detail_policy,
+        rng,
+        decision_budget.map(|spec| spec.resolve()),
+    )
+}
+
+/// Use an already-started budget, including a caller's observation and
+/// candidate preparation in the same clock. Clock-free callers are unchanged.
+pub(crate) fn resolve_decision_with_clock(
+    obs: &Observation,
+    legal: &[Space],
+    space_policy: &dyn SpacePolicy,
+    detail_policy: &dyn DetailPolicy,
+    rng: &mut ChaCha8Rng,
+    budget: Option<DecisionBudget>,
+) -> Result<(Action, DecisionOutcome), String> {
     if legal.is_empty() {
         return Err("no legal move".into());
     }
     let acting = obs.player_id;
-    let budget = decision_budget.map(|spec| spec.resolve());
     let decision_start = Instant::now();
     let selected = space_policy.select_with_deadline(
         obs,
@@ -1901,8 +1933,9 @@ pub fn resolve_decision(
         None => return Err("detail policy declined".into()),
     };
     let detail_ns = detail_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-    let elapsed_ns = decision_start
-        .elapsed()
+    let elapsed_ns = budget
+        .map(|clock| clock.elapsed())
+        .unwrap_or_else(|| decision_start.elapsed())
         .as_nanos()
         .min(u128::from(u64::MAX)) as u64;
     let budget_ms = budget.map(|budget| budget.limit_ms()).unwrap_or(0);

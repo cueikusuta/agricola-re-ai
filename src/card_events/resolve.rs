@@ -171,6 +171,7 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlayFurrows => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,
@@ -244,6 +245,12 @@ pub(super) fn resolve_effect(
         } => handle_after_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
         CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { good, amount } => {
             handle_after_worker_gain_if_pre_harvest_revealed(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::AfterWorkerRoundGatedGain { rule } => {
+            let grant = rule
+                .selected_gain(rule.trigger_space, round_now, trigger_data.worker_gain)
+                .ok_or("no matching worker gain for this round")?;
+            gain_good(ctx, grant.good, grant.amount)?
         }
         CardEffect::AfterWorkerChoiceGain { space, options } => {
             handle_after_worker_choice_gain(ctx, space, options, trigger_data)?
@@ -1172,6 +1179,9 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+            handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
+        }
         CardEffect::OnPlayGainPerRemainingRound {
             good,
             amount,
@@ -1192,6 +1202,7 @@ pub(super) fn resolve_effect(
             };
             handle_on_play_gain(ctx, player, good, amount)?
         }
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {
