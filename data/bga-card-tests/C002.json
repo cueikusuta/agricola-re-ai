@@ -17,6 +17,22 @@
         "wood_delta": 0,
         "post_play": "left_neighbor_hand"
       }
+    },
+    {
+      "id": "C002-cost-check",
+      "scope": "legal_play",
+      "setup": {
+        "wood": 0,
+        "stables": 0
+      },
+      "action": {
+        "play": "C002"
+      },
+      "expected": {
+        "play_legal": false,
+        "stables_delta": 0
+      },
+      "notes": "Costs 1 wood to play."
     }
   ]
 }
