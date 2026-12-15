@@ -801,8 +801,7 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        // Generous budget to accommodate slower CI runners (was 250ms).
-        let budget = std::time::Duration::from_millis(2000);
+        let budget = std::time::Duration::from_millis(250);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -825,9 +824,8 @@ mod tests {
             outcome.timed_out,
             "a budgeted search must report that the deadline ended it"
         );
-        // Allow more slack for slower runners (was 200ms).
         assert!(
-            outcome.elapsed_ms >= 1500,
+            outcome.elapsed_ms >= 200,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );
@@ -867,9 +865,8 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        // Generous budgets to accommodate slower CI runners (was 120/600ms).
-        let short = measure(1000);
-        let long = measure(5000);
+        let short = measure(120);
+        let long = measure(600);
         assert!(short > 0 && long > 0);
         assert!(
             long >= short,
