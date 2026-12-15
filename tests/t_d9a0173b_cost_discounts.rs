@@ -260,6 +260,7 @@ fn d082_hunting_trophy_boar_cost_and_redevelopment_discounts() {
     game.public.players[0]
         .fences
         .extend(agricola_re_ai::model::cell_edges(14));
+    game.public.players[0].farm[14].tile = agricola_re_ai::model::Tile::Pasture { id: 0 };
     game.public.players[0].pastures.push(Pasture {
         id: 0,
         cells: vec![14],
