@@ -115,7 +115,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E072-harvest-food",
-      "E072-no-harvest-no-food"
+      "E072-no-harvest-no-food",
+      "E072-many-goods-still-one-food",
+      "E072-other-card-field-no-food"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",

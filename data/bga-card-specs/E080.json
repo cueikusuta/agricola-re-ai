@@ -76,7 +76,8 @@
     "test_case_ids": [
       "E080-sow-stone",
       "E080-counts-as-one-field",
-      "E080-harvest-stone"
+      "E080-harvest-stone",
+      "E080-grain-rejected"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",

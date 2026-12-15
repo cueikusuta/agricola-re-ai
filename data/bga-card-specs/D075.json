@@ -90,7 +90,9 @@
     "test_case_ids": [
       "D075-sow-wood-harvest-wood",
       "D075-counts-as-2-fields",
-      "D075-sow-like-grain"
+      "D075-sow-like-grain",
+      "D075-harvest-like-grain",
+      "D075-grain-rejected"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",

@@ -134,7 +134,13 @@
     "test_case_ids": [
       "B055-normal",
       "B055-wood",
-      "B055-renovate"
+      "B055-renovate",
+      "B055-copse",
+      "B055-non-wood-space",
+      "B055-empty-card",
+      "B055-renovate-full",
+      "B055-renovate-empty",
+      "B055-exhausted-then-renovate"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",

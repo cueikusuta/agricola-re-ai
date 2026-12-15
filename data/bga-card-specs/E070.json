@@ -110,7 +110,9 @@
     "test_case_ids": [
       "E070-resow-on-empty",
       "E070-no-resow-partial",
-      "E070-resow-vegetable-side"
+      "E070-resow-vegetable-side",
+      "E070-decline-resow",
+      "E070-resow-outside-harvest"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",

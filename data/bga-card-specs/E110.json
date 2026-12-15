@@ -101,7 +101,9 @@
       "E110-place-wood-at-harvest-start",
       "E110-decline-placement",
       "E110-feeding-gain-per-wood",
-      "E110-wood-remains-on-card"
+      "E110-wood-remains-on-card",
+      "E110-no-wood-in-supply",
+      "E110-empty-card-feeding"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
