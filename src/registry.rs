@@ -677,6 +677,7 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1143,6 +1144,7 @@ impl CardRegistryBuilder {
                             receive_amount,
                             ..
                         } => (*give_amount).max(*receive_amount).max(1),
+                        crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

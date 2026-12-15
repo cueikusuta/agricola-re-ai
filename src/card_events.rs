@@ -345,6 +345,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A030 パン焼き天板: trigger `after_bake_bread` — After phase of the
         // bake chain (same slot as A063's AfterHarvestBakeGain).
         CardEffect::AfterBakeOptionalExchange { .. } => TriggerPhase::After,
+        CardEffect::AfterFenceBuildStable { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,

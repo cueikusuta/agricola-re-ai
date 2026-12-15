@@ -1590,6 +1590,13 @@ pub enum CardEffect {
         #[serde(default)]
         points: u32,
     },
+    /// After building 1 or more fences in a single action (`trigger: after_fence_build`),
+    /// the owner may optionally build `amount` stable(s) paying `wood_cost` wood each
+    /// (D089 厩番 / Stablehand: `amount: 1, wood_cost: 0`).
+    AfterFenceBuildStable {
+        amount: u32,
+        wood_cost: u32,
+    },
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
     /// `good` and `bonus_points` bonus points per remaining round (e.g.,
@@ -2219,6 +2226,7 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterBakeOptionalExchange { .. } => "after_bake_optional_exchange",
+            CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -2917,6 +2925,15 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     NoNegativePoints,
+    /// C136 牧場長 (Ranch Provost): at final scoring, 3 bonus points to every
+    /// player tied for the highest single-pasture livestock capacity (the
+    /// capacity of ONE fenced pasture, not the sum of all pastures and not the
+    /// animals standing in them). The comparison spans the whole player table,
+    /// so the single-player projection returns 0 and the all-player maximum is
+    /// compared by `highest_capacity_cross_player_bonuses`, wired into
+    /// `score::standings_with_cards`. Appended at the enum tail so existing
+    /// serde variants and saved-game bytes are unchanged.
+    HighestAnimalCapacity,
     /// D038 搾乳台 (Milking Stool): at end-game scoring, 1 bonus point
     /// per 2 own cattle (`cattle / 2`). Appended at the enum tail so
     /// existing variants' serialized representation and saved-game bytes
@@ -3349,7 +3366,8 @@ impl CardSet {
                             receive_amount,
                             ..
                         } => (*give_amount).max(*receive_amount).max(1),
-                        CardEffect::OnPlayGainPerRemainingRound {
+                        CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        CardEffect::OnPlayGainPerRemainingRoundCardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
                             ..
@@ -4935,6 +4953,15 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // the owner's state; cross-player scoring is pending.
                     0
                 }
+                ScoreBonusRule::HighestAnimalCapacity => {
+                    // C136 牧場長 (Ranch Provost): the printed rule compares the
+                    // whole player table ("the player with the most capacity in one
+                    // fenced pasture"), so a single-farm projection cannot decide it
+                    // and returns 0. The all-player maximum is compared by
+                    // `highest_capacity_cross_player_bonuses` and wired into
+                    // `score::standings_with_cards`.
+                    0
+                }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
             },
             _ => 0,
@@ -5001,6 +5028,69 @@ pub fn compute_cross_player_end_game_bonuses(
     }
 
     bonuses
+}
+
+/// Highest livestock capacity of any ONE of the player's fenced pastures
+/// (stables multiply the 2 animals per cell, plus any capacity bonus). A player
+/// without a pasture has capacity 0 and therefore cannot be "the player with
+/// the most capacity in one fenced pasture".
+fn best_single_pasture_capacity(player: &Player) -> u32 {
+    player
+        .pastures
+        .iter()
+        .map(|pasture| player.pasture_capacity(pasture))
+        .max()
+        .unwrap_or(0)
+}
+
+/// C136 牧場長 (Ranch Provost): the end-game bonus that compares every player's
+/// best single-pasture livestock capacity and awards 3 points to each card
+/// holder tied for the maximum. The result is aligned with `players`; the
+/// per-player entry point (`end_game_bonus_for_definitions`) returns 0 for the
+/// rule because it sees one farm at a time.
+///
+/// Model notes: only players who actually hold the card can score, and the
+/// maximum is taken over the whole table (not only over the holders), matching
+/// the printed "the player with the most capacity in one fenced pasture".
+pub fn highest_capacity_cross_player_bonuses(
+    definitions: &[CardDefinition],
+    players: &[Player],
+) -> Vec<i32> {
+    let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
+    let holds_c136 = |player: &Player| {
+        player
+            .played_cards
+            .iter()
+            .filter_map(definition)
+            .flat_map(|card| card.effects.iter())
+            .any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::EndGameBonus {
+                        rule: ScoreBonusRule::HighestAnimalCapacity
+                    }
+                )
+            })
+    };
+    let capacities: Vec<u32> = players.iter().map(best_single_pasture_capacity).collect();
+    let best = capacities.iter().copied().max().unwrap_or(0);
+    if best == 0 {
+        // Nobody owns a pasture, so nobody is "the player with the most
+        // capacity in one fenced pasture".
+        return vec![0; players.len()];
+    }
+    players
+        .iter()
+        .zip(&capacities)
+        .map(|(player, capacity)| {
+            let is_tied_for_best = *capacity == best && holds_c136(player);
+            if is_tied_for_best {
+                3
+            } else {
+                0
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -51,6 +51,15 @@ pub(super) fn a068_fence_count_reaches_round(
     }
 }
 
+// D089 厩番 (Stablehand): returns true when THIS worker action actually built
+// at least 1 new fence, measured against the pre-action player snapshot.
+pub(super) fn built_fences_in_action(trigger: &PhaseTriggerData, player: &Player) -> bool {
+    match trigger.previous_player.as_ref() {
+        Some(previous) => player.fences.len() > previous.fences.len(),
+        None => false,
+    }
+}
+
 // Round-card (Stage) reveal bookkeeping shared by the before/after-worker
 // round-card predicates. `revealed[i]` is the card revealed in round `i + 1`.
 pub(super) fn space_is_revealed_in(
@@ -115,7 +124,7 @@ pub(super) fn effect_condition_holds(
     _actor: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
-    _card_id: &str,
+    card_id: &str,
 ) -> bool {
     match effect {
         CardEffect::AfterWorkerGain { space, .. } => {
@@ -691,6 +700,25 @@ pub(super) fn effect_condition_holds(
         // the owner's optional decision, so this gate only fixes the event.
         CardEffect::AfterBakeOptionalExchange { .. } => {
             trigger.site == EventKind::Bake && trigger.baked
+        }
+        CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+            if *amount == 0 || trigger.site != EventKind::WorkerPlaced {
+                return false;
+            }
+            if !built_fences_in_action(trigger, player) {
+                return false;
+            }
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return false;
+            }
+            if player.supply.wood < *wood_cost {
+                return false;
+            }
+            (0..crate::model::FARM_CELLS).any(|i| crate::engine::stable_site_available(player, i))
         }
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
