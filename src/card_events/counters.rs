@@ -274,10 +274,23 @@ pub(super) fn handle_card_threshold_trigger(
     }
     let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
     if current >= threshold {
+        // Flushing threshold effects (D158 MoveAllCardCounterToSupply, C148
+        // ExchangeCardCounterForBoarOnCard) clear the counter to 0 directly, so
+        // they must NOT stamp a monotonic `fired_key` that would block the
+        // second and subsequent 0 -> threshold cycles (V07 §3.2 F4 / §4.4).
+        let is_flushing = matches!(
+            effect,
+            CardEffect::MoveAllCardCounterToSupply { .. }
+                | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        );
         let fired_key = format!("{}_threshold_{}_fired", card_id, threshold);
-        let last_fired_count =
-            get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
-        let times_to_fire = (current / threshold).saturating_sub(last_fired_count);
+        let times_to_fire = if is_flushing {
+            1
+        } else {
+            let last_fired_count =
+                get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
+            (current / threshold).saturating_sub(last_fired_count)
+        };
 
         for _ in 0..times_to_fire {
             match effect {
@@ -335,13 +348,15 @@ pub(super) fn handle_card_threshold_trigger(
             }
         }
 
-        set_card_counter(
-            ctx.card_accumulations,
-            ctx.card_owner,
-            &fired_key,
-            *good,
-            current / threshold,
-        );
+        if !is_flushing {
+            set_card_counter(
+                ctx.card_accumulations,
+                ctx.card_owner,
+                &fired_key,
+                *good,
+                current / threshold,
+            );
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -398,7 +413,14 @@ pub(super) fn handle_start_round_gain_from_card(
     let should_trigger = match condition {
         crate::cards::RoundStartCardCondition::None => true,
         crate::cards::RoundStartCardCondition::LastInTurnOrder => {
-            ctx.card_owner == (ctx.actor + 1) % 2 // Simplified for 2-player
+            // V07 §3.2 F9: support 2/3/4 players using actual seat count
+            // (fallback to 2 when unit fixtures leave `cards.hands` empty).
+            let n = if ctx.cards.hands.len() >= 2 {
+                ctx.cards.hands.len()
+            } else {
+                2
+            };
+            ctx.card_owner == (ctx.actor + n - 1) % n
         }
     };
 

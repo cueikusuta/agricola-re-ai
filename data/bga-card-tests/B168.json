@@ -16,6 +16,21 @@
         "animals_delta": 2
       },
       "notes": "Renovating with 2 stabled pastures: gain food 2 + 2 animals (1 per stabled pasture)."
+    },
+    {
+      "id": "B168-zero-stabled-pastures",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true
+      },
+      "action": {
+        "event": "renovate",
+        "stabled_pastures": 0
+      },
+      "expected": {
+        "food_delta": 2,
+        "animals_delta": 0
+      }
     }
   ]
 }
