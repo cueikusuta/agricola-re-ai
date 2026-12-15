@@ -313,7 +313,7 @@ pub struct Player {
     /// Fences permanently paid / removed from the player's 15-fence supply
     /// by card effects. Omitted from serialization when zero so LOG_VERSION=5
     /// `state_hash` remains identical for games that never pay fence materials.
-    #[serde(default, skip_serializing_if = "fences_paid_is_zero")]
+    #[serde(default, skip_serializing_if = "Player::fences_paid_is_zero")]
     pub fences_paid: u32,
     pub improvements: Vec<Improvement>,
     #[serde(default)]
