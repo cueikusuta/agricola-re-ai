@@ -155,10 +155,10 @@ fn ch03_cards_reachable_via_default_registry() {
         "B037 must carry OnPlayGain {{ food, 1 }}"
     );
 
-    // B004 must NOT be registered (held as needs_resolution).
+    // B004 is now registered after pass-left implementation.
     assert!(
-        registry.card_id("B004").is_none(),
-        "B004 must not be registered"
+        registry.card_id("B004").is_some(),
+        "B004 must be registered"
     );
 }
 
