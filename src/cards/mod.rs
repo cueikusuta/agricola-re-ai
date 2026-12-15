@@ -1672,6 +1672,11 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+    /// Pay once to add crops to selected planted fields before the field
+    /// phase. The owner's harvest plan supplies the targets (empty declines).
+    HarvestFieldOptionalAddCrop {
+        rule: crate::field_crop_batch3_ops::PaidCropAddition,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2241,6 +2246,7 @@ impl CardEffect {
             CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
             }
+            CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
         }
     }
 }
@@ -3347,6 +3353,9 @@ impl CardSet {
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
+                        CardEffect::HarvestFieldOptionalAddCrop { rule } => {
+                            u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
