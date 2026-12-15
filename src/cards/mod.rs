@@ -3117,7 +3117,8 @@ impl CardSet {
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
-                        | CardEffect::AfterWorkerChoiceGain { .. } => 1,
+                        | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterWorkerSpaceAddSameCropToFields { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }

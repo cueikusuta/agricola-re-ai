@@ -584,7 +584,7 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
         CardEffect::AfterWorkerSpaceAddSameCropToFields { spaces, .. } => {
-            trigger.site == EventKind::AfterWorkerSpace
+            trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         CardEffect::RoundEndFieldCropExchange { rounds, crop, .. } => {
