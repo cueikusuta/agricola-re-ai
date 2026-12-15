@@ -291,6 +291,7 @@ fn round_start_trigger_data_structure() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
 
