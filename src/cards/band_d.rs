@@ -782,6 +782,44 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+        // D110 養魚家 (Fish Farmer): occupation, 0 cost, 0 pts.
+        // Fishing == 1 -> Reed Bank grants +2 food;
+        // Fishing == 2 -> Clay Pit grants +2 food;
+        // Fishing >= 3 -> Forest grants +2 food.
+        CardDefinition {
+            use_limit: None,
+            id: "D110".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                    space: Space::ReedBank,
+                    inspected_space: Space::Fishing,
+                    min_accumulated: Some(1),
+                    max_accumulated: Some(1),
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                    space: Space::ClayPit,
+                    inspected_space: Space::Fishing,
+                    min_accumulated: Some(2),
+                    max_accumulated: Some(2),
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                    space: Space::Forest,
+                    inspected_space: Space::Fishing,
+                    min_accumulated: Some(3),
+                    max_accumulated: None,
+                    good: Good::Food,
+                    amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

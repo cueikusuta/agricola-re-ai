@@ -1117,6 +1117,24 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C052 猟師の帽子 (Huntsman's Hat): after using an action space in `spaces`,
+    /// gain `amount` of `good` for each newly gained `animal` compared to `previous_player`.
+    AfterWorkerGainPerNewAnimal {
+        spaces: Vec<Space>,
+        animal: Animal,
+        good: Good,
+        amount: u32,
+    },
+    /// D110 養魚家 (Fish Farmer): after using `space`, if `inspected_space` has
+    /// accumulated goods within `[min_accumulated, max_accumulated]`, gain `amount` of `good`.
+    AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+        space: Space,
+        inspected_space: Space,
+        min_accumulated: Option<u32>,
+        max_accumulated: Option<u32>,
+        good: Good,
+        amount: u32,
+    },
     /// Reusable `after_renovation` + `predicate: round_in` (+ optional
     /// `house_is` and `once_per_game`) effect (e.g., B134 名家録の編纂者 /
     /// Housebook Master). Fires when the owner completes a renovation in a
@@ -1951,6 +1969,10 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
                 "after_worker_gain_if_same_good_accumulation_used"
             }
+            CardEffect::AfterWorkerGainPerNewAnimal { .. } => "after_worker_gain_per_new_animal",
+            CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => {
+                "after_worker_space_if_other_space_accumulation_gain"
+            }
             CardEffect::Passive { .. } => "passive",
             CardEffect::AfterClayConstructionGain { .. } => "after_clay_construction_gain",
             CardEffect::AfterRenovationInRounds { .. } => "after_renovation_in_rounds",
@@ -2781,6 +2803,8 @@ pub enum CardRequirement {
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
+    /// C052 猟師の帽子: player must own a cooking improvement (Fireplace or Cooking Hearth).
+    HasCookingImprovement,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3283,6 +3307,10 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
+                        | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                            amount, ..
+                        } => *amount,
                         CardEffect::HarvestFeedingGain { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
@@ -4141,6 +4169,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                 .farm
                 .iter()
                 .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
+            CardRequirement::HasCookingImprovement => {
+                crate::vocab_ext_ops::has_cooking_improvement(player)
+            }
         }
     })
 }
