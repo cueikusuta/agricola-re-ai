@@ -351,6 +351,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. } => TriggerPhase::Interrupt,
+        CardEffect::AfterWorkerSpaceAddUnderCrop { .. } => TriggerPhase::After,
+        CardEffect::BeforeHarvestGrainFieldsToBoar => TriggerPhase::Interrupt,
+        CardEffect::AnytimeTurnplow | CardEffect::AnytimeLandConsolidation => TriggerPhase::After,
+        CardEffect::OnPlayHarvestFestivalPlan => TriggerPhase::Before,
     }
 }
 

@@ -668,6 +668,46 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C018 回転鋤 (Roll-Over Plow): cost 2 wood, 0 points. Anytime with
+        // >= 3 planted fields, discard all crops from 1 planted field and plow
+        // 1 empty space.
+        CardDefinition {
+            use_limit: None,
+            id: "C018".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![CardEffect::AnytimeTurnplow],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C069 区画整理 (Land Consolidation): cost 0, 0 points. Anytime
+        // replace 3 grain in 1 field with 1 vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "C069".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AnytimeLandConsolidation],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C072 収穫祭計画 (Harvest Festival Planning): cost 1 food, 0 points,
+        // prereq 2 occupations. On play, run field phase of a harvest for own
+        // farm, then gain a Major or Minor Improvement action.
+        CardDefinition {
+            use_limit: None,
+            id: "C072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayHarvestFestivalPlan,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]

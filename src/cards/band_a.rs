@@ -1014,6 +1014,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A113 異端教師 (Heresy Teacher): cost 0, 0 points. Each Lessons-space
+        // use adds 1 vegetable below the grain stack of each own field holding
+        // at least 3 grain and no under-crop vegetable.
+        CardDefinition {
+            use_limit: None,
+            id: "A113".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceAddUnderCrop {
+                spaces: vec![Space::Lessons, Space::ExtraLessons],
+                min_grain: 3,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -36,6 +36,11 @@ pub struct C072Outcome {
 }
 
 impl UnderCropFieldOverlay {
+    /// Returns `true` when no under-crop vegetables are recorded.
+    pub fn is_empty(&self) -> bool {
+        self.under_vegetables.is_empty()
+    }
+
     /// Returns the number of under-crop vegetables placed beneath `cell_index`.
     pub fn get(&self, cell_index: usize) -> u8 {
         self.under_vegetables.get(&cell_index).copied().unwrap_or(0)

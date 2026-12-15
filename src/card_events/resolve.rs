@@ -1202,6 +1202,24 @@ pub(super) fn resolve_effect(
             handle_on_play_gain(ctx, player, good, amount)?
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. } => EffectResult::Resolved,
+        CardEffect::AfterWorkerSpaceAddUnderCrop { .. } => {
+            let _ = ctx
+                .player
+                .under_crop_overlay
+                .apply_a113_on_lesson(&ctx.player.farm);
+            EffectResult::Resolved
+        }
+        CardEffect::BeforeHarvestGrainFieldsToBoar
+        | CardEffect::AnytimeTurnplow
+        | CardEffect::AnytimeLandConsolidation => EffectResult::Resolved,
+        CardEffect::OnPlayHarvestFestivalPlan => {
+            let _ = crate::field_crop_batch2_ops::apply_c072_harvest_festival_plan(
+                &mut ctx.player.farm,
+                &mut ctx.player.supply,
+                &mut ctx.player.under_crop_overlay,
+            )?;
+            EffectResult::Resolved
+        }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {

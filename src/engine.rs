@@ -982,6 +982,31 @@ impl Game {
                             ));
                         }
                     }
+                    if matches!(effect, crate::cards::CardEffect::OnPlayHarvestFestivalPlan) {
+                        let available_majors = self.payable_major_options(player)?;
+                        let available_minors = self.payable_minor_options(player);
+                        if !available_majors.is_empty() || !available_minors.is_empty() {
+                            let decision = crate::pending::PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::MajorOrMinorImprovementAction {
+                                    source_card: card_id.clone(),
+                                    available_majors,
+                                    available_minors,
+                                },
+                                String::new(),
+                                serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                }),
+                            );
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
+                    }
                     if let crate::cards::CardEffect::OnPlayRenovate {
                         cost,
                         optional: true,
@@ -4968,6 +4993,168 @@ impl Game {
                 card_defs: &self.card_set.definitions,
                 via_minor: false,
             },
+        )
+    }
+
+    fn payable_major_options(
+        &self,
+        player: usize,
+    ) -> Result<Vec<crate::pending::ImprovementOption>> {
+        let mut options = Vec::new();
+        let p = &self.public.players[player];
+        for (index, &item) in self.public.improvement_market.iter().enumerate() {
+            if let Some(mut cost) = payable_major_cost(p, item) {
+                cost.retain(|_, amt| *amt > 0);
+                let stone_cost = cost.get(&Good::Stone).copied().unwrap_or(0);
+                options.push(crate::pending::ImprovementOption {
+                    index,
+                    improvement_id: item.id().to_string(),
+                    cost,
+                    costs_stone: stone_cost > 0,
+                });
+            }
+        }
+        Ok(options)
+    }
+
+    fn payable_minor_options(&self, player: usize) -> Vec<String> {
+        let mut options = Vec::new();
+        for card_id in &self.cards.hands[player].minor {
+            let Some(def) = self.card_set.definition(card_id) else {
+                continue;
+            };
+            if def.kind != crate::cards::CardKind::MinorImprovement {
+                continue;
+            }
+            let mut hand_clone = self.cards.hands[player].clone();
+            let mut player_clone = self.public.players[player].clone();
+            if crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+                set: &self.card_set,
+                hand: &mut hand_clone,
+                player: &mut player_clone,
+                id: card_id,
+                kind: crate::cards::CardKind::MinorImprovement,
+                round: self.public.round,
+                extra_food: 0,
+                substitution_plan: None,
+            })
+            .is_ok()
+            {
+                options.push(card_id.clone());
+            }
+        }
+        options
+    }
+
+    pub(crate) fn play_minor_from_pending(
+        &mut self,
+        player_id: usize,
+        card_id: &str,
+    ) -> Result<()> {
+        crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: &self.card_set,
+            hand: &mut self.cards.hands[player_id],
+            player: &mut self.public.players[player_id],
+            id: card_id,
+            kind: crate::cards::CardKind::MinorImprovement,
+            round: self.public.round,
+            extra_food: 0,
+            substitution_plan: None,
+        })?;
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand(&mut ctx, player_id, card_id)?;
+        dispatch_play_with_accumulations_and_space(
+            &self.card_set,
+            player_id,
+            card_id,
+            0,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            true,
+            None,
+        )?;
+        let num_players = self.public.players.len();
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        crate::card_zones::handle_post_play_destination(
+            &mut ctx,
+            &self.card_set,
+            player_id,
+            card_id,
+            num_players,
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    /// C018 回転鋤 (Roll-Over Plow): anytime with >= 3 planted fields, discard
+    /// all crops from `clear_field_index` and plow empty `plow_cell_index`.
+    pub fn apply_c018_turnplow(
+        &mut self,
+        player: usize,
+        clear_field_index: usize,
+        plow_cell_index: usize,
+    ) -> Result<(Crop, u8)> {
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "C018")
+            || !self.card_set.definition("C018").is_some_and(|def| {
+                def.effects
+                    .contains(&crate::cards::CardEffect::AnytimeTurnplow)
+            })
+        {
+            return Err("C018 must be played before applying Turnplow".into());
+        }
+        let is_own_turn = self.public.active_player == player;
+        crate::field_crop_batch2_ops::apply_c018_turnplow(
+            &mut self.public.players[player].farm,
+            clear_field_index,
+            plow_cell_index,
+            is_own_turn,
+            crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::OwnTurnOnly,
+        )
+    }
+
+    /// C069 区画整理 (Land Consolidation): anytime replace exactly 3 grain
+    /// in `cell_index` with 1 vegetable.
+    pub fn apply_c069_land_consolidation(
+        &mut self,
+        player: usize,
+        cell_index: usize,
+    ) -> Result<()> {
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "C069")
+            || !self.card_set.definition("C069").is_some_and(|def| {
+                def.effects
+                    .contains(&crate::cards::CardEffect::AnytimeLandConsolidation)
+            })
+        {
+            return Err("C069 must be played before applying Land Consolidation".into());
+        }
+        let is_own_turn = self.public.active_player == player;
+        crate::field_crop_batch2_ops::apply_c069_land_consolidation(
+            &mut self.public.players[player].farm,
+            cell_index,
+            is_own_turn,
+            crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::OwnTurnOnly,
         )
     }
 }

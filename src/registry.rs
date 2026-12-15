@@ -690,6 +690,13 @@ impl CardRegistryBuilder {
                     EventKind::Harvest
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::BeforeHarvestGrainFieldsToBoar => EventKind::Harvest,
+                crate::cards::CardEffect::AnytimeTurnplow
+                | crate::cards::CardEffect::AnytimeLandConsolidation
+                | crate::cards::CardEffect::OnPlayHarvestFestivalPlan => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -1143,6 +1150,11 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::PlowField { amount, .. }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
+                        crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop { .. }
+                        | crate::cards::CardEffect::BeforeHarvestGrainFieldsToBoar
+                        | crate::cards::CardEffect::AnytimeTurnplow
+                        | crate::cards::CardEffect::AnytimeLandConsolidation
+                        | crate::cards::CardEffect::OnPlayHarvestFestivalPlan => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

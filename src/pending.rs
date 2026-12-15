@@ -313,6 +313,21 @@ pub enum PendingKind {
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
     /// D003: legal choices for one optional planting.
     FurrowsSow { options: Vec<crate::engine::Plant> },
+    /// C072 収穫祭計画 (Harvest Festival Planning): choose a payable Major or
+    /// Minor Improvement, or decline.
+    MajorOrMinorImprovementAction {
+        source_card: String,
+        available_majors: Vec<ImprovementOption>,
+        available_minors: Vec<String>,
+    },
+}
+
+/// Choice for [`PendingKind::MajorOrMinorImprovementAction`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MajorOrMinorChoice {
+    Major { improvement_index: usize },
+    Minor { card_id: String },
 }
 
 /// A single gain option.
@@ -436,6 +451,8 @@ pub enum PendingResolution {
     FurrowsSow {
         planting: Option<crate::engine::Plant>,
     },
+    /// C072: choose a payable Major or Minor Improvement, or decline (`None`).
+    MajorOrMinorImprovementAction(Option<MajorOrMinorChoice>),
 }
 
 impl PendingKind {
@@ -501,6 +518,9 @@ impl PendingKind {
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::MajorOrMinorImprovementAction { .. } => {
+                Some(PendingResolution::MajorOrMinorImprovementAction(None))
+            }
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -659,6 +679,30 @@ impl PendingDecision {
                     Err("planting was not offered by Furrows".into())
                 }
             }
+            (
+                PendingKind::MajorOrMinorImprovementAction {
+                    available_majors,
+                    available_minors,
+                    ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction(choice),
+            ) => match choice {
+                None => Ok(()),
+                Some(MajorOrMinorChoice::Major { improvement_index }) => {
+                    if *improvement_index < available_majors.len() {
+                        Ok(())
+                    } else {
+                        Err("invalid major improvement index".into())
+                    }
+                }
+                Some(MajorOrMinorChoice::Minor { card_id }) => {
+                    if available_minors.iter().any(|id| id == card_id) {
+                        Ok(())
+                    } else {
+                        Err("chosen minor improvement is not available".into())
+                    }
+                }
+            },
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
