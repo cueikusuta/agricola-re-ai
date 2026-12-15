@@ -2513,6 +2513,8 @@ pub enum PassiveRule {
     OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
     /// After this card enters the played area, its owner cannot play another occupation.
     ForbidOccupationPlay,
+    /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
+    ConstructionReedForWood,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4703,7 +4705,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
-                | PassiveRule::ForbidOccupationPlay => {}
+                | PassiveRule::ForbidOccupationPlay
+                | PassiveRule::ConstructionReedForWood => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
