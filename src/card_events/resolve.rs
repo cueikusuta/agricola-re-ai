@@ -594,9 +594,10 @@ pub(super) fn resolve_effect(
             good,
             amount,
         } => {
-            let rooms = rooms_built_of_material(ctx.player, *house, trigger_data);
-            let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
-            gain_good(ctx, *good, total)?
+            if let Some(previous) = &trigger_data.previous_player {
+                award_room_build_gain(previous, ctx.player, *house, *good, *amount)?;
+            }
+            EffectResult::Resolved
         }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?

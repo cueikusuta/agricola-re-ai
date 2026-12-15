@@ -4,15 +4,25 @@ use agricola_re_ai::cards::{card_set_for_game, verified_basic_card_set, CardKind
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, House, Space};
 
-fn deal() -> Game {
+use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+
+fn deal(with_artist: bool) -> Game {
     let set = card_set_for_game(4, true);
+    let fixed = if with_artist {
+        &["D123", "A149"][..]
+    } else {
+        &["D123"][..]
+    };
     let ids = |kind| {
         set.definitions
             .iter()
-            .filter(move |card| card.kind == kind && card.id != "D123")
+            .filter(move |card| card.kind == kind && !fixed.contains(&card.id.as_str()))
             .map(|card| card.id.clone())
     };
-    let mut occupations = std::iter::once("D123".to_owned()).chain(ids(CardKind::Occupation));
+    let mut occupations = fixed
+        .iter()
+        .map(|id| (*id).to_owned())
+        .chain(ids(CardKind::Occupation));
     let mut minors = ids(CardKind::MinorImprovement);
     let hands = (0..4)
         .map(|_| {
@@ -74,8 +84,8 @@ fn finish_round(game: &mut Game) {
 
 // All players have two workers. Seat 1 saves up for a wooden room by
 // round 4. Seat 0 leaves Forest and Hollow to accumulate building goods.
-fn ready_to_build() -> Game {
-    let mut game = deal();
+fn ready_to_build(with_artist: bool) -> Game {
+    let mut game = deal(with_artist);
     for round in 1..=6 {
         assert_eq!(game.public.round, round);
         assert_eq!(game.public.active_player, 0);
@@ -93,6 +103,14 @@ fn ready_to_build() -> Game {
                 .played_cards
                 .iter()
                 .any(|id| id == "D123"));
+        } else if round == 2 && with_artist {
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A149".into(),
+                },
+            })
+            .unwrap();
         } else {
             take(&mut game, Space::ResourceMarket);
         }
@@ -176,7 +194,7 @@ fn d123_is_an_experimental_occupation_for_two_to_four_players() {
 
 #[test]
 fn d123_one_and_two_wood_or_clay_rooms_pay_per_room_but_renovation_and_stone_do_not() {
-    let mut game = ready_to_build();
+    let mut game = ready_to_build(false);
     check_reward(&game, Good::Wood, Good::Clay);
     renovate(&mut game, House::Clay, Good::Clay);
     check_reward(&game, Good::Clay, Good::Stone);
@@ -196,7 +214,7 @@ fn d123_one_and_two_wood_or_clay_rooms_pay_per_room_but_renovation_and_stone_do_
 
 #[test]
 fn d123_no_gain_for_other_players_stables_or_an_unaffordable_final_room() {
-    let mut game = ready_to_build();
+    let mut game = ready_to_build(false);
     // Twelve wood pay for two rooms but not three. No earlier room,
     // payment or D123 award may survive failure of the last one.
     assert_eq!(game.public.players[0].supply.wood, 12);
@@ -209,4 +227,58 @@ fn d123_no_gain_for_other_players_stables_or_an_unaffordable_final_room() {
     assert_eq!(game.public.players[0].rooms(), 2);
     assert_eq!(game.public.players[0].supply, expected);
     restored(&game);
+}
+
+#[test]
+fn d123_rewards_only_committed_a149_rooms_once_across_a_saved_choice() {
+    let mut game = ready_to_build(true);
+    for (material, reward) in [(Good::Wood, Good::Clay), (Good::Clay, Good::Stone)] {
+        if material == Good::Clay {
+            renovate(&mut game, House::Clay, Good::Clay);
+        }
+        let mut offer = game.clone();
+        let before = offer.public.players[0].supply.get(reward);
+        let action = Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        };
+        assert!(matches!(
+            offer.apply_with_decisions(action).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(matches!(
+            &offer.pending().unwrap().kind,
+            PendingKind::BuildRooms {source_card, reed_discount_per_room: 1, ..} if source_card == "A149"
+        ));
+        assert_eq!(offer.public.players[0].supply.get(reward), before);
+        let mut offer = restored(&offer);
+
+        // The first site is legal; the second is reachable in principle but
+        // not adjacent yet. Neither the first payment nor its reward survives.
+        let saved = offer.save_json().unwrap();
+        let err = offer
+            .resolve_pending_and_resume(PendingResolution::BuildRooms { sites: vec![1, 14] })
+            .unwrap_err();
+        assert!(err.contains("A149 room build failed"), "{err}");
+        assert_eq!(offer.save_json().unwrap(), saved);
+
+        for sites in [vec![], vec![1], vec![1, 6]] {
+            let mut branch = offer.clone();
+            let n = sites.len() as u32;
+            let mut expected = branch.public.players[0].supply.clone();
+            expected.pay(material, 5 * n).unwrap();
+            expected.pay(Good::Reed, n).unwrap();
+            expected.gain(reward, 2 * n);
+            let choice = PendingResolution::BuildRooms { sites };
+            assert_eq!(
+                branch.resolve_pending_and_resume(choice.clone()).unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(branch.public.players[0].rooms(), 2 + n as usize);
+            assert_eq!(branch.public.players[0].supply, expected);
+            let mut replay = restored(&branch);
+            assert!(replay.resolve_pending_and_resume(choice).is_err());
+            assert_eq!(replay.save_json().unwrap(), branch.save_json().unwrap());
+        }
+    }
 }

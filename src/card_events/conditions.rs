@@ -249,7 +249,11 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
         CardEffect::OnPlayGainChoice { .. } => false,
         CardEffect::AfterRoomBuildGain { house, .. } => {
-            rooms_built_of_material(player, *house, trigger) > 0
+            trigger.site == EventKind::ClayConstruction
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| rooms_built_of_material(previous, player, *house) > 0)
         }
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
