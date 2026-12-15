@@ -283,14 +283,7 @@ mod tests {
     use super::*;
 
     fn empty_farm() -> [Cell; 15] {
-        std::array::from_fn(|_| Cell {
-            tile: Tile::Empty,
-            stable: false,
-            stable_animal: None,
-            clay_tokens: 0,
-            wood_on_room: 0,
-            stones_on_field: 0,
-        })
+        std::array::from_fn(|_| Cell::default())
     }
 
     #[test]
