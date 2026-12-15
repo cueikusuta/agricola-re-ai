@@ -2358,3 +2358,66 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
 
 3. **`D025_existence`：D025 の存在確認（BGA Wiki で欠番）**
    - **文献上の結論**：**実在確定**。D025 は Dulcinaria デッキの `Witches' Dance Floor`（魔女の踊り場）であり欠番ではない。BGA 未実装のため BGA wiki の通常一覧（D001–D084）から欠落しているだけで、`/unimplemented/`・Compendium v4.1・BGG 公式開発者エラッタ（`#2592254`）で確認済み。公式印刷カードの実物目視確認のみが `docs/card-catalog-ae-audit.csv` 昇格の残条件となる。
+
+## 2026-12-13 Lane-C Batch C1-4：`C051`・`C053`・`C058`・`C071`・`C075` の一次出典・BGA 照合記録
+
+未解決（`needs_resolution`）の C 帯小進歩 5 枚について、Lookout 2016 年改訂版公式ルール／付録、Unofficial Compendium v4.1、BGA カード情報 wiki、および BGA バグ報告（開発者回答を含む）を照合した。**全 5 枚ともルール意味論の主要部分は整理・確定したが、確立済み語彙／エンジン基盤（V01・V02・V03・V07・V12）または未確認の BGA 挙動エッジケースが残るため、フェイルクローズ原則に従い全 5 枚を `needs_resolution` 維持**とした。
+
+### 1. C051 漁網（Fishing Net）— 意味論確定・語彙/基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト葦 1、印刷得点 1、前提条件なし、プレイエリアに残る。
+  1. 他プレイヤーが累積スペース「漁（`fishing`）」を使用する直前（`before_worker_space`）、所有者に食料 1 を支払わなければならない。支払えない場合は「漁」を使用不可（`if_cannot_pay: "illegal"`）。所有者自身の「漁」使用では課税も補充も起きない。
+  2. 他プレイヤーが「漁」を使用して食料 1 を支払ったラウンドの帰宅フェイズ（`returning_home_phase`）に、**一般サプライから**食料 2 を「漁」へ置く（BGA Bug `#55062` で開発者 Tisaac が、明示がない限りプレイヤーではなく一般サプライから取る旨を回答済み）。
+- **仕様JSON修正**：旧仕様では課税と帰宅フェイズ補充が単一の `after_worker_space` 効果に混在していたため、`before_worker_space`（課税）と `returning_home_phase`（一般サプライから食料 2 補充）の 2 効果へ分離した。
+- **残るブロッカー**：V12 `tax_space_use`、V03 `add_good_to_accumulation`、および「当該ラウンドで他者が課税を支払った」ことを帰宅フェイズへ引き継ぐラウンド内状態フラグ述語が未実装。
+- **出典**：
+  - BGA wiki (`?p=3038`): https://agricola.cloudfree.jp/?p=3038
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#55062`（開発者 Tisaac 回答）: https://br.boardgamearena.com/bug?id=55062
+
+### 2. C053 三つ足やかん（Gypsy's Crock）— 主要意味論確定・語彙/エッジケース待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト粘土 2、印刷得点 1、前提条件なし、プレイエリアに残る。調理アイコン（鍋マーク）を持つ進歩（かまど・調理場・東洋かまど A060 等の調理小進歩）を使って品物 2 つを同時に食料へ変換するたび、追加で食料 1 を得る。Compendium v4.1（Fireplace / Cooking Hearth / Oriental Fireplace A060 の各注記）により、パン焼きアクション時の小麦変換と他の品物の調理変換を同時に行って C053 を発動させることも認められる。
+- **残る未確認エッジケース（候補整理）**：
+  - **候補 A**：単一の調理進歩上で同時バッチ変換された 2 品単位（`floor(n/2)`）のみを対象とする。
+  - **候補 B**：複数の調理進歩にまたがる同時変換、またはアクションスペースから直獲した家畜とストック品物の同時変換（BGA Bug `#168989` で報告）も 1 バッチとして合算する。
+  - 現状は BGA 開発者の確定回答が未取得のため、仕様JSONの `unresolved_fields` に残す。
+- **残るブロッカー**：V01 `after_cooking_conversion` および同時複数品変換バッチ（パン焼き＋調理の同時バッチ含む）を表す `cooking_conversion_goods` 述語・エンジンイベントが未実装。
+- **出典**：
+  - BGA wiki (`?p=3036`): https://agricola.cloudfree.jp/?p=3036
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#168989`（傍証）: https://lv.boardgamearena.com/bug?id=168989
+
+### 3. C058 木彫（Woodcraft）— 意味論確定・語彙/順序基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コストなし、前提「職業 1」、印刷得点 0、プレイエリアに残る。**すべての木材累積スペース**（`forest`・`copse`・`grove`、C076 木材荷車と同一集合）を使用するたび、木材を取得した直後（`snapshot: "after_event"`）に自分のストックの木材が 5 以下であれば食料 1 を得る。Compendium v4.1 により、「その後すぐ（immediately afterward）」の判定は「〜の後（after）」で発動する他カード（例：C102 森林保護者）より先に評価する。
+- **仕様JSON修正**：旧仕様は対象スペースを `forest` のみに限定していたため、`spaces: ["forest", "copse", "grove"]` に修正し、条件を V02 `resource_at_most(wood, 5)`＋`gain_resource(food, 1)` で整理した。
+- **残るブロッカー**：V02 `resource_at_most` は語彙案段階でありコア語彙／エンジン未実装。また「直後（immediately afterward）」を他の `after_worker_space` カード（C102 等）より先に評価するトリガー優先順位契約も未整備。
+- **出典**：
+  - BGA wiki (`?p=3031`): https://agricola.cloudfree.jp/?p=3031
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+
+### 4. C071 液体肥料（Slurry）— 意味論確定・語彙/基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コストなし、印刷得点 0、前提条件なし、プレイエリアに残る。各収穫の繁殖フェイズに、**2 種類以上の家畜**（羊・猪・牛のうち 2 種以上）の新生家畜を獲得できた場合、**その繁殖フェイズ中に即座に**任意の「種をまく」アクションを得る。
+  - Compendium v4.1 および公式ルールブック（繁殖フェイズ中は家畜の調理・変換不可）に従い、新生家畜は農場に収容できた場合のみ「獲得」と数える（2 種が 2 頭以上いても 1 種しか収容できなければ不発）。
+  - 旧仕様JSONの注記にあった「(usable in the following harvest)」は誤解を招く表現だったため、繁殖フェイズ中に即時実行する任意アクションである旨に訂正した（ラウンド 14 の最終収穫でも合法に種まき可能で、畑上の作物は最終得点計算に含まれる：公式付録 p.11）。
+- **残るブロッカー**：V01 `harvest_breeding_phase`、V02 `animal_types_bred_at_least`（収容済み新生家畜の種類数判定）、および繁殖フェイズ内での対話的 `Sow` アクション実行窓が未実装（運用ルール 5 に従い `effects: null` を維持）。
+- **出典**：
+  - BGA wiki (`?p=3018`): https://agricola.cloudfree.jp/?p=3018
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - Lookout Official Appendix EN (p.11 Scoring): https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+
+### 5. C075 薪（Firewood）— 主要意味論確定・語彙/BGAエッジケース待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト食料 2、印刷得点 0、前提条件なし、プレイエリアに残る。
+  1. 各ラウンドの帰宅フェイズに、一般サプライからこのカード上へ木材 1 を置く。
+  2. かまど・調理場・窯を建設する**直前**（`before_improvement`）に、このカード上から自分のストックへ木材を最大 4 個まで移す。
+  3. **窯（oven）の範囲確定**：BGA Bug `#122767`（開発者 `titanxxh` 確認・`Acerbic` 修正済み）により、大進歩のレンガ窯・石窯だけでなく、名前に「Oven」を含むパン焼き小進歩（例：掘り土窯 `D059`）も対象に含まれる。
+- **残る未確認エッジケース（候補整理）**：
+  - **小進歩のかまど（例：東洋かまど `A060`）の対象可否**：BGA Bug `#190929`（2025-11-02）で `Oriental Fireplace` 建設時に C075 が発動しなかった報告があるが、開発者回答が未確認。
+    - **候補 A（名称一致・広義）**：`Oven` と同様に名前に `Fireplace` / `Cooking Hearth` を含む小進歩も対象とする。
+    - **候補 B（BGA 現行挙動優先）**：大進歩のかまど・調理場＋名前に `Oven` を含む進歩のみを対象とする（BGA 優先方針だが、BGA 側のバグか意図仕様か未確定のため保留）。
+  - なお BGA Bug `#102573`（C096 販売人併用時のタイミング報告）は開発者回答なしの自動クローズのため弱い傍証にとどめる。
+- **残るブロッカー**：V07 `add_to_card_storage`／`take_from_card_storage`（上限 4 の部分移動）、V01 `before_improvement`、V02 `improvement_matches` が未実装（運用ルール 5 に従い `effects: null` を維持）。
+- **出典**：
+  - BGA wiki (`?p=3014`): https://agricola.cloudfree.jp/?p=3014
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#122767`（開発者確認・修正済み）: https://br.boardgamearena.com/bug?id=122767
+  - BGA Bug `#190929`（未確認報告）: https://en.boardgamearena.com/bug?id=190929
+  - BGA Bug `#102573`（自動クローズ・弱傍証）: https://br.boardgamearena.com/bug?id=102573
