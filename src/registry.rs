@@ -688,6 +688,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                     EventKind::Harvest
                 }
+                crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -1145,6 +1146,7 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
