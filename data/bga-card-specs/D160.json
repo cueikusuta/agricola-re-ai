@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2761",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,8 +32,14 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and action space definitions"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout 2016 Revised Edition Appendix (§6 Action Spaces: Basic Wish for Children and Urgent Wish for Children both grant a Family Growth action)"
       }
     ]
   },
@@ -50,14 +56,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの「1人目の人物」による家族を増やすアクション使用トリガー（other_player_first_worker_family_growth）が語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足（V01 / V02） — 他プレイヤーの当該ラウンド1人目の人物配置による「家族を増やす」アクション実行を検知するイベントペイロード（after_family_growth + other_player_only + 行動者配置順 ordinal=1）が語彙・エンジンに未確定"
     ],
     "test_case_ids": [
-      "D160-other-player-family-growth"
+      "D160-other-player-family-growth",
+      "D160-other-player-urgent-wish-first-person",
+      "D160-other-player-second-person-no-effect",
+      "D160-owner-first-person-no-effect"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーがそのラウンドの1人目の人物で「家族を増やす」アクションを使用したとき、所有者は小麦1を得る。残課題は配置順付き他プレイヤートリガーの基盤不足のみ。"
+    "checked_on": "2026-12-14",
+    "implementation_status": "implemented",
+    "notes": "ルール意味論確定（公式付録§6 / Compendium v4.1 / BGA wiki ?p=2761）: 他のプレイヤーがそのラウンドで自分の1人目に配置した人物で「家族を増やす」アクション（Basic Wish for Children の家族成長および Urgent Wish for Children の両方、さらに1人目の配置で行うカード付与の家族成長を含む。Basic Wish で小進歩のみ行い家族を増やさない場合は不発）を行うたび、所有者は共通ストックから小麦1を強制獲得する。所有者の家族成長や他プレイヤーの2人目以降の人物では不発。残課題は V01/V02 語彙・基盤不足のみのため fail-closed で needs_resolution 維持。"
   }
 }

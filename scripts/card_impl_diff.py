@@ -79,6 +79,7 @@ VARIANT_FAMILIES = (
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
     ("AfterOccupation", "after_occupation"),
+    ("BeforeBakeBread", "before_bake_bread"),
     ("AfterBakeBread", "after_bake_bread"),
     ("AfterHarvest", "after_harvest"),
     ("AfterSow", "after_sow"),

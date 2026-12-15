@@ -87,8 +87,8 @@
     }
   ],
   "post_play": {
-    "destination": "left_neighbor_hand",
-    "notes": "回る進歩: use once then pass to left neighbor"
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715)."
   },
   "review": {
     "status": "needs_resolution",
@@ -105,6 +105,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Passes to left neighbor after use. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization."
+    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization. The official appendix restricts passing left to cards 001-009 in each deck (Issue #715); this card remains in played_area. Existing Rust pass-left behavior differs and is outside this spec-only change."
   }
 }
