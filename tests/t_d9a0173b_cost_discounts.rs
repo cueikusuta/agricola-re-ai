@@ -39,6 +39,7 @@ fn setup_game(players: usize, card_id: &str) -> Game {
         additional_action_space_enabled: false,
     };
     let mut g = Game::with_cards(cfg, set).expect("game init");
+    g.cards.undealt.retain(|id| id != card_id);
     for h in &mut g.cards.hands {
         h.retain(|id| id != card_id);
     }
@@ -138,17 +139,28 @@ fn c088_carpenters_apprentice_discounts_rooms_stables_and_late_fences() {
     .expect("3rd and 4th stables cost 1 wood each");
     assert_eq!(game.public.players[0].supply.wood, 0);
 
-    for i in 0..11 {
-        game.public.players[0].fences.insert((100 + i, 101 + i));
-    }
-    game.public.players[0].supply.wood = 1;
+    game.public.players[0].supply.wood = 11;
     game.public.revealed.push(RoundCard::Fencing);
     game.public.active_player = 0;
     game.public.workers_placed[0] = 0;
     game.apply(Action {
         space: Space::Fencing,
         detail: Detail::Fence {
-            pastures: vec![vec![14]],
+            pastures: vec![vec![6, 7, 11, 12], vec![8]],
+        },
+    })
+    .expect("initial 11 fences");
+    assert_eq!(game.public.players[0].fences.len(), 11);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+
+    game.public.players[0].supply.wood = 1;
+    game.public.used.remove(&Space::Fencing);
+    game.public.active_player = 0;
+    game.public.workers_placed[0] = 0;
+    game.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![6, 7, 11, 12], vec![8], vec![13, 14]],
         },
     })
     .expect("13th-15th fences free");
