@@ -1511,6 +1511,30 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
+    /// action, the owner may exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive` and `bonus_points` bonus points.
+    /// The exchange is skipped when the payment is unavailable.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    BeforeBakeBreadOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// C061 ビールジョッキ (Beer Stein): immediately after a Bake Bread
+    /// action, the owner may exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive` and `bonus_points` bonus points.
+    /// The exchange is skipped when the payment is unavailable. Appended
+    /// at the enum tail for serde stability.
+    AfterBakeBreadOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// D042 教育手当 (Education Bonus): each time the owner plays an occupation
     /// after this card is in play (non-retroactive), look up the owner's total
     /// played occupation count `n` (1-indexed, including the occupation just
@@ -2038,6 +2062,12 @@ impl CardEffect {
             }
             CardEffect::WorkPhaseStartOptionalExchange { .. } => {
                 "work_phase_start_optional_exchange"
+            }
+            CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                "before_bake_bread_optional_exchange"
+            }
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                "after_bake_bread_optional_exchange"
             }
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
@@ -2630,6 +2660,9 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// Prerequisite `field_count`: the player must have at least `n` field
+    /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
+    MinimumFields(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3141,6 +3174,10 @@ impl CardSet {
                         CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
                         CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
                             *give_amount
+                        }
+                        CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
+                        | CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => {
+                            *receive_amount
                         }
                         CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | CardEffect::AfterWorkerPlaceOnCard { amount, .. }
@@ -3888,6 +3925,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
