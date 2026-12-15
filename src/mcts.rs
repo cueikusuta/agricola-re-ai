@@ -55,10 +55,6 @@ impl Node {
     }
 }
 
-/// Creates a plausible full state from *only* public information.
-/// The remaining round cards are sampled independently within each stage.
-/// This is a rollout approximation: past Well purchase times are not part
-/// of Observation, so pending Well rewards cannot be reconstructed.
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.
@@ -237,7 +233,10 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     Some((set, cards))
 }
 
-/// Build a hypothetical position from public information only.
+/// Creates a plausible full state from *only* public information.
+/// The remaining round cards are sampled independently within each stage, and
+/// pending Well food reservations are reconstructed from
+/// `obs.public.well_food_schedule`.
 ///
 /// Public so the profiler (`src/bin/mcts_profile.rs`) can measure the
 /// sampling cost separately from the rollout; policies must not use it to look
@@ -802,8 +801,7 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        // Use a more generous budget to reduce flakiness on loaded CI runners.
-        let budget = std::time::Duration::from_millis(500);
+        let budget = std::time::Duration::from_millis(250);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -827,7 +825,7 @@ mod tests {
             "a budgeted search must report that the deadline ended it"
         );
         assert!(
-            outcome.elapsed_ms >= 400,
+            outcome.elapsed_ms >= 200,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );
@@ -867,15 +865,14 @@ mod tests {
                 .1
                 .simulations_completed
         };
-        // Use more generous budgets to reduce flakiness on loaded CI runners.
-        // Allow some variance: longer budget should complete at least ~80% of the
-        // shorter budget's simulations (timing variance can occasionally invert).
-        let short = measure(250);
-        let long = measure(1000);
+        // Use generous budgets to avoid flakiness on loaded CI runners.
+        // The test only asserts monotonicity (long >= short), not absolute counts.
+        let short = measure(1000);
+        let long = measure(3000);
         assert!(short > 0 && long > 0);
         assert!(
-            long as f64 >= short as f64 * 0.8,
-            "a longer budget must not complete significantly fewer simulations ({short} then {long})"
+            long >= short,
+            "a longer budget must not complete fewer simulations ({short} then {long})"
         );
     }
 

@@ -620,6 +620,69 @@ class PairedStatsCardConditionTests(unittest.TestCase):
                 row[key] = value
         return rows
 
+    def draft_rows(self):
+        rows = self.verified_rows(card_set_count=59)
+        for row in rows:
+            block = row["block_index"]
+            row.update(
+                draft="10_7",
+                draft_ruleset_id="paired-2p-10-7-right-v1",
+                draft_policy_id="card_value@draft-ai-v1",
+                draft_pick_budget_ms=10000,
+                draft_start_player=block,
+                draft_state_hash=str(block) * 64,
+                draft_replay_hash="1" * 64,
+                draft_initial_game_hash="2" * 64,
+                draft_replay_verified=True,
+                draft_timeout_count=block,
+                draft_timeouts=[{"round": 7, "seat": 1, "limit_ms": 10000}] if block else [],
+            )
+        return rows
+
+    def draft_report(self, rows):
+        return validate_and_report(
+            rows, players=2, seed_start=1000, first_block=0, blocks=2,
+            candidate="eval", baseline="random", opponent="greedy",
+            extra=False, cards="verified_basic_2p", draft="10_7", iterations=100,
+        )
+
+    def test_draft_timeouts_are_counted_once_per_block_not_per_arm_or_seat(self):
+        report = self.draft_report(self.draft_rows())
+        self.assertEqual(report["draft"], "10_7")
+        self.assertEqual(report["draft_blocks"], 2)
+        self.assertEqual(report["draft_timeout_count"], 1)
+        self.assertEqual(report["draft_timeout_rate"], 1 / 28)
+
+    def test_draft_cannot_be_pooled_with_ordinary_deals_or_different_drafts(self):
+        with self.assertRaisesRegex(ValueError, "draft"):
+            run(self.draft_rows(), blocks=2, players=2, cards="verified_basic_2p")
+        rows = self.draft_rows()
+        rows[0] = self.verified_rows(card_set_count=59)[0]
+        with self.assertRaisesRegex(ValueError, "draft"):
+            self.draft_report(rows)
+        for key, value in (
+            ("draft_state_hash", "d" * 64), ("draft_replay_hash", "e" * 64),
+            ("draft_initial_game_hash", "f" * 64), ("draft_replay_verified", False),
+            ("draft_pick_budget_ms", 9), ("draft_policy_id", "another-policy"),
+            ("draft_timeout_count", 0), ("draft_start_player", 0),
+        ):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "draft"):
+                rows = self.draft_rows()
+                rows[-1][key] = value
+                self.draft_report(rows)
+
+    def test_identical_but_invalid_draft_timeout_evidence_is_rejected(self):
+        event = {"round": 7, "seat": 1, "limit_ms": 10000}
+        for events in (
+            [event, event], [dict(event, round=8)], [dict(event, seat=2)],
+            [dict(event, limit_ms=9)], [dict(event, picked_minor="hidden")],
+        ):
+            with self.subTest(events=events), self.assertRaisesRegex(ValueError, "draft timeout"):
+                rows = self.draft_rows()
+                for row in rows:
+                    row.update(draft_timeout_count=len(events), draft_timeouts=events)
+                self.draft_report(rows)
+
     def test_cardless_report_states_the_condition_explicitly(self):
         report = run(fixture(), cards="none")
         self.assertEqual(report["cards"], "none")
