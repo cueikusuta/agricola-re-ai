@@ -531,6 +531,7 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::OnPlayBuildFireplace
+                | crate::cards::CardEffect::OnPlayFurrows
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
@@ -976,6 +977,7 @@ impl CardRegistryBuilder {
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayBuildFireplace
+                        | crate::cards::CardEffect::OnPlayFurrows
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
@@ -1557,10 +1559,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_d_cards(),
-        // D141 is defined (without a player-count guard) in
-        // verified_band_d_cards after the PR #630 merge resolution
-        // (see the note there); this pool is now empty and kept for
-        // collectors.
+        // D152 is restricted to four players by its own prerequisite.
+        // D141 remains in verified_band_d_cards only.
         crate::cards::verified_band_d_three_plus_player_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),
