@@ -1807,8 +1807,10 @@ impl Game {
                             good,
                             amount,
                         } => {
-                            if self.public.used.get(owner_space) == Some(&seat)
-                                && !self.public.used.contains_key(unoccupied_space)
+                            if self.public.used_by_player
+                                .get(seat)
+                                .is_some_and(|u| u.contains(owner_space))
+                                && !self.public.used.contains(unoccupied_space)
                             {
                                 grants.push((seat, *good, *amount));
                             }
@@ -1818,8 +1820,8 @@ impl Game {
                             gains,
                         } => {
                             if self.public.round >= *min_round
-                                && !self.public.used.contains_key(&Space::ClayPit)
-                                && !self.public.used.contains_key(&Space::Hollow)
+                                && !self.public.used.contains(&Space::ClayPit)
+                                && !self.public.used.contains(&Space::Hollow)
                             {
                                 for (g, amt) in gains {
                                     grants.push((seat, *g, *amt));
@@ -1832,7 +1834,7 @@ impl Game {
                         } => {
                             let non_empty_count = [Space::WesternQuarry, Space::EasternQuarry]
                                 .iter()
-                                .filter(|sp| self.public.accum.get(sp).copied().unwrap_or(0) > 0)
+                                .filter(|sp| self.public.accumulations.get(sp).copied().unwrap_or(0) > 0)
                                 .count() as u32;
                             if non_empty_count > 0 {
                                 grants.push((seat, *good, non_empty_count * *amount_per_space));
@@ -1844,7 +1846,7 @@ impl Game {
             }
         }
         for (seat, good, amount) in grants {
-            add_good(&mut self.public.players[seat].supply, good, amount);
+            self.public.players[seat].supply.add(good, amount);
         }
         self.public.b140_farmyard_placed_this_round.clear();
         Ok(())
