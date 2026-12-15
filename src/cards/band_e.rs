@@ -25,7 +25,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 2)],
             points: 0,
             effects: vec![
-                CardEffect::Requirement {
+                CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(3),
                 },
                 CardEffect::AfterOtherPlayerWorkerGain {
