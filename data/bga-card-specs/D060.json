@@ -18,6 +18,24 @@
     },
     "references": [
       {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare_farmers_re.html_Rules_Agricola-RE-Farmers_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout Farmers of the Moor RE Rules PDF; defines dual minor+major upgrade improvements playable via Minor or Major Improvement action by returning a specified major improvement to its supply board space"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms 3 VP, cost Return Pottery + 1C 1S, anytime unlimited 1 clay -> 2 food conversion, and end-game bonus by spending 3/5/6/7 clay for 1/2/3/4 VP"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=126647",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA Bug #126647 (developer reply 2024-06-07); confirms end-game bonus clay is paid/spent from supply and therefore cannot also be spent for base Pottery or other clay-spending bonuses"
+      },
+      {
         "url": "https://agricola.cloudfree.jp/?p=2861",
         "language": "ja",
         "checked_on": "2026-11-14",
@@ -43,33 +61,59 @@
         "amount": 1
       }
     ],
-    "prerequisites": [
-      {
-        "predicate": "custom",
-        "params": {
-          "note": "製陶所を返す"
+    "cost_expr": {
+      "type": "all_of",
+      "items": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "return_improvement",
+            "options": [
+              "pottery"
+            ]
+          }
         },
-        "negate": false
-      }
-    ],
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 1
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "stone",
+            "amount": 1
+          }
+        }
+      ]
+    },
+    "prerequisites": [],
     "printed_points": 3
   },
   "effects": null,
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Stays in play area as a workshop/conversion facility; counts as either 1 minor improvement or 1 major improvement (whichever is most convenient), never 2 improvements at once."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "exact scoring thresholds",
-      "whether clay conversion is once per turn"
+      "play.cost_expr: V08 all_of(return_improvement(pottery), clay:1, stone:1) を構造化記録済みだが、エンジン側の返却実行・市場ボード復帰処理が未実装",
+      "identity.kind: 公式出典（Farmers of the Moor RE Rules / Compendium v4.1）で小進歩デッキ配布・小進歩または大進歩アクションでプレイ可・場では小進歩1枚または大進歩1枚（2枚同時不可）と確定済みだが、multi_type のエンジン表現が未実装",
+      "effects: 語彙・基盤不足（V10+採点時資源支払い） — いつでも無制限変換（レンガ1→食料2）および終了時の段階的資源支払いボーナス点（レンガ3/5/6/7消費→1/2/3/4点、他工房と二重消費不可）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
-      "D060-cost-prereq"
+      "D060-cost-prereq",
+      "D060-anytime-clay-to-food",
+      "D060-endgame-spend-clay-bonus"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "At any time: 1 clay->2 food. At scoring: 3/5/6/7 clay -> 1/2/3 bonus points. Returns a Pottery."
+    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、BGA Bug #126647 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションで製陶所を返却＋レンガ1・石材1を支払ってプレイ（3VP）。いつでも回数制限なくレンガ1→食料2に変換でき、終了時にストックからレンガ3/5/6/7個を支払って1/2/3/4ボーナス点を得る（支払ったレンガは通常製陶所等と共有不可）。残課題は multi_type・V08返却・V10変換・採点時支払いのエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

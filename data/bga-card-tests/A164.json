@@ -14,7 +14,7 @@
       },
       "expected": {
         "wood_delta": 0,
-        "reed_delta": 1,
+        "sheep_delta": 1,
         "space_wood_delta": 1
       }
     },
@@ -29,7 +29,8 @@
         "exchange": false
       },
       "expected": {
-        "wood_delta": 1
+        "wood_delta": 1,
+        "sheep_delta": 0
       }
     }
   ]
