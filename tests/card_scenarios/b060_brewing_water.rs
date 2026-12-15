@@ -20,8 +20,7 @@
 //! - an unpayable owner, a non-Fishing space and another actor's Fishing use
 //!   never create a decision
 //!
-//! Pause idiom (ch03/C142): `Game::apply_with_decisions` was removed from
-//! main by the PR #548 rollback, so the tests drive the real
+//! Pause idiom (ch03/C142): the tests drive the real
 //! `card_events::dispatch_after_worker` against the scenario's own game
 //! state, stamp `state_hash_before` (dispatch leaves it empty), and resume
 //! through `Game::resolve_pending_and_resume`.
@@ -41,14 +40,15 @@ fn dispatch_after_worker_on(scenario: &mut Scenario, actor: usize, space: Space)
         &game.card_set,
         actor,
         space,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
-        &mut game.public.well_food_schedule,
+        &mut game.delayed_well,
         game.public.round,
         game.public.start_player,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -56,6 +56,7 @@ fn dispatch_after_worker_on(scenario: &mut Scenario, actor: usize, space: Space)
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut game.public.well_food_schedule,
     )
     .expect("dispatch_after_worker must succeed")
 }
@@ -89,6 +90,9 @@ fn b060_normal_confirmed_pays_and_schedules_six_rounds() {
         .pending
         .as_ref()
         .expect("the pause carries a pending decision");
+    // The decision parameters ride in the Custom kind payload
+    // (`type`/`card`/`action`/`cost_*`/`rounds`); the context is resume
+    // bookkeeping overwritten by the phase scan.
     match &pending.kind {
         PendingKind::Custom {
             source_card,
@@ -96,26 +100,24 @@ fn b060_normal_confirmed_pays_and_schedules_six_rounds() {
         } => {
             assert_eq!(source_card, "B060");
             assert_eq!(
-                payload.get("confirmed").and_then(|v| v.as_bool()),
-                Some(false),
-                "pending starts unconfirmed"
+                payload.get("type").and_then(|v| v.as_str()),
+                Some("after_worker_optional")
             );
+            assert_eq!(payload.get("card").and_then(|v| v.as_str()), Some("B060"));
+            assert_eq!(
+                payload.get("action").and_then(|v| v.as_str()),
+                Some("pay_to_schedule_food")
+            );
+            assert_eq!(
+                payload.get("cost_good").and_then(|v| v.as_str()),
+                Some("grain")
+            );
+            assert_eq!(payload.get("cost_amount").and_then(|v| v.as_u64()), Some(1));
+            assert_eq!(payload.get("rounds").and_then(|v| v.as_u64()), Some(6));
         }
         other => panic!("expected Custom pending, got {other:?}"),
     }
-    let ctx = pending
-        .context
-        .as_object()
-        .expect("pending context must be an object");
-    assert_eq!(
-        ctx.get("type").and_then(|v| v.as_str()),
-        Some("after_worker_pay_to_schedule_food")
-    );
-    assert_eq!(ctx.get("owner").and_then(|v| v.as_u64()), Some(0));
-    assert_eq!(ctx.get("round").and_then(|v| v.as_u64()), Some(5));
-    assert_eq!(ctx.get("cost_good").and_then(|v| v.as_str()), Some("grain"));
-    assert_eq!(ctx.get("cost_amount").and_then(|v| v.as_u64()), Some(1));
-    assert_eq!(ctx.get("rounds").and_then(|v| v.as_u64()), Some(6));
+    assert_eq!(pending.player, 0, "the decision belongs to the owner");
     // Nothing is paid or reserved before the decision resolves.
     assert_eq!(s.good(0, Good::Grain), 1);
     assert!(s.game.public.well_food_schedule.is_empty());

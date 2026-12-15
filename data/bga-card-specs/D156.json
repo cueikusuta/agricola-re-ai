@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2765",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official Lookout 2016 Revised Edition Appendix (§5 Terms and Phrases: goods placed on card come from general supply and are not in personal supply until taken; §6 Resource Market 4P space)"
       }
     ]
   },
@@ -44,16 +56,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects",
-      "play.prerequisites"
+      "effects: 語彙・基盤不足（V07） — プレイ時に共通ストックからカード上へ小麦3・食料3を保管し、資材市場（resource_market）使用ごとにカード上から小麦1・食料1を枯渇（最大3回）まで強制取得するカード上複数品物保管基盤（add_to_card_storage / take_from_card_storage）が語彙・エンジンに未確定"
     ],
     "test_case_ids": [
       "D156-initial-setup",
-      "D156-building-materials-gain"
+      "D156-building-materials-gain",
+      "D156-depleted-no-gain",
+      "D156-other-space-no-gain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Initial placement of 3 grain + 3 food on card. Gain 1 grain + 1 food per Building Materials use. Prerequisite 'Building Materials' action space usage unresolved. Eligibility per ledger: 2=no, 3=no, 4=yes."
+    "notes": "ルール意味論確定（公式付録§5・§6 / Compendium v4.1 / BGA wiki ?p=2765）: プレイ時に共通ストックから小麦3・食料3をカード上に置く。所有者が4人戦スペース「資材市場（Resource Market）」を使用するたび、カード上から小麦1・食料1を強制的に個人ストックへ移す（最大3回で枯渇）。カード上に残った小麦は個人ストック扱いにならず終了時得点に含めない。残課題は V07 カード上保管語彙・基盤不足のみのため fail-closed で needs_resolution 維持。"
   }
 }

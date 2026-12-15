@@ -402,8 +402,11 @@ impl Scenario {
         good: Good,
         amount: u32,
     ) -> &mut Self {
-        self.game.public.players[player]
-            .card_goods_on_card
+        self.game
+            .public
+            .card_accumulations
+            .entry(player)
+            .or_default()
             .entry(card_id.to_owned())
             .or_default()
             .insert(good, amount);
@@ -412,9 +415,11 @@ impl Scenario {
 
     /// Number of `good` stacked on a played card held by `player`.
     pub fn goods_on_card(&self, player: usize, card_id: &str, good: Good) -> u32 {
-        self.game.public.players[player]
-            .card_goods_on_card
-            .get(card_id)
+        self.game
+            .public
+            .card_accumulations
+            .get(&player)
+            .and_then(|m| m.get(card_id))
             .and_then(|m| m.get(&good))
             .copied()
             .unwrap_or(0)
@@ -434,12 +439,14 @@ impl Scenario {
         self
     }
 
-    // NOTE: the pre-rollback harness also exposed `apply_with_decisions`
-    // (Game::apply_with_decisions). The PR #548 rollback removed that engine
-    // entry point from main, so scenario tests reach pauses through the
-    // current public surface instead: `card_events::dispatch_after_worker`
-    // against the scenario's own game state, then `resolve_pending` after
-    // stamping `state_hash_before` (the ch03 / C142 idiom).
+    /// Apply a worker action exposing any `PendingDecision` pause.
+    pub fn apply_with_decisions(
+        &mut self,
+        space: Space,
+        detail: Detail,
+    ) -> Result<Transition, String> {
+        self.game.apply_with_decisions(Action { space, detail })
+    }
 
     /// Resolve a paused `PendingDecision` and resume execution.
     pub fn resolve_pending(&mut self, resolution: PendingResolution) -> Result<Transition, String> {

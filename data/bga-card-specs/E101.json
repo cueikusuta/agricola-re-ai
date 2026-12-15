@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "card_id": "E101",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "はみだし者",
+    "name_en": "Blighter"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2652",
+        "language": "ja",
+        "checked_on": "2026-11-30",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id and name"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "count",
+              "args": [
+                "remaining_stages"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Awards 1 bonus point per unstarted full stage (vocabulary V02 remaining_stages = 5 - completed_harvest: rounds 1-4 -> 5, 5-7 -> 4, 8-9 -> 3, 10-11 -> 2, 12-13 -> 1, 14 -> 0)."
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "forbid_action",
+            "action": "play_occupation"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Permanent lock preventing the owner from playing any further occupation via action spaces or card effects (vocabulary V05 forbid_action: play_occupation); minor and major improvements remain playable."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps[0].params.points uses the V02 count source 'remaining_stages' (5 - completed_harvest), but docs/bga-card-effect-vocabulary.md on current main does not define remaining_stages: the vocabulary addendum was removed from main by the rollback tracked in Issue #842. Kept at needs_resolution until the vocabulary term is restored (Issue #842) and Rust engine support plus regression tests land on main.",
+      "effects[1].steps[0].params uses the V05 vocabulary form 'forbid_action' ('action': 'play_occupation'), but forbid_action is likewise absent from docs/bga-card-effect-vocabulary.md on current main (rolled back, Issue #842). Kept at needs_resolution until the vocabulary term is restored and Rust engine enforcement covers both action-space and card-triggered occupation plays (e.g. B003)."
+    ],
+    "test_case_ids": [
+      "E101-stages-left-early",
+      "E101-stages-left-mid",
+      "E101-stages-left-final",
+      "E101-stage-boundary-r4-vs-r5",
+      "E101-no-occupations-after-play",
+      "E101-minor-improvement-still-allowed",
+      "E101-blocks-card-triggered-occupation"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-30",
+    "implementation_status": "not_started",
+    "notes": "2026-12-04 pass re-aligned only the effect encoding to vocabulary features V02 (remaining_stages = 5 - completed_harvest) and V05 (forbid_action: play_occupation) and fixed the test contract card-kind bug (A001 minor improvement -> A085 occupation) while adding harvest-boundary, minor-allowed, and card-triggered occupation cases; primary sources were not re-checked on that date, so checked_on keeps the original 2026-11-30 source check. V02/V05 are currently missing from the canonical docs/bga-card-effect-vocabulary.md because of the main rollback tracked in Issue #842 - see unresolved_fields. bga.eligibility 2/3/4 'unknown' means player-count eligibility has not been cross-checked yet; it does not mean the card is playable at every player count."
+  }
+}

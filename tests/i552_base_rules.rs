@@ -181,6 +181,7 @@ fn grain_utilization_cannot_sow_and_bake_the_same_grain() {
     let plantings = vec![Plant {
         cell: 14,
         crop: Crop::Grain,
+        extra: false,
     }];
     let baking = vec![BakeAllocation {
         improvement: Improvement::Fireplace2,

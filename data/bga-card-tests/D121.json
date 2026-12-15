@@ -5,26 +5,109 @@
     {
       "id": "D121-renovation-cost",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "house_type": "wood",
+        "room_count": 4,
+        "clay": 1,
+        "reed": 1
+      },
       "action": {
-        "play": "D121"
+        "action": "renovate",
+        "target_house": "clay"
       },
       "expected": {
-        "play_allowed": true
-      },
-      "notes": "Test case for D121: Renovation to brick house costs exactly 1 brick + 1 reed. Building a brick room costs 3 brick + 2 reed."
+        "clay_delta": -1,
+        "reed_delta": -1,
+        "house_type": "clay",
+        "notes": "Renovating 4-room wood house to clay costs exactly 1 clay + 1 reed total instead of 4 clay + 1 reed"
+      }
     },
     {
-      "id": "D121-build-brick-room-cost",
+      "id": "D121-build-clay-room-cost",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "house_type": "clay",
+        "room_count": 2,
+        "clay": 3,
+        "reed": 2
+      },
       "action": {
-        "play": "D121"
+        "action": "build_room",
+        "count": 1
       },
       "expected": {
-        "play_allowed": true
+        "clay_delta": -3,
+        "reed_delta": -2,
+        "room_count": 3,
+        "notes": "Building a clay room costs 3 clay + 2 reed instead of 5 clay + 2 reed"
+      }
+    },
+    {
+      "id": "D121-stacks-with-bricklayer",
+      "scope": "integration",
+      "setup": {
+        "cards_in_play": ["D121", "C122"],
+        "house_type": "clay",
+        "room_count": 2,
+        "clay": 1,
+        "reed": 2
       },
-      "notes": "Test case for D121: Renovation to brick house costs exactly 1 brick + 1 reed. Building a brick room costs 3 brick + 2 reed."
+      "action": {
+        "action": "build_room",
+        "count": 1
+      },
+      "expected": {
+        "clay_delta": -1,
+        "reed_delta": -2,
+        "room_count": 3,
+        "notes": "Per BGA #51354, D121 base override (3 clay + 2 reed) combines with Bricklayer C122 (-2 clay) -> 1 clay + 2 reed"
+      }
+    },
+    {
+      "id": "D121-stacks-with-brushwood-collector",
+      "scope": "integration",
+      "setup": {
+        "cards_in_play": ["D121", "B145"],
+        "house_type": "clay",
+        "room_count": 2,
+        "clay": 3,
+        "wood": 1,
+        "reed": 0
+      },
+      "action": {
+        "action": "build_room",
+        "count": 1
+      },
+      "expected": {
+        "clay_delta": -3,
+        "wood_delta": -1,
+        "reed_delta": 0,
+        "room_count": 3,
+        "notes": "Per BGA #53451, D121 base override (3 clay + 2 reed) combines with Brushwood Collector B145 (replace 2 reed with 1 wood) -> 3 clay + 1 wood"
+      }
+    },
+    {
+      "id": "D121-non-stacking-with-clay-supports",
+      "scope": "integration",
+      "setup": {
+        "cards_in_play": ["D121", "D015"],
+        "house_type": "clay",
+        "room_count": 2,
+        "clay": 3,
+        "wood": 1,
+        "reed": 2
+      },
+      "action": {
+        "action": "build_room",
+        "count": 1
+      },
+      "expected": {
+        "allowed_cost_options": [
+          {"clay": 3, "reed": 2},
+          {"clay": 2, "wood": 1, "reed": 1}
+        ],
+        "notes": "D121 and Clay Supports D015 are both base-cost overrides; owner chooses one per room and cannot combine both into 0 clay"
+      }
     }
   ]
 }

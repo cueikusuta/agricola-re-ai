@@ -20,14 +20,38 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2609",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-08",
+        "note": "BGA card wiki page; lists all 27 BGA qualifying cards (3 base major improvements + 24 A-E cards, including Bellfounder after update) and confirms owner chooses 1 building resource when a card converts multiple types"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-08",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 (Ephipparius E144; occupation with 0 printed points)"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=168281",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #168281 (closed Not a bug, Jul 2026 developer reply): confirms E054 Contraband triggers Wares Salesman and owner chooses 1 of the 4 building resources plus 1 reed"
+      },
+      {
+        "url": "https://gl.boardgamearena.com/bug?id=197486",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #197486 (Fixed Jul 2026): confirms Beer Tent Operator (mixed food+VP converter) triggers Wares Salesman"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=113482",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "BGA bug #113482 (Fixed Oct 2025): confirms E039 Paintbrush and Pottery trigger Wares Salesman"
       }
     ]
   },
@@ -35,26 +59,61 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": null
+    "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_card_played_or_built",
+      "conditions": [
+        {
+          "predicate": "any_player",
+          "params": {}
+        },
+        {
+          "predicate": "card_converts_building_resource_to_food",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "gain_corresponding_building_resource",
+            "amount": 1,
+            "choice_when_multiple": true
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "reed",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "When any player (including owner) plays or builds a card (major improvement, minor improvement, or occupation) that lets them turn building resources into food—including conditional/action-linked converters (e.g. E054 Contraband) and mixed food+VP/crop converters (e.g. E153 Stone Sculptor, Beer Tent Operator, Bellfounder, E039 Paintbrush), matching the 27-card BGA list on agricola.cloudfree.jp/?p=2609—owner gains exactly 1 corresponding building resource (choosing 1 of the card's eligible building resources when multiple types apply, per BGA wiki and BGA bug #168281 developer ruling) and 1 reed."
+    }
+  ],
   "post_play": {
-    "destination": "unknown",
-    "notes": "Destination not confirmed; typical occupation stays in played area."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects",
-      "post_play.destination",
-      "play.printed_points"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E144-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Occupation card. BGA rating 8.00. Goods hint: 木材レンガ葦石. Upgrade hint: none. Effect details unresolved pending official source verification."
+    "notes": "Resolved all semantics from Compendium v4.1, BGA card wiki (?p=2609, 27-card qualifying list and single-choice rule for multi-resource converters), and BGA bug #168281 (Not a bug, Jul 2026 developer confirmation on E054 Contraband). Other-player-triggered effects are treated as AI-executable."
   }
 }

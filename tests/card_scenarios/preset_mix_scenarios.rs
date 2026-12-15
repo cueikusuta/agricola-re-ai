@@ -708,21 +708,34 @@ fn c076_other_players_forest_use_grants_the_owner_nothing() {
 // fields from the card.
 // ---------------------------------------------------------------------------
 
-/// D020-normal: playing the card with 2 occupations pays 3 wood and puts 2
-/// field tiles on the card instead of on the farm.
+/// D020-normal: playing the card with 2 occupations pays its engine cost
+/// (2 wood + 1 stone) and puts 2 field tiles on the card instead of on
+/// the farm.
 #[test]
 fn d020_play_places_two_field_tiles_on_the_card() {
     let mut s = Scenario::new(2);
     s.add_played_occupations(0, 2, &["D020"]);
     s.give_hand_card(0, "D020");
-    s.set_good(0, Good::Wood, 3);
+    s.set_good(0, Good::Wood, 2);
+    s.set_good(0, Good::Stone, 1);
 
     s.play_minor("D020").expect("D020 must be playable");
 
-    assert_eq!(s.good(0, Good::Wood), 0, "the 3 wood cost is paid");
+    assert_eq!(s.good(0, Good::Wood), 0, "the 2 wood cost is paid");
+    assert_eq!(s.good(0, Good::Stone), 0, "the 1 stone cost is paid");
+    // Field tiles parked on the card are kept in the card-accumulation
+    // ledger under the card id (the Food counter carries the tile count).
+    let tiles_on_card = s
+        .game
+        .public
+        .card_accumulations
+        .get(&0)
+        .and_then(|by_card| by_card.get("D020"))
+        .and_then(|by_good| by_good.get(&Good::Food))
+        .copied();
     assert_eq!(
-        s.player(0).card_field_tiles_on_card.get("D020"),
-        Some(&2),
+        tiles_on_card,
+        Some(2),
         "two field tiles are stored on the card"
     );
     assert_eq!(s.player(0).fields(), 0, "no field reaches the farm yet");
@@ -735,11 +748,21 @@ fn d020_one_occupation_short_rejects_the_play() {
     let mut s = Scenario::new(2);
     s.add_played_occupations(0, 1, &["D020"]);
     s.give_hand_card(0, "D020");
-    s.set_good(0, Good::Wood, 3);
+    s.set_good(0, Good::Wood, 2);
+    s.set_good(0, Good::Stone, 1);
 
     assert!(s.play_minor("D020").is_err(), "D020 needs 2 occupations");
-    assert_eq!(s.good(0, Good::Wood), 3);
-    assert!(s.player(0).card_field_tiles_on_card.is_empty());
+    assert_eq!(s.good(0, Good::Wood), 2);
+    assert_eq!(s.good(0, Good::Stone), 1);
+    assert!(
+        s.game
+            .public
+            .card_accumulations
+            .get(&0)
+            .and_then(|by_card| by_card.get("D020"))
+            .is_none(),
+        "no field tile is parked on the card"
+    );
 }
 
 /// D020-boundary: without the card, using Farmland plows exactly one field, so

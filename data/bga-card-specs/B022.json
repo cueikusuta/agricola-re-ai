@@ -55,7 +55,7 @@
       "notes": "Immediately gain 2 food and 1 family growth (place 1 person from supply)"
     }
   ],
-  "post_play": { "destination": "left_neighbor_hand", "notes": "Minor improvement passes to left neighbor" },
+  "post_play": { "destination": "played_area", "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)." },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
@@ -66,6 +66,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost: free. Prereq: 4 or fewer family members. 0 points. Strong ban. Effect: gain 2 food and place 1 family member from supply. Prereq needs formalization."
+    "notes": "Cost: free. Prereq: 4 or fewer family members. 0 points. Strong ban. Effect: gain 2 food and place 1 family member from supply. Prereq needs formalization. post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

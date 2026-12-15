@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 C131 entry; confirmed 1-food occupation cost, optional play, and immediate Grain Seeds trigger on played occupation"
+      },
+      {
+        "url": "https://fi.boardgamearena.com/forum/viewtopic.php?p=119236",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum confirmation that playing Field Watchman via Private Teacher on Grain Seeds immediately triggers Field Watchman"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=136771",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report noting BGA prompts Private Teacher occupation play before picking up the grain from Grain Seeds"
       }
     ]
   },
@@ -39,18 +57,18 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "action_space_occupied",
+          "predicate": "worker_space_used",
           "params": {
-            "space": "lesson"
+            "space": "grain_seeds"
           }
         },
         {
-          "predicate": "action_space_used",
+          "predicate": "action_space_occupied",
           "params": {
-            "space": "grain_seeds"
+            "space": "lessons_any"
           }
         }
       ],
@@ -59,33 +77,40 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "play_occupation_from_hand_free",
-            "count": 1
+            "kind": "play_occupation_from_hand",
+            "count": 1,
+            "occupation_food_cost": 1,
+            "trigger_played_occ_on_current_space": true
           }
         }
       ],
-      "optional": false,
-      "frequency": "always",
+      "optional": true,
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When any Lesson space is occupied, using Grain Seeds lets you play 1 occupation from hand for free"
+      "notes": "Each time you use Grain Seeds while any Lessons action space is occupied (by any player), you may optionally play 1 occupation from hand for an occupation cost of 1 food; if that occupation has a Grain Seeds trigger, it also triggers immediately."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "partial",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].conditions: predicate 'any Lessons action space is occupied (by any player)' (covering both base and 3+/4p Lessons spaces) is not registered in docs/bga-card-effect-vocabulary.md",
+      "effects[0].steps: playing an occupation for a fixed 1-food occupation cost and immediately triggering Grain Seeds effects on the newly played occupation (plus BGA pickup-vs-play ordering noted in bug #136771) lacks registered vocabulary and engine trigger-ordering support"
+    ],
     "test_case_ids": [
       "C131-normal",
-      "C131-grain-seeds-with-lesson-occupied"
+      "C131-grain-seeds-with-lesson-occupied",
+      "C131-no-lesson-occupied",
+      "C131-played-occ-triggers-grain-seeds"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "When a Lesson space is already occupied, each time you use Grain Seeds, you may play 1 occupation from hand without paying its cost. Not available in 2-player games. Implemented (PR): resolved — 'Lesson space occupied' = Lessons/ExtraLessons used this round (engine used-set); granted play costs a flat 1 food and runs immediately after Grain Seeds."
+    "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki / BGA forum & bug #136771)",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2958), and BGA forum (p=119236): when any Lessons space is occupied (by any player), using Grain Seeds optionally allows playing 1 occupation for an occupation cost of 1 food (corrected from prior erroneous 'free' / optional:false draft), and if the played occupation has a Grain Seeds effect it triggers immediately. Kept needs_resolution due to missing Lessons-occupied predicate and fixed-cost occupation-play / trigger-ordering vocabulary."
   }
-}
+}

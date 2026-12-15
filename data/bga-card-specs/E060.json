@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2693",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; on-play 1 food and occupation cost substitution of up to 2 food with 1 building resource"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=48901",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA developer post confirming Working Gloves (E060) is implemented on BGA"
       }
     ]
   },
@@ -36,7 +48,7 @@
     "cost": [],
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "ー"
+    "alternative_cost_notes": null
   },
   "effects": [
     {
@@ -61,54 +73,51 @@
       "notes": "On play, gain 1 food."
     },
     {
-      "trigger": "pay_occupation_cost",
+      "trigger": "before_pay_occupation_cost",
       "conditions": [],
       "steps": [
         {
-          "operation": "discount_cost",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "max_food_substitution": 2,
-            "substitute_with": "building_material",
+            "kind": "substitute_cost",
+            "scope": "occupation_cost",
+            "material_from": "food",
+            "material_to": "building_resource",
+            "max_food_substituted": 2,
             "ratio": {
-              "food": 2,
-              "material": 1
-            }
+              "food_up_to": 2,
+              "building_resource": 1
+            },
+            "max_substitutions_per_play": 1
           }
         }
       ],
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "When paying an occupation cost, may substitute up to 2 food with 1 building material (wood/clay/stone/reed)."
+      "notes": "Each time paying an occupation cost, the owner may pay 1 chosen building resource (wood/clay/reed/stone) in place of up to 2 food (including a 1-food cost without change; max 1 building resource per occupation)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects (V01 + V04 vocabulary/engine blockers): 規則意味論は確定済み（プレイ時に食料1獲得、職業コスト支払いごとに最大1回・食料2までを任意建築資材1で代用可能、食料1コストの代用も可・お釣りなし）。未解決は V01（before_pay_occupation_cost トリガー）および V04（比率付き substitute_cost とプレイヤー選択支払い計画API）のエンジン未実装のみ。"
+    ],
     "test_case_ids": [
       "E060-on-play",
-      "E060-substitute-2-food-with-1-wood-at-lessons",
-      "E060-substitute-2-food-with-1-clay-at-extralessons",
-      "E060-substitute-2-food-with-1-reed",
-      "E060-substitute-2-food-with-1-stone",
-      "E060-cannot-substitute-3-food",
-      "E060-choose-to-pay-food-normally",
-      "E060-food-1-cannot-substitute",
-      "E060-food-0-no-substitution-needed",
-      "E060-substitution-only-lessons-fee-not-printed-cost",
-      "E060-requires-material-in-supply",
-      "E060-partial-substitution-not-allowed"
+      "E060-cost-sub",
+      "E060-cost-sub-one-food"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Gain 1 food on play; when paying an occupation cost, up to 2 food (the whole Lessons/ExtraLessons fee when it is exactly 2) may be substituted with 1 building material wood/clay/reed/stone (engine: OccupationCostFoodSubstitution max_food=2 via Detail::PlayOccupationWithCostSubstitution). Substitution never touches the occupation's printed cost. Ledger card_text + BGA ?p=2693."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
+    "implementation_status": "in_progress",
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA forum t=48901）: プレイ時に食料1を得る。職業コスト支払いごとに任意で建築資材（木/レンガ/葦/石）1つを食料2までの代わりとして支払える（1食料コストにも使用可・差額返還なし、1回の職業プレイにつき1資材まで）。残課題は V01（before_pay_occupation_cost）および V04（substitute_cost 支払い選択API）の基盤不足のみ。"
   }
 }

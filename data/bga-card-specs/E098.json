@@ -42,8 +42,10 @@
       "trigger": "on_play",
       "conditions": [
         {
-          "predicate": "is_first_occupation",
-          "params": {}
+          "predicate": "occupation_count",
+          "params": {
+            "n": 1
+          }
         }
       ],
       "steps": [
@@ -51,8 +53,18 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "per_improvement": 1,
-            "only_existing": true
+            "points": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "improvement"
+                  ]
+                },
+                1
+              ]
+            }
           }
         }
       ],
@@ -62,7 +74,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "If this is first occupation, immediately gain 1 bonus point per improvement already owned. Does not apply to improvements played later."
+      "notes": "Evaluated at snapshot=after_event (after E098 enters played_area, so occupation_count == 1 means no prior occupation in play). Instant one-shot award of 1 bonus point per improvement currently owned (major + minor in played_area); improvements acquired later do not retroactively add points."
     }
   ],
   "post_play": {
@@ -74,11 +86,13 @@
     "test_case_ids": [
       "E098-first-occupation",
       "E098-not-first",
-      "E098-multiple-improvements"
+      "E098-multiple-improvements",
+      "E098-zero-improvements",
+      "E098-later-improvement-ignored"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "If this is first occupation, immediately gain 1 bonus point per improvement already owned. Does not apply to improvements played later. Stays in played area."
+    "notes": "2026-12-04 pass re-aligned only the effect encoding with docs/bga-card-effect-vocabulary.md (condition predicate occupation_count n=1 at snapshot after_event; gain_points params.points per(count(improvement), 1)) and added the zero-improvement and post-play non-retroactivity test cases; printed card / BGA wiki primary sources were not re-checked on that date, so checked_on keeps the original 2026-11-20 text check. Implementation note: the condition is evaluated after E098 enters played_area (after_event); pin this evaluation timing with a regression test when the card is implemented."
   }
 }
