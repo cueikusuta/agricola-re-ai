@@ -87,7 +87,10 @@ fn c108_skips_next_harvest_then_disarms() {
 
     // Trigger round 4 harvest.
     game.public.round = 4;
-    game.public.revealed.resize(4, RoundCard::GrainUtilization);
+    while game.public.revealed.len() < 4 {
+        let card = game.hidden_round_deck.remove(0);
+        game.public.revealed.push(card);
+    }
     game.public.workers_placed = vec![2, 1];
     game.public.active_player = 1;
     game.apply(Action {
@@ -129,7 +132,10 @@ fn d071_replants_last_remaining_crop_after_harvest() {
     .unwrap();
 
     game.public.round = 4;
-    game.public.revealed.resize(4, RoundCard::GrainUtilization);
+    while game.public.revealed.len() < 4 {
+        let card = game.hidden_round_deck.remove(0);
+        game.public.revealed.push(card);
+    }
     game.public.workers_placed = vec![2, 1];
     game.public.active_player = 1;
 
@@ -184,7 +190,10 @@ fn d072_harvests_extra_crops_up_to_unfenced_stables() {
     .unwrap();
 
     game.public.round = 4;
-    game.public.revealed.resize(4, RoundCard::GrainUtilization);
+    while game.public.revealed.len() < 4 {
+        let card = game.hidden_round_deck.remove(0);
+        game.public.revealed.push(card);
+    }
     game.public.workers_placed = vec![2, 1];
     game.public.active_player = 1;
 
