@@ -214,3 +214,4 @@ pub mod counting {
 
 pub use model::{Config, Game, Observation};
 pub mod e040_bee_statue_ops;
+pub mod farm_accum_vocab_ops;
