@@ -873,6 +873,14 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange { .. },
+                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange { .. },
+                PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
