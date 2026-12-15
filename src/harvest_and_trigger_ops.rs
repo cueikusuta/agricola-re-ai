@@ -43,7 +43,7 @@ pub fn grain_silo_rounds(current_round: u8, payment: GrainSiloPayment) -> Vec<u8
     let mut rounds = Vec::new();
     for offset in 1..=payment.round_span() {
         let target = current_round.saturating_add(offset);
-        if target >= 1 && target <= MAX_ROUND {
+        if (1..=MAX_ROUND).contains(&target) {
             rounds.push(target);
         }
     }
