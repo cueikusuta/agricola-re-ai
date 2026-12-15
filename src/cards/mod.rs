@@ -4527,32 +4527,6 @@ pub(crate) fn play_validate_pay(
     })
 }
 
-/// Internal: validate and pay costs with an optional explicit `PlayCost`
-/// branch index (`cost_option`). When `None`, pays the first payable branch.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn play_validate_pay_with_option(
-    set: &CardSet,
-    hand: &mut [String],
-    player: &mut Player,
-    id: &str,
-    kind: CardKind,
-    round: u8,
-    extra_food: u32,
-    cost_option: Option<usize>,
-) -> Result<(), String> {
-    play_validate_pay_with_plan(PlayValidatePayArgs {
-        set,
-        hand,
-        player,
-        id,
-        kind,
-        round,
-        extra_food,
-        substitution_plan: None,
-        cost_option,
-    })
-}
-
 pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Result<(), String> {
     let PlayValidatePayArgs {
         set,
