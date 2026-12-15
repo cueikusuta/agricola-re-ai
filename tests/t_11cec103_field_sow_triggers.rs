@@ -1,6 +1,7 @@
 use agricola_re_ai::cards::{
-    verified_band_a_cards, verified_band_c_cards, verified_band_d_cards, verified_band_e_cards,
-    verified_basic_card_set, CardSet,
+    verified_band_a_cards, verified_band_c_cards, verified_band_d_cards,
+    verified_band_d_three_plus_player_cards, verified_band_e_cards, verified_basic_card_set,
+    CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Pasture, RoundCard, Space, Tile};
@@ -16,6 +17,7 @@ fn full_card_set() -> CardSet {
             .into_iter()
             .chain(verified_band_c_cards())
             .chain(verified_band_d_cards())
+            .chain(verified_band_d_three_plus_player_cards())
             .chain(verified_band_e_cards())
             .filter(|c| target_ids.contains(&c.id.as_str())),
     );
