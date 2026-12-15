@@ -172,6 +172,7 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayBuildFireplace => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,
@@ -1195,6 +1196,7 @@ pub(super) fn resolve_effect(
             };
             handle_on_play_gain(ctx, player, good, amount)?
         }
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {

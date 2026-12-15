@@ -841,6 +841,13 @@ pub fn dispatch_play_with_accumulations_and_space(
             card.post_play,
             crate::cards::PostPlayDestination::LeftNeighborHand
         ) && players.len() >= 2
+            // D002's optional effect is resolved in AfterCardPlay by the
+            // normal worker-action engine, not in this Before-play arm.
+            && !(matches!(
+                played_on_space,
+                Some(Space::MeetingPlace | Space::MajorImprovement
+                    | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth)
+            ) && crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player]))
         {
             let left = (player + 1) % players.len();
             // Use canonical move_card API for zone transition (Issue #266).

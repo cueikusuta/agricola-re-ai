@@ -231,6 +231,7 @@ PREREQ = {
         "C050": [cond("stable_count", n=3), cond("pasture_count", n=3)],
         "C052": [cond("has_improvement", kind="cooking_improvement")],
         "C058": [cond("occupation_count", n=1)],
+    "D070": [cond("field_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A027": [cond("has_improvement", kind="fireplace"),
              cond("has_improvement", kind="cooking_hearth")],
@@ -1136,6 +1137,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Gain a Major Improvement action restricted to a Fireplace; each Hollow use gives 1 food.",
+        "implementation_status": "tested",
         "tests": [
             case("A139-normal", {"food": 0}, {"play": "A139"},
                  {"major_improvement_granted": True, "only": "fireplace"}),
@@ -1822,14 +1824,22 @@ CARDS = {
     },
     "D002": {
         "post": "left_neighbor_hand",
-        "effects": [effect("on_play", [action("renovation")])],
-        "notes": "Immediately take a Renovation action; pass left.",
+        "implementation_status": "implemented",
+        "effects": [effect("on_play", [action("renovation")], optional=True, decision="owner")],
+        "notes": "May immediately take a normal-cost Renovation action, then pass left.",
         "tests": [
-            case("D002-normal", {"house": "wood", "clay": 2, "reed": 1},
+            case("D002-normal", {"house": "wood", "food": 2, "clay": 2, "reed": 1},
                  {"play": "D002", "renovate": True},
-                 {"house": "clay", "renovation_granted": True}),
-            case("D002-declined", {"house": "wood"}, {"play": "D002", "renovate": False},
-                 {"house": "wood", "renovation_granted": True}),
+                 {"house": "clay", "renovation_granted": True, "food_delta": -1,
+                  "clay_delta": -2, "reed_delta": -1, "post_play": "left_neighbor_hand"}),
+            case("D002-declined", {"house": "wood", "food": 2, "clay": 2, "reed": 1},
+                 {"play": "D002", "renovate": False},
+                 {"house": "wood", "renovation_granted": True, "food_delta": -1,
+                  "clay_delta": 0, "reed_delta": 0, "post_play": "left_neighbor_hand"}),
+            case("D002-unaffordable", {"house": "wood", "food": 2, "clay": 0, "reed": 0},
+                 {"play": "D002"},
+                 {"house": "wood", "renovation_granted": False, "food_delta": -1,
+                  "post_play": "left_neighbor_hand"}),
         ],
     },
     "D003": {
@@ -2243,6 +2253,34 @@ CARDS = {
             case("D054-normal", {"fishing_accumulation": 3}, {"run_round": True},
                  {"food_delta": 1}),
             case("D054-not-triggered", {"fishing_accumulation": 2}, {"run_round": True},
+                 {"food_delta": 0}),
+        ],
+    },
+    "D055": {
+        "post": "played_area",
+        "effects": [
+            effect("after_worker_space", [gain("food", 1)],
+                   cond=[cond("worker_space_used",
+                              spaces=["vegetable_seeds", "pig_market", "cattle_market", "eastern_quarry"])],
+                   freq="every_use", dur="permanent"),
+        ],
+        "checked_on": "2026-12-14",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-14",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            },
+        ],
+        "notes": "Each time you use an action space card on round spaces 8-11 (vegetable_seeds, pig_market, cattle_market, eastern_quarry), gain 1 additional food.",
+        "implementation_status": "tested",
+        "tests": [
+            case("D055-normal", {"food": 0}, {"use_space": "vegetable_seeds"},
+                 {"food_delta": 1}),
+            case("D055-accumulation", {"food": 0}, {"use_space": "eastern_quarry"},
+                 {"food_delta": 1}),
+            case("D055-not-triggered", {"food": 0}, {"use_space": "western_quarry"},
                  {"food_delta": 0}),
         ],
     },
@@ -2841,6 +2879,80 @@ CARDS = {
                  {"clay_delta": 0, "grain_delta": 0}),
             case("D066-not-triggered", {"clay": 1}, {"use_space": "forest", "exchange": True},
                  {"clay_delta": 0}),
+        ],
+    },
+    "D070": {
+        "post": "played_area",
+        "post_notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715).",
+        "effects": [
+            effect(
+                "harvest_field_phase",
+                [
+                    {
+                        "operation": "other",
+                        "target": "owner",
+                        "params": {
+                            "kind": "choice",
+                            "options": [
+                                {
+                                    "action": "pay_and_gain_vegetable",
+                                    "cost": {"good": "grain", "amount": 1},
+                                    "effect": {
+                                        "operation": "other",
+                                        "params": {
+                                            "kind": "add_good_to_single_crop_type_fields",
+                                            "crop_type": "vegetable",
+                                            "amount_per_field": 1,
+                                            "max_fields": 2,
+                                            "same_type": True,
+                                        },
+                                    },
+                                },
+                                {
+                                    "action": "decline",
+                                    "effect": None,
+                                },
+                            ],
+                        },
+                    }
+                ],
+                optional=True,
+                freq="every_harvest",
+                dur="instant",
+                snap="before_event",
+                decision="owner",
+            ),
+        ],
+        "status": "bga_checked",
+        "unresolved": [],
+        "checked_on": "2026-12-15",
+        "implementation_status": "tested",
+        "notes": "Cost: none. Prereq: 2 fields. Before each harvest field phase, may pay 1 grain from supply to place 1 vegetable on up to 2 fields with vegetables (at most 1 per field; 1 field or decline allowed).",
+        "tests": [
+            case(
+                "D070-pay-grain-gain-vegetable",
+                {"grain": 1, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": [2, 3]},
+                {"grain_delta": -1, "field_vegetable_delta": 2},
+            ),
+            case(
+                "D070-one-field",
+                {"grain": 1, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": [2]},
+                {"grain_delta": -1, "field_vegetable_delta": 1},
+            ),
+            case(
+                "D070-decline",
+                {"grain": 1, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": []},
+                {"grain_delta": 0, "field_vegetable_delta": 0},
+            ),
+            case(
+                "D070-insufficient-grain",
+                {"grain": 0, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": [2]},
+                {"effect_rejected": True, "reason": "insufficient grain to pay cost"},
+            ),
         ],
     },
     "D078": {
@@ -5579,7 +5691,10 @@ def build_spec(row: dict) -> dict:
         },
         "play": play,
         "effects": entry["effects"],
-        "post_play": {"destination": entry["post"]},
+        "post_play": {
+            "destination": entry["post"],
+            **({"notes": entry["post_notes"]} if entry.get("post_notes") else {}),
+        },
         "review": review,
     }
     return spec
