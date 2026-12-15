@@ -84,7 +84,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "At scoring, 4 bonus points if stone rooms outnumber people; only one card may award this."
   }
 }

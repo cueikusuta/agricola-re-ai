@@ -15,6 +15,21 @@
         "boar_gained_round_4": 1,
         "boar_gained_round_5": 1
       }
+    },
+    {
+      "id": "B084-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "occupations": 2,
+        "reed": 1
+      },
+      "action": {
+        "play": "B084"
+      },
+      "expected": {
+        "play_legal": false
+      },
+      "notes": "Prerequisite requires at least 3 occupations."
     }
   ]
 }
