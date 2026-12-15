@@ -3,8 +3,10 @@ use agricola_re_ai::cards::{
     CardKind,
 };
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
-use agricola_re_ai::harvest::{B165HarvestPlan, FeedingPlan};
-use agricola_re_ai::model::{Animal, Config, Crop, Game, Improvement, RoundCard, Space, Tile};
+use agricola_re_ai::harvest::{B165HarvestPlan, FeedingPlan, HarvestDetailPolicy};
+use agricola_re_ai::model::{
+    Animal, Config, Crop, Game, Improvement, Observation, RoundCard, Space, Tile,
+};
 use agricola_re_ai::pending::{MajorOrMinorChoice, PendingKind, PendingResolution, Transition};
 
 fn setup_game(target_ids: &[&str]) -> Game {
@@ -84,24 +86,19 @@ fn a113_places_under_crop_vegetable_on_lesson_and_promotes_on_harvest() {
     // Harvest cell 1 three times via C072/overlay promotion check: after 3rd grain
     // is harvested, under-crop vegetable promotes to top of field 1.
     for _ in 0..2 {
-        let res = game.public.players[0]
+        let p = &mut game.public.players[0];
+        let res = p
             .under_crop_overlay
-            .harvest_one_with_promotion(
-                &mut game.public.players[0].farm,
-                &mut game.public.players[0].supply,
-                1,
-            )
+            .harvest_one_with_promotion(&mut p.farm, &mut p.supply, 1)
             .unwrap();
         assert_eq!(res, Some((Crop::Grain, false)));
     }
-    let res3 = game.public.players[0]
-        .under_crop_overlay
-        .harvest_one_with_promotion(
-            &mut game.public.players[0].farm,
-            &mut game.public.players[0].supply,
-            1,
-        )
-        .unwrap();
+    let res3 = {
+        let p = &mut game.public.players[0];
+        p.under_crop_overlay
+            .harvest_one_with_promotion(&mut p.farm, &mut p.supply, 1)
+            .unwrap()
+    };
     assert_eq!(res3, Some((Crop::Grain, true)));
     assert_eq!(
         game.public.players[0].farm[1].tile,
@@ -169,12 +166,23 @@ fn b165_exchanges_grain_fields_for_boar_before_harvest() {
         to_cards: vec![],
     };
 
-    game.apply_with_plans(
+    struct FixedFeedingPolicy(FeedingPlan);
+    impl HarvestDetailPolicy for FixedFeedingPolicy {
+        fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+            if obs.player_id == 0 {
+                self.0.clone()
+            } else {
+                FeedingPlan::default()
+            }
+        }
+    }
+    let policy = FixedFeedingPolicy(feeding[0].clone());
+    game.apply_with_harvest_policy(
         Action {
             space: Space::DayLaborer,
             detail: Detail::None,
         },
-        &feeding,
+        &policy,
     )
     .unwrap();
 
@@ -271,8 +279,8 @@ fn c072_runs_field_harvest_and_grants_major_or_minor_improvement_action() {
         remaining: 2,
     };
 
-    let (transition, _) = game
-        .apply_with_pending(Action {
+    let transition = game
+        .apply_with_decisions(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
                 card_id: "C072".into(),
