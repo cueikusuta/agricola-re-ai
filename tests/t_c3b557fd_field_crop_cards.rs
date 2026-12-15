@@ -112,7 +112,7 @@ fn a058_exchanges_field_vegetable_on_rounds_8_10_12_only() {
 
     // Round 6 is not in [8, 10, 12] -> no trigger.
     game.public.round = 6;
-    game.public.revealed.resize(6, RoundCard::GrainSeeds);
+    game.public.revealed.resize(6, RoundCard::GrainUtilization);
     let food_before = game.public.players[0].supply.food;
     let pts_before = game.public.players[0].bonus_points;
     game.public.workers_placed = vec![2, 2];
@@ -144,7 +144,7 @@ fn a058_exchanges_field_vegetable_on_rounds_8_10_12_only() {
         })
         .unwrap();
     game8.public.round = 8;
-    game8.public.revealed.resize(8, RoundCard::GrainSeeds);
+    game8.public.revealed.resize(8, RoundCard::GrainUtilization);
     game8.public.workers_placed = vec![1, 2];
     game8.public.active_player = 0;
     let food8 = game8.public.players[0].supply.food;
