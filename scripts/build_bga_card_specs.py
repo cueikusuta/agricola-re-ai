@@ -2836,6 +2836,7 @@ CARDS = {
     },
     "D070": {
         "post": "played_area",
+        "post_notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715).",
         "effects": [
             effect(
                 "harvest_field_phase",
@@ -5643,7 +5644,10 @@ def build_spec(row: dict) -> dict:
         },
         "play": play,
         "effects": entry["effects"],
-        "post_play": {"destination": entry["post"]},
+        "post_play": {
+            "destination": entry["post"],
+            **({"notes": entry["post_notes"]} if entry.get("post_notes") else {}),
+        },
         "review": review,
     }
     return spec
