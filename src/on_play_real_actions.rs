@@ -146,19 +146,30 @@ pub(crate) fn finish_dwelling_plan(
     .map_err(|err| err.to_string())
 }
 
-fn has_dwelling_plan_grant(game: &Game, player: usize, grant: &OnPlayRealActionGrant) -> bool {
-    let Some(pending) = game.pending() else {
-        return false;
-    };
+pub(crate) fn is_dwelling_plan_pending(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+    player: usize,
+) -> bool {
     pending.player == player
         && game.public.active_player == player
-        && matches!(grant, OnPlayRealActionGrant::Renovation(g)
-            if *g == OnPlayRenovationGrant::dwelling_plan_d002())
         && matches!(&pending.kind, PendingKind::Renovate {
             source_card, cost: RenovateCost::Normal, target_house: None,
         } if source_card == "D002")
         && matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
             if *owner == player && resume.step == ChainStep::AfterCardPlay)
+        && game
+            .card_set
+            .definition("D002")
+            .is_some_and(is_dwelling_plan)
+}
+
+fn has_dwelling_plan_grant(game: &Game, player: usize, grant: &OnPlayRealActionGrant) -> bool {
+    matches!(grant, OnPlayRealActionGrant::Renovation(g)
+        if *g == OnPlayRenovationGrant::dwelling_plan_d002())
+        && game
+            .pending()
+            .is_some_and(|pending| is_dwelling_plan_pending(game, pending, player))
 }
 
 fn hollow_warden_pending_options<'a>(
