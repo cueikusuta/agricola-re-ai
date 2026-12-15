@@ -21,7 +21,9 @@ fn setup_game(players: usize, target_ids: &[&str]) -> Game {
         .chain(verified_band_d_cards())
         .chain(verified_band_e_cards())
     {
-        if set.definition(&def.id).is_none() {
+        if set.definition(&def.id).is_none()
+            && (players > 2 || target_ids.contains(&def.id.as_str()))
+        {
             set.definitions.push(def);
         }
     }
