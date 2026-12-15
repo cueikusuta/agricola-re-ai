@@ -115,8 +115,14 @@ pub(crate) fn is_dwelling_plan(card: &CardDefinition) -> bool {
         )
 }
 
-pub(crate) fn can_defer_dwelling_plan(card: &CardDefinition, player: &Player) -> bool {
-    is_dwelling_plan(card) && can_renovate_player_with_cost(player, RenovateCost::Normal, None)
+pub(crate) fn can_defer_dwelling_plan(
+    card: &CardDefinition,
+    player: &Player,
+    set: &crate::cards::CardSet,
+) -> bool {
+    is_dwelling_plan(card)
+        && crate::engine::renovation_offer(player, set, &card.id, RenovateCost::Normal, None)
+            .is_some()
 }
 
 /// Finish the optional effect, then use the shared zone move for traveling cards.
@@ -124,11 +130,15 @@ pub(crate) fn can_defer_dwelling_plan(card: &CardDefinition, player: &Player) ->
 pub(crate) fn finish_dwelling_plan(
     game: &mut Game,
     player: usize,
-    confirmed: bool,
+    choice: &PendingResolution,
 ) -> Result<(), String> {
-    if confirmed {
-        renovate_player_with_cost(&mut game.public.players[player], RenovateCost::Normal, None)?;
-    }
+    crate::engine::settle_renovation_decision(
+        &mut game.public.players[player],
+        &game.card_set,
+        RenovateCost::Normal,
+        None,
+        choice,
+    )?;
     let mut ctx = CardMoveCtx {
         cards: &mut game.cards,
         players: &mut game.public.players,
@@ -155,6 +165,8 @@ pub(crate) fn is_dwelling_plan_pending(
         && game.public.active_player == player
         && matches!(&pending.kind, PendingKind::Renovate {
             source_card, cost: RenovateCost::Normal, target_house: None,
+        }|PendingKind::RenovationPayment{
+            source_card, cost: RenovateCost::Normal, target_house: None,..
         } if source_card == "D002")
         && matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
             if *owner == player && resume.step == ChainStep::AfterCardPlay)
