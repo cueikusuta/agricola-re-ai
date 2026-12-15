@@ -22,12 +22,10 @@ pub enum FieldCropKind {
 /// returning the total number of goods added.
 pub fn apply_c008_plant_fertilizer(fields: &mut [Option<(FieldCropKind, u32)>]) -> u32 {
     let mut added = 0;
-    for slot in fields.iter_mut() {
-        if let Some((_, count)) = slot {
-            if *count == 1 {
-                *count += 1;
-                added += 1;
-            }
+    for (_, count) in fields.iter_mut().flatten() {
+        if *count == 1 {
+            *count += 1;
+            added += 1;
         }
     }
     added
