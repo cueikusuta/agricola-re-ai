@@ -4,7 +4,7 @@ use agricola_re_ai::field_crop_ops::{
     add_same_crop_to_single_crop_fields, harvest_single_field, inspect_field_crop, move_field_crop,
     pop_field_crop, push_field_crop, PersonalHarvestPolicy,
 };
-use agricola_re_ai::model::{Config, Crop, Game, Good, RoundCard, Space, Tile};
+use agricola_re_ai::model::{Config, Crop, Game, RoundCard, Space, Tile};
 
 fn setup_game(target_id: &str) -> Game {
     let mut set = verified_basic_card_set(2).unwrap();
@@ -28,7 +28,17 @@ fn setup_game(target_id: &str) -> Game {
         }
     }
     hands[0][7] = target_id.to_owned();
-    Game::with_cards_and_hands(Config::two_player_seed(42), set, hands, 0).unwrap()
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 42,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap()
 }
 
 #[test]
