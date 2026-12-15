@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 310,
-    "default_registry_cards": 294,
-    "code_definitions": 316,
+    "code_cards": 313,
+    "default_registry_cards": 297,
+    "code_definitions": 319,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
-    "cards_with_findings": 283,
+    "cards_with_findings": 286,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 264,
+    "cards_with_informational_findings_only": 267,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 276,
+      "preliminary-says-unimplemented": 279,
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
@@ -298,6 +298,7 @@
       "E056",
       "E059",
       "E061",
+      "E065",
       "E067",
       "E074",
       "E076",
@@ -317,7 +318,9 @@
       "E121",
       "E135",
       "E137",
+      "E145",
       "E153",
+      "E157",
       "E162"
     ],
     "code_ids_not_in_default_registry": [
@@ -17295,6 +17298,57 @@
       }
     },
     {
+      "card_id": "E065",
+      "name_ja": "お布施袋",
+      "name_en": "Almsbag",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [
+        "MaximumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E067",
       "name_ja": "穀物袋",
       "name_en": "Grain Bag",
@@ -18252,6 +18306,54 @@
       }
     },
     {
+      "card_id": "E145",
+      "name_ja": "成金",
+      "name_en": "Parvenu",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E153",
       "name_ja": "石の彫刻家",
       "name_en": "Stone Sculptor",
@@ -18297,6 +18399,54 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E157",
+      "name_ja": "使用権利人",
+      "name_en": "Usufructuary",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }

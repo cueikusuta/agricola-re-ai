@@ -117,7 +117,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus => TriggerPhase::Before,
+        | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+        | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before

@@ -398,7 +398,27 @@ fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
-        (true, None) => Detail::PlayOccupation { card_id },
+        (true, None) => {
+            if let Some(card) = set.definition(&card_id) {
+                if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                        max_round,
+                        goods,
+                    } => Some((*max_round, goods)),
+                    _ => None,
+                }) {
+                    if obs.round <= *max_round && !goods.is_empty() {
+                        let option = goods
+                            .iter()
+                            .enumerate()
+                            .max_by_key(|(_, g)| p.supply.get(**g))
+                            .map_or(0, |(idx, _)| idx);
+                        return Some(Detail::PlayOccupationChoice { card_id, option });
+                    }
+                }
+            }
+            Detail::PlayOccupation { card_id }
+        }
         (false, None) => Detail::PlayMinor { card_id },
     })
 }
@@ -758,6 +778,9 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
                                 | CardEffect::OnPlayGainByEmptyFields { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
+                                | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+                                | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+                                | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
                                 // D007: cards::play has no round context, so the
@@ -951,6 +974,24 @@ fn card_priority(
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
                 }
+                CardEffect::OnPlayGainPerCompletedRoundDiv {
+                    divisor, amount, ..
+                } => {
+                    if *divisor == 0 {
+                        0
+                    } else {
+                        i64::from((u32::from(obs.round.saturating_sub(1)) / *divisor) * *amount) * 4
+                    }
+                }
+                CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
+                    if obs.round <= *max_round {
+                        i64::from(goods.iter().map(|g| player.supply.get(*g)).max().unwrap_or(0))
+                            * 4
+                    } else {
+                        0
+                    }
+                }
+                CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => 8,
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.

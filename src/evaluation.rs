@@ -458,7 +458,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             | Space::TravelingPlayers,
             Detail::None,
         ) => add_accumulation(obs, &mut p, action.space),
-        (Space::Lessons | Space::ExtraLessons, Detail::PlayOccupation { card_id }) => {
+        (
+            Space::Lessons | Space::ExtraLessons,
+            Detail::PlayOccupation { card_id } | Detail::PlayOccupationChoice { card_id, .. },
+        ) => {
             let count = p
                 .played_cards
                 .iter()
