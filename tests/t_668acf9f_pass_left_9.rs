@@ -106,6 +106,9 @@ fn a009_young_animal_market_exchanges_sheep_for_cattle_and_passes_left() {
         [vec!["A009".to_string(); 7], vec!["A016".to_string(); 7]],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
     );
+    game.public.players[0]
+        .fences
+        .extend(agricola_re_ai::model::cell_edges(1));
     game.public.players[0].pastures.push(Pasture {
         id: 0,
         cells: vec![1],
@@ -199,6 +202,9 @@ fn c009_automatic_water_trough_buys_boar_for_one_food() {
     );
     game.public.players[0].supply.wood = 1;
     game.public.players[0].supply.food = 1;
+    game.public.players[0]
+        .fences
+        .extend(agricola_re_ai::model::cell_edges(1));
     game.public.players[0].pastures.push(Pasture {
         id: 0,
         cells: vec![1],
@@ -332,6 +338,9 @@ fn e002_and_e009_play_and_pass_left() {
 
     game.public.players[1].supply.wood = 1;
     game.public.players[1].supply.stone = 1;
+    game.public.players[1]
+        .fences
+        .extend(agricola_re_ai::model::cell_edges(1));
     game.public.players[1].pastures.push(Pasture {
         id: 0,
         cells: vec![1],
