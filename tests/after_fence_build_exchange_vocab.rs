@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 
 use agricola_re_ai::card_events::apply_after_worker_optional_decision;
 use agricola_re_ai::cards::CardEffect;
-use agricola_re_ai::model::{validate_player_state, Good, Player, Space};
+use agricola_re_ai::model::{
+    pasture_border, validate_player_state, Good, Pasture, Player, Space, Tile,
+};
 use agricola_re_ai::pending::{PendingDecision, PendingKind};
 
 #[test]
@@ -17,10 +19,14 @@ fn fence_payment_ledger_tracks_budget_and_enforces_15_fence_limit() {
     assert!(!serialized_zero.contains("fences_paid"));
 
     // Place 4 fences on the farm, then pay 2 fence materials to a card.
-    player.fences.insert((0, 0));
-    player.fences.insert((0, 1));
-    player.fences.insert((1, 0));
-    player.fences.insert((1, 1));
+    player.farm[1].tile = Tile::Pasture { id: 1 };
+    player.pastures.push(Pasture {
+        id: 1,
+        cells: vec![1],
+        animal: None,
+        quantity: 0,
+    });
+    player.fences = pasture_border(&[1]);
     assert_eq!(player.fence_budget_used(), 4);
     assert_eq!(player.fence_materials_remaining(), 11);
 
