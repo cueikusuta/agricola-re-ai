@@ -3,7 +3,7 @@ use agricola_re_ai::cards::{
     verified_band_c_cards, verified_band_d_cards, verified_band_e_cards, verified_basic_card_set,
     CardKind,
 };
-use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::model::{Config, Game, Good, RoundCard, Space, Tile};
 
 fn field_count(game: &Game, player_id: usize) -> usize {
@@ -168,7 +168,11 @@ fn d101_confectioner_places_food_on_grain_utilization_for_next_user() {
     game.apply(Action {
         space: Space::GrainUtilization,
         detail: Detail::Sow {
-            plantings: vec![(2, agricola_re_ai::model::Crop::Grain)],
+            plantings: vec![Plant {
+                cell: 2,
+                crop: agricola_re_ai::model::Crop::Grain,
+                extra: false,
+            }],
             bake: 0,
         },
     })
