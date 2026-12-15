@@ -91,6 +91,7 @@ fn dispatch(
         None,
         None,
         0,
+        Vec::new(),
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     players
