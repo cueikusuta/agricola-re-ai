@@ -194,12 +194,22 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 PREREQ = {
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
+    "A018": [cond("occupation_count", n=2)],
     "A021": [cond("occupation_count", n=1)],
     "A024": [cond("occupation_count", n=2)],
     "A026": [cond("grain_field_count", n=2)],
     "A029": [cond("occupation_count", n=2)],
     "A030": [cond("grain_field_count", n=0)],
     "A033": [cond("farmyard_all_used")],
+    # A044 池の小屋: 条件「ちょうど職業2」 (base ledger `prerequisite` column and
+    # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
+    # bound; PR #409 carried the same fix on a stale stack.
+    "A044": [cond("occupation_count", n=2, max=2)],
+    # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
+    # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
+    # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051
+    # 採掘シャベル carries the same printed condition as `round_in [7..14]`.
+    "A052": [cond("round_gte", n=7)],
     "A054": [cond("occupation_count", max=3)],
     "A068": [cond("empty_field_count", n=1)],
     "A069": [
@@ -1812,14 +1822,22 @@ CARDS = {
     },
     "D002": {
         "post": "left_neighbor_hand",
-        "effects": [effect("on_play", [action("renovation")])],
-        "notes": "Immediately take a Renovation action; pass left.",
+        "implementation_status": "implemented",
+        "effects": [effect("on_play", [action("renovation")], optional=True, decision="owner")],
+        "notes": "May immediately take a normal-cost Renovation action, then pass left.",
         "tests": [
-            case("D002-normal", {"house": "wood", "clay": 2, "reed": 1},
+            case("D002-normal", {"house": "wood", "food": 2, "clay": 2, "reed": 1},
                  {"play": "D002", "renovate": True},
-                 {"house": "clay", "renovation_granted": True}),
-            case("D002-declined", {"house": "wood"}, {"play": "D002", "renovate": False},
-                 {"house": "wood", "renovation_granted": True}),
+                 {"house": "clay", "renovation_granted": True, "food_delta": -1,
+                  "clay_delta": -2, "reed_delta": -1, "post_play": "left_neighbor_hand"}),
+            case("D002-declined", {"house": "wood", "food": 2, "clay": 2, "reed": 1},
+                 {"play": "D002", "renovate": False},
+                 {"house": "wood", "renovation_granted": True, "food_delta": -1,
+                  "clay_delta": 0, "reed_delta": 0, "post_play": "left_neighbor_hand"}),
+            case("D002-unaffordable", {"house": "wood", "food": 2, "clay": 0, "reed": 0},
+                 {"play": "D002"},
+                 {"house": "wood", "renovation_granted": False, "food_delta": -1,
+                  "post_play": "left_neighbor_hand"}),
         ],
     },
     "D003": {
@@ -2233,6 +2251,34 @@ CARDS = {
             case("D054-normal", {"fishing_accumulation": 3}, {"run_round": True},
                  {"food_delta": 1}),
             case("D054-not-triggered", {"fishing_accumulation": 2}, {"run_round": True},
+                 {"food_delta": 0}),
+        ],
+    },
+    "D055": {
+        "post": "played_area",
+        "effects": [
+            effect("after_worker_space", [gain("food", 1)],
+                   cond=[cond("worker_space_used",
+                              spaces=["vegetable_seeds", "pig_market", "cattle_market", "eastern_quarry"])],
+                   freq="every_use", dur="permanent"),
+        ],
+        "checked_on": "2026-12-14",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-14",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            },
+        ],
+        "notes": "Each time you use an action space card on round spaces 8-11 (vegetable_seeds, pig_market, cattle_market, eastern_quarry), gain 1 additional food.",
+        "implementation_status": "tested",
+        "tests": [
+            case("D055-normal", {"food": 0}, {"use_space": "vegetable_seeds"},
+                 {"food_delta": 1}),
+            case("D055-accumulation", {"food": 0}, {"use_space": "eastern_quarry"},
+                 {"food_delta": 1}),
+            case("D055-not-triggered", {"food": 0}, {"use_space": "western_quarry"},
                  {"food_delta": 0}),
         ],
     },
