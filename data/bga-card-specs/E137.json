@@ -106,7 +106,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E137-play"
+      "E137-play",
+      "E137-reed-and-grain-spaces"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
