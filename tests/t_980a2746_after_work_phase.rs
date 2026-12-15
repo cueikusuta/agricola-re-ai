@@ -5,19 +5,75 @@ use agricola_re_ai::cards::{
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Crop, Game, House, Space, Tile};
 
-fn full_card_set() -> CardSet {
-    let mut defs = verified_basic_card_set(2).unwrap().into_definitions();
-    defs.extend(verified_band_c_cards());
-    defs.extend(verified_band_d_cards());
-    defs.extend(verified_band_e_cards());
-    CardSet::from_definitions(defs).unwrap()
+fn full_card_set(players: usize) -> CardSet {
+    let mut defs = verified_basic_card_set(players).unwrap().definitions;
+    if players < 3 {
+        defs.extend(verified_band_c_cards().into_iter().filter(|c| {
+            !matches!(
+                c.id.as_str(),
+                "C028"
+                    | "C029"
+                    | "C067"
+                    | "C068"
+                    | "C069"
+                    | "C107"
+                    | "C108"
+                    | "C109"
+                    | "C147"
+                    | "C148"
+                    | "C149"
+            )
+        }));
+        defs.extend(verified_band_d_cards().into_iter().filter(|c| {
+            !matches!(
+                c.id.as_str(),
+                "D028"
+                    | "D029"
+                    | "D067"
+                    | "D068"
+                    | "D069"
+                    | "D107"
+                    | "D108"
+                    | "D109"
+                    | "D147"
+                    | "D148"
+                    | "D149"
+            )
+        }));
+        defs.extend(verified_band_e_cards().into_iter().filter(|c| {
+            !matches!(
+                c.id.as_str(),
+                "E028"
+                    | "E029"
+                    | "E067"
+                    | "E068"
+                    | "E069"
+                    | "E107"
+                    | "E108"
+                    | "E109"
+                    | "E147"
+                    | "E148"
+                    | "E149"
+            )
+        }));
+    } else {
+        defs.extend(verified_band_c_cards());
+        defs.extend(verified_band_d_cards());
+        defs.extend(verified_band_e_cards());
+    }
+    CardSet { definitions: defs }
 }
 
 fn new_game_with_cards(players: usize, played_p0: &[&str]) -> Game {
-    let mut cfg = Config::standard_for_players(players, 777);
-    cfg.players = players;
-    let mut g = Game::new_with_card_set(cfg, full_card_set()).unwrap();
+    let cfg = Config {
+        players,
+        seed: 777,
+        additional_action_space_enabled: false,
+    };
+    let hands = vec![vec![]; players];
+    let mut g = Game::with_cards_and_hands(cfg, full_card_set(players), hands).unwrap();
     for id in played_p0 {
+        g.cards.hands[0].retain(|c| c != id);
         g.public.players[0].played_cards.push((*id).to_owned());
     }
     g
@@ -173,8 +229,8 @@ fn e143_gains_stone_and_food_from_round_3_when_clay_spaces_unoccupied() {
 #[test]
 fn e158_gains_one_food_per_non_empty_stone_space() {
     let mut g = new_game_with_cards(2, &["E158"]);
-    g.public.accum.insert(Space::WesternQuarry, 2);
-    g.public.accum.insert(Space::EasternQuarry, 1);
+    g.public.accumulations.insert(Space::WesternQuarry, 2);
+    g.public.accumulations.insert(Space::EasternQuarry, 1);
     let before = g.public.players[0].supply.food;
     finish_2p_round(
         &mut g,
@@ -211,7 +267,8 @@ fn d130_builds_room_when_meeting_place_not_used_by_owner() {
     assert_eq!(g.public.players[0].supply.reed, 0);
 
     // If owner used MeetingPlace, D130 is rejected.
-    g.public.used.insert(Space::MeetingPlace, 0);
+    g.public.used.insert(Space::MeetingPlace);
+    g.public.used_by_player[0].insert(Space::MeetingPlace);
     g.public.players[0].supply.wood = 5;
     g.public.players[0].supply.reed = 2;
     assert!(g.apply_d130_recreational_carpenter(0, &[3]).is_err());
@@ -221,8 +278,10 @@ fn d130_builds_room_when_meeting_place_not_used_by_owner() {
 fn e020_plows_when_owner_occupies_grain_and_vegetable_seeds() {
     let mut g = new_game_with_cards(2, &["E020"]);
     assert!(g.apply_e020_iron_hoe(0).is_err());
-    g.public.used.insert(Space::GrainSeeds, 0);
-    g.public.used.insert(Space::VegetableSeeds, 0);
+    g.public.used.insert(Space::GrainSeeds);
+    g.public.used_by_player[0].insert(Space::GrainSeeds);
+    g.public.used.insert(Space::VegetableSeeds);
+    g.public.used_by_player[0].insert(Space::VegetableSeeds);
     g.apply_e020_iron_hoe(0).unwrap();
     let fields = g.public.players[0]
         .farm
