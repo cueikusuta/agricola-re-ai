@@ -4059,6 +4059,36 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
+    fn apply_bake_bread_optional_exchange(
+        player: &mut Player,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+        confirmed: bool,
+    ) -> Result<(), String> {
+        if !confirmed {
+            return Ok(());
+        }
+        // Payment, resource gain and bonus points commit atomically. A failed
+        // payment or overflow leaves the decision and the player unchanged.
+        let mut next = player.clone();
+        next.supply.pay(give, give_amount)?;
+        let received = next
+            .supply
+            .get(receive)
+            .checked_add(receive_amount)
+            .ok_or("resource overflow")?;
+        next.supply.set(receive, received);
+        next.bonus_points = next
+            .bonus_points
+            .checked_add(bonus_points)
+            .ok_or("bonus points overflow")?;
+        *player = next;
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -4096,6 +4126,36 @@ impl Game {
                 }
                 self.execute_round_space_delivery(pending.player, delivery, detail.as_ref())
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::BeforeBakeBreadOptionalExchange { confirmed },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
+            ) => Self::apply_bake_bread_optional_exchange(
+                &mut self.public.players[pending.player],
+                *give,
+                *give_amount,
+                *receive,
+                *receive_amount,
+                *bonus_points,
+                *confirmed,
+            ),
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player
