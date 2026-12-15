@@ -2945,6 +2945,7 @@ impl Game {
             {
                 return Err("saved worker placements differ from logged action replay".into());
             }
+        }
         // The v5 hashes omit the running bonus balance. For sets including
         // Prodigy's new snapshot effect, verify each seat's entire balance
         // against normal play, including points earned from other cards.
