@@ -1848,7 +1848,8 @@ impl Game {
             hand.iter()
                 .filter(|id| {
                     self.card_set.definition(id).is_some_and(|card| {
-                        card.kind == kind && self.can_play_with_board(player, card, fee)
+                        card.kind == kind
+                            && self.can_play_with_board(self.public.active_player, card, fee)
                     })
                 })
                 .cloned()

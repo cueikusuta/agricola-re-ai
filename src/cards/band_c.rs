@@ -679,7 +679,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::Passive {
-                rule: PassiveRule::IgnoreOccupationUrgentWishFirstPerson,
+                rule: crate::cards::PassiveRule::IgnoreOccupationUrgentWishFirstPerson,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

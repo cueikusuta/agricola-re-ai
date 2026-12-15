@@ -842,7 +842,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::Passive {
-                rule: PassiveRule::IgnoreOccupationNeighborRound13,
+                rule: crate::cards::PassiveRule::IgnoreOccupationNeighborRound13,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

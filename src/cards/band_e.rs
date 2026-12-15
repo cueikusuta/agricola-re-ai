@@ -515,16 +515,16 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumAnimals {
-                        animal: Animal::Sheep,
+                        animal: crate::model::Animal::Sheep,
                         number: 4,
                     },
                 },
                 CardEffect::OnPlayPayAnimal {
-                    animal: Animal::Sheep,
+                    animal: crate::model::Animal::Sheep,
                     amount: 1,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::IgnoreOccupationWishForChildren,
+                    rule: crate::cards::PassiveRule::IgnoreOccupationWishForChildren,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -543,7 +543,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::HasPersonOnActionSpace(Space::DayLaborer),
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9,
+                    rule: crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -559,10 +559,10 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![
                 CardEffect::Passive {
-                    rule: PassiveRule::IgnoreOccupationStoneAndBuildingResource,
+                    rule: crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource,
                 },
                 CardEffect::Passive {
-                    rule: PassiveRule::StoneRoomDiscount(2),
+                    rule: crate::cards::PassiveRule::StoneRoomDiscount(2),
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
