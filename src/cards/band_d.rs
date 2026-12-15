@@ -33,6 +33,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
+        // points. Immediately before every Bake Bread action, the owner may
+        // exchange exactly 1 clay for 1 grain, which can then fund the bake.
+        // Spec: data/bga-card-specs/D066.json.
+        card(
+            "D066",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::BeforeBakeBreadOptionalExchange {
+                give: Good::Clay,
+                give_amount: 1,
+                receive: Good::Grain,
+                receive_amount: 1,
+                bonus_points: 0,
+            }],
+        ),
         // D117 木の専門家 (Wood Expert): no cost, 0 points; on play gain 2 wood,
         // and whenever playing an improvement, up to 2 wood of its cost may be
         // paid with 1 food each. Spec: data/bga-card-specs/D117.json.
@@ -446,6 +462,87 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D040 汚水溜め (Cesspit): minor improvement costing nothing, -1 printed
+        // point, requiring 2 fields and 1 occupation. On play, place 1 brick
+        // and 1 wild boar alternately on all remaining round spaces (from next
+        // round through round 14, starting with brick), and collect each at its
+        // round start. Stays in played_area (not a traveling card, Issue #715).
+        CardDefinition {
+            use_limit: None,
+            id: "D040".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: -1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(2),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets((1..=13).collect()),
+                    action: None,
+                    from_supply: false,
+                    payloads: (0..13)
+                        .map(|index| {
+                            if index % 2 == 0 {
+                                crate::model::RoundSpacePayload::Good {
+                                    good: Good::Clay,
+                                    amount: 1,
+                                }
+                            } else {
+                                crate::model::RoundSpacePayload::Animal {
+                                    animal: Animal::Boar,
+                                    amount: 1,
+                                }
+                            }
+                        })
+                        .collect(),
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D041 馬力船 (Horse-Drawn Boat): minor improvement costing 2 wood,
+        // 0 printed points, requiring 3 occupations. On play, place 1 food and
+        // 1 sheep alternately on all remaining round spaces (from next round
+        // through round 14, starting with food), and collect each at its round
+        // start. Stays in played_area (not a traveling card, Issue #715).
+        CardDefinition {
+            use_limit: None,
+            id: "D041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets((1..=13).collect()),
+                    action: None,
+                    from_supply: false,
+                    payloads: (0..13)
+                        .map(|index| {
+                            if index % 2 == 0 {
+                                crate::model::RoundSpacePayload::Good {
+                                    good: Good::Food,
+                                    amount: 1,
+                                }
+                            } else {
+                                crate::model::RoundSpacePayload::Animal {
+                                    animal: Animal::Sheep,
+                                    amount: 1,
+                                }
+                            }
+                        })
+                        .collect(),
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D043 ウサギ小屋 (Hutch): minor improvement costing 1 wood and 1 reed,
         // 1 printed point, no prerequisites. On play, place 0, 1, 2 and 3 food
         // on the next 4 round spaces in that order and gain each one when its
@@ -502,6 +599,48 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 once_per_game: false,
                 cost: Some((Good::Food, 3)),
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D042 教育手当 (Education Bonus): minor improvement, cost 1 food, 0 VP,
+        // prerequisite 2 improvements. Non-retroactive: when you play your
+        // 1st/2nd/3rd/4th/5th/6th occupation of the game, immediately gain
+        // 1 grain / 1 clay / 1 reed / 1 stone / 1 vegetable / 1 plowed field.
+        CardDefinition {
+            use_limit: None,
+            id: "D042".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumImprovements(2),
+                },
+                CardEffect::AfterOccupationPlayOrderReward {
+                    rewards: vec![
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Grain,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Clay,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Reed,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Stone,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::Gain {
+                            good: Good::Vegetable,
+                            amount: 1,
+                        },
+                        crate::cards::OccupationOrderReward::PlowField { amount: 1 },
+                    ],
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -1695,6 +1834,362 @@ mod verified_band_d_tests {
         };
         harvest_field_rewards(&set, &mut p).unwrap();
         assert_eq!(p.supply.grain, 1, "two fields -> exactly +1 grain");
+    }
+
+    #[test]
+    fn d040_prerequisites_points_and_alternating_schedule() {
+        use crate::card_events::{dispatch_play, dispatch_start_round};
+        use crate::model::{Improvement, Pasture, RoundCard, RoundSpacePayload};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut set = set();
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: "OCC1".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+        let def = set
+            .definition("D040")
+            .expect("D040 must be registered")
+            .clone();
+        assert_eq!(def.points, -1);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
+
+        // Prerequisite checks: 2 fields + 1 occupation.
+        let mut p_fail_fields = Player::new(0, 0);
+        p_fail_fields.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p_fail_fields.played_cards.push("OCC1".into());
+        assert!(!prerequisites_met(&set, &def, &p_fail_fields, 10));
+
+        let mut p_fail_occ = Player::new(0, 0);
+        p_fail_occ.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p_fail_occ.farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert!(!prerequisites_met(&set, &def, &p_fail_occ, 10));
+
+        let mut p = p_fail_occ;
+        p.played_cards.push("OCC1".into());
+        assert!(prerequisites_met(&set, &def, &p, 10));
+        assert!(can_play(&set, &def, &p, 10, 0));
+
+        // Add pasture capacity for 2 boars.
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![10, 11],
+            animal: None,
+            quantity: 0,
+        });
+        p.farm[10].tile = Tile::Pasture { id: 0 };
+        p.farm[11].tile = Tile::Pasture { id: 0 };
+
+        // Play in round 10 -> schedules R11(Clay 1), R12(Boar 1), R13(Clay 1), R14(Boar 1).
+        p.played_cards.push("D040".into());
+        let mut players = vec![p, Player::new(1, 0)];
+        let mut cards = CardState::default();
+        let mut market: Vec<Improvement> = vec![];
+        let mut well = BTreeMap::new();
+        let mut budget = 64;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        let used = BTreeSet::new();
+        dispatch_play(
+            &set,
+            0,
+            "D040",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            10,
+            &used,
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .unwrap();
+
+        let scheduled: Vec<(u8, RoundSpacePayload)> = players[0]
+            .round_space_deliveries
+            .iter()
+            .flat_map(|(r, entries)| entries.iter().map(move |e| (*r, e.payload)))
+            .collect();
+        assert_eq!(
+            scheduled,
+            vec![
+                (
+                    11,
+                    RoundSpacePayload::Good {
+                        good: Good::Clay,
+                        amount: 1
+                    }
+                ),
+                (
+                    12,
+                    RoundSpacePayload::Animal {
+                        animal: Animal::Boar,
+                        amount: 1
+                    }
+                ),
+                (
+                    13,
+                    RoundSpacePayload::Good {
+                        good: Good::Clay,
+                        amount: 1
+                    }
+                ),
+                (
+                    14,
+                    RoundSpacePayload::Animal {
+                        animal: Animal::Boar,
+                        amount: 1
+                    }
+                ),
+            ]
+        );
+
+        let mut accumulations = BTreeMap::new();
+        let mut uses_game = BTreeMap::new();
+        let revealed = vec![RoundCard::MajorImprovement];
+        for round in 11..=14 {
+            dispatch_start_round(
+                &set,
+                &mut players,
+                &mut cards,
+                &mut market,
+                &mut well,
+                round,
+                &used,
+                &mut accumulations,
+                &mut budget,
+                &mut uses,
+                &mut uses_game,
+                &limits,
+                &mut pending,
+                &revealed,
+            )
+            .unwrap();
+        }
+        assert_eq!(players[0].supply.clay, 2);
+        assert_eq!(players[0].animal_count(Animal::Boar), 2);
+        assert!(players[0].round_space_deliveries.is_empty());
+
+        // Playing in round 14 schedules nothing.
+        let mut last_round_players = vec![Player::new(0, 0), Player::new(1, 0)];
+        last_round_players[0].farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        last_round_players[0].farm[3].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        last_round_players[0].played_cards.push("OCC1".into());
+        last_round_players[0].played_cards.push("D040".into());
+        dispatch_play(
+            &set,
+            0,
+            "D040",
+            0,
+            &mut cards,
+            &mut last_round_players,
+            &mut market,
+            &mut well,
+            14,
+            &used,
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .unwrap();
+        assert!(last_round_players[0].round_space_deliveries.is_empty());
+    }
+
+    #[test]
+    fn d041_prerequisites_cost_and_alternating_schedule() {
+        use crate::card_events::{dispatch_play, dispatch_start_round};
+        use crate::model::{Improvement, Pasture, RoundCard, RoundSpacePayload};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut set = set();
+        for id in ["OCC1", "OCC2", "OCC3"] {
+            set.definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let def = set
+            .definition("D041")
+            .expect("D041 must be registered")
+            .clone();
+        assert_eq!(def.points, 0);
+        assert_eq!(def.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
+
+        // Prerequisite and cost checks: 3 occupations and 2 wood.
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("OCC1".into());
+        p.played_cards.push("OCC2".into());
+        assert!(!prerequisites_met(&set, &def, &p, 10));
+        p.played_cards.push("OCC3".into());
+        assert!(prerequisites_met(&set, &def, &p, 10));
+        assert!(!can_play(&set, &def, &p, 10, 0));
+        p.supply.wood = 2;
+        assert!(can_play(&set, &def, &p, 10, 0));
+
+        // Add pasture capacity for 2 sheep.
+        p.pastures.push(Pasture {
+            id: 0,
+            cells: vec![10, 11],
+            animal: None,
+            quantity: 0,
+        });
+        p.farm[10].tile = Tile::Pasture { id: 0 };
+        p.farm[11].tile = Tile::Pasture { id: 0 };
+
+        // Play in round 10 -> schedules R11(Food 1), R12(Sheep 1), R13(Food 1), R14(Sheep 1).
+        p.played_cards.push("D041".into());
+        let mut players = vec![p, Player::new(1, 0)];
+        let mut cards = CardState::default();
+        let mut market: Vec<Improvement> = vec![];
+        let mut well = BTreeMap::new();
+        let mut budget = 64;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        let used = BTreeSet::new();
+        dispatch_play(
+            &set,
+            0,
+            "D041",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            10,
+            &used,
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .unwrap();
+
+        let scheduled: Vec<(u8, RoundSpacePayload)> = players[0]
+            .round_space_deliveries
+            .iter()
+            .flat_map(|(r, entries)| entries.iter().map(move |e| (*r, e.payload)))
+            .collect();
+        assert_eq!(
+            scheduled,
+            vec![
+                (
+                    11,
+                    RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1
+                    }
+                ),
+                (
+                    12,
+                    RoundSpacePayload::Animal {
+                        animal: Animal::Sheep,
+                        amount: 1
+                    }
+                ),
+                (
+                    13,
+                    RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1
+                    }
+                ),
+                (
+                    14,
+                    RoundSpacePayload::Animal {
+                        animal: Animal::Sheep,
+                        amount: 1
+                    }
+                ),
+            ]
+        );
+
+        let mut accumulations = BTreeMap::new();
+        let mut uses_game = BTreeMap::new();
+        let revealed = vec![RoundCard::MajorImprovement];
+        for round in 11..=14 {
+            dispatch_start_round(
+                &set,
+                &mut players,
+                &mut cards,
+                &mut market,
+                &mut well,
+                round,
+                &used,
+                &mut accumulations,
+                &mut budget,
+                &mut uses,
+                &mut uses_game,
+                &limits,
+                &mut pending,
+                &revealed,
+            )
+            .unwrap();
+        }
+        assert_eq!(players[0].supply.food, 2);
+        assert_eq!(players[0].animal_count(Animal::Sheep), 2);
+        assert!(players[0].round_space_deliveries.is_empty());
+
+        // Playing in round 14 schedules nothing.
+        let mut last_round_players = vec![Player::new(0, 0), Player::new(1, 0)];
+        last_round_players[0].played_cards.push("OCC1".into());
+        last_round_players[0].played_cards.push("OCC2".into());
+        last_round_players[0].played_cards.push("OCC3".into());
+        last_round_players[0].played_cards.push("D041".into());
+        dispatch_play(
+            &set,
+            0,
+            "D041",
+            0,
+            &mut cards,
+            &mut last_round_players,
+            &mut market,
+            &mut well,
+            14,
+            &used,
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .unwrap();
+        assert!(last_round_players[0].round_space_deliveries.is_empty());
     }
 
     #[test]

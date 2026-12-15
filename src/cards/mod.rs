@@ -1511,6 +1511,49 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
+    /// action, the owner may exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive` and `bonus_points` bonus points.
+    /// The exchange is skipped when the payment is unavailable.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    BeforeBakeBreadOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// C061 ビールジョッキ (Beer Stein): immediately after a Bake Bread
+    /// action, the owner may exchange `give_amount` of `give` for
+    /// `receive_amount` of `receive` and `bonus_points` bonus points.
+    /// The exchange is skipped when the payment is unavailable. Appended
+    /// at the enum tail for serde stability.
+    AfterBakeBreadOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
+    /// D042 教育手当 (Education Bonus): each time the owner plays an occupation
+    /// after this card is in play (non-retroactive), look up the owner's total
+    /// played occupation count `n` (1-indexed, including the occupation just
+    /// played) in `rewards` (`rewards[n - 1]`) and immediately grant that
+    /// reward. Occupations beyond `rewards.len()` grant nothing.
+    AfterOccupationPlayOrderReward {
+        rewards: Vec<OccupationOrderReward>,
+    },
+    /// On-play optional return of up to `max_stables` stables from the owner's
+    /// farmyard board to the supply, gaining `amount_per_stable` of `good` for
+    /// each returned stable (E076 材木の山 / Lumber Pile).
+    /// The returned stable count (`0..=max_stables.min(occupied_stables)`) is
+    /// passed as `option` in `Detail::PlayMinorChoice` so the choice is
+    /// explicit action data rather than auto-resolved.
+    OnPlayReturnStablesForGood {
+        max_stables: u32,
+        good: Good,
+        amount_per_stable: u32,
+    },
     /// B059 食料箱 (Food Chest): on play, gain `on_space_amount` of `good` when
     /// played via `space` (e.g., `Space::MajorImprovement` -> 4 food), or
     /// `other_amount` of `good` when played via any other route (e.g., Meeting
@@ -1540,6 +1583,19 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+}
+
+/// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
+/// owner plays their Nth occupation of the game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OccupationOrderReward {
+    /// Gain `amount` of `good` into the owner's supply.
+    Gain { good: Good, amount: u32 },
+    /// Plow up to `amount` adjacent field(s) deterministically on the owner's
+    /// farm (no-op if no legal empty cell exists, so playing the occupation
+    /// is never blocked by a full farm).
+    PlowField { amount: u32 },
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2007,6 +2063,12 @@ impl CardEffect {
             CardEffect::WorkPhaseStartOptionalExchange { .. } => {
                 "work_phase_start_optional_exchange"
             }
+            CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                "before_bake_bread_optional_exchange"
+            }
+            CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                "after_bake_bread_optional_exchange"
+            }
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
             }
@@ -2052,6 +2114,10 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterOccupationPlayOrderReward { .. } => {
+                "after_occupation_play_order_reward"
+            }
+            CardEffect::OnPlayReturnStablesForGood { .. } => "on_play_return_stables_for_good",
             CardEffect::OnPlayGainBySpace { .. } => "on_play_gain_by_space",
             CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                 "harvest_start_buy_animal_per_pasture"
@@ -2255,6 +2321,15 @@ pub enum PassiveRule {
         material_to: Good,
         max_per_action: Option<u32>,
     },
+    /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): forbids
+    /// all further house renovations (`forbid_renovation`, e.g. A010 Wooden Shed,
+    /// B033 Mantlepiece). Does not forbid building new rooms. Appended at the
+    /// enum tail to preserve existing serde variants and saved-game bytes.
+    ForbidRenovation,
+    /// D-4 (`docs/vocab-design/housing-and-renovation-exceptions.md`): latches
+    /// this card's ID into `Player::card_housing_latches`, granting +1 person
+    /// housing capacity without changing `Player::rooms()` or room scoring.
+    CardHousingLatch,
     /// Generalized major-improvement remapping on Minor Improvement actions
     /// (`docs/vocab-design/improvement-action-remapping.md` §4.2 Option B).
     /// Legacy `AllowMajorViaMinor { joinery_and_well_only }` is translated into
@@ -2585,6 +2660,9 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// Prerequisite `field_count`: the player must have at least `n` field
+    /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
+    MinimumFields(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3097,6 +3175,10 @@ impl CardSet {
                         CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
                             *give_amount
                         }
+                        CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
+                        | CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => {
+                            *receive_amount
+                        }
                         CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | CardEffect::AfterWorkerGainFromCard { amount, .. }
@@ -3123,6 +3205,23 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. } => *amount,
+                        CardEffect::AfterOccupationPlayOrderReward { rewards } => {
+                            if rewards.is_empty()
+                                || rewards.iter().any(|reward| match reward {
+                                    OccupationOrderReward::Gain { amount, .. }
+                                    | OccupationOrderReward::PlowField { amount } => {
+                                        *amount == 0 || *amount > 30
+                                    }
+                                })
+                            {
+                                0
+                            } else {
+                                1
+                            }
+                        }
+                        CardEffect::OnPlayReturnStablesForGood {
+                            amount_per_stable, ..
+                        } => *amount_per_stable,
                         CardEffect::OnPlayGainBySpace {
                             on_space_amount,
                             other_amount,
@@ -3826,6 +3925,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
@@ -4287,6 +4387,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 }
                 PassiveRule::ConservatorWoodToStone => {
                     player.has_conservator = true;
+                }
+                PassiveRule::ForbidRenovation => {
+                    player.renovation_forbidden = true;
+                }
+                PassiveRule::CardHousingLatch => {
+                    player.grant_card_housing(id);
                 }
             },
             CardEffect::OnPlayPlowField {
@@ -5257,6 +5363,124 @@ pub fn apply_choice_gain(
         None => opt.amount,
     };
     safe_gain(player, opt.good, amount)
+}
+
+/// Apply an `OnPlayReturnStablesForGood` effect (E076 材木の山 / Lumber Pile):
+/// return `return_count` stables (`0..=max_stables`) from the player's farmyard
+/// board back to supply and gain `return_count * amount_per_stable` of `good`.
+/// Fails closed if `return_count` exceeds `max_stables` or the number of stables
+/// currently built on the farmyard board.
+pub fn apply_return_stables_for_good(
+    player: &mut Player,
+    max_stables: u32,
+    good: Good,
+    amount_per_stable: u32,
+    return_count: usize,
+) -> Result<(), String> {
+    if return_count > max_stables as usize {
+        return Err("return_stables exceeds card maximum".into());
+    }
+    if return_count > player.occupied_stables() {
+        return Err("not enough stables on farm to return".into());
+    }
+    if return_count == 0 {
+        return Ok(());
+    }
+
+    let mut remaining = return_count;
+
+    // Pass 1: unfenced stables holding no animal (zero disruption).
+    for cell in &mut player.farm {
+        if remaining == 0 {
+            break;
+        }
+        if cell.stable && !matches!(cell.tile, Tile::Pasture { .. }) && cell.stable_animal.is_none()
+        {
+            cell.stable = false;
+            cell.stable_extra = 0;
+            remaining -= 1;
+        }
+    }
+
+    // Pass 2: fenced-pasture stables whose removal keeps pasture capacity >= quantity.
+    if remaining > 0 {
+        for idx in 0..player.farm.len() {
+            if remaining == 0 {
+                break;
+            }
+            if !player.farm[idx].stable {
+                continue;
+            }
+            let pasture_id = match player.farm[idx].tile {
+                Tile::Pasture { id } => Some(id),
+                _ => None,
+            };
+            if let Some(pid) = pasture_id {
+                if let Some(pos) = player.pastures.iter().position(|p| p.id == pid) {
+                    let qty = player.pastures[pos].quantity;
+                    player.farm[idx].stable = false;
+                    let new_cap = player.pasture_capacity(&player.pastures[pos]);
+                    if qty <= new_cap {
+                        player.farm[idx].stable_animal = None;
+                        player.farm[idx].stable_extra = 0;
+                        remaining -= 1;
+                    } else {
+                        player.farm[idx].stable = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Pass 3: unfenced stables holding an animal.
+    if remaining > 0 {
+        for cell in &mut player.farm {
+            if remaining == 0 {
+                break;
+            }
+            if cell.stable && !matches!(cell.tile, Tile::Pasture { .. }) {
+                cell.stable = false;
+                cell.stable_animal = None;
+                cell.stable_extra = 0;
+                remaining -= 1;
+            }
+        }
+    }
+
+    // Pass 4: any remaining fenced-pasture stables (clamp pasture quantity to new capacity).
+    if remaining > 0 {
+        for idx in 0..player.farm.len() {
+            if remaining == 0 {
+                break;
+            }
+            if !player.farm[idx].stable {
+                continue;
+            }
+            let pasture_id = match player.farm[idx].tile {
+                Tile::Pasture { id } => Some(id),
+                _ => None,
+            };
+            player.farm[idx].stable = false;
+            player.farm[idx].stable_animal = None;
+            player.farm[idx].stable_extra = 0;
+            remaining -= 1;
+            if let Some(pid) = pasture_id {
+                if let Some(pos) = player.pastures.iter().position(|p| p.id == pid) {
+                    let new_cap = player.pasture_capacity(&player.pastures[pos]);
+                    let pasture = &mut player.pastures[pos];
+                    if pasture.quantity > new_cap {
+                        pasture.quantity = new_cap;
+                        if pasture.quantity == 0 {
+                            pasture.animal = None;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let total_gain = (return_count as u32).saturating_mul(amount_per_stable);
+    safe_gain(player, good, total_gain)
 }
 
 /// Collect stones placed on the player's fields (C006 石取り作業):
