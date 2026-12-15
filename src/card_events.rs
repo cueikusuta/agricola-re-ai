@@ -288,6 +288,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // B-band ch01 remaining effects (B054/B117/B160) — After phase of
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainIfVegetableSown { .. }
+        | CardEffect::AfterSowGainWithRoundAlternative { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
@@ -2052,6 +2054,54 @@ fn handle_after_sow_gain_per_stable(
         .supply
         .get(*good)
         .checked_add(total)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// A079 園芸用くわ (Garden Hoe): the condition scan already gated the
+// payload to an unconditional Sow with >= 1 vegetable field; grant the
+// printed bundle (1 clay + 1 stone) once per Sow action.
+fn handle_after_sow_gain_if_vegetable_sown(
+    ctx: &mut DispatchContext<'_>,
+    gains: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    for &(good, amount) in gains {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// C073 海藻肥料 (Seaweed Fertilizer): grant the primary good before
+// `alternate_from_round` and the alternate good from that round on
+// (printed: 1 grain, from round 11 instead 1 vegetable). The round is
+// the dispatcher's public round; the after-sow dispatcher cannot pause
+// for the printed grain-or-vegetable choice (see the variant doc).
+#[allow(clippy::too_many_arguments)]
+fn handle_after_sow_gain_with_round_alternative(
+    ctx: &mut DispatchContext<'_>,
+    primary_good: &Good,
+    primary_amount: u32,
+    alternate_good: &Good,
+    alternate_amount: u32,
+    alternate_from_round: u8,
+) -> Result<EffectResult, String> {
+    let (good, amount) = if ctx.round >= alternate_from_round {
+        (alternate_good, alternate_amount)
+    } else {
+        (primary_good, primary_amount)
+    };
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
