@@ -51,6 +51,7 @@ fn start_game(
     let mut g = Game::with_cards(cfg, set).expect("game");
     for (seat, cards) in requested.into_iter().enumerate() {
         for id in cards {
+            g.cards.undealt.retain(|c| c != &id);
             for h in &mut g.cards.hands {
                 h.retain(|c| c != &id);
             }
