@@ -2937,23 +2937,37 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        use crate::cards::CardEffect;
+        let effects = || {
+            result
+                .card_set
+                .definitions
+                .iter()
+                .flat_map(|card| &card.effects)
+        };
+        let field_bonus_enabled =
+            effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
+        if field_bonus_enabled && result.pending != replayed.pending {
+            return Err("saved field decision differs from logged action replay".into());
+        }
         // The v5 hashes omit the running bonus balance. For sets including
-        // these snapshot effects, verify each seat's entire balance against
+        // these bonus effects, verify each seat's entire balance against
         // normal play, including points earned from other cards.
-        if result.card_set.definitions.iter().any(|card| {
-            card.effects.iter().any(|effect| {
+        let replay_bonus = field_bonus_enabled
+            || effects().any(|effect| {
                 matches!(
                     effect,
-                    crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
-                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                    CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | CardEffect::OnPlayUnstartedStageBonus
                 )
-            })
-        }) && result
-            .public
-            .players
-            .iter()
-            .zip(&replayed.public.players)
-            .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
+            });
+        if replay_bonus
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
         {
             return Err("saved bonus points differ from logged action replay".into());
         }
@@ -3630,7 +3644,24 @@ impl Game {
                 }
             }
             crate::pending::Continuation::HarvestWindow(cont) => {
-                match self.resume_harvest_window(*cont) {
+                let result = if matches!(
+                    resolution,
+                    PendingResolution::HarvestBonusAndRefreshPlans { .. }
+                ) {
+                    self.begin_harvest_replan(pending.player, *cont)
+                } else {
+                    self.resume_harvest_window(*cont)
+                };
+                match result {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::HarvestReplan(state) => {
+                match self.continue_harvest_replan(pending.player, *state, &resolution) {
                     Err(err) => {
                         *self = state_snapshot;
                         return Err(err);
@@ -4498,7 +4529,8 @@ impl Game {
             crate::pending::Continuation::None
             | crate::pending::Continuation::RoundSpace
             | crate::pending::Continuation::RoundBoundary(_)
-            | crate::pending::Continuation::HarvestWindow(_) => None,
+            | crate::pending::Continuation::HarvestWindow(_)
+            | crate::pending::Continuation::HarvestReplan(_) => None,
         };
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
@@ -5138,6 +5170,29 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestBonusAndRefreshPlans { choice },
+            )
+            | (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, .. },
+            ) if payload.offer.follow_up
+                == Some(
+                    crate::harvest_window_and_adjacency::HarvestFollowUpAction::BonusPointExchange,
+                ) =>
+            {
+                self.apply_harvest_bonus_offer(pending, payload, *choice)
+            }
+            (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
+            | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })
+                if matches!(
+                    pending.continuation,
+                    crate::pending::Continuation::HarvestReplan(_)
+                ) =>
+            {
+                Ok(())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
@@ -5146,9 +5201,8 @@ impl Game {
             ) => {
                 let player_count = self.public.players.len();
                 let round = self.public.round;
-                let player = &mut self.public.players[pending.player];
                 crate::harvest_window_and_adjacency::apply_harvest_window_resolution(
-                    player,
+                    &mut self.public.players[pending.player],
                     &payload.offer,
                     &payload.follow_up_choices,
                     *choice,
@@ -5161,6 +5215,39 @@ impl Game {
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
+    }
+
+    fn apply_harvest_bonus_offer(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+        let round = self.public.round;
+        let player = &mut self.public.players[pending.player];
+        if payload.offer.player != pending.player
+            || payload.offer.stage != HarvestSubStage::FieldPhaseAfterFields
+            || !payload.offer.optional
+            || !payload.follow_up_choices.is_empty()
+            || !payload.offer.discard_down_to.is_empty()
+            || !matches!(
+                &pending.continuation,
+                crate::pending::Continuation::HarvestWindow(window)
+                    if window.round == round
+                        && window.paused_stage == HarvestSubStage::FieldPhaseAfterFields
+            )
+            || !player.played_cards.contains(&payload.offer.card_id)
+        {
+            return Err("bonus-point exchange requires its active field offer".into());
+        }
+        let rule =
+            crate::harvest::field_bonus_exchange_rule(&self.card_set, &payload.offer.card_id)
+                .ok_or("bonus-point exchange requires a valid played card")?;
+        if choice == HarvestDecisionChoice::Accept {
+            crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, 1)?;
+        }
+        Ok(())
     }
 
     /// Append the `pending_resolution` event for a resolved decision, in the
