@@ -86,6 +86,7 @@ fn b095_purchase_pays_discounted_stone_from_owner_supply() {
             instant_bake: 0,
             allocation: None,
             mode: PurchaseMode::Pay,
+            substitution_plan: None,
             card_defs: &[],
             via_minor: false,
         },

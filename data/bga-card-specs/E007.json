@@ -71,7 +71,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E007-normal"
+      "E007-normal",
+      "E007-cost-and-pass"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
