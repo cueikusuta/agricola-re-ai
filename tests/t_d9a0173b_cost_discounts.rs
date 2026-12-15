@@ -32,15 +32,17 @@ fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
 
 fn setup_game(players: usize, card_id: &str) -> Game {
     let set = set_with(players, &[card_id]);
-    let mut hands = vec![vec![]; players];
     assert!(set.definition(card_id).is_some(), "card exists");
-    hands[0].push(card_id.to_string());
     let cfg = Config {
         players,
         seed: 42,
         additional_action_space_enabled: false,
     };
-    let mut g = Game::with_cards_and_hands(cfg, set, hands).expect("game init");
+    let mut g = Game::with_cards(cfg, set).expect("game init");
+    for h in &mut g.cards.hands {
+        h.retain(|id| id != card_id);
+    }
+    g.cards.hands[0].push(card_id.to_string());
     g.public.start_player = 0;
     g.public.active_player = 0;
     g
