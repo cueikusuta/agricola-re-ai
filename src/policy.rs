@@ -1478,6 +1478,7 @@ fn card_priority(
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
+                                CardEffect::LazybonesReserveStables { .. } => 6,
                                 };
     }
     Some(value)

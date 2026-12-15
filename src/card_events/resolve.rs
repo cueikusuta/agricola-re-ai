@@ -1162,6 +1162,9 @@ pub(super) fn resolve_effect(
             handle_on_play_gain(ctx, player, good, amount)?
         }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
+        // E148: the engine's dedicated post-work scans own both halves
+        // (on-play reservation pause and other-player trigger pause).
+        CardEffect::LazybonesReserveStables { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {
                 House::Wood => Animal::Sheep,

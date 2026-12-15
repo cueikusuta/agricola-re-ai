@@ -607,6 +607,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
+        // E148: fired by the engine's dedicated post-work scans (on-play
+        // reservation and other-player trigger), never the generic scan.
+        CardEffect::LazybonesReserveStables { .. } => false,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
             min_rooms,
             min_stables,

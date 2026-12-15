@@ -766,3 +766,14 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 |---|---|
 | `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`：トリガー元カードが変換対象とする建築資材を `amount` 個得る。`choice_when_multiple: true` の場合、複数資材対応カードでは所有者が対象資材からちょうど1種を選択する。E144 で使用。 |
 | `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |
+
+## 2026-12-09追補：`E148 怠け者 (Lazybones)` — アクションスペースへの未建設厩予約と他プレイヤー使用時無料建設
+
+### 追加したデータ型・状態・バリアント
+| 型 / フィールド / バリアント | 定義箇所 | 役割 |
+|---|---|---|
+| `Player::e148_reserved_spaces: BTreeSet<Space>` | `src/model.rs` | 所有者が手元の未建設厩を置いているアクションスペース集合。`Player::stables_committed()`（築造済み厩＋ラウンドスペース予約厩＋本集合）に含まれるため、予約中の厩は他の全厩建設経路から隔離され、`occupied_stables()` は農場上の厩だけを数える。`PlayerHashMaterialV5` 外・`skip_serializing_if = "BTreeSet::is_empty"` により既存 v5 セーブと `state_hash` 互換を維持。 |
+| `CardEffect::LazybonesReserveStables { spaces }` | `src/cards/mod.rs` | プレイ時の対象アクションスペース部分集合予約と、他プレイヤー使用時の無料厩建設を表す効果。汎用フェーズスキャンでは発火せず（条件スキャン `false`・ハンドラは `Resolved` 無効化）、エンジンの専用ポストワークスキャンが所有する。 |
+| `PendingKind::ReserveStablesOnActionSpaces` / `PendingResolution::ReserveStablesOnActionSpaces` | `src/pending.rs` | プレイ直後（`ChainStep::AfterCardPlay`、エンジン `apply_post_work_card_effects` の新規プレイカードスキャン）に `0..=available_stables` 個の重複なし対象スペースを選択させる決定（未建設厩が `0` の場合は一時停止せず即完了）。 |
+| `PendingKind::PlaceTriggeredReservedStable` / `PendingResolution::PlaceTriggeredReservedStable` | `src/pending.rs` | 他プレイヤーが予約中スペースを使用した際（使用者の `AfterWorker` チェーン完了後、`dispatch_e148_reserved_stable_trigger`）、そのスペースの予約を即座に単発消費した上で、合法な建設マス（空きマスまたは厩なし牧場）が1つ以上あるときに所有者に木材0での配置先を必須選択させる決定。合法マスが0個の場合は一時停止もエラーも起こさず、消費された厩を手元の未建設サプライへ戻す（BGA ruling #136140 準拠）。 |
+| `verified_band_e_high_count_cards(players)` | `src/cards/band_e.rs` | 4人以上専用（`MinimumPlayers(4)`）の E デッキカードを人数別ビルダーで登録し、2〜3人プールの投影や既存プリセットハッシュに干渉させない。 |
