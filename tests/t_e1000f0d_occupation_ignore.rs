@@ -122,10 +122,7 @@ fn c129_ignores_urgent_wish_only_when_occupied_by_first_person_of_round() {
     g.public.active_player = 1;
     g.apply(Action {
         space: Space::FamilyGrowthNoRoom,
-        detail: Detail::FamilyGrowth {
-            minor: None,
-            occupation: None,
-        },
+        detail: Detail::None,
     })
     .unwrap();
     g.public.active_player = 0;
@@ -151,26 +148,29 @@ fn e021_requires_4_sheep_pays_1_and_ignores_wish_for_children() {
     let mut g = new_game(2, 404);
     g.cards.hands[0].push("E021".to_owned());
     g.public.players[0].pastures.push(Pasture {
+        id: 0,
         cells: vec![2, 3],
         animal: Some(Animal::Sheep),
-        count: 3,
+        quantity: 3,
     });
     assert!(agricola_re_ai::cards::play(
         &g.card_set,
         &mut g.cards.hands[0],
         &mut g.public.players[0],
         "E021",
+        agricola_re_ai::cards::CardKind::MinorImprovement,
         1,
         0,
     )
     .is_err());
 
-    g.public.players[0].pastures[0].count = 4;
+    g.public.players[0].pastures[0].quantity = 4;
     agricola_re_ai::cards::play(
         &g.card_set,
         &mut g.cards.hands[0],
         &mut g.public.players[0],
         "E021",
+        agricola_re_ai::cards::CardKind::MinorImprovement,
         1,
         0,
     )
@@ -186,10 +186,7 @@ fn e021_requires_4_sheep_pays_1_and_ignores_wish_for_children() {
     g.public.active_player = 1;
     g.apply(Action {
         space: Space::FamilyGrowthWithRoom,
-        detail: Detail::FamilyGrowth {
-            minor: None,
-            occupation: None,
-        },
+        detail: Detail::None,
     })
     .unwrap();
     assert!(g.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
@@ -215,7 +212,7 @@ fn e129_requires_person_on_day_laborer_and_ignores_non_accum_r1_to_9() {
     .unwrap();
     g.apply(Action {
         space: Space::Farmland,
-        detail: Detail::Plow(vec![2]),
+        detail: Detail::Plow { cell: 2 },
     })
     .unwrap();
     g.public.active_player = 0;
@@ -235,6 +232,7 @@ fn e150_ignores_resource_market_and_discounts_stone_rooms() {
         &mut hand,
         &mut g.public.players[0],
         "E150",
+        agricola_re_ai::cards::CardKind::Occupation,
         1,
         0,
     )
@@ -244,7 +242,7 @@ fn e150_ignores_resource_market_and_discounts_stone_rooms() {
     g.public.active_player = 1;
     g.apply(Action {
         space: Space::ResourceMarket,
-        detail: Detail::ResourceMarket { good: Good::Stone },
+        detail: Detail::MarketChoice(Good::Stone),
     })
     .unwrap();
     g.public.active_player = 0;
