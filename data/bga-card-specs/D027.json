@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-03",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -58,9 +64,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"改築した手番の終わりに、家具製作所を製陶所に、もしくは製陶所をカゴ製作所に交換できる\" - which facilities are exchangeable and the exchange mechanics need definition",
-      "effects: trigger \"改築した手番の終わり\" (end of the turn you renovate) needs precise event definition",
-      "effects: whether exchange is optional and once-per-renovation need confirmation"
+      "effects: 語彙・基盤不足 — 改築した手番終了トリガー（end_of_renovation_turn）および所有大進歩の交換操作（exchange_major_improvement: 家具製作所→製陶所 / 製陶所→カゴ製作所）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "D027-furniture-to-pottery",
@@ -69,6 +73,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Cost food1. Prereq: 1 occupation. Effect: at end of the turn you renovate, exchange your furniture workshop for a pottery, or a pottery for a basket workshop. Exchange mechanics need resolution."
+    "notes": "解釈確定（Compendium v4.1）: 改築した手番の終わりに任意で1回、所有する家具製作所を製陶所に、または製陶所をカゴ製作所に交換できる。残課題は語彙・エンジン基盤不足のみ。"
   }
 }

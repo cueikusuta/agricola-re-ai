@@ -66,10 +66,14 @@ fn dispatch(
     let limits = BTreeMap::new();
     let mut pending = None;
     let used = BTreeSet::new();
+    let mut accumulations = BTreeMap::new();
+    let mut well_mirror = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
     dispatch_after_worker_with_previous(
         set,
         actor,
         space,
+        None,
         &mut cards,
         players,
         &mut market,
@@ -77,18 +81,19 @@ fn dispatch(
         round,
         actor,
         &used,
-        &BTreeMap::new(),
-        &BTreeMap::new(),
+        &mut accumulations,
+        &animal_accumulations,
         &mut budget,
         &mut uses,
         &mut uses_game,
         &limits,
         &mut pending,
         false,
+        &mut well_mirror,
         previous,
         None,
-        &[],
-        false,
+        None,
+        0,
     )
     .expect("dispatch_after_worker_with_previous must succeed");
 }
