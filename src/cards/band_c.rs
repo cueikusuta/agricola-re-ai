@@ -565,6 +565,47 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C136 牧場長 (Ranch Provost): occupation, free, 0 printed points, 3+
+        // players only (Consul Dirigens number range: eligible_2 = no,
+        // agricola.cloudfree.jp ?p=2953). On play, the printed wood table
+        // (3/6/9 remaining rounds -> 2/3/4 wood) is three
+        // `OnPlayGainIfRemainingRounds` rows; exactly one row can match the
+        // owner's remaining-rounds count, so one play grants at most one wood
+        // amount. At final scoring, every player tied for the highest
+        // single-pasture livestock capacity gains 3 bonus points; that rule
+        // compares the whole player table and is resolved by
+        // `highest_capacity_cross_player_bonuses`.
+        CardDefinition {
+            use_limit: None,
+            id: "C136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 3,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 6,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 9,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::HighestAnimalCapacity,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C020 もぐら鋤 (Mole Plow): minor improvement, cost 3 wood + 1 food,
         // 0 points, playable in round 9 or later. Each time you use Farmland or
         // Cultivation, optionally plow 1 additional field. Spec:
