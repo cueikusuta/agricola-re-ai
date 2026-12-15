@@ -1,11 +1,32 @@
-use agricola_re_ai::cards::CardSet;
-use agricola_re_ai::engine::Game;
-use agricola_re_ai::model::{Animal, Crop, Improvement, Pasture, Tile};
+use agricola_re_ai::cards::{
+    verified_band_a_cards, verified_band_b_cards, verified_band_d_cards, verified_basic_card_set,
+    CardSet,
+};
+use agricola_re_ai::model::{Animal, Config, Crop, Game, Improvement, Pasture, Tile};
 
 fn setup_game(players: usize, seed: u64, card_ids: &[&str]) -> Game {
-    let mut game = Game::new_with_cards(players, seed, CardSet::default_set());
+    let mut set = verified_basic_card_set(players).expect("base card set");
+    set.definitions.extend(
+        verified_band_a_cards()
+            .into_iter()
+            .chain(verified_band_b_cards())
+            .chain(verified_band_d_cards())
+            .filter(|c| card_ids.contains(&c.id.as_str())),
+    );
+    let mut game = Game::with_cards(
+        Config {
+            players,
+            seed,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .expect("game setup");
     for &cid in card_ids {
-        game.cards.hands[0].retain(|c| c != cid);
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|c| c != cid);
+        }
+        game.cards.undealt.retain(|c| c != cid);
         game.public.players[0].played_cards.push(cid.to_string());
     }
     game
