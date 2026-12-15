@@ -804,7 +804,7 @@ mod tests {
             "post-harvest live state must pass the snapshot auditor"
         );
         assert_eq!(
-            snapshot.players[0].signed_resource_balances.get("Food"),
+            snapshot.players[0].signed_resource_balances.get("food"),
             Some(&0),
             "snapshot balances must reflect post-harvest supplies"
         );
