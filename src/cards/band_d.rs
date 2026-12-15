@@ -59,6 +59,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayFurrows],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
+        // D049 本棚 (Bookshelf): the owner receives food before paying
+        // for each occupation. The number of occupations is a prerequisite,
+        // not a limit on subsequent uses.
+        CardDefinition {
+            use_limit: None,
+            id: "D049".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d049_bookshelf(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
         // points. Immediately before every Bake Bread action, the owner may
         // exchange exactly 1 clay for 1 grain, which can then fund the bake.
