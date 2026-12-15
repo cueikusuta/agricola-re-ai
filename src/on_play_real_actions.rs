@@ -18,12 +18,14 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cards::RenovateCost;
+use crate::card_zones::CardMoveCtx;
+use crate::cards::{CardDefinition, CardEffect, PostPlayDestination, RenovateCost};
 use crate::engine::{
     affordable, buy_major_for_on_play, can_buy_major_item, can_renovate_player_with_cost,
     renovate_player_with_cost, sow, Plant, PurchaseMode,
 };
 use crate::model::{Crop, Game, House, Improvement, Player, Tile, FARM_CELLS};
+use crate::pending::{ChainStep, Continuation, PendingKind, PendingResolution};
 
 /// Filter restricting which Major Improvements may be built by an `on_play`
 /// Major Improvement grant.
@@ -94,9 +96,69 @@ impl OnPlayRenovationGrant {
             source_card_id: "D002".to_string(),
             cost: RenovateCost::Normal,
             target_house: None,
-            optional: false,
+            optional: true,
         }
     }
+}
+
+/// This is the pass-left variant of the existing optional renovation effect.
+pub(crate) fn is_dwelling_plan(card: &CardDefinition) -> bool {
+    card.id == "D002"
+        && card.post_play == PostPlayDestination::LeftNeighborHand
+        && matches!(
+            card.effects.as_slice(),
+            [CardEffect::OnPlayRenovate {
+                cost: RenovateCost::Normal,
+                optional: true,
+                target_house: None,
+            }]
+        )
+}
+
+pub(crate) fn can_defer_dwelling_plan(card: &CardDefinition, player: &Player) -> bool {
+    is_dwelling_plan(card) && can_renovate_player_with_cost(player, RenovateCost::Normal, None)
+}
+
+/// Finish the optional effect, then use the shared zone move for traveling cards.
+/// Callers run this on a transactional game or a discarded preview clone.
+pub(crate) fn finish_dwelling_plan(
+    game: &mut Game,
+    player: usize,
+    confirmed: bool,
+) -> Result<(), String> {
+    if confirmed {
+        renovate_player_with_cost(&mut game.public.players[player], RenovateCost::Normal, None)?;
+    }
+    let mut ctx = CardMoveCtx {
+        cards: &mut game.cards,
+        players: &mut game.public.players,
+        improvement_market: &mut game.public.improvement_market,
+    };
+    crate::post_play_destination::resolve_post_play_destination(
+        &mut ctx,
+        &game.card_set,
+        player,
+        "D002",
+        game.public.round,
+        None,
+    )
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
+fn has_dwelling_plan_grant(game: &Game, player: usize, grant: &OnPlayRealActionGrant) -> bool {
+    let Some(pending) = game.pending() else {
+        return false;
+    };
+    pending.player == player
+        && game.public.active_player == player
+        && matches!(grant, OnPlayRealActionGrant::Renovation(g)
+            if *g == OnPlayRenovationGrant::dwelling_plan_d002())
+        && matches!(&pending.kind, PendingKind::Renovate {
+            source_card, cost: RenovateCost::Normal, target_house: None,
+        } if source_card == "D002")
+        && matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
+            if *owner == player && resume.step == ChainStep::AfterCardPlay)
 }
 
 /// Specification for an immediate `on_play` Sow action.
@@ -234,7 +296,7 @@ pub fn legal_major_improvements(
         .collect()
 }
 
-/// Returns `true` if `player` can legally execute `grant`'s Renovation action.
+/// Check the house tier and payment only; authorization requires the game and pending grant.
 pub fn can_execute_on_play_renovation(player: &Player, grant: &OnPlayRenovationGrant) -> bool {
     can_renovate_player_with_cost(player, grant.cost, grant.target_house)
 }
@@ -292,6 +354,9 @@ pub fn can_execute_on_play_grant(
         Some(p) => p,
         None => return false,
     };
+    if grant.source_card_id() == "D002" && !has_dwelling_plan_grant(game, player_id, grant) {
+        return false;
+    }
     match grant {
         OnPlayRealActionGrant::MajorImprovement(g) => {
             !legal_major_improvements(player, &game.public.improvement_market, g).is_empty()
@@ -316,6 +381,35 @@ pub fn execute_on_play_real_action(
         return Err(format!("invalid player id {player_id}"));
     }
     let source_card_id = grant.source_card_id().to_string();
+    if source_card_id == "D002" {
+        if !has_dwelling_plan_grant(game, player_id, grant) {
+            return Err("D002 requires a pending renovation for the active player".into());
+        }
+        let confirmed = match choice {
+            OnPlayRealActionChoice::Renovate => true,
+            OnPlayRealActionChoice::Decline => false,
+            _ => return Err("D002 offers only a renovation or decline".into()),
+        };
+        let from = game.public.players[player_id].house;
+        // Always use the same engine resolution as normal play, including the
+        // continued worker action, renovation triggers, and replay event.
+        game.resolve_pending_and_resume(PendingResolution::Renovate { confirmed })?;
+        let triggers = if confirmed {
+            vec![OnPlayActionTrigger::HouseRenovated {
+                player: player_id,
+                source_card_id: source_card_id.clone(),
+                from,
+                to: game.public.players[player_id].house,
+            }]
+        } else {
+            Vec::new()
+        };
+        return Ok(OnPlayRealActionOutcome {
+            source_card_id,
+            executed: confirmed,
+            triggers,
+        });
+    }
 
     match choice {
         OnPlayRealActionChoice::Decline => {
@@ -604,69 +698,21 @@ mod tests {
     }
 
     #[test]
-    fn d002_renovates_wood_to_clay_to_stone_and_rejects_stone() {
+    fn d002_affordability_does_not_authorize_a_renovation_without_card_play() {
         let mut game = test_game();
-        // Default player starts with 2 wooden rooms.
         game.public.players[0].supply.clay = 2;
         game.public.players[0].supply.reed = 1;
-
         let grant = OnPlayRealActionGrant::for_card("D002").expect("D002 grant");
-        assert!(game.can_execute_on_play_real_action(0, &grant));
-
-        // Wood -> Clay
-        let outcome = game
-            .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Renovate)
-            .expect("Wood -> Clay renovation should succeed");
-        assert!(outcome.executed);
-        assert_eq!(game.public.players[0].house, House::Clay);
-        assert_eq!(game.public.players[0].supply.clay, 0);
-        assert_eq!(game.public.players[0].supply.reed, 0);
-        assert_eq!(
-            outcome.triggers,
-            vec![OnPlayActionTrigger::HouseRenovated {
-                player: 0,
-                source_card_id: "D002".to_string(),
-                from: House::Wood,
-                to: House::Clay,
-            }]
-        );
-
-        // Clay -> Stone with stone discount, reed discount, and C132 timber_shingle_maker.
-        game.public.players[0].supply.stone = 1;
-        game.public.players[0].stone_cost_discount = 1;
-        game.public.players[0].renovation_reed_discount = 1;
-        game.public.players[0].timber_shingle_maker = true;
-        game.public.players[0].supply.wood = 2;
-
-        let outcome2 = game
-            .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Renovate)
-            .expect("Clay -> Stone renovation should succeed");
-        assert!(outcome2.executed);
-        assert_eq!(game.public.players[0].house, House::Stone);
-        assert_eq!(game.public.players[0].supply.stone, 0);
-        assert_eq!(game.public.players[0].supply.wood, 0);
-        assert_eq!(game.public.players[0].farm[0].wood_on_room, 1);
-        assert_eq!(
-            outcome2.triggers,
-            vec![OnPlayActionTrigger::HouseRenovated {
-                player: 0,
-                source_card_id: "D002".to_string(),
-                from: House::Clay,
-                to: House::Stone,
-            }]
-        );
-
-        // Stone is final house: cannot renovate further.
+        assert!(grant.is_optional());
         assert!(!game.can_execute_on_play_real_action(0, &grant));
-        assert!(game
-            .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Renovate)
-            .is_err());
-
-        // Decline succeeds cleanly.
-        let declined = game
-            .execute_on_play_real_action(0, &grant, OnPlayRealActionChoice::Decline)
-            .expect("decline on stone house should succeed");
-        assert!(!declined.executed);
+        let before = game.save_json().unwrap();
+        for choice in [
+            OnPlayRealActionChoice::Renovate,
+            OnPlayRealActionChoice::Decline,
+        ] {
+            assert!(game.execute_on_play_real_action(0, &grant, choice).is_err());
+        }
+        assert_eq!(game.save_json().unwrap(), before);
     }
 
     #[test]

@@ -2460,6 +2460,18 @@ impl Game {
         let mut next = self.clone();
         let id = next.public.active_player;
         next.execute_work(id, action)?;
+        // Preview the same default as the headless apply path. On the preview
+        // clone the D002 choice must be completed before harvest is computed;
+        // neither the card transfer nor the renovation is committed to self.
+        let has_dwelling_plan = |p: &Player| p.played_cards.iter().any(|id| id == "D002");
+        if !has_dwelling_plan(&self.public.players[id])
+            && has_dwelling_plan(&next.public.players[id])
+            && next.card_set.definition("D002").is_some_and(|card| {
+                crate::on_play_real_actions::can_defer_dwelling_plan(card, &next.public.players[id])
+            })
+        {
+            crate::on_play_real_actions::finish_dwelling_plan(&mut next, id, true)?;
+        }
         let (transition, _) = next.apply_post_work_card_effects(
             id,
             action,

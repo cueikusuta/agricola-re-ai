@@ -40,6 +40,7 @@ pub mod draft_persistence_ops;
 pub mod draft_pool_gate_ops;
 pub mod draft_save_restore_ops;
 pub mod draft_timeout_harness;
+pub mod e040_bee_statue_ops;
 pub mod engine;
 pub mod episode_data;
 pub mod eval_harness;
@@ -222,4 +223,5 @@ pub mod counting {
 
 pub use model::{Config, Game, Observation};
 pub mod end_scoring_c031_c033_ops;
+pub mod multi_type_hearth_ops;
 pub mod space_use_extra_action_ops;
