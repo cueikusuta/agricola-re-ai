@@ -331,7 +331,7 @@ async function readSupply(page) {
 // Issue #92: actually *submit* the detail operations that the dialog-only
 // coverage used to skip. Every attempt is a real UI submission; an illegal
 // attempt is cancelled and the turn falls back to a simple action.
-async function attemptManualOperations(page, coverage) {
+async function attemptManualOperations(page, coverage, roomAndHearthFallback = false) {
   const once = key => (coverage[key] || 0) === 0;
   const note = message => {
     coverage.notes = coverage.notes || [];
@@ -383,6 +383,12 @@ async function attemptManualOperations(page, coverage) {
   if (once("manualRoom")) {
     if (!await chooseAction(page, ["部屋・厩"])) {
       note("room:unavailable");
+      // When the room's materials are ready, take the start marker rather
+      // than letting the CPUs take Farm Expansion before us again.
+      if (roomAndHearthFallback && supply.wood >= 5 && supply.reed >= 2
+          && await gather("スタート", "take start for room")) {
+        return true;
+      }
     } else {
       const hint = await page.locator("#detailHint").innerText().catch(() => "");
       const room = (hint.match(/部屋を建てられるマス: ([0-9,]+)/) || [])[1];
@@ -471,6 +477,7 @@ async function attemptManualOperations(page, coverage) {
     noteAction("improvement-dialog-open");
     await page.locator("#buyKind").selectOption("major");
     let bought = false;
+    let needsHearthClay = false;
     // Try every major improvement the dialog offers: in a four-player game the
     // CPU seats may already own the cheap cooking improvements, and the
     // human's affordable market changes every round.
@@ -490,8 +497,14 @@ async function attemptManualOperations(page, coverage) {
         bought = true;
         break;
       }
-      noteAction("improvement-rejected-" + choice + ":"
-        + (await page.locator("#editorHint").innerText().catch(() => "")));
+      const reason = await page.locator("#editorHint").innerText().catch(() => "");
+      noteAction("improvement-rejected-" + choice + ":" + reason);
+      // A remaining Hearth 5 is still a purchase target after the CPUs take
+      // the cheaper upgrades. The payment error does not name a resource.
+      if (roomAndHearthFallback && choice === "hearth5" && supply.clay < 5
+          && /insufficient goods/.test(reason)) {
+        needsHearthClay = true;
+      }
     }
     if (!bought) {
       const hint = await page.locator("#editorHint").innerText().catch(() => "");
@@ -499,7 +512,8 @@ async function attemptManualOperations(page, coverage) {
       // The remaining market may simply be unaffordable. Gather the missing
       // resource with a real placement and retry on the next human turn,
       // instead of silently skipping the manual improvement operation.
-      const need = /Stone/.test(hint) ? ["採石場", "採石場2"]
+      const need = needsHearthClay ? "粘土坑"
+        : /Stone/.test(hint) ? ["採石場", "採石場2"]
         : /Clay/.test(hint) ? "粘土坑"
           : /Wood/.test(hint) ? "森林"
             : /Reed/.test(hint) ? "葦" : null;
@@ -654,7 +668,7 @@ async function runGame(page, options) {
       continue;
     }
     assert.match(turn, /^ラウンド \d+\/14・1Pの手番$/, "UI remains on human turn");
-    if (await attemptManualOperations(page, coverage)) {
+    if (await attemptManualOperations(page, coverage, options.roomAndHearthFallback)) {
       coverage.workerActions++;
       continue;
     }
@@ -686,7 +700,9 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
     { seed: 44, extra: true, players: 4, cards: "none" },
     // Issue #92: four-player games are supported without cards only until the
     // M10 pool is large enough, so both additional-tile settings run here.
-    { seed: 45, extra: false, players: 4, cards: "none" }
+    // This scenario has only the normal spaces and the CPUs buy the
+    // cheap fireplaces, so it needs a different route through the same UI.
+    { seed: 45, extra: false, players: 4, cards: "none", roomAndHearthFallback: true }
   ];
   await t.test("four player verified card pool is refused", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
