@@ -246,6 +246,35 @@ impl Game {
             }
             apply_d070_straw_fertilizer(&mut player.farm, &mut player.supply, &plan.d070_fields)?;
         }
+        if self.card_set.enabled() {
+            for (id, plan) in plans.iter().enumerate() {
+                if let Some(ref b165) = plan.b165_boar_exchange {
+                    plan.validate()?;
+                    let Some(player) = self.public.players.get_mut(id) else {
+                        return Err("b165 boar exchange player index out of bounds".into());
+                    };
+                    let has_b165 = player.played_cards.iter().any(|card_id| card_id == "B165")
+                        && self.card_set.definition("B165").is_some_and(|def| {
+                            def.effects
+                                .contains(&CardEffect::BeforeHarvestGrainFieldsToBoar)
+                        });
+                    if !has_b165 {
+                        return Err("b165 boar exchange requires a played B165".into());
+                    }
+                    let boar_gained = crate::field_crop_batch2_ops::apply_b165_game_catcher(
+                        &mut player.farm,
+                        &b165.fields,
+                    )?;
+                    crate::engine::place_animals(
+                        player,
+                        &b165.animal_plan,
+                        boar_gained,
+                        &self.card_set.definitions,
+                    )?;
+                    crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                }
+            }
+        }
         self.harvest_fields()
     }
 
@@ -466,36 +495,6 @@ impl Game {
                             &self.card_set.definitions,
                         )?;
                         player.supply.food -= cost;
-                        crate::card_events::award_animal_acquisition_bonuses(
-                            &self.card_set,
-                            player,
-                        )?;
-                    }
-                }
-                for (id, plan) in feeding.iter().enumerate() {
-                    if let Some(ref b165) = plan.b165_boar_exchange {
-                        plan.validate()?;
-                        let Some(player) = self.public.players.get_mut(id) else {
-                            return Err("b165 boar exchange player index out of bounds".into());
-                        };
-                        let has_b165 = player.played_cards.iter().any(|card_id| card_id == "B165")
-                            && self.card_set.definition("B165").is_some_and(|def| {
-                                def.effects
-                                    .contains(&CardEffect::BeforeHarvestGrainFieldsToBoar)
-                            });
-                        if !has_b165 {
-                            return Err("b165 boar exchange requires a played B165".into());
-                        }
-                        let boar_gained = crate::field_crop_batch2_ops::apply_b165_game_catcher(
-                            &mut player.farm,
-                            &b165.fields,
-                        )?;
-                        crate::engine::place_animals(
-                            player,
-                            &b165.animal_plan,
-                            boar_gained,
-                            &self.card_set.definitions,
-                        )?;
                         crate::card_events::award_animal_acquisition_bonuses(
                             &self.card_set,
                             player,
