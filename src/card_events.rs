@@ -25,6 +25,7 @@ use harvest::*;
 mod round;
 use round::*;
 mod counters;
+pub(crate) use counters::apply_room_build_counter;
 use counters::*;
 #[cfg(test)]
 mod counter_card_tests;
