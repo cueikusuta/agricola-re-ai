@@ -213,6 +213,12 @@ pub enum EventKind {
     /// does anything. Appended at the enum tail for the same serde
     /// stability reason as `WorkPhaseEnd`.
     RoundEnd,
+    /// A Bake Bread action is about to convert grain (before_bake_bread).
+    /// Appended at the enum tail for serde stability (D066 陶磁器).
+    BeforeBakeBread,
+    /// A Bake Bread action has finished converting grain (after_bake_bread).
+    /// Appended at the enum tail for serde stability (C061 ビールジョッキ).
+    AfterBakeBread,
 }
 
 impl EventKind {
@@ -230,6 +236,8 @@ impl EventKind {
             EventKind::WorkPhaseEnd,
             EventKind::RoundEnd,
             EventKind::WorkPhaseStart,
+            EventKind::BeforeBakeBread,
+            EventKind::AfterBakeBread,
         ]
     }
 }
@@ -601,6 +609,12 @@ impl CardRegistryBuilder {
                                 crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
+                                crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
+                                    EventKind::BeforeBakeBread
+                                }
+                                crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. } => {
+                                    EventKind::AfterBakeBread
+                                }
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
@@ -648,6 +662,9 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1043,6 +1060,8 @@ impl CardRegistryBuilder {
                             .unwrap_or(1),
                         | crate::cards::CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
                         | crate::cards::CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => *give_amount,
+                        | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
+                        | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => *receive_amount,
                         crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }
@@ -1092,6 +1111,11 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        crate::cards::CardEffect::OnPlayGainPerRemainingRound {
+                            amount,
+                            bonus_points,
+                            ..
+                        } => (*amount).max(*bonus_points),
                         crate::cards::CardEffect::AfterOccupationPlayOrderReward { rewards } => {
                             if rewards.is_empty()
                                 || rewards.iter().any(|reward| match reward {
