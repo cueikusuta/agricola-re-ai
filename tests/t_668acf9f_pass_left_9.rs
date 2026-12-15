@@ -251,8 +251,15 @@ fn d006_and_d008_play_and_pass_left() {
         ],
         [vec!["A084".to_string(); 7], vec!["A084".to_string(); 7]],
     );
-    game.public.players[0].played_cards.push("A084".into());
-    game.public.players[0].played_cards.push("A084".into());
+    let occ_ids: Vec<String> = game
+        .card_set
+        .definitions
+        .iter()
+        .filter(|d| d.kind == CardKind::Occupation)
+        .take(2)
+        .map(|d| d.id.clone())
+        .collect();
+    game.public.players[0].played_cards.extend(occ_ids);
     game.public.players[0].supply.wood = 3;
     game.apply(Action {
         space: Space::MeetingPlace,
