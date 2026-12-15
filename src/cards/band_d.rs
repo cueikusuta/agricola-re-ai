@@ -48,6 +48,17 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
+        // D003 あぜの溝 (Furrows): optionally sow exactly one field at
+        // normal cost and then give this traveling card to the left.
+        CardDefinition {
+            use_limit: None,
+            id: "D003".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayFurrows],
+            post_play: super::PostPlayDestination::LeftNeighborHand,
+        },
         // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
         // points. Immediately before every Bake Bread action, the owner may
         // exchange exactly 1 clay for 1 grain, which can then fund the bake.
