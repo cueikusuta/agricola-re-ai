@@ -1201,7 +1201,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             } else {
                 pending.context = resume_pos;
             }
-            return Ok(Some((position + 1, pending)));
+            return Ok(Some((position + 1, *pending)));
         }
     }
 

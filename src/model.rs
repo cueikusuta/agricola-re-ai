@@ -4635,7 +4635,8 @@ impl Game {
             | crate::pending::Continuation::RoundSpace
             | crate::pending::Continuation::RoundBoundary(_)
             | crate::pending::Continuation::HarvestWindow(_)
-            | crate::pending::Continuation::HarvestReplan(_) => None,
+            | crate::pending::Continuation::HarvestReplan(_)
+            | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {

@@ -1661,5 +1661,5 @@ pub(super) fn handle_after_fence_build_stable(
             "wood_cost": wood_cost,
         }),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
