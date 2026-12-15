@@ -146,6 +146,10 @@ pub(super) fn resolve_effect(
             )?;
             EffectResult::Resolved
         }
+        CardEffect::OnPlayUnstartedStageBonus => {
+            crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }
