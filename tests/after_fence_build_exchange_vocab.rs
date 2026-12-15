@@ -30,7 +30,7 @@ fn fence_payment_ledger_tracks_budget_and_enforces_15_fence_limit() {
     assert_eq!(player.fences_paid, 2);
     assert_eq!(player.fence_budget_used(), 6);
     assert_eq!(player.fence_materials_remaining(), 9);
-    assert!(validate_player_state(&[], &[], 0, &player).is_ok());
+    assert!(validate_player_state(&[2], &[0], 0, &player).is_ok());
 
     // Paying more than remaining fails cleanly without mutating state.
     assert!(player.pay_fence_materials(10).is_err());
@@ -42,11 +42,11 @@ fn fence_payment_ledger_tracks_budget_and_enforces_15_fence_limit() {
         .expect("pay remaining 9 fence materials");
     assert_eq!(player.fence_budget_used(), 15);
     assert_eq!(player.fence_materials_remaining(), 0);
-    assert!(validate_player_state(&[], &[], 0, &player).is_ok());
+    assert!(validate_player_state(&[2], &[0], 0, &player).is_ok());
 
     // Exceeding 15 combined fences + fences_paid fails validate_player_state.
     player.fences_paid += 1;
-    assert!(validate_player_state(&[], &[], 0, &player).is_err());
+    assert!(validate_player_state(&[2], &[0], 0, &player).is_err());
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn after_fence_build_exchange_effect_metadata_and_optional_decision_resolution()
     };
     assert_eq!(effect.public_tag(), "after_fence_build_exchange");
 
-    let mut player = Player::new(0, 3);
+    let mut player = Player::new(0, 0);
     player.supply.wood = 3;
     player.fences.insert((0, 0));
     player.fences.insert((0, 1));
