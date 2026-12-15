@@ -1136,6 +1136,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Gain a Major Improvement action restricted to a Fireplace; each Hollow use gives 1 food.",
+        "implementation_status": "tested",
         "tests": [
             case("A139-normal", {"food": 0}, {"play": "A139"},
                  {"major_improvement_granted": True, "only": "fireplace"}),
