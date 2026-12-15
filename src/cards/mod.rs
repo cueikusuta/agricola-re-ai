@@ -4547,12 +4547,12 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    if has_play_cost_expr(card) {
+    let affordable = if has_play_cost_expr(card) {
         affordable_in_round(card, player, round, extra_food)
     } else {
         projected_card_supply(&set.definitions, card, player, extra_food, None).is_ok()
-    }
-    &&prerequisites_met(set, card, player, round)
+    };
+    affordable && prerequisites_met(set, card, player, round)
 }
 
 fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, round: u8) -> bool {
