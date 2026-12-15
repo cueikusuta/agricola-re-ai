@@ -6,6 +6,7 @@
       "id": "E027-accumulate",
       "scope": "effect_only",
       "setup": {
+        "owner_food": 2,
         "food_on_card": 0
       },
       "action": {
@@ -13,8 +14,10 @@
         "place_food": true
       },
       "expected": {
+        "owner_food_delta": -1,
         "food_on_card": 1
-      }
+      },
+      "notes": "At the end of a work phase, owner may irretrievably move 1 food from personal supply onto Piggy Bank."
     },
     {
       "id": "E027-build",
@@ -30,7 +33,25 @@
         "food_on_card": 0,
         "resources_spent": 0,
         "major_improvement_built": true
-      }
+      },
+      "notes": "At any time, discarding 6 food from Piggy Bank builds 1 available major improvement at no resource cost."
+    },
+    {
+      "id": "E027-keep-excess-food",
+      "scope": "effect_only",
+      "setup": {
+        "food_on_card": 7
+      },
+      "action": {
+        "discard_six_food": true,
+        "build_major_improvement": true
+      },
+      "expected": {
+        "food_on_card": 1,
+        "resources_spent": 0,
+        "major_improvement_built": true
+      },
+      "notes": "Per BGA bug #150643 (fixed), discarding 6 food from 7 food on Piggy Bank leaves the remaining 1 food on the card."
     },
     {
       "id": "E027-insufficient",
@@ -44,7 +65,8 @@
       "expected": {
         "food_on_card": 3,
         "major_improvement_built": false
-      }
+      },
+      "notes": "With fewer than 6 food on Piggy Bank, the free major improvement effect cannot be activated."
     }
   ]
 }

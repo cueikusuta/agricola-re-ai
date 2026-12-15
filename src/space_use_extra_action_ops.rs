@@ -1,0 +1,187 @@
+//! Action-space-use additional-action triggers (`t_11deb5dd` / Issue #580).
+//!
+//! Implements the remaining four cards from the action-space-use trigger batch:
+//! - **B087 (Cottager / 日雇い農夫)**: on `DayLaborer`, may additionally build
+//!   at most 1 room or renovate (paying normal costs).
+//! - **C028 (Teacher's Desk / 教師机)**: after `MajorImprovement` /
+//!   `HouseRedevelopment` / `FarmRedevelopment`, may pay 1 Food to play 1
+//!   additional occupation.
+//! - **C131 (Private Teacher / 個人教師)**: after `GrainSeeds` while any
+//!   Lessons space (`Lessons` or `ExtraLessons`) is occupied, may pay 1 Food
+//!   to play 1 occupation from hand (triggering on the current space).
+//! - **D028 (Writing Desk / 書き机)**: after `Lessons` / `ExtraLessons`, may
+//!   pay 2 Food to play 1 additional occupation.
+
+use crate::model::Space;
+use serde::{Deserialize, Serialize};
+
+/// Additional action options offered by B087 (Cottager / 日雇い農夫) on `DayLaborer`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum B087CottagerAction {
+    BuildSingleRoom,
+    Renovate,
+}
+
+/// Offer emitted by B087 when the owner uses `Space::DayLaborer`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct B087CottagerOffer {
+    pub must_pay_cost: bool,
+    pub max_rooms: u32,
+    pub options: [B087CottagerAction; 2],
+}
+
+/// Returns `Some(B087CottagerOffer)` when `space` is `Space::DayLaborer`.
+pub fn evaluate_b087_cottager(space: Space) -> Option<B087CottagerOffer> {
+    if space != Space::DayLaborer {
+        return None;
+    }
+    Some(B087CottagerOffer {
+        must_pay_cost: true,
+        max_rooms: 1,
+        options: [
+            B087CottagerAction::BuildSingleRoom,
+            B087CottagerAction::Renovate,
+        ],
+    })
+}
+
+/// Outcome of an optional pay-food-to-play-an-occupation space trigger
+/// (shared by C028, C131, and D028).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtraOccupationResolution {
+    pub triggered: bool,
+    pub food_spent: u32,
+    pub remaining_food: u32,
+    pub extra_occupation_granted: bool,
+    pub trigger_played_occ_on_current_space: bool,
+}
+
+/// Returns true if `space` is a Major Improvement or Renovation action space.
+pub fn is_major_or_renovation_space(space: Space) -> bool {
+    matches!(
+        space,
+        Space::MajorImprovement | Space::HouseRedevelopment | Space::FarmRedevelopment
+    )
+}
+
+/// Returns true if `space` is any Lessons action space (`Lessons` or `ExtraLessons`).
+pub fn is_lessons_space(space: Space) -> bool {
+    matches!(space, Space::Lessons | Space::ExtraLessons)
+}
+
+/// Evaluate C028 (Teacher's Desk / 教師机):
+/// After using Major Improvement or Renovation, optionally pay 1 Food to play
+/// 1 additional occupation.
+pub fn evaluate_c028_teachers_desk(
+    space: Space,
+    current_food: u32,
+    accept: bool,
+) -> Result<ExtraOccupationResolution, &'static str> {
+    if !is_major_or_renovation_space(space) {
+        return Ok(ExtraOccupationResolution {
+            triggered: false,
+            food_spent: 0,
+            remaining_food: current_food,
+            extra_occupation_granted: false,
+            trigger_played_occ_on_current_space: false,
+        });
+    }
+    if !accept {
+        return Ok(ExtraOccupationResolution {
+            triggered: true,
+            food_spent: 0,
+            remaining_food: current_food,
+            extra_occupation_granted: false,
+            trigger_played_occ_on_current_space: false,
+        });
+    }
+    if current_food < 1 {
+        return Err("C028 requires 1 food");
+    }
+    Ok(ExtraOccupationResolution {
+        triggered: true,
+        food_spent: 1,
+        remaining_food: current_food - 1,
+        extra_occupation_granted: true,
+        trigger_played_occ_on_current_space: false,
+    })
+}
+
+/// Evaluate C131 (Private Teacher / 個人教師):
+/// After using `GrainSeeds` while any Lessons space is occupied (by any player),
+/// optionally pay 1 Food to play 1 occupation from hand, triggering it on the
+/// current space.
+pub fn evaluate_c131_private_teacher(
+    space: Space,
+    occupied_spaces: &[Space],
+    current_food: u32,
+    accept: bool,
+) -> Result<ExtraOccupationResolution, &'static str> {
+    let lessons_occupied = occupied_spaces.iter().copied().any(is_lessons_space);
+    if space != Space::GrainSeeds || !lessons_occupied {
+        return Ok(ExtraOccupationResolution {
+            triggered: false,
+            food_spent: 0,
+            remaining_food: current_food,
+            extra_occupation_granted: false,
+            trigger_played_occ_on_current_space: false,
+        });
+    }
+    if !accept {
+        return Ok(ExtraOccupationResolution {
+            triggered: true,
+            food_spent: 0,
+            remaining_food: current_food,
+            extra_occupation_granted: false,
+            trigger_played_occ_on_current_space: false,
+        });
+    }
+    if current_food < 1 {
+        return Err("C131 requires 1 food");
+    }
+    Ok(ExtraOccupationResolution {
+        triggered: true,
+        food_spent: 1,
+        remaining_food: current_food - 1,
+        extra_occupation_granted: true,
+        trigger_played_occ_on_current_space: true,
+    })
+}
+
+/// Evaluate D028 (Writing Desk / 書き机):
+/// After using a Lessons action space, optionally pay 2 Food to play 1
+/// additional occupation.
+pub fn evaluate_d028_writing_desk(
+    space: Space,
+    current_food: u32,
+    accept: bool,
+) -> Result<ExtraOccupationResolution, &'static str> {
+    if !is_lessons_space(space) {
+        return Ok(ExtraOccupationResolution {
+            triggered: false,
+            food_spent: 0,
+            remaining_food: current_food,
+            extra_occupation_granted: false,
+            trigger_played_occ_on_current_space: false,
+        });
+    }
+    if !accept {
+        return Ok(ExtraOccupationResolution {
+            triggered: true,
+            food_spent: 0,
+            remaining_food: current_food,
+            extra_occupation_granted: false,
+            trigger_played_occ_on_current_space: false,
+        });
+    }
+    if current_food < 2 {
+        return Err("D028 requires 2 food");
+    }
+    Ok(ExtraOccupationResolution {
+        triggered: true,
+        food_spent: 2,
+        remaining_food: current_food - 2,
+        extra_occupation_granted: true,
+        trigger_played_occ_on_current_space: false,
+    })
+}

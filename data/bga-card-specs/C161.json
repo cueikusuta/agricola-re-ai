@@ -94,11 +94,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C161-normal"
+      "C161-normal",
+      "C161-below-threshold"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Encoded using established threshold_table and unplanted_field count source per Compendium v4.1. See docs/rule-decisions.md."
+    "implementation_status": "tested",
+    "notes": "Encoded using established threshold_table and unplanted_field count source per Compendium v4.1. See docs/rule-decisions.md. Engine definition: src/cards/band_c.rs verified_band_c_cards()."
   }
 }
