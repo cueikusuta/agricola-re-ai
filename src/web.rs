@@ -655,7 +655,10 @@ impl Session {
         if let Some(reason) = self.save_blocker() {
             return Err(reason.into());
         }
-        let game = serde_json::to_value(&self.game).map_err(|error| error.to_string())?;
+        // Stamp the live state through the engine's canonical save path,
+        // rather than copying a possibly stale stamp from the imported log.
+        let game: Value =
+            serde_json::from_str(&self.game.save_json()?).map_err(|error| error.to_string())?;
         Ok(json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
