@@ -138,14 +138,17 @@ fn c028_plays_extra_occupation_after_major_improvement_or_declines() {
 
     // Advance to round 2 so MajorImprovement space is revealed.
     game.public.round = 2;
-    game.public.workers_placed = [0, 0];
+    game.public.workers_placed = vec![0, 0];
     game.public.used.clear();
     game.public.active_player = 0;
 
     let transition = game
         .apply_with_decisions(Action {
             space: Space::MajorImprovement,
-            detail: Detail::BuyImprovement(Improvement::Fireplace2),
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
         })
         .unwrap();
     let Transition::Paused(pending) = transition else {
@@ -205,7 +208,7 @@ fn d028_plays_extra_occupation_after_lessons_and_supports_decline() {
     })
     .unwrap();
     game.public.round = 2;
-    game.public.workers_placed = [0, 0];
+    game.public.workers_placed = vec![0, 0];
     game.public.used.clear();
     game.public.active_player = 0;
 
@@ -230,7 +233,7 @@ fn d028_plays_extra_occupation_after_lessons_and_supports_decline() {
 
     // Round 3: use Lessons to play occ3 (1 food), then D028 pauses to offer occ4 for 2 food.
     game.public.round = 3;
-    game.public.workers_placed = [0, 0];
+    game.public.workers_placed = vec![0, 0];
     game.public.used.clear();
     game.public.active_player = 0;
 
