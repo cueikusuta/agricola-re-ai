@@ -34,6 +34,38 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
+        // each grant an additional Bake Bread action.
+        card(
+            "C026",
+            minor,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerSpaceBakeBread {
+                    spaces: vec![Space::Farmland, Space::Cultivation],
+                },
+            ],
+        ),
+        // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
+        // 0 printed points. Once after each Bake Bread action, the owner may
+        // exchange exactly 1 remaining grain for 2 food and 1 bonus point.
+        // Spec: data/bga-card-specs/C061.json.
+        card(
+            "C061",
+            minor,
+            vec![(Good::Clay, 1)],
+            vec![CardEffect::AfterBakeBreadOptionalExchange {
+                give: Good::Grain,
+                give_amount: 1,
+                receive: Good::Food,
+                receive_amount: 2,
+                bonus_points: 1,
+            }],
+        ),
         // C076 木材荷車 (Wood Cart): cost 3 wood, prerequisite 3 occupations
         // played; each use of a wood accumulation space (森林/小森/林) grants
         // 2 extra wood.
@@ -426,6 +458,47 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C136 牧場長 (Ranch Provost): occupation, free, 0 printed points, 3+
+        // players only (Consul Dirigens number range: eligible_2 = no,
+        // agricola.cloudfree.jp ?p=2953). On play, the printed wood table
+        // (3/6/9 remaining rounds -> 2/3/4 wood) is three
+        // `OnPlayGainIfRemainingRounds` rows; exactly one row can match the
+        // owner's remaining-rounds count, so one play grants at most one wood
+        // amount. At final scoring, every player tied for the highest
+        // single-pasture livestock capacity gains 3 bonus points; that rule
+        // compares the whole player table and is resolved by
+        // `highest_capacity_cross_player_bonuses`.
+        CardDefinition {
+            use_limit: None,
+            id: "C136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 3,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 6,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 9,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::HighestAnimalCapacity,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C020 もぐら鋤 (Mole Plow): minor improvement, cost 3 wood + 1 food,
         // 0 points, playable in round 9 or later. Each time you use Farmland or
         // Cultivation, optionally plow 1 additional field. Spec:
@@ -448,6 +521,42 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     optional: true,
                     once_per_game: false,
                     cost: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C121 陶土こね (Clay Kneader): no cost, 0 points. On play, gain 1 wood
+        // and 2 clay immediately; each use of the Grain Seeds or Vegetable
+        // Seeds action space grants 1 clay (agricola.cloudfree.jp ?p=2968;
+        // ledger card_text: …アクションスペース「小麦の種」か「野菜の種」を
+        // 使用するたび、レンガ1を得る). The spec JSON's per-use "wood" row
+        // contradicts the original text; the ledger transcription and the
+        // wiki page both print clay, so the definition follows the original
+        // (spec audit PR to follow separately).
+        CardDefinition {
+            use_limit: None,
+            id: "C121".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::GrainSeeds,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::VegetableSeeds,
+                    good: Good::Clay,
+                    amount: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1178,16 +1287,32 @@ mod verified_band_c_tests {
             .map(|c| c.id.clone())
             .collect();
 
-        // Deal up to 7 band-C cards of each kind per seat (keeping `focus` in
-        // seat 0; any excess beyond 14 stays undealt in the CardSet), then top
-        // every seat up to seven of each kind from the generated dummy pool.
+        // Deal the real band-C cards across the seats first, then top every
+        // seat up to seven of each kind from the generated dummy pool. Dummy
+        // ids are taken from the pool instead of being hard-coded: main keeps
+        // adding band-C cards (C083/C147/C026/C020/C161/C061), which shrinks the pool the
+        // top-up in `production_definitions` generates. A two-seat deal only
+        // holds 14 minors, so any band-C minor past that count stays undealt
+        // in the card set instead of breaking the fixture.
+        // Limit band-C minors to 14 total (7 per seat) per the two-seat deal design.
+        let band_minors: Vec<String> = band_minors.into_iter().take(14).collect();
         let mut minors0: Vec<String> = vec![focus.to_string()];
         let mut minors1: Vec<String> = Vec::new();
         let mut occs0: Vec<String> = Vec::new();
         let mut occs1: Vec<String> = Vec::new();
+        // Two-seat minor split computed from the pool size (adding C061
+        // grew the pool past the old fixed take(5)): seat 0 keeps the focus
+        // plus enough minors to leave seat 1 at most seven, capped so seat 0
+        // itself stays within seven real minors plus dummy top-ups.
+        let remaining_minors = band_minors.iter().filter(|id| id.as_str() != focus).count();
+        let seat0_take = remaining_minors.saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(6));
-        minors1.extend(minors.by_ref().take(7));
+        minors0.extend(minors.by_ref().take(seat0_take));
+        minors1.extend(minors);
+        assert!(
+            minors1.len() <= 7,
+            "band-C minor pool exceeds the two-seat deal (seat 1 would hold more than seven)"
+        );
         let mut occs = band_occs.into_iter();
         occs0.extend(occs.by_ref().take(7));
         occs1.extend(occs.by_ref().take(7));

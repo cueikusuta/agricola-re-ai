@@ -121,6 +121,37 @@ pub struct CostSubstitutionRule {
     pub max_per_action: Option<u32>,
 }
 
+/// One explicit substitution entry chosen by a player for a single action:
+/// replace `amount` units of `material_from` in the base cost with `amount` units
+/// of `material_to` (1-for-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CostSubstitutionEntry {
+    pub material_from: Good,
+    pub material_to: Good,
+    pub amount: u32,
+}
+
+/// Explicit player-chosen cost substitution plan for a single action.
+///
+/// An empty plan means "pay the base cost with no substitutions". Non-empty plans
+/// specify exact `(material_from, material_to, amount)` substitutions to apply
+/// (even when base materials are sufficient, or when mixing multiple rules).
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct CostSubstitutionPlan {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub substitutions: Vec<CostSubstitutionEntry>,
+}
+
+impl CostSubstitutionPlan {
+    pub fn new(substitutions: Vec<CostSubstitutionEntry>) -> Self {
+        Self { substitutions }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.substitutions.is_empty()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Animal {
@@ -479,6 +510,19 @@ pub struct Player {
     /// byte-identical when no substitution card is active.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cost_substitutions: Vec<CostSubstitutionRule>,
+    /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): active when a
+    /// played card carries `PassiveRule::ForbidRenovation` (e.g. A010 Wooden Shed,
+    /// B033 Mantlepiece). Blocks all house renovations via `renovation_target` without
+    /// forbidding room construction. Excluded from `PlayerHashMaterialV5` because it is
+    /// derived from `played_cards`.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub renovation_forbidden: bool,
+    /// D-4 (`docs/vocab-design/housing-and-renovation-exceptions.md`): set of card IDs
+    /// currently latched as extra person-housing slots (e.g. A010, C085, E085, A127).
+    /// Contributes +1 per latched card to [`Player::housing_capacity`] without altering
+    /// [`Player::rooms`] or end-game room scoring.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub card_housing_latches: BTreeSet<String>,
     /// Rich payload captured from this player's most recent resolved Sow action
     /// (Issue #757 `before_sow` / `after_sow` foundation). Excluded from
     /// `PlayerHashMaterialV5` and skipped when `None` so `LOG_VERSION=5`
@@ -509,6 +553,53 @@ pub struct Player {
     /// `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub occupation_cost_substitutions: Vec<crate::alt_action_access::OccupationCostSubstitution>,
+    /// Active multi-room / house-material room-construction cost rules (Issue #834).
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_construction_cost_rules: Vec<crate::room_renovation_events::RoomConstructionCostRule>,
+    /// Active post-room-construction and post-renovation trigger rules supporting actor and
+    /// cross-player dispatch (Issue #834). Excluded from `PlayerHashMaterialV5` and skipped
+    /// when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub room_renovation_triggers: Vec<crate::room_renovation_events::RoomRenovationTriggerRule>,
+    /// Active `before_pay_occupation_cost` food-gain rules (e.g. D049 Bookshelf, D152 Patron).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before_pay_occupation_rules: Vec<crate::field_sow_occ_ops::BeforePayOccupationCostRule>,
+    /// Active board-space occupation food payment rules (e.g. B155 Art Teacher).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub board_space_occ_payment_rules:
+        Vec<crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule>,
+    /// Active action-space-scoped cost discount rules (e.g. D082 Hunting Trophy).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub space_scoped_discounts: Vec<crate::field_sow_occ_ops::SpaceScopedDiscountRule>,
+    /// Active flexible ratio/multi-good cost substitution rules (e.g. B145, D088, D095, D117).
+    /// Skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub flexible_cost_substitutions: Vec<crate::field_sow_occ_ops::FlexibleCostSubstitutionRule>,
+    /// Signed per-field sow yield modifier (e.g. `-1` for E017 Skimmer Plow).
+    /// Skipped when zero for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
+    pub sow_yield_delta: i32,
+    /// Active round-gated resource-choice rules (e.g. A114 Seasonal Worker: grain or
+    /// vegetable from round 6+ on Day Laborer). Excluded from `PlayerHashMaterialV5`
+    /// and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub round_gated_gain_rules: Vec<crate::vocab_ext_ops::RoundGatedGainRule>,
+    /// Active same-good prior-accumulation rules (e.g. A161 Patch Caretaker). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub same_good_accumulation_rules: Vec<crate::vocab_ext_ops::SameGoodAccumulationRule>,
+    /// Active per-animal-gained event-payload rules (e.g. C052 Huntsman's Hat). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub per_animal_gained_rules: Vec<crate::vocab_ext_ops::PerAnimalGainedRule>,
+    /// Active cross-space accumulation threshold rules (e.g. D110 Fish Farmer). Excluded
+    /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accumulation_threshold_rules: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
     /// Persistent action prohibitions (e.g. A010 Wooden Shed: forbid renovation). Excluded
     /// from `PlayerHashMaterialV5` and skipped when empty for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -687,11 +778,24 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            renovation_forbidden: false,
+            card_housing_latches: BTreeSet::new(),
             last_sow_payload: None,
             special_ops: crate::card_special_ops::CardSpecialOpsState::default(),
             alternative_action_rules: Vec::new(),
             major_access_rules: Vec::new(),
             occupation_cost_substitutions: Vec::new(),
+            room_construction_cost_rules: Vec::new(),
+            room_renovation_triggers: Vec::new(),
+            before_pay_occupation_rules: Vec::new(),
+            board_space_occ_payment_rules: Vec::new(),
+            space_scoped_discounts: Vec::new(),
+            flexible_cost_substitutions: Vec::new(),
+            sow_yield_delta: 0,
+            round_gated_gain_rules: Vec::new(),
+            same_good_accumulation_rules: Vec::new(),
+            per_animal_gained_rules: Vec::new(),
+            accumulation_threshold_rules: Vec::new(),
             action_prohibitions: Vec::new(),
             conditional_housing_rules: Vec::new(),
             temporary_housing_rules: Vec::new(),
@@ -704,6 +808,227 @@ impl Player {
         }
     }
 
+    /// Resolve a post-discount cost map using either an explicit player-chosen
+    /// [`CostSubstitutionPlan`] (`Some(plan)`) or the deterministic automatic
+    /// shortfall-only fallback (`None`).
+    ///
+    /// When `plan` is `Some(plan)`:
+    /// - Every entry must have `amount > 0` and `material_from != material_to`.
+    /// - Duplicate `(material_from, material_to)` pairs are rejected.
+    /// - Total substituted units per `material_from` must not exceed the base cost
+    ///   of `material_from` (no chained substitutions).
+    /// - Each entry must be authorized by active `CostSubstitutionRule`s for `scope`
+    ///   without exceeding their `max_per_action` caps.
+    /// - Resulting net payment must be affordable from `self.supply`.
+    pub fn resolve_cost_with_substitution_plan(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+        plan: Option<&CostSubstitutionPlan>,
+    ) -> Result<BTreeMap<Good, u32>, String> {
+        let Some(plan) = plan else {
+            return self
+                .resolve_cost_with_substitutions_auto(scope, base_costs)
+                .ok_or_else(|| "insufficient goods to pay cost".to_string());
+        };
+        let mut actual_payment: BTreeMap<Good, u32> = base_costs
+            .iter()
+            .filter(|(_, &amount)| amount > 0)
+            .map(|(&good, &amount)| (good, amount))
+            .collect();
+        if !plan.substitutions.is_empty() {
+            let mut base_remaining = actual_payment.clone();
+            let mut rule_remaining: Vec<Option<u32>> = self
+                .cost_substitutions
+                .iter()
+                .map(|r| r.max_per_action)
+                .collect();
+            let mut seen_pairs = BTreeSet::<(Good, Good)>::new();
+            for entry in &plan.substitutions {
+                if entry.amount == 0 {
+                    return Err("cost substitution amount must be positive".into());
+                }
+                if entry.material_from == entry.material_to {
+                    return Err("cost substitution source and target goods must differ".into());
+                }
+                if !seen_pairs.insert((entry.material_from, entry.material_to)) {
+                    return Err("duplicate cost substitution pair in plan".into());
+                }
+                let base_avail = base_remaining
+                    .get(&entry.material_from)
+                    .copied()
+                    .unwrap_or(0);
+                if entry.amount > base_avail {
+                    return Err(format!(
+                        "cannot substitute {} {:?}: only {} {:?} in base cost",
+                        entry.amount, entry.material_from, base_avail, entry.material_from
+                    ));
+                }
+                let mut needed = entry.amount;
+                let mut matched_any = false;
+                for (idx, rule) in self.cost_substitutions.iter().enumerate() {
+                    if rule.scope != scope
+                        || rule.material_from != entry.material_from
+                        || rule.material_to != entry.material_to
+                    {
+                        continue;
+                    }
+                    matched_any = true;
+                    match rule_remaining[idx] {
+                        None => {
+                            needed = 0;
+                            break;
+                        }
+                        Some(rem) => {
+                            let take = needed.min(rem);
+                            rule_remaining[idx] = Some(rem - take);
+                            needed -= take;
+                            if needed == 0 {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if !matched_any {
+                    return Err(format!(
+                        "no active {:?} substitution rule allows {:?} -> {:?}",
+                        scope, entry.material_from, entry.material_to
+                    ));
+                }
+                if needed > 0 {
+                    return Err(format!(
+                        "cost substitution {:?} -> {:?} exceeds active per-action cap",
+                        entry.material_from, entry.material_to
+                    ));
+                }
+                base_remaining.insert(entry.material_from, base_avail - entry.amount);
+                let cur_from = actual_payment
+                    .get(&entry.material_from)
+                    .copied()
+                    .unwrap_or(0);
+                let new_from = cur_from - entry.amount;
+                if new_from == 0 {
+                    actual_payment.remove(&entry.material_from);
+                } else {
+                    actual_payment.insert(entry.material_from, new_from);
+                }
+                let to_entry = actual_payment.entry(entry.material_to).or_default();
+                *to_entry = to_entry
+                    .checked_add(entry.amount)
+                    .ok_or_else(|| "cost substitution payment overflow".to_string())?;
+            }
+        }
+        for (&good, &needed) in &actual_payment {
+            let avail = self.supply.get(good);
+            if avail < needed {
+                return Err(format!(
+                    "insufficient {good:?} to pay cost: need {needed}, have {avail}"
+                ));
+            }
+        }
+        Ok(actual_payment)
+    }
+
+    /// Enumerate all legal, deterministic [`CostSubstitutionPlan`]s for `base_costs`
+    /// under `scope`, `self.cost_substitutions`, and `self.supply`.
+    pub fn enumerate_cost_substitution_plans(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+    ) -> Vec<CostSubstitutionPlan> {
+        let mut plans = Vec::new();
+        let empty = CostSubstitutionPlan::default();
+        if self
+            .resolve_cost_with_substitution_plan(scope, base_costs, Some(&empty))
+            .is_ok()
+        {
+            plans.push(empty);
+        }
+        // Collect unique (material_from, material_to) pairs applicable to `scope` and `base_costs`.
+        let mut pairs = BTreeSet::<(Good, Good)>::new();
+        for rule in &self.cost_substitutions {
+            if rule.scope == scope
+                && rule.material_from != rule.material_to
+                && base_costs.get(&rule.material_from).copied().unwrap_or(0) > 0
+            {
+                pairs.insert((rule.material_from, rule.material_to));
+            }
+        }
+        let pair_list: Vec<(Good, Good)> = pairs.into_iter().collect();
+        if pair_list.is_empty() {
+            return plans;
+        }
+        struct EnumerateDfsCtx<'a> {
+            player: &'a Player,
+            scope: CostSubstitutionScope,
+            base_costs: &'a BTreeMap<Good, u32>,
+            pairs: &'a [(Good, Good)],
+            base_rem: BTreeMap<Good, u32>,
+            current: Vec<CostSubstitutionEntry>,
+            out: Vec<CostSubstitutionPlan>,
+        }
+        fn dfs(ctx: &mut EnumerateDfsCtx<'_>, idx: usize) {
+            if idx == ctx.pairs.len() {
+                if !ctx.current.is_empty() {
+                    let candidate = CostSubstitutionPlan::new(ctx.current.clone());
+                    if ctx
+                        .player
+                        .resolve_cost_with_substitution_plan(
+                            ctx.scope,
+                            ctx.base_costs,
+                            Some(&candidate),
+                        )
+                        .is_ok()
+                    {
+                        ctx.out.push(candidate);
+                    }
+                }
+                return;
+            }
+            // Branch 0: do not use pair `idx`.
+            dfs(ctx, idx + 1);
+            let (from, to) = ctx.pairs[idx];
+            let rem_from = ctx.base_rem.get(&from).copied().unwrap_or(0);
+            let cap_sum: u32 = ctx
+                .player
+                .cost_substitutions
+                .iter()
+                .filter(|r| r.scope == ctx.scope && r.material_from == from && r.material_to == to)
+                .fold(0u32, |acc, r| match r.max_per_action {
+                    None => u32::MAX,
+                    Some(c) => acc.saturating_add(c),
+                });
+            let max_amt = rem_from.min(cap_sum).min(ctx.player.supply.get(to));
+            for amt in 1..=max_amt {
+                ctx.base_rem.insert(from, rem_from - amt);
+                ctx.current.push(CostSubstitutionEntry {
+                    material_from: from,
+                    material_to: to,
+                    amount: amt,
+                });
+                dfs(ctx, idx + 1);
+                ctx.current.pop();
+                ctx.base_rem.insert(from, rem_from);
+            }
+        }
+        let base_rem: BTreeMap<Good, u32> = base_costs
+            .iter()
+            .filter(|(_, &v)| v > 0)
+            .map(|(&g, &v)| (g, v))
+            .collect();
+        let mut ctx = EnumerateDfsCtx {
+            player: self,
+            scope,
+            base_costs,
+            pairs: &pair_list,
+            base_rem,
+            current: Vec::new(),
+            out: plans,
+        };
+        dfs(&mut ctx, 0);
+        ctx.out
+    }
+
     /// Resolve a post-discount cost map using active `CostSubstitutionRule`s for `scope`.
     ///
     /// Primary `material_from` goods are paid from `self.supply` first; any shortfall is
@@ -711,6 +1036,14 @@ impl Player {
     /// goods already committed to primary costs or earlier substitutions. Returns `None` if
     /// the cost cannot be paid in full.
     pub fn resolve_cost_with_substitutions(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+    ) -> Option<BTreeMap<Good, u32>> {
+        self.resolve_cost_with_substitutions_auto(scope, base_costs)
+    }
+
+    fn resolve_cost_with_substitutions_auto(
         &self,
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
@@ -763,6 +1096,21 @@ impl Player {
         Some(actual_payment)
     }
 
+    /// Pay `base_costs` from `self.supply`, applying either an explicit
+    /// [`CostSubstitutionPlan`] or the automatic shortfall-only fallback.
+    pub fn pay_with_substitution_plan(
+        &mut self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+        plan: Option<&CostSubstitutionPlan>,
+    ) -> Result<(), String> {
+        let resolved = self.resolve_cost_with_substitution_plan(scope, base_costs, plan)?;
+        for (good, amount) in resolved {
+            self.supply.pay(good, amount)?;
+        }
+        Ok(())
+    }
+
     /// Pay `base_costs` from `self.supply`, applying any active cost-substitution rules
     /// matching `scope`.
     pub fn pay_with_substitutions(
@@ -770,13 +1118,7 @@ impl Player {
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
     ) -> Result<(), String> {
-        let resolved = self
-            .resolve_cost_with_substitutions(scope, base_costs)
-            .ok_or_else(|| "insufficient goods to pay cost".to_string())?;
-        for (good, amount) in resolved {
-            self.supply.pay(good, amount)?;
-        }
-        Ok(())
+        self.pay_with_substitution_plan(scope, base_costs, None)
     }
 
     /// Total fence segments affordable from wood, free fence wood, and any active
@@ -1141,6 +1483,28 @@ impl Player {
         }
         0
     }
+
+    /// D-3 (`docs/vocab-design/housing-and-renovation-exceptions.md`): single source of
+    /// truth for person-housing capacity, combining built rooms, permanent bonuses
+    /// (`extra_housing`), live derived room bonuses (`homekeeper_extra_capacity`), and
+    /// active card-housing latches (`card_housing_latches`). Distinct from [`Self::rooms`],
+    /// which counts physical room tiles for renovation cost and end-game scoring.
+    pub fn housing_capacity(&self) -> usize {
+        self.rooms()
+            + usize::from(self.extra_housing)
+            + usize::from(self.homekeeper_extra_capacity())
+            + self.card_housing_latches.len()
+    }
+
+    /// D-4: latch `card_id` as an active card-housing slot (idempotent).
+    pub fn grant_card_housing(&mut self, card_id: &str) {
+        self.card_housing_latches.insert(card_id.to_owned());
+    }
+
+    /// D-4: remove `card_id` from active card-housing latches (e.g. expiring card housing).
+    pub fn revoke_card_housing(&mut self, card_id: &str) -> bool {
+        self.card_housing_latches.remove(card_id)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1481,6 +1845,14 @@ pub struct PublicState {
     /// JSON so pre-card_accumulations saves stay byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub card_accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// V07 typed card-local storage (unordered bag, irretrievable bank, ordered
+    /// LIFO stack, unique set, heterogeneous pairs, non-resource tokens, and
+    /// one-shot empty-trigger latch; `docs/vocab-design/card-storage-and-stacks.md`
+    /// §4.2 Option B). Omitted when empty and excluded from `PublicStateHashMaterialV5`
+    /// so v5 `state_hash` and pre-V07 saves stay byte-identical; covered by
+    /// `integrity_hash` when non-empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub card_storage: BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
     /// Per-round chronological worker placement history, blocked-after-retrieval
     /// spaces, and card-hosted workers (Issue #593 foundation). Cleared at each
     /// round boundary; excluded from `PublicStateHashMaterialV5` so
@@ -1629,6 +2001,66 @@ impl PublicState {
             additional_action_space_enabled: &self.additional_action_space_enabled,
             finished: &self.finished,
         }
+    }
+
+    /// Read-only lookup for a player's V07 `CardStorageState`.
+    pub fn card_storage(
+        &self,
+        player: usize,
+        card_id: &str,
+    ) -> Option<&crate::card_storage::CardStorageState> {
+        self.card_storage
+            .get(&player)
+            .and_then(|cards| cards.get(card_id))
+    }
+
+    /// Mutable lookup for a player's V07 `CardStorageState`, inserting a default
+    /// entry if absent. Call [`Self::prune_empty_card_storage`] after mutations
+    /// that may empty the state.
+    pub fn card_storage_mut(
+        &mut self,
+        player: usize,
+        card_id: &str,
+    ) -> &mut crate::card_storage::CardStorageState {
+        self.card_storage
+            .entry(player)
+            .or_default()
+            .entry(card_id.to_owned())
+            .or_default()
+    }
+
+    /// Remove an empty `CardStorageState` entry (only when `is_empty_for_pruning`
+    /// is true, preserving latched `empty_trigger_fired` flags; §4.2).
+    pub fn prune_empty_card_storage(&mut self, player: usize, card_id: &str) {
+        if let Some(cards) = self.card_storage.get_mut(&player) {
+            if cards
+                .get(card_id)
+                .is_some_and(crate::card_storage::CardStorageState::is_empty_for_pruning)
+            {
+                cards.remove(card_id);
+            }
+            if cards.is_empty() {
+                self.card_storage.remove(&player);
+            }
+        }
+    }
+
+    /// Sum of non-resource tokens of `kind` currently stored across all cards
+    /// owned by `player` (e.g., total `CardTokenKind::Fence` held on cards).
+    pub fn total_card_tokens(
+        &self,
+        player: usize,
+        kind: crate::card_storage::CardTokenKind,
+    ) -> usize {
+        self.card_storage
+            .get(&player)
+            .map(|cards| {
+                cards
+                    .values()
+                    .map(|state| state.token_count(kind) as usize)
+                    .sum()
+            })
+            .unwrap_or(0)
     }
 }
 
@@ -1911,6 +2343,7 @@ impl Game {
             card_uses: BTreeMap::new(),
             card_uses_game: BTreeMap::new(),
             card_accumulations: BTreeMap::new(),
+            card_storage: BTreeMap::new(),
             round_placement_history: crate::worker_relocation::RoundPlacementHistory::default(),
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
@@ -2247,7 +2680,14 @@ impl Game {
             )),
         }
         .expect("integrity serialization");
-        format!("{:x}", Sha256::digest(&data))
+        if self.public.card_storage.is_empty() {
+            return format!("{:x}", Sha256::digest(&data));
+        }
+        let mut combined = data;
+        let storage_bytes =
+            serde_json::to_vec(&self.public.card_storage).expect("card_storage serialization");
+        combined.extend_from_slice(&storage_bytes);
+        format!("{:x}", Sha256::digest(&combined))
     }
 
     /// Whether any seat has a non-empty `round_space_deliveries` schedule
@@ -2796,16 +3236,38 @@ impl Game {
             for (card_id, resource_map) in card_map {
                 if !player.played_cards.contains(card_id) {
                     return Err(format!(
-                                "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
-                            ));
+                        "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
+                    ));
                 }
                 // Resource amounts are u32 (non-negative by type), but check for zero entries that shouldn't exist.
                 for &amount in resource_map.values() {
                     if amount == 0 {
                         return Err(format!(
-                                            "card_accumulations: player {player_idx} card {card_id} has zero amount"
-                                        ));
+                            "card_accumulations: player {player_idx} card {card_id} has zero amount"
+                        ));
                     }
+                }
+            }
+        }
+        // Validate V07 card_storage: valid player index, played card, no zero counts.
+        for (player_idx, card_map) in &p.card_storage {
+            if *player_idx >= p.players.len() {
+                return Err(format!("card_storage: invalid player index {player_idx}"));
+            }
+            let player = &p.players[*player_idx];
+            for (card_id, storage) in card_map {
+                if !player.played_cards.contains(card_id) {
+                    return Err(format!(
+                        "card_storage: player {player_idx} has storage on unplayed card {card_id}"
+                    ));
+                }
+                if storage.bag.values().any(|&amt| amt == 0)
+                    || storage.irretrievable_bank.values().any(|&amt| amt == 0)
+                    || storage.tokens.values().any(|&amt| amt == 0)
+                {
+                    return Err(format!(
+                        "card_storage: player {player_idx} card {card_id} has zero entry"
+                    ));
                 }
             }
         }
@@ -3623,7 +4085,7 @@ impl Game {
                         used_spaces: used_spaces.clone(),
                         site: crate::registry::EventKind::WorkerPlaced,
                         event_kind: crate::registry::EventKind::WorkerPlaced,
-                        revealed_round_cards: Vec::new(),
+                        revealed_round_cards: next.public.revealed.clone(),
                         c066_take_food_instead: false,
                         sow_detail,
                         all_accumulated_animals_accommodated:
@@ -3866,6 +4328,36 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
+    fn apply_bake_bread_optional_exchange(
+        player: &mut Player,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+        confirmed: bool,
+    ) -> Result<(), String> {
+        if !confirmed {
+            return Ok(());
+        }
+        // Payment, resource gain and bonus points commit atomically. A failed
+        // payment or overflow leaves the decision and the player unchanged.
+        let mut next = player.clone();
+        next.supply.pay(give, give_amount)?;
+        let received = next
+            .supply
+            .get(receive)
+            .checked_add(receive_amount)
+            .ok_or("resource overflow")?;
+        next.supply.set(receive, received);
+        next.bonus_points = next
+            .bonus_points
+            .checked_add(bonus_points)
+            .ok_or("bonus points overflow")?;
+        *player = next;
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -3903,6 +4395,36 @@ impl Game {
                 }
                 self.execute_round_space_delivery(pending.player, delivery, detail.as_ref())
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::BeforeBakeBreadOptionalExchange { confirmed },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                    ..
+                },
+                PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
+            ) => Self::apply_bake_bread_optional_exchange(
+                &mut self.public.players[pending.player],
+                *give,
+                *give_amount,
+                *receive,
+                *receive_amount,
+                *bonus_points,
+                *confirmed,
+            ),
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player
@@ -4214,7 +4736,10 @@ impl Game {
                 // built from (same convention as the A023 candidate list).
                 let site = valid_sites[position];
                 let player = &mut self.public.players[pending.player];
-                if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {
+                if !matches!(
+                    player.farm[site].tile,
+                    crate::model::Tile::Empty | crate::model::Tile::Pasture { .. }
+                ) {
                     return Err("site not empty for stable".into());
                 }
                 crate::engine::build_free_stable(player, site, *wood_cost)
