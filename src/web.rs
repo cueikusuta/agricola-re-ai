@@ -141,6 +141,13 @@ enum PendingHarvest {
         decision_id: u64,
         options: Vec<Plant>,
     },
+    /// Keep D002 work staged even outside harvest. A later card can require
+    /// a choice Web does not implement; the player may cancel the work.
+    DwellingPlan {
+        action: Action,
+        decision_id: u64,
+        offer_id: Option<u64>,
+    },
     Feeding(HarvestWork),
     Breeding(HarvestWork, Vec<FeedingPlan>),
 }
@@ -152,6 +159,23 @@ enum HarvestWork {
         action: Action,
         planting: Option<Plant>,
     },
+    DwellingPlan {
+        action: Action,
+        decision_id: u64,
+        offer_id: u64,
+        confirmed: bool,
+    },
+}
+
+impl PendingHarvest {
+    fn dwelling_plan_id(&self) -> Option<u64> {
+        match self {
+            Self::DwellingPlan { offer_id, .. } => *offer_id,
+            Self::Feeding(HarvestWork::DwellingPlan { offer_id, .. })
+            | Self::Breeding(HarvestWork::DwellingPlan { offer_id, .. }, _) => Some(*offer_id),
+            _ => None,
+        }
+    }
 }
 
 impl HarvestWork {
@@ -161,8 +185,68 @@ impl HarvestWork {
             Self::Furrows { action, planting } => {
                 game.preview_harvest_with_furrows(action, feeding, planting.as_ref())
             }
+            Self::DwellingPlan {
+                action, confirmed, ..
+            } => game.preview_harvest_with_dwelling_plan(action, feeding, *confirmed),
         }
     }
+}
+
+fn web_dwelling_plan_decision(decision_id: u64) -> Value {
+    json!({
+        "type": "dwelling_plan_renovation",
+        "decision_id": decision_id,
+        "player": 0,
+        "source_card": "D002",
+    })
+}
+
+fn check_dwelling_plan_id(input: &Value, decision_id: u64) -> Result<(), String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(decision_id) {
+        return Err("現在の改築選択ではありません。画面を再表示してください。".into());
+    }
+    Ok(())
+}
+
+fn web_dwelling_plan_resolution(input: &Value, decision_id: u64) -> Result<bool, String> {
+    check_dwelling_plan_id(input, decision_id)?;
+    input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "改築するか、辞退するかを指定してください。".into())
+}
+
+/// Commit the real D002 choice. Other effects reached by this decision keep
+/// the defaults they had on the old non-interactive Web path.
+fn finish_web_dwelling_plan(
+    game: &mut Game,
+    decision_id: u64,
+    confirmed: bool,
+) -> Result<(), String> {
+    if !game.pending().is_some_and(|pending| {
+        pending.id == decision_id
+            && crate::on_play_real_actions::is_dwelling_plan_pending(game, pending, 0)
+    }) {
+        return Err("住居計画の選択を再現できません。".into());
+    }
+    let mut transition =
+        game.resolve_pending_and_resume(PendingResolution::Renovate { confirmed })?;
+    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(pending) = transition else {
+            return Ok(());
+        };
+        let Some(default) = pending.kind.default_resolution() else {
+            return Err(
+                if matches!(pending.kind, PendingKind::ChooseTriggerOrder { .. }) {
+                    "効果順の選択にはまだ対応していません。この手を取り消せます。".into()
+                } else {
+                    "改築後の追加選択にはまだ対応していません。この手を取り消せます。".into()
+                },
+            );
+        };
+        transition = game.resolve_pending_and_resume(default)?;
+    }
+    Err("改築後の処理が上限を超えました。".into())
 }
 
 fn web_furrows_decision(decision_id: u64, options: &[Plant]) -> Value {
@@ -344,6 +428,9 @@ impl Session {
                 options,
                 ..
             }) => Some(web_furrows_decision(*decision_id, options)),
+            Some(PendingHarvest::DwellingPlan { offer_id, .. }) => {
+                offer_id.map(web_dwelling_plan_decision)
+            }
             _ => self.game.pending().map(|pending| match &pending.kind {
                 PendingKind::BuildRooms {
                     source_card,
@@ -369,7 +456,9 @@ impl Session {
             }),
         };
         let harvest = match &self.pending {
-            None | Some(PendingHarvest::Furrows { .. }) => Value::Null,
+            None | Some(PendingHarvest::Furrows { .. } | PendingHarvest::DwellingPlan { .. }) => {
+                Value::Null
+            }
             Some(PendingHarvest::Feeding(action)) => json!({
                 "phase": "feeding",
                 "preview": action.preview(&self.game, None).expect("validated action"),
@@ -426,7 +515,7 @@ impl Session {
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
-        json!({
+        let mut view = json!({
             "harvest": harvest,
             "decision": decision,
             "hand": &self.game.cards.hands[0],
@@ -454,7 +543,15 @@ impl Session {
                 .as_ref()
                 .and_then(|draft| draft_json(draft, 0).ok())
                 .unwrap_or(Value::Null),
-        })
+        });
+        if let Some(id) = self
+            .pending
+            .as_ref()
+            .and_then(PendingHarvest::dwelling_plan_id)
+        {
+            view["cancel_dwelling_plan_id"] = json!(id);
+        }
+        view
     }
 
     // ---- M11 draft foundation (Issue #104) --------------------------------
@@ -631,6 +728,14 @@ impl Session {
         {
             return Some("あぜの溝の種まきまたは辞退を確定してから保存してください。");
         }
+        if self
+            .pending
+            .as_ref()
+            .and_then(PendingHarvest::dwelling_plan_id)
+            .is_some()
+        {
+            return Some("住居計画の選択と必要な収穫を確定してから保存してください。");
+        }
         if self.pending.is_some() {
             return Some(
                 "収穫の給餌・繁殖を選択している間は保存できません。選択を完了してから保存してください。",
@@ -796,6 +901,14 @@ impl Session {
         let action = Action { space, detail };
         let probe = self.game.probe_action(&action)?;
         if let Transition::Paused(pending) = probe {
+            if crate::on_play_real_actions::is_dwelling_plan_pending(&self.game, &pending, 0) {
+                self.pending = Some(PendingHarvest::DwellingPlan {
+                    action,
+                    decision_id: pending.id,
+                    offer_id: None,
+                });
+                return Ok(());
+            }
             if let PendingKind::FurrowsSow { options } = pending.kind {
                 if pending.player == 0 {
                     if self.game.will_harvest_after_work() {
@@ -830,6 +943,13 @@ impl Session {
     pub fn play(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         next.stage_human_work(input)?;
+        if let Some(PendingHarvest::DwellingPlan { offer_id, .. }) = &mut next.pending {
+            // Cancellation leaves the engine's ID unchanged. Give a new
+            // Web offer its own ID; read-only previews never allocate one.
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static NEXT_DWELLING_PLAN_OFFER: AtomicU64 = AtomicU64::new(1);
+            *offer_id = Some(NEXT_DWELLING_PLAN_OFFER.fetch_add(1, Ordering::Relaxed));
+        }
         // No CPU move occurs if work is waiting for a card/harvest choice.
         next.advance_cpu()?;
         *self = next;
@@ -878,6 +998,9 @@ impl Session {
         match pending {
             PendingHarvest::Furrows { .. } => {
                 return Err("先にあぜの溝の選択を確定してください。".into())
+            }
+            PendingHarvest::DwellingPlan { .. } => {
+                return Err("先に住居計画の選択を確定してください。".into())
             }
             PendingHarvest::Feeding(action) => {
                 let plan: FeedingPlan = serde_json::from_value(
@@ -936,6 +1059,24 @@ impl Session {
                                 planting,
                             })?
                     }
+                    HarvestWork::DwellingPlan {
+                        action,
+                        decision_id,
+                        confirmed,
+                        ..
+                    } => {
+                        let Transition::Paused(_) = next.game.apply_with_plans(
+                            action,
+                            Some(feeding),
+                            Some(breeding),
+                            &policy,
+                        )?
+                        else {
+                            return Err("住居計画の選択を再現できません。".into());
+                        };
+                        finish_web_dwelling_plan(&mut next.game, decision_id, confirmed)?;
+                        Transition::Completed
+                    }
                     HarvestWork::Ordinary(action) => {
                         let a149_decision = action.space == Space::TravelingPlayers
                             && next.game.public.players[0]
@@ -969,6 +1110,23 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(id) = self
+            .pending
+            .as_ref()
+            .and_then(PendingHarvest::dwelling_plan_id)
+        {
+            if input.get("cancel").and_then(Value::as_bool) == Some(true) {
+                check_dwelling_plan_id(input, id)?;
+                if input.get("confirmed").is_some()
+                    || self.game.public.active_player != 0
+                    || self.game.public.finished
+                {
+                    return Err("住居計画の取消を受け付けられません。".into());
+                }
+                self.pending = None;
+                return Ok(());
+            }
+        }
         if let Some(PendingHarvest::Furrows {
             action,
             decision_id,
@@ -991,6 +1149,38 @@ impl Session {
             };
             work.preview(&self.game, None)?;
             self.pending = Some(PendingHarvest::Feeding(work));
+            return Ok(());
+        }
+        if let Some(PendingHarvest::DwellingPlan {
+            action,
+            decision_id,
+            offer_id: Some(offer_id),
+        }) = &self.pending
+        {
+            if self.game.public.active_player != 0 || self.game.public.finished {
+                return Err("the pending decision does not belong to the human player".into());
+            }
+            let confirmed = web_dwelling_plan_resolution(input, *offer_id)?;
+            if self.game.will_harvest_after_work() {
+                let work = HarvestWork::DwellingPlan {
+                    action: action.clone(),
+                    decision_id: *decision_id,
+                    offer_id: *offer_id,
+                    confirmed,
+                };
+                work.preview(&self.game, None)?;
+                self.pending = Some(PendingHarvest::Feeding(work));
+                return Ok(());
+            }
+
+            let mut next = self.clone();
+            let Transition::Paused(_) = next.game.apply_with_decisions(action.clone())? else {
+                return Err("住居計画の選択を再現できません。".into());
+            };
+            finish_web_dwelling_plan(&mut next.game, *decision_id, confirmed)?;
+            next.pending = None;
+            next.advance_cpu()?;
+            *self = next;
             return Ok(());
         }
         if self.pending.is_some() || self.game.public.finished {
@@ -1761,7 +1951,9 @@ mod tests {
             .unwrap();
         while let Some(pending) = session.pending.clone() {
             match pending {
-                PendingHarvest::Furrows { .. } => panic!("no D003 in this fixture"),
+                PendingHarvest::Furrows { .. } | PendingHarvest::DwellingPlan { .. } => {
+                    panic!("no D003 or D002 in this fixture")
+                }
                 PendingHarvest::Feeding(_) => session
                     .harvest(&json!({"feeding": FeedingPlan::default()}))
                     .unwrap(),
@@ -2301,7 +2493,9 @@ mod tests {
             if session.pending.is_some() {
                 let pending = session.pending.clone().expect("pending");
                 match pending {
-                    PendingHarvest::Furrows { .. } => panic!("no D003 in this fixture"),
+                    PendingHarvest::Furrows { .. } | PendingHarvest::DwellingPlan { .. } => {
+                        panic!("no D003 or D002 in this fixture")
+                    }
                     PendingHarvest::Feeding(_) => session
                         .harvest(&json!({"feeding": FeedingPlan::default()}))
                         .unwrap(),
