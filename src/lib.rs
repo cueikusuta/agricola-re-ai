@@ -215,8 +215,4 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
-<<<<<<< HEAD
 pub mod d156_retail_dealer_ops;
-pub mod farm_accum_vocab_ops;
-=======
->>>>>>> origin/main
