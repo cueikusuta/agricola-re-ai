@@ -942,9 +942,9 @@ pub fn apply_after_worker_optional_decision_with_board(
     mut accumulations: Option<&mut BTreeMap<Space, u32>>,
     mut animal_accumulations: Option<&mut BTreeMap<Space, u32>>,
     mut space_extra_goods: Option<&mut BTreeMap<Space, BTreeMap<Good, u32>>>,
-    mut cards: Option<&mut crate::cards::CardState>,
+    cards: Option<&mut crate::cards::CardState>,
     card_set: Option<&CardSet>,
-    mut immediate_extra_worker: Option<&mut Option<usize>>,
+    immediate_extra_worker: Option<&mut Option<usize>>,
     player_count: usize,
     round: u8,
     confirmed: bool,
@@ -1092,9 +1092,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                     let space_map = extra.entry(space).or_default();
                     *space_map.entry(cost_good).or_insert(0) += cost_amount;
                 } else {
-                    let accums = accumulations
-                        .as_deref_mut()
-                        .ok_or("accumulations required")?;
+                    let accums = accumulations.ok_or("accumulations required")?;
                     *accums.entry(space).or_insert(0) += cost_amount;
                 }
             }
@@ -1121,9 +1119,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .ok_or("after-worker optional decision missing other_space")?;
             player.supply.pay(cost_good, cost_amount)?;
-            let extra = space_extra_goods
-                .as_deref_mut()
-                .ok_or("space_extra_goods required")?;
+            let extra = space_extra_goods.ok_or("space_extra_goods required")?;
             let space_map = extra.entry(other_space).or_default();
             *space_map.entry(cost_good).or_insert(0) += cost_amount;
             if let Some(slot) = immediate_extra_worker {
@@ -1146,9 +1142,7 @@ pub fn apply_after_worker_optional_decision_with_board(
             test_player.supply.pay(cost_good, cost_amount)?;
             crate::engine::build_pastures_with_plan(&mut test_player, &pastures, None, None)?;
             *player = test_player;
-            let extra = space_extra_goods
-                .as_deref_mut()
-                .ok_or("space_extra_goods required")?;
+            let extra = space_extra_goods.ok_or("space_extra_goods required")?;
             let space_map = extra.entry(space).or_default();
             *space_map.entry(cost_good).or_insert(0) += cost_amount;
             Ok(())
@@ -1265,9 +1259,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                     .and_then(|m| m.get(&other_space).copied())
                     .unwrap_or(0);
                 if native > 0 {
-                    let accums = accumulations
-                        .as_deref_mut()
-                        .ok_or("accumulations required")?;
+                    let accums = accumulations.ok_or("accumulations required")?;
                     if let Some(v) = accums.get_mut(&other_space) {
                         *v -= 1;
                         if *v == 0 {
@@ -1276,9 +1268,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                     }
                     player.supply.gain(good, 1);
                 } else {
-                    let extra = space_extra_goods
-                        .as_deref_mut()
-                        .ok_or("space_extra_goods required")?;
+                    let extra = space_extra_goods.ok_or("space_extra_goods required")?;
                     let goods = extra
                         .get_mut(&other_space)
                         .ok_or("other space has no good")?;
@@ -1364,9 +1354,7 @@ pub fn apply_after_worker_optional_decision_with_board(
                 1,
             )?;
             *player = test_player;
-            let accums = accumulations
-                .as_deref_mut()
-                .ok_or("accumulations required")?;
+            let accums = accumulations.ok_or("accumulations required")?;
             *accums.entry(other_space).or_insert(0) += 1;
             Ok(())
         }
