@@ -114,7 +114,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
         // instantaneous play-time effect — Before phase.
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
-        CardEffect::OnPlayGainPerImprovementPlayed { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainPerImprovementPlayed { .. }
+        | CardEffect::OnPlayFirstOccupationImprovementBonus => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before
