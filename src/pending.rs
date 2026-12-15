@@ -344,6 +344,8 @@ pub enum PendingKind {
     /// Virtuoso): optionally discard resources down to `keep_max` and/or take
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
+    /// D003: legal choices for one optional planting.
+    FurrowsSow { options: Vec<crate::engine::Plant> },
 }
 
 /// A single gain option.
@@ -468,6 +470,10 @@ pub enum PendingResolution {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sites: Vec<usize>,
     },
+    /// Choose one offered planting or decline Furrows without spending seed.
+    FurrowsSow {
+        planting: Option<crate::engine::Plant>,
+    },
 }
 
 impl PendingKind {
@@ -534,6 +540,8 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            // No player input: decline rather than choose a crop or field.
+            Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -686,6 +694,16 @@ impl PendingDecision {
             }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
+            (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
+                if planting
+                    .as_ref()
+                    .is_none_or(|plant| options.contains(plant))
+                {
+                    Ok(())
+                } else {
+                    Err("planting was not offered by Furrows".into())
+                }
+            }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
