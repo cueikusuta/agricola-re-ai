@@ -1420,6 +1420,7 @@ fn handle_passive(
         crate::cards::PassiveRule::AllowMajorViaMinor { .. }
         | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
         | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
+        | crate::cards::PassiveRule::OtherFieldGain(_)
         | crate::cards::PassiveRule::BeforeOccupationCost(_) => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
