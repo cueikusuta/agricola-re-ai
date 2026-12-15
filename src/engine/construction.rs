@@ -30,6 +30,9 @@ fn next_house(h: House, has_conservator: bool) -> Option<(House, Good)> {
 /// no use-count ledger is kept. `extra_discount` only applies when the
 /// effective target is stone (i.e. `direct_to_stone` fired).
 pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
+    if p.renovation_forbidden {
+        return None;
+    }
     let mut target = next_house(p.house, p.has_conservator)?;
     let mut extra_discount = 0;
     if p.house == House::Wood {
@@ -44,6 +47,9 @@ pub(crate) fn renovation_target(p: &Player) -> Option<(House, Good, u32)> {
 }
 
 fn renovation_target_for(p: &Player, target_house: Option<House>) -> Option<(House, Good, u32)> {
+    if p.renovation_forbidden {
+        return None;
+    }
     match target_house {
         None => renovation_target(p),
         Some(House::Clay) if p.house == House::Wood => Some((House::Clay, Good::Clay, 0)),
@@ -395,6 +401,9 @@ pub(crate) fn renovate_with_cost(
     cost_mode: crate::cards::RenovateCost,
     target_house: Option<House>,
 ) -> Result<()> {
+    if p.renovation_forbidden {
+        return Err("renovation is forbidden by a played card".into());
+    }
     if renovation_target_for(p, target_house).is_none() {
         return Err("stone is final house".into());
     }
