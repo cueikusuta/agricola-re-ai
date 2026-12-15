@@ -1,20 +1,21 @@
 use agricola_re_ai::cards::{
-    verified_band_a_cards, verified_band_b_cards, verified_band_c_cards, verified_band_e_cards,
-    verified_basic_card_set, CardSet,
+    card_set_for_game, verified_band_a_cards, verified_band_b_cards, verified_band_c_cards,
+    verified_band_e_cards, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Animal, Config, Game, Good, House, Pasture, RoundCard, Space, Tile};
 
 fn card_set_with_targets(players: usize) -> CardSet {
     let target_ids = ["A028", "B129", "C129", "E021", "E129", "E150"];
-    let mut defs = verified_basic_card_set(players).unwrap().definitions;
+    let mut defs = card_set_for_game(players, true).definitions;
+    let existing: std::collections::HashSet<String> = defs.iter().map(|c| c.id.clone()).collect();
     defs.extend(
         verified_band_a_cards()
             .into_iter()
             .chain(verified_band_b_cards())
             .chain(verified_band_c_cards())
             .chain(verified_band_e_cards())
-            .filter(|c| target_ids.contains(&c.id.as_str())),
+            .filter(|c| target_ids.contains(&c.id.as_str()) && !existing.contains(&c.id)),
     );
     CardSet { definitions: defs }
 }
@@ -25,7 +26,10 @@ fn new_game(players: usize, seed: u64) -> Game {
         seed,
         additional_action_space_enabled: false,
     };
-    Game::with_cards(cfg, card_set_with_targets(players)).unwrap()
+    let mut g = Game::with_cards(cfg, card_set_with_targets(players)).unwrap();
+    g.public.start_player = 0;
+    g.public.active_player = 0;
+    g
 }
 
 #[test]
