@@ -1,6 +1,6 @@
 use agricola_re_ai::cards::{
-    verified_band_c_cards, verified_band_d_cards, verified_band_d_three_plus_player_cards,
-    verified_basic_card_set, CardSet,
+    card_set_for_game, verified_band_c_cards, verified_band_d_cards,
+    verified_band_d_three_plus_player_cards, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{
@@ -9,7 +9,7 @@ use agricola_re_ai::model::{
 use agricola_re_ai::score::score;
 
 fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
-    let mut base = verified_basic_card_set(players).unwrap();
+    let mut base = card_set_for_game(players);
     let mut seen: std::collections::HashSet<String> =
         base.definitions.iter().map(|d| d.id.clone()).collect();
     for def in verified_band_c_cards()
@@ -17,7 +17,7 @@ fn set_with(players: usize, extra_ids: &[&str]) -> CardSet {
         .chain(verified_band_d_cards())
         .chain(verified_band_d_three_plus_player_cards())
     {
-        if seen.insert(def.id.clone()) {
+        if extra_ids.contains(&def.id.as_str()) && seen.insert(def.id.clone()) {
             base.definitions.push(def);
         }
     }
