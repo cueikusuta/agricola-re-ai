@@ -291,14 +291,14 @@ fn check_player_invariants(
         ));
     }
 
-    if player.fences.len() > 15 {
+    if player.fence_budget_used() > 15 {
         out.push(InvariantViolation::new(
             "FENCE_LIMIT",
             "RE2016-PASTURE-NETWORK",
             format!(
-                "player {} placed {} fences, exceeding limit 15",
+                "player {} used {} fences, exceeding limit 15",
                 player_index,
-                player.fences.len()
+                player.fence_budget_used()
             ),
         ));
     }

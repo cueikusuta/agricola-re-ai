@@ -695,6 +695,27 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
+        CardEffect::AfterFenceBuildExchange {
+            wood_amount,
+            fence_amount,
+            ..
+        } => {
+            if trigger.site != EventKind::WorkerPlaced {
+                return false;
+            }
+            if !built_fences_in_action(trigger, player) {
+                return false;
+            }
+            if trigger
+                .previous_player
+                .as_ref()
+                .is_some_and(|prev| !prev.played_cards.iter().any(|id| id == card_id))
+            {
+                return false;
+            }
+            player.supply.wood >= *wood_amount
+                && player.fence_materials_remaining() >= *fence_amount
+        }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             if *amount == 0 || trigger.site != EventKind::WorkerPlaced {
                 return false;

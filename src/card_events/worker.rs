@@ -1011,6 +1011,47 @@ pub fn apply_after_worker_optional_decision(
             player.supply.set(receive_good, next);
             Ok(())
         }
+        (_, "after_fence_build_exchange") => {
+            let fence_amount = payload
+                .get("fence_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing fence_amount")?
+                as u32;
+            let food_amount = payload
+                .get("food_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing food_amount")?
+                as u32;
+            let points = payload
+                .get("points")
+                .and_then(|v| v.as_i64())
+                .ok_or("after-worker optional decision missing points")?
+                as i32;
+            if player.supply.get(cost_good) < cost_amount {
+                return Err("insufficient wood for after-fence-build exchange".into());
+            }
+            if player.fence_materials_remaining() < fence_amount {
+                return Err("insufficient fence materials for after-fence-build exchange".into());
+            }
+            player.supply.pay(cost_good, cost_amount)?;
+            if fence_amount > 0 {
+                player.pay_fence_materials(fence_amount)?;
+            }
+            if food_amount > 0 {
+                player.supply.food = player
+                    .supply
+                    .food
+                    .checked_add(food_amount)
+                    .ok_or("food overflow")?;
+            }
+            if points != 0 {
+                player.bonus_points = player
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("bonus_points overflow")?;
+            }
+            Ok(())
+        }
         _ => Err(format!(
             "unknown after-worker optional effect: card {card} action {action}"
         )),
@@ -1658,6 +1699,56 @@ pub(super) fn handle_after_fence_build_stable(
             "valid_sites": valid_sites,
             "wood_cost": wood_cost,
         }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+/// After building 1 or more fences in a single action, the owner may optionally
+/// pay `wood_amount` wood and `fence_amount` fence(s) from their 15-fence
+/// supply to gain `food_amount` food and `points` bonus points.
+pub(super) fn handle_after_fence_build_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    wood_amount: u32,
+    fence_amount: u32,
+    food_amount: u32,
+    points: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if !super::built_fences_in_action(trigger, ctx.player) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.wood < wood_amount || ctx.player.fence_materials_remaining() < fence_amount
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(trigger_space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            description: format!(
+                "{card_id}: pay {wood_amount} wood and {fence_amount} fence(s) for {food_amount} food and {points} point(s)"
+            ),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "space": trigger_space,
+                "action": "after_fence_build_exchange",
+                "cost_good": Good::Wood,
+                "cost_amount": wood_amount,
+                "fence_amount": fence_amount,
+                "food_amount": food_amount,
+                "points": points,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
     );
     Ok(EffectResult::Pending(decision))
 }

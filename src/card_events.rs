@@ -344,7 +344,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
-        CardEffect::AfterFenceBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFenceBuildExchange { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,

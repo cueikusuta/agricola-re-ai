@@ -310,6 +310,11 @@ pub struct Player {
     pub pastures: Vec<Pasture>,
     pub pet: Option<Animal>,
     pub fences: BTreeSet<(u8, u8)>,
+    /// Fences permanently paid / removed from the player's 15-fence supply
+    /// by card effects. Omitted from serialization when zero so LOG_VERSION=5
+    /// `state_hash` remains identical for games that never pay fence materials.
+    #[serde(default, skip_serializing_if = "fences_paid_is_zero")]
+    pub fences_paid: u32,
     pub improvements: Vec<Improvement>,
     #[serde(default)]
     pub played_cards: Vec<String>,
@@ -729,6 +734,7 @@ impl Player {
             pastures: vec![],
             pet: None,
             fences: BTreeSet::new(),
+            fences_paid: 0,
             improvements: vec![],
             played_cards: vec![],
             work_phase_used_spaces: BTreeSet::new(),
@@ -1297,6 +1303,33 @@ impl Player {
     /// identically once the field stays unused.
     fn bonus_points_is_zero(p: &i32) -> bool {
         *p == 0
+    }
+
+    fn fences_paid_is_zero(f: &u32) -> bool {
+        *f == 0
+    }
+
+    /// Total number of fence materials currently committed from the 15-fence
+    /// personal supply (built fences on the farm plus fences paid to cards).
+    pub fn fence_budget_used(&self) -> usize {
+        self.fences.len().saturating_add(self.fences_paid as usize)
+    }
+
+    /// Remaining fence pieces available from the 15-fence personal supply.
+    pub fn fence_materials_remaining(&self) -> u32 {
+        15u32.saturating_sub(self.fence_budget_used() as u32)
+    }
+
+    /// Pay `amount` fence pieces from the player's 15-fence personal supply.
+    pub fn pay_fence_materials(&mut self, amount: u32) -> Result<(), String> {
+        if self.fence_materials_remaining() < amount {
+            return Err("not enough fence materials remaining".into());
+        }
+        self.fences_paid = self
+            .fences_paid
+            .checked_add(amount)
+            .ok_or("fences_paid overflow")?;
+        Ok(())
     }
 
     pub fn rooms(&self) -> usize {
@@ -5173,7 +5206,7 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.stables_committed() > 4 || player.fences.len() > 15 {
+    if player.stables_committed() > 4 || player.fence_budget_used() > 15 {
         return Err("stable/fence limit".into());
     }
     for (round, entries) in &player.round_space_deliveries {
