@@ -32,6 +32,7 @@ pub mod draft;
 pub mod draft_ai;
 pub mod draft_convention_ops;
 pub mod draft_game;
+pub mod draft_harness_timeout_ops;
 pub mod draft_persistence_ops;
 pub mod draft_pool_gate_ops;
 pub mod draft_save_restore_ops;

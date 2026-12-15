@@ -7,6 +7,57 @@ pub(super) enum ResolutionRoute {
     ChosenOrder,
 }
 
+/// D066/C061 optional bake-bread exchange: when the owner cannot pay
+/// `give_amount` of `give`, the exchange is simply unavailable (no pause,
+/// no partial payment); otherwise pause with a typed decision carrying
+/// every parameter so resuming never trusts mutable card/context data.
+#[allow(clippy::too_many_arguments)] // mirrors the branch handler signature
+pub(super) fn handle_bake_bread_optional_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    give: &Good,
+    give_amount: u32,
+    receive: &Good,
+    receive_amount: u32,
+    bonus_points: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.get(*give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "bake_bread_optional_exchange",
+        "site": trigger.site,
+    });
+    let kind = match trigger.site {
+        EventKind::BeforeBakeBread => PendingKind::BeforeBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        EventKind::AfterBakeBread => PendingKind::AfterBakeBreadOptionalExchange {
+            source_card: card_id.to_owned(),
+            give: *give,
+            give_amount,
+            receive: *receive,
+            receive_amount,
+            bonus_points,
+        },
+        _ => return Ok(EffectResult::Resolved),
+    };
+    Ok(EffectResult::Pending(PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
 pub(super) fn resolve_effect(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -575,6 +626,29 @@ pub(super) fn resolve_effect(
         CardEffect::AfterHarvestBakeGain { amount } => {
             handle_after_harvest_bake_gain(ctx, player, *amount, trigger_data)?
         }
+        CardEffect::BeforeBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        }
+        | CardEffect::AfterBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        } => handle_bake_bread_optional_exchange(
+            ctx,
+            card_id,
+            give,
+            *give_amount,
+            receive,
+            *receive_amount,
+            *bonus_points,
+            trigger_data,
+        )?,
         CardEffect::HarvestFieldGain { rule, good, amount } => {
             handle_harvest_field_gain(ctx, player, rule, good, *amount, trigger_data)?
         }
