@@ -918,23 +918,23 @@ pub(super) fn resolve_effect(
                 ctx.player,
                 usize::from(*free_fences),
             )?;
-            EffectResult::Applied
+            EffectResult::Resolved
         }
         CardEffect::OnPlayAddGoodToSingleRemainingFields => {
             crate::pass_left_special_ops::apply_c008_plant_fertilizer(ctx.player);
-            EffectResult::Applied
+            EffectResult::Resolved
         }
         CardEffect::OnPlayPlowZigzagField => {
             crate::pass_left_special_ops::apply_d001_zigzag_plow(ctx.player);
-            EffectResult::Applied
+            EffectResult::Resolved
         }
         CardEffect::OnPlayReturnWorkerFromSpace { .. } => {
             // Engine play arm executes worker return against PublicState.used_by_player.
-            EffectResult::NoOp
+            EffectResult::Resolved
         }
         CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
             crate::pass_left_special_ops::apply_e004_lightning_strike(ctx.player, *wood_per_grain)?;
-            EffectResult::Applied
+            EffectResult::Resolved
         }
         CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { count } => {
             if let Some(acc) = ctx.accumulations.as_deref_mut() {
@@ -944,10 +944,8 @@ pub(super) fn resolve_effect(
                     player_count,
                     usize::from(*count),
                 )?;
-                EffectResult::Applied
-            } else {
-                EffectResult::NoOp
             }
+            EffectResult::Resolved
         }
         CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
             handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
