@@ -1164,9 +1164,31 @@ impl Game {
                 })
                 .collect();
             if !triggers.is_empty() {
+                let revealed_spaces: Vec<Space> = self
+                    .public
+                    .revealed
+                    .iter()
+                    .copied()
+                    .map(|rc| match rc {
+                        RoundCard::MajorImprovement => Space::MajorImprovement,
+                        RoundCard::Fencing => Space::Fencing,
+                        RoundCard::GrainUtilization => Space::GrainUtilization,
+                        RoundCard::SheepMarket => Space::SheepMarket,
+                        RoundCard::FamilyGrowthWithRoom => Space::FamilyGrowthWithRoom,
+                        RoundCard::HouseRedevelopment => Space::HouseRedevelopment,
+                        RoundCard::WesternQuarry => Space::WesternQuarry,
+                        RoundCard::VegetableSeeds => Space::VegetableSeeds,
+                        RoundCard::PigMarket => Space::PigMarket,
+                        RoundCard::CattleMarket => Space::CattleMarket,
+                        RoundCard::EasternQuarry => Space::EasternQuarry,
+                        RoundCard::FamilyGrowthNoRoom => Space::FamilyGrowthNoRoom,
+                        RoundCard::Cultivation => Space::Cultivation,
+                        RoundCard::FarmRedevelopment => Space::FarmRedevelopment,
+                    })
+                    .collect();
                 let layout = crate::harvest_window_and_adjacency::BoardLayout::revised_2016(
                     self.config.players,
-                    &self.public.revealed,
+                    &revealed_spaces,
                 );
                 if layout.d165_pig_stalker_triggers(
                     &self.public,
