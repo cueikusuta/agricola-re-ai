@@ -30,7 +30,7 @@ fn start_game(
     occ_hands: [Vec<String>; 2],
 ) -> Game {
     let mut seen_cards = std::collections::HashSet::new();
-    let hands: Vec<Vec<String>> = minor_hands
+    let requested: Vec<Vec<String>> = minor_hands
         .into_iter()
         .zip(occ_hands)
         .map(|(m, o)| {
@@ -48,7 +48,17 @@ fn start_game(
         seed,
         additional_action_space_enabled: false,
     };
-    let mut g = Game::with_cards_and_hands(cfg, set, hands).expect("game");
+    let mut g = Game::with_cards(cfg, set).expect("game");
+    for (seat, cards) in requested.into_iter().enumerate() {
+        for id in cards {
+            for h in &mut g.cards.hands {
+                h.retain(|c| c != &id);
+            }
+            if seat < g.cards.hands.len() {
+                g.cards.hands[seat].push(id);
+            }
+        }
+    }
     g.public.start_player = 0;
     g.public.active_player = 0;
     g
