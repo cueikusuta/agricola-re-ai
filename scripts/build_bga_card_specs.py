@@ -229,6 +229,7 @@ PREREQ = {
     "C001": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
+    "C020": [cond("round_in", values=[9, 10, 11, 12, 13, 14])],
     "C072": [cond("occupation_count", n=2)],
     "C074": [cond("occupation_count", n=1)],
     "C076": [cond("occupation_count", n=3)],
@@ -237,6 +238,8 @@ PREREQ = {
              cond("resource_at_least", good="stone", n=1)],
     "C084": [cond("occupation_count", n=2)],
     "D038": [cond("occupation_count", n=2)],
+    "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
+    "D041": [cond("occupation_count", n=3)],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -1383,6 +1386,7 @@ CARDS = {
                    freq="every_use", dur="permanent", order=1),
         ],
         "notes": "Gain 2 food; after Farmland or Cultivation get an additional Bake Bread action.",
+        "implementation_status": "implemented",
         "tests": [
             case("C026-normal", {"food": 0}, {"play": "C026"}, {"food_delta": 2}),
             case("C026-bake", {"bread_oven": True}, {"use_space": "farmland"},
@@ -2079,6 +2083,88 @@ CARDS = {
             case("D038-normal", {"cattle": 3}, {"run_harvest": True}, {"food_delta": 2}),
             case("D038-zero", {"cattle": 0}, {"run_harvest": True}, {"food_delta": 0}),
             case("D038-scoring", {"cattle": 5}, {"end_scoring": True}, {"points_delta": 2}),
+        ],
+    },
+    "D040": {
+        "post": "played_area",
+        "effects": [
+            effect(
+                "on_play",
+                [special(
+                    "place_on_round_spaces",
+                    schedule={
+                        "mode": "alternating_remaining",
+                        "sequence": [
+                            {"good": "clay", "amount": 1},
+                            {"good": "boar", "amount": 1},
+                        ],
+                        "overflow": "discard",
+                    },
+                )],
+            ),
+        ],
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-03",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            }
+        ],
+        "checked_on": "2026-12-14",
+        "implementation_status": "tested",
+        "notes": "On play, place 1 clay and 1 wild boar alternately on all remaining round spaces starting with clay; collect each at its round start. Stays in played_area (Issue #715).",
+        "tests": [
+            case("D040-cost-prereq", {"fields": 2, "occupations": 1}, {"play": "D040"},
+                 {"can_play": True}, scope="legal_play"),
+            case("D040-prereq-fail", {"fields": 1, "occupations": 1}, {"play": "D040"},
+                 {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("D040-normal", {"round": 10}, {"play": "D040"},
+                 {"marked_rounds": [11, 12, 13, 14],
+                  "goods_per_space": [{"clay": 1}, {"boar": 1}, {"clay": 1}, {"boar": 1}]}),
+            case("D040-last-round", {"round": 14}, {"play": "D040"},
+                 {"marked_rounds": []}),
+        ],
+    },
+    "D041": {
+        "post": "played_area",
+        "effects": [
+            effect(
+                "on_play",
+                [special(
+                    "place_on_round_spaces",
+                    schedule={
+                        "mode": "alternating_remaining",
+                        "sequence": [
+                            {"good": "food", "amount": 1},
+                            {"good": "sheep", "amount": 1},
+                        ],
+                        "overflow": "discard",
+                    },
+                )],
+            ),
+        ],
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-03",
+                "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings",
+            }
+        ],
+        "checked_on": "2026-12-14",
+        "implementation_status": "tested",
+        "notes": "On play, place 1 food and 1 sheep alternately on all remaining round spaces starting with food; collect each at its round start. Stays in played_area (Issue #715).",
+        "tests": [
+            case("D041-cost-prereq", {"occupations": 3, "wood": 2}, {"play": "D041"},
+                 {"can_play": True}, scope="legal_play"),
+            case("D041-prereq-fail", {"occupations": 2, "wood": 2}, {"play": "D041"},
+                 {"can_play": False, "error": "prerequisite_not_met"}, scope="legal_play"),
+            case("D041-normal", {"round": 10}, {"play": "D041"},
+                 {"marked_rounds": [11, 12, 13, 14],
+                  "goods_per_space": [{"food": 1}, {"sheep": 1}, {"food": 1}, {"sheep": 1}]}),
+            case("D041-last-round", {"round": 14}, {"play": "D041"},
+                 {"marked_rounds": []}),
         ],
     },
     "D043": {
@@ -3145,7 +3231,7 @@ CARDS = {
                            optional=True, freq="every_use", dur="permanent", snap="after_event",
                            notes="Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field.")
                 ],
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (wiki: ラウンド9またはその後に出す). No established predicate for round gate. Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (wiki_literature - complex card with round-dependent play restriction). Source: https://agricola.cloudfree.jp/?p=3069 (ja, 2026-11-16). 条件：ラウンド9またはその後に出す。コスト：3木、1食料。効果：アクションスペース「農地」または「耕作」を使用するたび、畑1を追加で耕せる。プレイエリアに残る。",
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (round_in [9..14]). Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3069).",
                 "tests": [
                     case("C020-normal", {"empty_spaces": 3}, {"use_space": "farmland", "plow_extra": 1},
                          {"fields_delta": 1}),
@@ -3154,10 +3240,8 @@ CARDS = {
                     case("C020-not-triggered", {"empty_spaces": 3}, {"use_space": "forest"},
                          {"fields_delta": 0}),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "play.prerequisites: round gate (round 9 or later) not expressible in current vocabulary; not enforced in prerequisites array"
-                ],
+                "status": "bga_checked",
+                "unresolved": [],
             },
             "C054": {
                 "post": "played_area",

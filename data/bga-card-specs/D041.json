@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2880",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
       },
       {
@@ -47,31 +47,64 @@
     ],
     "prerequisites": [
       {
-        "predicate": "custom",
+        "predicate": "occupation_count",
         "params": {
-          "note": "職業3"
-        },
-        "negate": false
+          "n": 3
+        }
       }
     ],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "schedule": {
+              "mode": "alternating_remaining",
+              "sequence": [
+                {
+                  "good": "food",
+                  "amount": 1
+                },
+                {
+                  "good": "sheep",
+                  "amount": 1
+                }
+              ],
+              "overflow": "discard"
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
-    "destination": "played_area",
-    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 残り全ラウンドスペースへ食料1と羊1を交互に自動予約配置する操作（schedule_alternating_all_remaining_rounds）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D041-cost-prereq"
+      "D041-cost-prereq",
+      "D041-prereq-fail",
+      "D041-normal",
+      "D041-last-round"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時、残り全てのラウンドスペースに食料1と羊1を交互に自動配置（強制、食料開始）。各ラウンド開始時に獲得。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
+    "checked_on": "2026-12-14",
+    "implementation_status": "tested",
+    "notes": "On play, place 1 food and 1 sheep alternately on all remaining round spaces starting with food; collect each at its round start. Stays in played_area (Issue #715)."
   }
 }

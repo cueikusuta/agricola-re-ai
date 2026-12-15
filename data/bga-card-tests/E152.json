@@ -17,6 +17,60 @@
         "printed_points": 0
       },
       "notes": "Verify occupation can be played for free with no prerequisites."
+    },
+    {
+      "id": "E152-use-place-food-and-play-minor",
+      "scope": "effect_only",
+      "setup": {
+        "phase": "round_start",
+        "food": 1,
+        "food_on_small_theater": 2,
+        "playable_minor_in_hand": true
+      },
+      "action": {
+        "use_card": true,
+        "play_minor_improvement_paying_cost": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "food_on_small_theater": 3,
+        "minor_improvement_played": true
+      },
+      "notes": "At round start, moving 1 food from personal supply to Traveling Players (small_theater) allows playing 1 minor improvement by paying its normal cost."
+    },
+    {
+      "id": "E152-no-food-in-supply",
+      "scope": "effect_only",
+      "setup": {
+        "phase": "round_start",
+        "food": 0,
+        "playable_minor_in_hand": true
+      },
+      "action": {
+        "use_card": true
+      },
+      "expected": {
+        "effect_allowed": false,
+        "minor_improvement_played": false
+      },
+      "notes": "Cannot activate Bargain Hunter without at least 1 food in personal supply."
+    },
+    {
+      "id": "E152-not-literal-minor-action",
+      "scope": "effect_only",
+      "setup": {
+        "phase": "round_start",
+        "food": 1,
+        "has_packaging_artist": true
+      },
+      "action": {
+        "use_card": true,
+        "replace_minor_action_with_bake_bread": true
+      },
+      "expected": {
+        "replacement_allowed": false
+      },
+      "notes": "Per BGA bug #177741, Bargain Hunter does not grant a literal Minor Improvement action, so Minor-action replacers such as Packaging Artist do not combo."
     }
   ]
 }
