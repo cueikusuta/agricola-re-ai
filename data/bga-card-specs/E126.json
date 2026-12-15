@@ -96,7 +96,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E126-normal"
+      "E126-normal",
+      "E126-not-stone-house"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

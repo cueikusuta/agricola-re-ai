@@ -76,7 +76,8 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "D089-build-1-fence-get-stable",
-      "D089-decline-stable"
+      "D089-decline-stable",
+      "D089-build-3-fences-get-3-stables"
     ],
     "checked_by": "Lane-C C4-2 Issue #1320: repository ledger and recorded source comparison",
     "checked_on": "2026-12-14",
