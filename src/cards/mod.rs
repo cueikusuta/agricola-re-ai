@@ -1693,6 +1693,10 @@ pub enum CardEffect {
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
     OnPlayUnstartedStageBonus,
+    /// Offer one optional exchange after field effects and before feeding.
+    HarvestFieldBonusExchange {
+        rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2272,6 +2276,7 @@ impl CardEffect {
             CardEffect::AnytimeTurnplow => "anytime_turnplow",
             CardEffect::AnytimeLandConsolidation => "anytime_land_consolidation",
             CardEffect::OnPlayHarvestFestivalPlan => "on_play_harvest_festival_plan",
+            CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
         }
     }
 }
@@ -3109,6 +3114,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,

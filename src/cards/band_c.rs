@@ -181,6 +181,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // C098 サイコロ彫り (Cube Cutter): take one wood on play. In each
+        // harvest field phase, its owner may trade one wood and one food
+        // for one earned bonus point.
+        card(
+            "C098",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::HarvestFieldBonusExchange {
+                    rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::c098_cube_cutter(),
+                },
+            ],
+        ),
         // C106 じゃがいも収穫者 (Potato Harvester): no cost; on play gain
         // 3 food, and in each harvest field phase gain 1 extra food per
         // vegetable taken from the fields.

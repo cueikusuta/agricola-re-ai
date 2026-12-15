@@ -1507,7 +1507,8 @@ fn card_priority(
                                 | CardEffect::BeforeHarvestGrainFieldsToBoar
                                 | CardEffect::AnytimeTurnplow
                                 | CardEffect::AnytimeLandConsolidation
-                                | CardEffect::OnPlayHarvestFestivalPlan => 0,
+                                | CardEffect::OnPlayHarvestFestivalPlan
+                                | CardEffect::HarvestFieldBonusExchange { .. } => 0,
                                 };
     }
     Some(value)
