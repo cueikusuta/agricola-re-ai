@@ -17,7 +17,11 @@ fn full_card_set() -> CardSet {
             .into_iter()
             .chain(verified_band_d_cards())
             .chain(verified_band_e_cards())
-            .filter(|c| !existing.contains(&c.id) && c.min_players <= 2),
+            .filter(|c| {
+                !existing.contains(&c.id)
+                    && ["B103", "C027", "C096", "C140", "D021", "D131", "E060"]
+                        .contains(&c.id.as_str())
+            }),
     );
     CardSet { definitions: defs }
 }
