@@ -58,6 +58,15 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B052 成育農場 (Growing Farm): on play, gain good equal to the current round.
+    OnPlayGainAmountEqualRound {
+        good: Good,
+    },
+    /// C038 キリスト教 (Christianity): on play, each other player gains amount of good.
+    OnPlayGainEachOtherPlayer {
+        good: Good,
+        amount: u32,
+    },
     AfterWorkerGain {
         space: Space,
         good: Good,
@@ -2782,6 +2791,8 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// B052 成育農場 (Growing Farm): pasture count >= completed rounds (round - 1).
+    PastureCountAtLeastCompletedRounds,
     /// Play window (`predicate: round_in`): playable only when the current
     /// round (`1..=14`) is in `rounds`. Supports arbitrary round sets
     /// (including ranges like `7..=14` or non-contiguous round lists).
@@ -3130,7 +3141,9 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
-                        | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
+                        | CardEffect::OnPlayGainIfRound { amount, .. }
+                        | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
+                        CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
@@ -4228,6 +4241,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
+            CardRequirement::PastureCountAtLeastCompletedRounds => {
+                player.pastures.len() >= usize::from(round.saturating_sub(1))
+            }
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no
             // crop and no C006 stone (a stone field counts as sown).
             CardRequirement::MinimumEmptyFields(min) => {

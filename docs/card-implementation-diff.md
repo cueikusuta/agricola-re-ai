@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 310 |
-| 同・定義の総数（人数別バリアントを含む） | 316 |
-| 既定レジストリに登録されたID | 294 |
+| `src/cards/*.rs` が定義するカードID | 312 |
+| 同・定義の総数（人数別バリアントを含む） | 318 |
+| 既定レジストリに登録されたID | 295 |
 | 一次台帳が「実装済み」と主張するID | 34 |
-| 差分が1件以上あるカード | 283 |
+| 差分が1件以上あるカード | 285 |
 | うち**重い差分**（下記3節） | 18 |
-| 情報提供の差分だけのカード | 264 |
+| 情報提供の差分だけのカード | 266 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,8 +35,8 @@ JSONの `implemented` は既定レジストリか通常2人A/Bへの接続を示
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 276 件
-- `build_default_registry()` に未接続のID: A036, A040, B030, B038, B100, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
+- コードにあるが一次台帳が未実装と主張するID: 278 件
+- `build_default_registry()` に未接続のID: A036, A040, B030, B038, B052, B100, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち通常2人A/Bのみ: A040, B030, B038, B100
 
 既定レジストリの登録数は人数・公式照合で絞る前の値。人数別の実験プールや通常2人A/Bの枚数とは区別する。通常2人A/Bのみのカードも対局に出るため、既定レジストリ未接続は未実装を意味しない。
@@ -73,10 +73,10 @@ Issue #115 が名指しした高リスクカードの在処:
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
-| `not-in-default-registry` | 情報提供 | 16 |
+| `not-in-default-registry` | 情報提供 | 17 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-| `preliminary-says-unimplemented` | 情報提供 | 276 |
+| `preliminary-says-unimplemented` | 情報提供 | 278 |
 | `spec-cost-unrecorded` | **重い** | 1 |
 
 ### 3.1 重い差分の全件
@@ -230,6 +230,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B049 | 天秤 | Scales | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_placement, prerequisite/after_improvement, after_occupation | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B050 | 撹乳器 | Butter Churn | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 1/1 | harvest_field_phase, prerequisite/harvest_field_phase | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | — |
 | B051 | 採掘シャベル | Digging Spade | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented` |
+| B052 | 成育農場 | Growing Farm | minor_improvement/minor_improvement/minor_improvement | clay2 reed1/clay2 reed1 | 2/2 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; 未登録=verified_b_onplay_simple_cards_extended | `preliminary-says-unimplemented`, `not-in-default-registry` |
 | B054 | 肥料運搬車 | Tumbrel | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_sow, on_play/after_sow, on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `duplicate-id-across-builders` |
 | B055 | 整備保証 | Maintenance Premium | minor_improvement/minor_improvement/minor_improvement | stone1 wood1/0 | 0/0 | after_renovation, after_worker_space, on_play/after_renovation, after_worker_space, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | `preliminary-says-unimplemented`, `cost-differs-from-spec` |
 | B057 | 食器洗い場 | Scullery | minor_improvement/minor_improvement/minor_improvement | clay1 wood1/clay1 wood1 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | — |
@@ -298,6 +299,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C020 | もぐら鋤 | Mole Plow | minor_improvement/minor_improvement/minor_improvement | food1 wood3/food1 wood3 | 0/0 | other, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C026 | 脱穀棒 | Flail | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space, on_play/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C035 | ランタンの家 | Lantern House | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 7/7 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
+| C038 | キリスト教 | Christianity | minor_improvement/minor_improvement/minor_improvement | 0/0 | 2/2 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C055 | アトリエ | Studio | minor_improvement/minor_improvement/minor_improvement | clay1 reed1/clay1 reed1 | 1/1 | harvest_feeding/harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C058 | 木彫 | Woodcraft | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C059 | シュナップス蒸留所 | Schnapps Distillery | minor_improvement/minor_improvement/minor_improvement | stone2 vegetable1/stone2 vegetable1 | 2/2 | end_scoring, harvest_feeding/end_scoring, harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |

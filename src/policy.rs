@@ -763,6 +763,8 @@ fn card_priority(
                                 // D007: cards::play has no round context, so the
                                 // projection cannot value the exact-round gain.
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                | CardEffect::OnPlayGainAmountEqualRound { .. }
+                                | CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 // This projection has no improvement market;
                                 // do not pretend the paid Fireplace is a gain.
                                 | CardEffect::OnPlayBuildFireplace
