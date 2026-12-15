@@ -499,8 +499,12 @@ impl CardRegistryBuilder {
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
-                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {
                                     EventKind::ClayConstruction
+                                }
+                                crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
+                                    EventKind::WorkerPlaced
                                 }
                                 // A041 キッチンスライサー: the fireplace -> hearth
                                 // upgrade is detected at the same clay-construction
@@ -1017,7 +1021,15 @@ impl CardRegistryBuilder {
                             };
                             amount(first).max(amount(second))
                         },
-                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => {
+                        crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                            payloads,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads,
+                            ..
+                        } => {
                             payloads
                                 .iter()
                                 .map(|payload| match payload {

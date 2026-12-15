@@ -40,6 +40,13 @@
   "play": {
     "action": "minor_improvement",
     "cost": null,
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {"type": "item", "item": {"kind": "good", "good": "wood", "amount": 2}},
+        {"type": "item", "item": {"kind": "good", "good": "stone", "amount": 1}}
+      ]
+    },
     "prerequisites": [
       {
         "predicate": "occupation_count",

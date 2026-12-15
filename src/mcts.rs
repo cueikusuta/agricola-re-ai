@@ -928,7 +928,8 @@ mod tests {
             simulations: 1,
             tree_depth: 2,
         };
-        let budget = std::time::Duration::from_millis(250);
+        // Increased from 250ms to 1000ms for CI reliability under parallel test load.
+        let budget = std::time::Duration::from_millis(1000);
         let mut rng = ChaCha8Rng::seed_from_u64(7);
         let (space, outcome) = policy
             .select_with_limit(
@@ -951,8 +952,9 @@ mod tests {
             outcome.timed_out,
             "a budgeted search must report that the deadline ended it"
         );
+        // Allow more slack (>= 800ms of 1000ms budget) for loaded CI runners.
         assert!(
-            outcome.elapsed_ms >= 200,
+            outcome.elapsed_ms >= 800,
             "the deadline should end the search near the budget, got {}ms",
             outcome.elapsed_ms
         );

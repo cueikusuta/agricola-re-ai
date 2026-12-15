@@ -9,11 +9,11 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
     "cards_with_findings": 283,
-    "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 264,
+    "cards_with_hard_findings": 8,
+    "cards_with_informational_findings_only": 274,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 1,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 85,
@@ -24,19 +24,18 @@
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 16,
       "player-count-variants": 1,
-      "points-differ-from-spec": 5,
+      "points-differ-from-spec": 2,
       "preliminary-says-unimplemented": 276,
-      "spec-cost-unrecorded": 1
+      "spec-cost-not-comparable": 1
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 1,
       "duplicate-id-across-builders": 4,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "points-differ-from-spec": 5,
-      "spec-cost-unrecorded": 1
+      "points-differ-from-spec": 2
     }
   },
   "consistency": {
@@ -359,17 +358,17 @@
       "A011",
       "A001",
       "B010",
-      "B021",
+      "B054",
       "B011",
       "B002",
       "B121",
-      "C075",
+      "C117",
       "C011",
       "C002",
-      "D020",
+      "D043",
       "D012",
       "D002",
-      "E031"
+      "E052"
     ],
     "with_findings": [
       "A001",
@@ -377,15 +376,15 @@
       "A037",
       "B002",
       "B011",
-      "B021",
+      "B054",
       "B121",
       "C002",
       "C011",
-      "C075",
+      "C117",
       "D002",
       "D012",
-      "D020",
-      "E031"
+      "D043",
+      "E052"
     ],
     "without_findings": [
       "A005",
@@ -6460,12 +6459,8 @@
       "kind_spec": "minor_improvement",
       "cost_code": [
         {
-          "good": "reed",
-          "amount": 1
-        },
-        {
           "good": "wood",
-          "amount": 2
+          "amount": 3
         }
       ],
       "cost_spec": [
@@ -6511,13 +6506,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -6896,8 +6888,8 @@
         }
       ],
       "cost_spec": null,
-      "cost_spec_comparable": true,
-      "points_code": 0,
+      "cost_spec_comparable": false,
+      "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
         "after_worker_space",
@@ -6932,16 +6924,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "spec-cost-unrecorded",
-        "points-differ-from-spec"
+        "spec-cost-not-comparable"
       ],
       "finding_class": {
-        "hard": [
-          "spec-cost-unrecorded",
-          "points-differ-from-spec"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -7214,16 +7203,7 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "stone",
-          "amount": 1
-        },
-        {
-          "good": "wood",
-          "amount": 1
-        }
-      ],
+      "cost_code": [],
       "cost_spec": [],
       "cost_spec_comparable": true,
       "points_code": 0,
@@ -7262,13 +7242,10 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "cost-differs-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
@@ -11720,7 +11697,12 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [],
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
       "cost_spec": [
         {
           "good": "food",
@@ -11759,13 +11741,10 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "cost-differs-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
@@ -12649,12 +12628,7 @@
       "kind_code": "occupation",
       "kind_ledger": "occupation",
       "kind_spec": "occupation",
-      "cost_code": [
-        {
-          "good": "food",
-          "amount": 1
-        }
-      ],
+      "cost_code": [],
       "cost_spec": [],
       "cost_spec_comparable": true,
       "points_code": 0,
@@ -12691,13 +12665,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -13692,12 +13663,8 @@
       "kind_spec": "minor_improvement",
       "cost_code": [
         {
-          "good": "stone",
-          "amount": 1
-        },
-        {
           "good": "wood",
-          "amount": 2
+          "amount": 3
         }
       ],
       "cost_spec": [
@@ -13738,13 +13705,10 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "cost-differs-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
@@ -16478,12 +16442,7 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "reed",
-          "amount": 1
-        }
-      ],
+      "cost_code": [],
       "cost_spec": [],
       "cost_spec_comparable": true,
       "points_code": 0,
@@ -16515,13 +16474,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -16829,7 +16785,7 @@
       "cost_code": [],
       "cost_spec": [],
       "cost_spec_comparable": true,
-      "points_code": 0,
+      "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
         "after_worker_space",
@@ -16860,13 +16816,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "points-differ-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "points-differ-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -16929,7 +16882,12 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [],
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
       "cost_spec": [
         {
           "good": "wood",
@@ -16968,13 +16926,10 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -17114,7 +17069,12 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [],
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
       "cost_spec": [
         {
           "good": "clay",
@@ -17122,7 +17082,7 @@
         }
       ],
       "cost_spec_comparable": true,
-      "points_code": 0,
+      "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
         "on_play",
@@ -17152,15 +17112,10 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "cost-differs-from-spec",
-        "points-differ-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec",
-          "points-differ-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],

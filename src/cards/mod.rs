@@ -1588,6 +1588,19 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
+    /// Trigger-driven multi-use stacking placement after placing a worker on
+    /// `space` (V09 foundation, e.g. D147 罠づくり).
+    AfterWorkerSpacePlaceOnRoundSpaces {
+        space: Space,
+        targets: RoundSpaceTargets,
+        payloads: Vec<RoundSpacePayload>,
+    },
+    /// Trigger-driven non-once-per-game stacking placement after any
+    /// renovation (V09 foundation, e.g. D111 内装業者).
+    AfterRenovationPlaceOnRoundSpacesStacking {
+        targets: RoundSpaceTargets,
+        payloads: Vec<RoundSpacePayload>,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -1768,6 +1781,52 @@ impl RoundFilter {
     }
 }
 
+/// Dynamic count source for [`RoundSpaceTargets::DynamicNextN`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundCountSource {
+    /// Wood currently in the player's personal supply (e.g. D044 森の井戸).
+    WoodInSupply,
+    /// Total sheep currently owned by the player (e.g. D045 羊の井戸).
+    SheepOwned,
+    /// Clay currently in the player's personal supply.
+    ClayInSupply,
+    /// Reed currently in the player's personal supply.
+    ReedInSupply,
+    /// Stone currently in the player's personal supply.
+    StoneInSupply,
+    /// Sown fields currently on the player's farm (e.g. C047).
+    SownFields,
+    /// Total fences built on the player's farm.
+    FencesBuilt,
+}
+
+impl RoundCountSource {
+    pub fn count(self, player: &crate::model::Player) -> u32 {
+        match self {
+            Self::WoodInSupply => player.supply.wood,
+            Self::SheepOwned => player.animal_count(crate::model::Animal::Sheep),
+            Self::ClayInSupply => player.supply.clay,
+            Self::ReedInSupply => player.supply.reed,
+            Self::StoneInSupply => player.supply.stone,
+            Self::SownFields => player
+                .farm
+                .iter()
+                .filter(|c| {
+                    matches!(
+                        c.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(_),
+                            remaining
+                        } if remaining > 0
+                    )
+                })
+                .count() as u32,
+            Self::FencesBuilt => player.fences.len() as u32,
+        }
+    }
+}
+
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
 /// targets, as offsets from the round the card is played in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1792,8 +1851,22 @@ pub enum RoundSpaceTargets {
     ChooseFutureOdd { min: u8, max: u8 },
     /// The first `count` odd-numbered rounds after the current round.
     NextOdd { count: u8 },
-    /// Every remaining even-numbered round after the current round (up to 14).
+    /// Next `n` consecutive rounds `(current+1..=current+n)`, preserving
+    /// `None` entries for any `r > 14` so positional 1-to-1 payload alignment
+    /// never shifts later payloads into earlier rounds (e.g. B046, D147).
+    NextN(u8),
+    /// First `count` rounds from `rounds` strictly greater than `current` and
+    /// `<= 14`, sorted ascending (e.g. D067 `{4, 7, 9, 11, 13, 14}` take 3).
+    NextNFromSet { rounds: Vec<u8>, count: u8 },
+    /// All remaining rounds `(current+1..=14)`.
+    RemainingAll,
+    /// All remaining even-numbered rounds `> current` and `<= 14`.
     RemainingEven,
+    /// All remaining odd-numbered rounds `> current` and `<= 14`.
+    RemainingOdd,
+    /// Next `count` consecutive rounds determined dynamically from `source`,
+    /// capping each target at `<= 14` and preserving `None` on overflow.
+    DynamicNextN { source: RoundCountSource },
 }
 
 impl RoundSpaceTargets {
@@ -1833,10 +1906,40 @@ impl RoundSpaceTargets {
                 .take(usize::from(*count))
                 .map(|round| Some(round as u8))
                 .collect(),
+            Self::NextN(n) => (1..=*n)
+                .map(|offset| future(u32::from(current) + u32::from(offset)))
+                .collect(),
+            Self::NextNFromSet { rounds, count } => {
+                let mut eligible: Vec<u8> = rounds
+                    .iter()
+                    .copied()
+                    .filter(|&r| r > current && r <= 14)
+                    .collect();
+                eligible.sort_unstable();
+                eligible.dedup();
+                eligible
+                    .into_iter()
+                    .take(usize::from(*count))
+                    .map(Some)
+                    .collect()
+            }
+            Self::RemainingAll => ((u16::from(current) + 1)..=14)
+                .map(|round| Some(round as u8))
+                .collect(),
             Self::RemainingEven => ((u16::from(current) + 1)..=14)
                 .filter(|round| round % 2 == 0)
                 .map(|round| Some(round as u8))
                 .collect(),
+            Self::RemainingOdd => ((u16::from(current) + 1)..=14)
+                .filter(|round| round % 2 == 1)
+                .map(|round| Some(round as u8))
+                .collect(),
+            Self::DynamicNextN { source } => {
+                let count = source.count(player).min(14);
+                (1..=count)
+                    .map(|offset| future(u32::from(current) + offset))
+                    .collect()
+            }
             // These must first be resolved by the play detail supplied by the
             // owner. The dispatcher rejects unresolved choices.
             Self::ChooseOffsets { .. }
@@ -2195,6 +2298,12 @@ impl CardEffect {
             }
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
+            }
+            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
+                "after_worker_space_place_on_round_spaces"
+            }
+            CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {
+                "after_renovation_place_on_round_spaces_stacking"
             }
             CardEffect::SpecialBreed { .. } => "special_breed",
             CardEffect::AfterFireplaceUpgradeGain { .. } => "after_fireplace_upgrade_gain",
@@ -3269,7 +3378,11 @@ impl CardSet {
                             };
                             amount(first).max(amount(second))
                         }
-                        CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
+                        CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads, ..
+                        } => payloads
                             .iter()
                             .map(|payload| match payload {
                                 RoundSpacePayload::Good { amount, .. }

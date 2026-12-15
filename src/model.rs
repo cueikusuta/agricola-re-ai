@@ -711,6 +711,84 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// How payloads map onto resolved future round slots in
+/// [`schedule_round_space_deliveries`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePayloads {
+    /// Place the same payload on every resolved future round (`Some(r)`).
+    Uniform(RoundSpacePayload),
+    /// Positional 1-to-1 mapping against `targets.resolve(...)`: any `None`
+    /// slot (e.g., round > 14 overflow) discards its paired payload without
+    /// shifting later payloads into earlier rounds.
+    Positional(Vec<RoundSpacePayload>),
+    /// Cycle through `sequence` in fixed order (`index % sequence.len()`)
+    /// across resolved target slots, discarding any `None` overflow.
+    Alternating(Vec<RoundSpacePayload>),
+}
+
+impl RoundSpacePayloads {
+    /// Convert a raw payload slice into the standard placement pattern:
+    /// single element -> [`Self::Uniform`], multiple elements -> [`Self::Positional`].
+    pub fn from_slice(payloads: &[RoundSpacePayload]) -> Option<Self> {
+        match payloads {
+            [] => None,
+            [single] => Some(Self::Uniform(*single)),
+            many => Some(Self::Positional(many.to_vec())),
+        }
+    }
+}
+
+/// Unified multi-use stacking placement helper (V09 foundation).
+///
+/// Resolves `targets` at `current_round` for `player`, maps `payloads` using
+/// uniform, positional (with `None` overflow discard and no shifting), or
+/// fixed-order alternating patterns, and **appends** each valid future
+/// delivery (`current_round < r <= 14`) to `player.round_space_deliveries` so
+/// repeated triggers stack cleanly on the same future round.
+pub fn schedule_round_space_deliveries(
+    player: &mut Player,
+    current_round: u8,
+    source_card: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &RoundSpacePayloads,
+) -> usize {
+    let resolved = targets.resolve(current_round, player);
+    let mut scheduled = 0usize;
+    for (index, target) in resolved.into_iter().enumerate() {
+        let Some(round) = target else { continue };
+        if round <= current_round || round > 14 {
+            continue;
+        }
+        let payload = match payloads {
+            RoundSpacePayloads::Uniform(payload) => *payload,
+            RoundSpacePayloads::Positional(list) => match list.get(index) {
+                Some(payload) => *payload,
+                None => continue,
+            },
+            RoundSpacePayloads::Alternating(sequence) => {
+                if sequence.is_empty() {
+                    continue;
+                }
+                sequence[index % sequence.len()]
+            }
+        };
+        let before = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        player.schedule_round_space_delivery(round, source_card, payload);
+        let after = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        if after > before {
+            scheduled += 1;
+        }
+    }
+    scheduled
+}
+
 impl Player {
     pub fn new(id: usize, food: u32) -> Self {
         let mut farm = vec![Cell::default(); FARM_CELLS];
@@ -3208,7 +3286,76 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
+        self.collect_due_automatic_round_space_deliveries()?;
         self.queue_due_round_space()?;
+        Ok(())
+    }
+
+    /// Collect any remaining non-interactive (`action: None`) round-space
+    /// deliveries due on the current round across all players in
+    /// `start_player` order.
+    ///
+    /// Cards still in `played_cards` with `CardEffect::StartRoundCollectOwnRoundSpace`
+    /// already consumed and removed their own `action: None` entries during
+    /// `dispatch_start_round_with_accumulations`, so running this ledger-driven
+    /// pass afterwards avoids double-collection while ensuring left-neighbor-passed
+    /// cards (e.g. D040/D041/D044/D045/D067) and trigger-driven stacking cards
+    /// still deliver their scheduled goods, animals, and field tiles.
+    fn collect_due_automatic_round_space_deliveries(&mut self) -> Result<(), String> {
+        let round = self.public.round;
+        let num_players = self.public.players.len();
+        for offset in 0..num_players {
+            let player_idx = (self.public.start_player + offset) % num_players;
+            let Some(entries) = self.public.players[player_idx]
+                .round_space_deliveries
+                .remove(&round)
+            else {
+                continue;
+            };
+            let mut remaining = Vec::new();
+            for delivery in entries {
+                if delivery.action.is_some() {
+                    remaining.push(delivery);
+                    continue;
+                }
+                match delivery.payload {
+                    RoundSpacePayload::Good { good, amount } => {
+                        let next = self.public.players[player_idx]
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        self.public.players[player_idx].supply.set(good, next);
+                    }
+                    RoundSpacePayload::Animal { animal, amount } => {
+                        let plan = crate::card_events::auto_animal_plan(
+                            &self.public.players[player_idx],
+                            animal,
+                            amount,
+                        );
+                        crate::engine::place_animals(
+                            &mut self.public.players[player_idx],
+                            &plan,
+                            amount,
+                            &self.card_set.definitions,
+                        )?;
+                    }
+                    RoundSpacePayload::FieldTile => {
+                        let _ = self.public.players[player_idx].plow_field();
+                    }
+                    RoundSpacePayload::Stable
+                    | RoundSpacePayload::Room
+                    | RoundSpacePayload::Marker => {
+                        remaining.push(delivery);
+                    }
+                }
+            }
+            if !remaining.is_empty() {
+                self.public.players[player_idx]
+                    .round_space_deliveries
+                    .insert(round, remaining);
+            }
+        }
         Ok(())
     }
 

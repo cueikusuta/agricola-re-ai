@@ -278,6 +278,12 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {
+            renovation_qualifies(player, trigger)
+        }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)
         }

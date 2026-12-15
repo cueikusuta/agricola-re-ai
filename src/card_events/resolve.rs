@@ -621,6 +621,27 @@ pub(super) fn resolve_effect(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            space,
+            targets,
+            payloads,
+        } => handle_after_worker_space_place_on_round_spaces(
+            ctx,
+            card_id,
+            *space,
+            targets,
+            payloads,
+            trigger_data,
+        )?,
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { targets, payloads } => {
+            handle_after_renovation_place_on_round_spaces_stacking(
+                ctx,
+                card_id,
+                targets,
+                payloads,
+                trigger_data,
+            )?
+        }
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,

@@ -274,7 +274,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundCollectOwnRoundSpace => TriggerPhase::After,
         // A120 レンガ大工: renovation-triggered placement — After phase, on
         // the same ClayConstruction site as the D081/B016 follow-ups.
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => TriggerPhase::After,
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => TriggerPhase::After,
         // Dormant: harvest-feeding effects (D012, A062, C055, C059, C063,
         // D062, D084) are executed plan-free/plan-driven by the engine's
         // harvest step (harvest.rs), not via the phase scan.
@@ -1955,6 +1957,43 @@ fn handle_after_renovation_place_on_round_spaces(
                 good: *good,
                 amount,
             },
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_after_worker_space_place_on_round_spaces(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: Space,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &[crate::model::RoundSpacePayload],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some(pattern) = crate::model::RoundSpacePayloads::from_slice(payloads) {
+        crate::model::schedule_round_space_deliveries(
+            ctx.player, ctx.round, card_id, targets, &pattern,
+        );
+    }
+    Ok(EffectResult::Resolved)
+}
+
+fn handle_after_renovation_place_on_round_spaces_stacking(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &[crate::model::RoundSpacePayload],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some(pattern) = crate::model::RoundSpacePayloads::from_slice(payloads) {
+        crate::model::schedule_round_space_deliveries(
+            ctx.player, ctx.round, card_id, targets, &pattern,
         );
     }
     Ok(EffectResult::Resolved)
