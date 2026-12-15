@@ -420,6 +420,39 @@ impl Game {
             {
                 return Ok(());
             }
+            // D098 交渉使節 (Negotiating Envoy): immediately before the final
+            // harvest (round 14), the owner collects all goods on the game board.
+            if self.card_set.enabled() && self.public.round == 14 {
+                let d098_owner = self.public.players.iter().position(|player| {
+                    player.played_cards.iter().any(|card_id| {
+                        self.card_set.definition(card_id).is_some_and(|def| {
+                            def.effects.iter().any(|eff| {
+                                matches!(eff, CardEffect::BeforeFinalHarvestCollectAllBoardGoods)
+                            })
+                        })
+                    })
+                });
+                if let Some(owner_id) = d098_owner {
+                    let prev_accum = std::mem::take(&mut self.public.accumulations);
+                    for (space, amount) in prev_accum {
+                        if amount > 0 {
+                            if let Some((good, _)) = space.accumulation_for(self.config.players) {
+                                self.public.players[owner_id].supply.gain(good, amount);
+                            } else {
+                                self.public.accumulations.insert(space, amount);
+                            }
+                        }
+                    }
+                    let prev_extras = std::mem::take(&mut self.public.space_extra_goods);
+                    for goods_map in prev_extras.into_values() {
+                        for (good, amount) in goods_map {
+                            if amount > 0 {
+                                self.public.players[owner_id].supply.gain(good, amount);
+                            }
+                        }
+                    }
+                }
+            }
             // A166 草干し (Haydryer): immediately before each harvest (`harvest_start`),
             // the owner may buy 1 cattle for `max(0, 4 - pastures.len())` food.
             if self.card_set.enabled() {
