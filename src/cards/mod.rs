@@ -1522,6 +1522,15 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// Instant on-play reward scaled by the number of complete rounds not yet
+    /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
+    /// `good` and `bonus_points` bonus points per remaining round (e.g.,
+    /// A033 新しい土地 / Big Country: 2 food and 1 bonus point per remaining round).
+    OnPlayGainPerRemainingRound {
+        good: Good,
+        amount: u32,
+        bonus_points: u32,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2126,6 +2135,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
             }
@@ -2672,6 +2682,9 @@ pub enum CardRequirement {
     /// Prerequisite `room_count`: the player must have exactly `n` rooms
     /// (e.g., A013 Renovation Company requires exactly 2 rooms).
     ExactRoomCount(u8),
+    /// Prerequisite `farmyard_all_used`: every farmyard space must be used
+    /// (no empty cell without a stable, e.g., A033 新しい土地 / Big Country).
+    FarmyardAllUsed,
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
@@ -3222,6 +3235,11 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. } => *amount,
+                        CardEffect::OnPlayGainPerRemainingRound {
+                            amount,
+                            bonus_points,
+                            ..
+                        } => (*amount).max(*bonus_points),
                         CardEffect::AfterOccupationPlayOrderReward { rewards } => {
                             if rewards.is_empty()
                                 || rewards.iter().any(|reward| match reward {
@@ -3960,6 +3978,10 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                     .count()
                     >= usize::from(*min)
             }
+            CardRequirement::FarmyardAllUsed => player
+                .farm
+                .iter()
+                .all(|cell| !matches!(cell.tile, Tile::Empty) || cell.stable),
         }
     })
 }
