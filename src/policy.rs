@@ -1432,6 +1432,24 @@ fn card_priority(
                                         * (card_good_value(*good) * i64::from(*amount)
                                             + i64::from(*bonus_points) * 6)
                                 }
+                                CardEffect::AfterOccupationPlayOrderReward { rewards } => {
+                                    let played_occ = crate::cards::occupation_count(set, player);
+                                    let upcoming = rewards.get(played_occ..).unwrap_or(&[]);
+                                    let total: i64 = upcoming
+                                        .iter()
+                                        .take(3)
+                                        .map(|reward| match reward {
+                                            crate::cards::OccupationOrderReward::Gain {
+                                                good,
+                                                amount,
+                                            } => card_good_value(*good) * i64::from(*amount),
+                                            crate::cards::OccupationOrderReward::PlowField {
+                                                amount,
+                                            } => card_good_value(Good::Food) * i64::from(*amount) * 2,
+                                        })
+                                        .sum();
+                                    total * horizon.min(6) / 6
+                                }
                                 CardEffect::OnPlayGainBySpace {
                                     good, other_amount, ..
                                 } => card_good_value(*good) * i64::from(*other_amount),

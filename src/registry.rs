@@ -651,6 +651,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
+                crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::OnPlayGainBySpace { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                     EventKind::Harvest
@@ -1097,6 +1100,20 @@ impl CardRegistryBuilder {
                             bonus_points,
                             ..
                         } => (*amount).max(*bonus_points),
+                        crate::cards::CardEffect::AfterOccupationPlayOrderReward { rewards } => {
+                            if rewards.is_empty()
+                                || rewards.iter().any(|reward| match reward {
+                                    crate::cards::OccupationOrderReward::Gain { amount, .. }
+                                    | crate::cards::OccupationOrderReward::PlowField { amount } => {
+                                        *amount == 0 || *amount > 30
+                                    }
+                                })
+                            {
+                                0
+                            } else {
+                                1
+                            }
+                        }
                         crate::cards::CardEffect::OnPlayGainBySpace {
                             on_space_amount,
                             other_amount,
