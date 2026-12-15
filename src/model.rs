@@ -3816,7 +3816,7 @@ impl Game {
                         used_spaces: used_spaces.clone(),
                         site: crate::registry::EventKind::WorkerPlaced,
                         event_kind: crate::registry::EventKind::WorkerPlaced,
-                        revealed_round_cards: Vec::new(),
+                        revealed_round_cards: next.public.revealed.clone(),
                         c066_take_food_instead: false,
                         sow_detail,
                         all_accumulated_animals_accommodated:
@@ -4467,7 +4467,10 @@ impl Game {
                 // built from (same convention as the A023 candidate list).
                 let site = valid_sites[position];
                 let player = &mut self.public.players[pending.player];
-                if !matches!(player.farm[site].tile, crate::model::Tile::Empty) {
+                if !matches!(
+                    player.farm[site].tile,
+                    crate::model::Tile::Empty | crate::model::Tile::Pasture { .. }
+                ) {
                     return Err("site not empty for stable".into());
                 }
                 crate::engine::build_free_stable(player, site, *wood_cost)
