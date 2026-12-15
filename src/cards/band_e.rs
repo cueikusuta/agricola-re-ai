@@ -1690,6 +1690,7 @@ mod verified_band_e_tests {
         .unwrap();
 
         // Seat 0 already has E066 in play.
+        game.cards.hands[0].retain(|id| id != "E066");
         game.public.players[0].played_cards.push("E066".into());
 
         // Round 1: seat 0 uses Forest -> own use does NOT trigger E066 in 2p.
