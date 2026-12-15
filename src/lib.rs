@@ -4,6 +4,7 @@ pub mod accumulation_mixed_pile;
 pub mod action_space_condition_triggers;
 pub mod action_timing_ops;
 pub mod alt_action_access;
+pub mod anytime_free_action_ops;
 pub mod api;
 pub mod benchmark;
 pub mod bonus_category_ops;
@@ -215,4 +216,4 @@ pub mod counting {
 }
 
 pub use model::{Config, Game, Observation};
-pub mod anytime_free_action_ops;
+pub mod space_use_extra_action_ops;
