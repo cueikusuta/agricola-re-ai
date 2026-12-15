@@ -18,12 +18,12 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 268 |
-| 同・定義の総数（人数別バリアントを含む） | 274 |
+| `src/cards/*.rs` が定義するカードID | 270 |
+| 同・定義の総数（人数別バリアントを含む） | 276 |
 | 一次台帳が「実装済み」と主張するID | 34 |
-| 差分が1件以上あるカード | 241 |
+| 差分が1件以上あるカード | 243 |
 | うち**重い差分**（下記3節） | 18 |
-| 情報提供の差分だけのカード | 222 |
+| 情報提供の差分だけのカード | 224 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 「実装」はコードに `CardDefinition` があることを指す。**配布可能でも公式照合済みでもない。**
@@ -33,7 +33,7 @@ python3 scripts/card_impl_diff.py \
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 234 件
+- コードにあるが一次台帳が未実装と主張するID: 236 件
 - `build_default_registry()` に未接続のID: A036, D009
 
 Issue #115 が名指しした高リスクカードの在処:
@@ -71,7 +71,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 2 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
-| `preliminary-says-unimplemented` | 情報提供 | 234 |
+| `preliminary-says-unimplemented` | 情報提供 | 236 |
 | `spec-cost-unrecorded` | **重い** | 1 |
 
 ### 3.1 重い差分の全件
@@ -282,6 +282,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C055 | アトリエ | Studio | minor_improvement/minor_improvement/minor_improvement | clay1 reed1/clay1 reed1 | 1/1 | harvest_feeding/harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C058 | 木彫 | Woodcraft | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C059 | シュナップス蒸留所 | Schnapps Distillery | minor_improvement/minor_improvement/minor_improvement | stone2 vegetable1/stone2 vegetable1 | 2/2 | end_scoring, harvest_feeding/end_scoring, harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C061 | ビールジョッキ | Beer Stein | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | after_bake_bread/after_bake_bread | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C063 | クラフトビール醸造所 | Craft Brewery | minor_improvement/minor_improvement/minor_improvement | clay1 wood2/clay1 wood2 | 0/0 | harvest_feeding/harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C064 | 穀物蒸留酒製造所 | Corn Schnapps Distillery | minor_improvement/minor_improvement/minor_improvement | clay2 wood1/clay2 wood1 | 1/1 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_cards | `preliminary-says-unimplemented` |
 | C066 | 永遠のライ麦畑 | Eternal Rye Cultivation | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_harvest, prerequisite/after_harvest | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented` |
@@ -327,6 +328,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D062 | ビールタップ | Beer Tap | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | harvest_feeding, on_play/harvest_feeding, on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D063 | 段地 | Lynchet | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | harvest_field_phase/harvest_field_phase | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D065 | 麦ふるい | Grain Sieve | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | harvest_field_phase/harvest_field_phase | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
+| D066 | 陶磁器 | Potter Ceramics | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | before_bake_bread/before_bake_bread | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D081 | 屋根梯子 | Roof Ladder | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_renovation, passive/after_renovation | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D084 | 飼料ペレット | Feed Pellets | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | harvest_feeding, on_play/harvest_feeding, on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D100 | 君主 | Lord of the Manor | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
