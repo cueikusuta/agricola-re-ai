@@ -1400,7 +1400,7 @@ mod verified_band_c_tests {
         let remaining_minors = band_minors.iter().filter(|id| id.as_str() != focus).count();
         let seat0_take = remaining_minors.saturating_sub(7).min(6);
         let mut minors = band_minors.into_iter().filter(|id| id != focus);
-        minors0.extend(minors.by_ref().take(6));
+        minors0.extend(minors.by_ref().take(seat0_take));
         minors1.extend(minors.take(7));
         let mut occs = band_occs.into_iter();
         occs0.extend(occs.by_ref().take(7));
