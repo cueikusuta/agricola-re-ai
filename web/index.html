@@ -532,7 +532,10 @@ footer{font-size:10px;padding:0 4px}
 <label>カードプール <select id="draftPool"><option value="test_fixture">テスト用フィクスチャ</option><option value="verified_basic">実装済みカードプール（2人・通常/7-7、公式照合中）</option></select></label>
 <label>CPUのドラフトAI <select id="draftAi"><option value="random">ランダム</option><option value="card_value">カード価値</option><option value="synergy">シナジー</option></select></label>
 <button id="draftNew">ドラフト開始</button><button id="draftReset">ドラフト解除</button>
+<button id="draftCheckpointSave" disabled>途中保存（1枠）</button><button id="draftCheckpointRestore" disabled>途中から再開</button>
 </div>
+<p id="draftCheckpointHint" class="minor">途中保存は、Linux のローカルサーバーで非公開の保存フォルダを設定した場合のみ使えます。</p>
+<p id="draftCheckpointStatus" class="minor" role="status"></p>
 <details class="compactHistory"><summary>ⓘ ドラフトの説明</summary><p class="minor">受渡方向は時計回りです。開始プレイヤーはドラフト前に抽選。テスト用フィクスチャは架空カードです。実装済みカードは公式照合中で、参加可能人数に制限があります。人間は1P、ほかはCPUです。</p></details>
 <div id="draftStatus"></div><div id="draftOffered" class="chips"></div><div id="draftActions" class="buttons"></div><div id="draftLog" class="minor"></div>
 </section>
@@ -850,6 +853,13 @@ function render(){
 if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
+const choosingFurrows=decision?.type==="furrows_sow";
+const cancelDwellingPlanId=state.cancel_dwelling_plan_id;
+const choosingDwellingPlan=cancelDwellingPlanId!==undefined;
+$("saveGame").disabled=choosingFurrows||choosingDwellingPlan;
+$("quickSave").disabled=choosingFurrows||choosingDwellingPlan;
+$("saveGame").title=choosingFurrows?"あぜの溝の選択を確定してから保存してください":
+ choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
 $("turn").textContent=p.finished?"対戦終了":decision?"追加アクションの選択":harvest?"収穫の詳細を決めてください":"ラウンド "+p.round+"/14・"+(p.active_player+1)+"Pの手番";
 $("summary").textContent=p.players.length+"人戦 / 追加タイル "+(p.additional_action_space_enabled?"ON":"OFF")+" / "+(state.card_enabled?"カードあり":"カードなし");
 const nextHarvest=[4,7,9,11,13,14].find(round=>round>=p.round)||14;
@@ -865,12 +875,22 @@ putStats("部屋",pl.farm.filter(c=>c.tile==="Room").length);putStats("柵",pl.f
 $("improvements").textContent=pl.improvements.length?"🔨 主要改善: "+pl.improvements.map(x=>improvements[x]||x).join(" / "):"";
 $("hand").textContent=viewPlayer===0?"手札: "+state.hand.length+"枚（カードを選ぶと効果を確認できます）":"手札: 非公開";
 renderCardHelp(pl);renderCardBrowser(pl);renderOpponentBoards(shown.players,p,scores);$("history").textContent=state.last_actions.slice(0,3).map(e=>(e.player===null?"-":e.player+1)+"P: "+(names[e.space]||e.kind)).join(" / ");
-$("actions").replaceChildren();$("actionNav").replaceChildren();$("usedActions").replaceChildren();$("boardSummary").textContent="";$("free").disabled=busy||!!harvest||!!decision||p.finished;
+$("actions").replaceChildren();$("actionNav").replaceChildren();$("usedActions").replaceChildren();$("boardSummary").textContent="";$("free").disabled=busy||!!harvest||!!decision||p.finished||!!(state.draft&&!state.draft.game_started);
 if(p.finished){$("notice").textContent="最終順位: "+scores.rank.map((r,i)=>(i+1)+"P "+r+"位").join("、");return;}
+if(choosingDwellingPlan){
+ const b=document.createElement("button");b.id="cancelDwellingPlan";b.textContent="住居計画の手を取り消す";
+ b.onclick=()=>request("/api/decision",{decision_id:cancelDwellingPlanId,cancel:true});$("actions").append(b);
+}
 if(decision){
  if(decision.type==="build_rooms"){
   $("notice").textContent="旅芸人の追加アクション：部屋を建てるか、辞退できます。";
   const b=document.createElement("button");b.textContent="塗装美術家：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
+ }else if(decision.type==="furrows_sow"){
+  $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
+  const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);
+ }else if(decision.type==="dwelling_plan_renovation"){
+  $("notice").textContent="住居計画：改築するか、辞退してカードを渡してください。確定するまで保存はできません。";
+  const b=document.createElement("button");b.id="dwellingPlanDecision";b.textContent="住居計画：改築を選ぶ";b.onclick=openDwellingPlan;$("actions").append(b);
  }else $("notice").textContent="追加のカード選択を完了してください。現在のWeb操作ではこの選択を扱えません。";
  return;
 }
@@ -943,6 +963,22 @@ let editorRestoreFocus=null;
 function openEditor(title,hint,what,space){editorRestoreFocus=document.activeElement;mode=what;selectedSpace=space;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
+function openFurrows(){
+ const decision=state?.decision;
+ if(decision?.type!=="furrows_sow"||decision.player!==0)return;
+ openEditor("あぜの溝：畑1枚に種をまく","作物を選ぶか辞退して確定してください。閉じるだけでは選択は確定しません。","furrows_sow",null);
+ const choices=decision.options.map((plant,index)=>[String(index),
+  "畑 "+plant.cell+"：" +(plant.crop==="grain"?"小麦":"野菜")+(plant.extra?"（追加の種も使用）":"")]);
+ select("種まき","furrowsPlant",[["","畑と作物を選ぶ"],...choices,["decline","辞退してカードを渡す"]],"").focus();
+}
+function openDwellingPlan(){
+ const decision=state?.decision;
+ if(decision?.type!=="dwelling_plan_renovation"||decision.player!==0)return;
+ openEditor("住居計画：改築するか選ぶ",
+  "改築するか、辞退してカードを渡してください。手をやめるにはこの画面を閉じて「住居計画の手を取り消す」を選びます。",
+  "dwelling_plan_renovation",null);
+ select("改築","dwellingPlanChoice",[["","改築するか選ぶ"],["renovate","通常の費用で改築する"],["decline","辞退してカードを渡す"]],"").focus();
+}
 function openBuildRooms(){
  const decision=state?.decision;
  if(!decision||decision.type!=="build_rooms")return;
@@ -1167,6 +1203,17 @@ function editorPayload(){
   if(mode==="work")return {space:selectedSpace,detail:workDetail(selectedSpace)};
   if(mode==="free")return {action:freeAction()};
   if(mode==="build_rooms")return {sites:roomBuildSelection};
+  if(mode==="furrows_sow"){
+    const decision=state?.decision,value=val("furrowsPlant");
+    const planting=value==="decline"?null:decision?.options[Number(value)];
+    if(decision?.type!=="furrows_sow"||!value||planting===undefined)throw Error("畑と作物を選ぶか、辞退してください。");
+    return {decision_id:decision.decision_id,planting};
+  }
+  if(mode==="dwelling_plan_renovation"){
+    const decision=state?.decision,value=val("dwellingPlanChoice");
+    if(decision?.type!=="dwelling_plan_renovation"||!["renovate","decline"].includes(value))throw Error("改築するか、辞退するかを選んでください。");
+    return {decision_id:decision.decision_id,confirmed:value==="renovate"};
+  }
   return harvestPayload();
 }
 $("actionPreview").onclick=async()=>{
@@ -1236,7 +1283,7 @@ $("turnActions").textContent=p.finished?"":decision?"追加アクションの選
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":mode==="build_rooms"?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
@@ -1300,6 +1347,14 @@ function renderDraftHistory(container,history,heading){
 }
 function renderDraft(){
 const d=state&&state.draft,status=$("draftStatus"),offered=$("draftOffered"),actions=$("draftActions"),log=$("draftLog");
+const checkpoint=state?.draft_checkpoint;
+$("draftCheckpointSave").disabled=busy||!checkpoint?.enabled||!d||d.complete;
+$("draftCheckpointRestore").disabled=busy||!checkpoint?.can_restore;
+$("draftCheckpointHint").textContent=!checkpoint?.enabled
+  ?"途中保存は無効です。Linux のローカルサーバーに非公開フォルダを設定してください（AGRICOLA_WEB_DRAFT_CHECKPOINT_DIR）。"
+  :checkpoint.can_restore
+    ?"保存済みのドラフトを再開できます。保存はサーバー内の1枠に上書きされます。"
+    :"保存はサーバー内の1枠に上書きされます。再開には現在の対戦やドラフトを終了してください。";
 if(!d){status.textContent="ドラフトは開始されていません。";offered.replaceChildren();actions.replaceChildren();log.textContent="";return;}
 if(!d.complete&&draftSelToken!==d.request_token){resetDraftSel();draftSelToken=d.request_token;}
 const label={occupation:"職業",minor_improvement:"小進歩"};
@@ -1367,4 +1422,21 @@ resetDraftSel();
 await request("/api/draft/new",{mode,players:Number(val("draftPlayers")),seed:Number(val("draftSeed")),direction_occupation:do_,direction_minor:dm,occupation_phase_first:checked("draftOccFirst"),pool:val("draftPool"),draft_ai:val("draftAi")});
 };
 $("draftReset").onclick=async()=>{resetDraftSel();await request("/api/draft/reset",{});};
+$("draftCheckpointSave").onclick=async()=>{
+if(busy)return;busy=true;renderDraft();
+const status=$("draftCheckpointStatus");status.textContent="";
+try{
+  const response=await fetch("/api/draft/checkpoint/save",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||"ドラフトを保存できません。");
+  status.textContent="ドラフトを途中保存しました。";
+}catch(error){status.textContent=error.message;}
+finally{busy=false;renderDraft();}
+};
+$("draftCheckpointRestore").onclick=async()=>{
+const status=$("draftCheckpointStatus");status.textContent="";
+if(await request("/api/draft/checkpoint/restore",{})){
+  resetDraftSel();renderDraft();status.textContent="途中保存したドラフトを再開しました。";
+}
+};
 </script></body></html>

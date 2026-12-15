@@ -8,12 +8,12 @@ use crate::draft::{
 };
 use crate::draft_ai::{decision_rng, DraftAiKind};
 use crate::draft_game::{card_catalog, pool_from_card_set, start_game_from_draft};
-use crate::engine::{Action, Detail, FreeAction};
+use crate::engine::{Action, Detail, FreeAction, Plant};
 use crate::harvest::{FeedingPlan, HarvestDetailPolicy};
 
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
-use crate::model::{Config, Game, Observation, Space};
+use crate::model::{Config, Game, Observation, PublicState, Space};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{
     fallback_detail, resolve_decision_with_clock, CardChoiceDetails, DetailPolicy, SimpleDetails,
@@ -25,6 +25,9 @@ use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+
+mod draft_save;
+use draft_save::DraftCheckpointStore;
 
 const INDEX: &str = include_str!("../web/index.html");
 const MAX_BODY: usize = 65_536;
@@ -131,8 +134,142 @@ struct DraftWeb {
 
 #[derive(Clone)]
 enum PendingHarvest {
-    Feeding(Action),
-    Breeding(Action, Vec<FeedingPlan>),
+    /// An explicit D003 decision precedes feeding and breeding. Keep the
+    /// actual game unchanged, like the usual Web final-worker harvest.
+    Furrows {
+        action: Action,
+        decision_id: u64,
+        options: Vec<Plant>,
+    },
+    /// Keep D002 work staged even outside harvest. A later card can require
+    /// a choice Web does not implement; the player may cancel the work.
+    DwellingPlan {
+        action: Action,
+        decision_id: u64,
+        offer_id: Option<u64>,
+    },
+    Feeding(HarvestWork),
+    Breeding(HarvestWork, Vec<FeedingPlan>),
+}
+
+#[derive(Clone)]
+enum HarvestWork {
+    Ordinary(Action),
+    Furrows {
+        action: Action,
+        planting: Option<Plant>,
+    },
+    DwellingPlan {
+        action: Action,
+        decision_id: u64,
+        offer_id: u64,
+        confirmed: bool,
+    },
+}
+
+impl PendingHarvest {
+    fn dwelling_plan_id(&self) -> Option<u64> {
+        match self {
+            Self::DwellingPlan { offer_id, .. } => *offer_id,
+            Self::Feeding(HarvestWork::DwellingPlan { offer_id, .. })
+            | Self::Breeding(HarvestWork::DwellingPlan { offer_id, .. }, _) => Some(*offer_id),
+            _ => None,
+        }
+    }
+}
+
+impl HarvestWork {
+    fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
+        match self {
+            Self::Ordinary(action) => game.preview_harvest(action, feeding),
+            Self::Furrows { action, planting } => {
+                game.preview_harvest_with_furrows(action, feeding, planting.as_ref())
+            }
+            Self::DwellingPlan {
+                action, confirmed, ..
+            } => game.preview_harvest_with_dwelling_plan(action, feeding, *confirmed),
+        }
+    }
+}
+
+fn web_dwelling_plan_decision(decision_id: u64) -> Value {
+    json!({
+        "type": "dwelling_plan_renovation",
+        "decision_id": decision_id,
+        "player": 0,
+        "source_card": "D002",
+    })
+}
+
+fn check_dwelling_plan_id(input: &Value, decision_id: u64) -> Result<(), String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(decision_id) {
+        return Err("現在の改築選択ではありません。画面を再表示してください。".into());
+    }
+    Ok(())
+}
+
+fn web_dwelling_plan_resolution(input: &Value, decision_id: u64) -> Result<bool, String> {
+    check_dwelling_plan_id(input, decision_id)?;
+    input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "改築するか、辞退するかを指定してください。".into())
+}
+
+/// Commit the real D002 choice. Other effects reached by this decision keep
+/// the defaults they had on the old non-interactive Web path.
+fn finish_web_dwelling_plan(
+    game: &mut Game,
+    decision_id: u64,
+    confirmed: bool,
+) -> Result<(), String> {
+    if !game.pending().is_some_and(|pending| {
+        pending.id == decision_id
+            && crate::on_play_real_actions::is_dwelling_plan_pending(game, pending, 0)
+    }) {
+        return Err("住居計画の選択を再現できません。".into());
+    }
+    let mut transition =
+        game.resolve_pending_and_resume(PendingResolution::Renovate { confirmed })?;
+    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(pending) = transition else {
+            return Ok(());
+        };
+        let Some(default) = pending.kind.default_resolution() else {
+            return Err(
+                if matches!(pending.kind, PendingKind::ChooseTriggerOrder { .. }) {
+                    "効果順の選択にはまだ対応していません。この手を取り消せます。".into()
+                } else {
+                    "改築後の追加選択にはまだ対応していません。この手を取り消せます。".into()
+                },
+            );
+        };
+        transition = game.resolve_pending_and_resume(default)?;
+    }
+    Err("改築後の処理が上限を超えました。".into())
+}
+
+fn web_furrows_decision(decision_id: u64, options: &[Plant]) -> Value {
+    json!({
+        "type": "furrows_sow",
+        "decision_id": decision_id,
+        "player": 0,
+        "source_card": "D003",
+        "options": options,
+    })
+}
+
+fn web_furrows_resolution(input: &Value, decision_id: u64) -> Result<Option<Plant>, String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(decision_id) {
+        return Err("現在の種まき選択ではありません。画面を再表示してください。".into());
+    }
+    serde_json::from_value(
+        input
+            .get("planting")
+            .cloned()
+            .ok_or("種まきする畑と作物、または辞退を指定してください。")?,
+    )
+    .map_err(|_| "種まきの指定が不正です。".into())
 }
 
 struct ManualHarvest {
@@ -162,7 +299,7 @@ impl Session {
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
         if self.game.will_harvest_after_work() {
             self.game.preview_harvest(&action, None)?;
-            self.pending = Some(PendingHarvest::Feeding(action));
+            self.pending = Some(PendingHarvest::Feeding(HarvestWork::Ordinary(action)));
         } else {
             self.game.apply(action)?;
         }
@@ -192,8 +329,8 @@ impl Session {
         };
         let space: &dyn SpacePolicy = if self.mcts { &mcts } else { &evaluation };
         for _ in 0..320 {
-            if self.pending.is_some()
-                || self.game.has_pending()
+            if self.drafting()
+                || self.decision_pending()
                 || self.game.public.finished
                 || self.game.public.active_player == 0
             {
@@ -259,38 +396,76 @@ impl Session {
         true
     }
 
-    pub fn view(&self) -> Value {
-        let human_turn = self.pending.is_none()
-            && !self.game.has_pending()
+    fn drafting(&self) -> bool {
+        self.draft.as_ref().is_some_and(|draft| !draft.game_started)
+    }
+
+    fn human_turn(&self) -> bool {
+        !self.drafting()
+            && !self.decision_pending()
             && !self.game.public.finished
-            && self.game.public.active_player == 0;
-        let decision = self.game.pending().map(|pending| match &pending.kind {
-            PendingKind::BuildRooms {
-                source_card,
-                valid_sites,
-                default_sites,
-                reed_discount_per_room,
-                trigger_space,
-            } => json!({
-                "type": "build_rooms",
-                "player": pending.player,
-                "source_card": source_card,
-                "valid_sites": valid_sites,
-                "default_sites": default_sites,
-                "reed_discount_per_room": reed_discount_per_room,
-                "trigger_space": trigger_space,
+            && self.game.public.active_player == 0
+    }
+
+    fn decision_pending(&self) -> bool {
+        self.pending.is_some() || self.game.has_pending()
+    }
+
+    fn can_restore_draft(&self) -> bool {
+        self.draft.is_none()
+            && !self.decision_pending()
+            && !self.game.public.finished
+            && self.game.public.round == 1
+            // A fresh session may already contain the CPU's opening turn.
+            && self.game.log.events.iter().all(|event| event.player != Some(0))
+    }
+
+    pub fn view(&self) -> Value {
+        let human_turn = self.human_turn();
+        let decision = match &self.pending {
+            Some(PendingHarvest::Furrows {
+                decision_id,
+                options,
+                ..
+            }) => Some(web_furrows_decision(*decision_id, options)),
+            Some(PendingHarvest::DwellingPlan { offer_id, .. }) => {
+                offer_id.map(web_dwelling_plan_decision)
+            }
+            _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::BuildRooms {
+                    source_card,
+                    valid_sites,
+                    default_sites,
+                    reed_discount_per_room,
+                    trigger_space,
+                } => json!({
+                    "type": "build_rooms",
+                    "player": pending.player,
+                    "source_card": source_card,
+                    "valid_sites": valid_sites,
+                    "default_sites": default_sites,
+                    "reed_discount_per_room": reed_discount_per_room,
+                    "trigger_space": trigger_space,
+                }),
+                PendingKind::FurrowsSow { options }
+                    if crate::on_play_real_actions::is_furrows_pending(&self.game, pending, 0) =>
+                {
+                    web_furrows_decision(pending.id, options)
+                }
+                _ => json!({"type": "unsupported"}),
             }),
-            _ => json!({"type": "unsupported"}),
-        });
+        };
         let harvest = match &self.pending {
-            None => Value::Null,
+            None | Some(PendingHarvest::Furrows { .. } | PendingHarvest::DwellingPlan { .. }) => {
+                Value::Null
+            }
             Some(PendingHarvest::Feeding(action)) => json!({
                 "phase": "feeding",
-                "preview": self.game.preview_harvest(action, None).expect("validated action"),
+                "preview": action.preview(&self.game, None).expect("validated action"),
             }),
             Some(PendingHarvest::Breeding(action, feeding)) => json!({
                 "phase": "breeding",
-                "preview": self.game.preview_harvest(action, Some(feeding)).expect("validated plans"),
+                "preview": action.preview(&self.game, Some(feeding)).expect("validated plans"),
             }),
         };
         let detail_hints = if human_turn {
@@ -319,9 +494,8 @@ impl Session {
             Value::Null
         };
         let feeding_hints = match &self.pending {
-            Some(PendingHarvest::Feeding(action)) => self
-                .game
-                .preview_harvest(action, None)
+            Some(PendingHarvest::Feeding(action)) => action
+                .preview(&self.game, None)
                 .ok()
                 .map(|preview| {
                     serde_json::to_value(crate::hints::feeding_hints(&preview.players[0]))
@@ -331,9 +505,8 @@ impl Session {
             _ => Value::Null,
         };
         let breeding_hints = match &self.pending {
-            Some(PendingHarvest::Breeding(action, feeding)) => self
-                .game
-                .preview_harvest(action, Some(feeding))
+            Some(PendingHarvest::Breeding(action, feeding)) => action
+                .preview(&self.game, Some(feeding))
                 .ok()
                 .map(|preview| {
                     serde_json::to_value(crate::hints::breeding_hints(&preview.players[0]))
@@ -342,7 +515,7 @@ impl Session {
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
-        json!({
+        let mut view = json!({
             "harvest": harvest,
             "decision": decision,
             "hand": &self.game.cards.hands[0],
@@ -370,7 +543,15 @@ impl Session {
                 .as_ref()
                 .and_then(|draft| draft_json(draft, 0).ok())
                 .unwrap_or(Value::Null),
-        })
+        });
+        if let Some(id) = self
+            .pending
+            .as_ref()
+            .and_then(PendingHarvest::dwelling_plan_id)
+        {
+            view["cancel_dwelling_plan_id"] = json!(id);
+        }
+        view
     }
 
     // ---- M11 draft foundation (Issue #104) --------------------------------
@@ -386,6 +567,9 @@ impl Session {
     /// Start a draft using the project-adopted clockwise direction for both
     /// kinds. The 7-7 phase order remains an explicit choice (#155).
     pub fn start_draft(&mut self, input: &Value) -> Result<(), String> {
+        if self.decision_pending() {
+            return Err("対戦の選択を完了してからドラフトを開始してください。".into());
+        }
         let mode = match input.get("mode").and_then(Value::as_str) {
             Some("deal_7") => DraftMode::Deal7,
             Some("draft_7_7") => DraftMode::Draft77,
@@ -420,34 +604,7 @@ impl Session {
             .get("pool")
             .and_then(Value::as_str)
             .unwrap_or("test_fixture");
-        let (card_set, pool, deck_version, ruleset_id) = match pool_kind {
-            "test_fixture" => {
-                let pool = fixture_pool(mode, players);
-                let set = fixture_card_set(&pool);
-                (
-                    set,
-                    pool,
-                    "test-fixture-v1".to_string(),
-                    format!("fixture-clockwise-v2-{}", mode.id()),
-                )
-            }
-            "verified_basic" => {
-                // The implemented card pool the project already labels
-                // "verified basic". Official card-by-card review is tracked by
-                // #115/#139 and is not asserted here. The draft supply check
-                // still gates the mode, so a mode needing more cards than exist
-                // is rejected rather than padded with unverified cards.
-                let set = crate::cards::verified_basic_card_set(players)?;
-                let pool = pool_from_card_set(&set);
-                (
-                    set,
-                    pool,
-                    format!("verified-basic-{players}p-v1"),
-                    format!("verified-basic-clockwise-v2-{}", mode.id()),
-                )
-            }
-            other => return Err(format!("unknown draft pool kind: {other}")),
-        };
+        let (card_set, pool, deck_version, ruleset_id) = web_draft_pool(pool_kind, mode, players)?;
         let draft_ai = match input.get("draft_ai").and_then(Value::as_str) {
             None | Some("random") => DraftAiKind::Random,
             Some("card_value") => DraftAiKind::CardValue,
@@ -564,15 +721,28 @@ impl Session {
     /// in-progress draft holds a separate state machine. Saving there would
     /// silently drop a decision, so the export is refused instead.
     fn save_blocker(&self) -> Option<&'static str> {
+        if matches!(self.pending, Some(PendingHarvest::Furrows { .. }))
+            || self.game.pending().is_some_and(|pending| {
+                crate::on_play_real_actions::is_furrows_pending(&self.game, pending, 0)
+            })
+        {
+            return Some("あぜの溝の種まきまたは辞退を確定してから保存してください。");
+        }
+        if self
+            .pending
+            .as_ref()
+            .and_then(PendingHarvest::dwelling_plan_id)
+            .is_some()
+        {
+            return Some("住居計画の選択と必要な収穫を確定してから保存してください。");
+        }
         if self.pending.is_some() {
             return Some(
                 "収穫の給餌・繁殖を選択している間は保存できません。選択を完了してから保存してください。",
             );
         }
-        // A finished draft still holds private observations, selection history
-        // and its explicit ruleset outside Game. Until the save envelope can
-        // authenticate and restore that state, refuse *all* draft-derived
-        // saves instead of silently dropping the history on import.
+        // A draft checkpoint is not an ordinary game save, and draft-derived
+        // games are not supported by either save format.
         if self.draft.is_some() {
             return Some("ドラフト由来の対戦は履歴を復元できないため、現在は保存できません。通常対戦の保存をご利用ください。");
         }
@@ -590,7 +760,10 @@ impl Session {
         if let Some(reason) = self.save_blocker() {
             return Err(reason.into());
         }
-        let game = serde_json::to_value(&self.game).map_err(|error| error.to_string())?;
+        // Stamp the live state through the engine's canonical save path,
+        // rather than copying a possibly stale stamp from the imported log.
+        let game: Value =
+            serde_json::from_str(&self.game.save_json()?).map_err(|error| error.to_string())?;
         Ok(json!({
             "format": SAVE_FORMAT,
             "schema_version": SAVE_SCHEMA_VERSION,
@@ -709,11 +882,7 @@ impl Session {
     /// Apply only the human part of a turn to a working copy. The same
     /// checks and engine path serve both confirmation and the read-only probe.
     fn stage_human_work(&mut self, input: &Value) -> Result<(), String> {
-        if self.pending.is_some()
-            || self.game.has_pending()
-            || self.game.public.finished
-            || self.game.public.active_player != 0
-        {
+        if !self.human_turn() {
             return Err("not the human player's turn".into());
         }
         let space: Space =
@@ -730,7 +899,31 @@ impl Session {
         // Human and CPU share the engine's transactional validator. The
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
-        self.game.validate_action(&action)?;
+        let probe = self.game.probe_action(&action)?;
+        if let Transition::Paused(pending) = probe {
+            if crate::on_play_real_actions::is_dwelling_plan_pending(&self.game, &pending, 0) {
+                self.pending = Some(PendingHarvest::DwellingPlan {
+                    action,
+                    decision_id: pending.id,
+                    offer_id: None,
+                });
+                return Ok(());
+            }
+            if let PendingKind::FurrowsSow { options } = pending.kind {
+                if pending.player == 0 {
+                    if self.game.will_harvest_after_work() {
+                        self.pending = Some(PendingHarvest::Furrows {
+                            action,
+                            decision_id: pending.id,
+                            options,
+                        });
+                    } else {
+                        self.game.apply_with_decisions(action)?;
+                    }
+                    return Ok(());
+                }
+            }
+        }
         if !self.game.will_harvest_after_work()
             && action.space == Space::TravelingPlayers
             && self.game.public.players[0]
@@ -750,6 +943,13 @@ impl Session {
     pub fn play(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         next.stage_human_work(input)?;
+        if let Some(PendingHarvest::DwellingPlan { offer_id, .. }) = &mut next.pending {
+            // Cancellation leaves the engine's ID unchanged. Give a new
+            // Web offer its own ID; read-only previews never allocate one.
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static NEXT_DWELLING_PLAN_OFFER: AtomicU64 = AtomicU64::new(1);
+            *offer_id = Some(NEXT_DWELLING_PLAN_OFFER.fetch_add(1, Ordering::Relaxed));
+        }
         // No CPU move occurs if work is waiting for a card/harvest choice.
         next.advance_cpu()?;
         *self = next;
@@ -757,11 +957,8 @@ impl Session {
     }
 
     fn stage_human_free(&mut self, input: &Value) -> Result<(), String> {
-        if self.game.public.finished || self.pending.is_some() || self.game.has_pending() {
-            return Err(
-                "free action unavailable while a harvest/card decision is pending or after game end"
-                    .into(),
-            );
+        if self.game.public.finished || self.drafting() || self.decision_pending() {
+            return Err("free action unavailable at this point in the game".into());
         }
         let action: FreeAction = serde_json::from_value(
             input
@@ -799,6 +996,12 @@ impl Session {
         let mut next = self.clone();
         let pending = next.pending.clone().ok_or("harvest is not pending")?;
         match pending {
+            PendingHarvest::Furrows { .. } => {
+                return Err("先にあぜの溝の選択を確定してください。".into())
+            }
+            PendingHarvest::DwellingPlan { .. } => {
+                return Err("先に住居計画の選択を確定してください。".into())
+            }
             PendingHarvest::Feeding(action) => {
                 let plan: FeedingPlan = serde_json::from_value(
                     input.get("feeding").cloned().ok_or("feeding is required")?,
@@ -807,7 +1010,7 @@ impl Session {
                 plan.validate()?;
                 let mut plans = vec![FeedingPlan::default(); next.game.config.players];
                 plans[0] = plan;
-                next.game.preview_harvest(&action, Some(&plans))?;
+                action.preview(&next.game, Some(&plans))?;
                 next.pending = Some(PendingHarvest::Breeding(action, plans));
             }
             PendingHarvest::Breeding(action, feeding) => {
@@ -818,7 +1021,7 @@ impl Session {
                         .ok_or("breeding is required")?,
                 )
                 .map_err(|e| e.to_string())?;
-                let preview = next.game.preview_harvest(&action, Some(&feeding))?;
+                let preview = action.preview(&next.game, Some(&feeding))?;
                 choice.apply(&mut preview.players[0].clone())?;
                 let breeding: Vec<BreedingPlan> = preview
                     .players
@@ -836,17 +1039,62 @@ impl Session {
                     feeding: feeding.clone(),
                     breeding: breeding.clone(),
                 };
-                let a149_decision = action.space == Space::TravelingPlayers
-                    && next.game.public.players[0]
-                        .played_cards
-                        .iter()
-                        .any(|card_id| card_id == "A149");
-                let transition = if a149_decision {
-                    next.game
-                        .apply_with_plans(action, Some(feeding), Some(breeding), &policy)?
-                } else {
-                    next.game.apply_with_harvest_policy(action, &policy)?;
-                    Transition::Completed
+                let transition = match action {
+                    HarvestWork::Furrows { action, planting } => {
+                        let Transition::Paused(pending) = next.game.apply_with_plans(
+                            action,
+                            Some(feeding),
+                            Some(breeding),
+                            &policy,
+                        )?
+                        else {
+                            return Err("あぜの溝の選択を再現できません。".into());
+                        };
+                        if !crate::on_play_real_actions::is_furrows_pending(&next.game, &pending, 0)
+                        {
+                            return Err("あぜの溝の選択を再現できません。".into());
+                        }
+                        next.game
+                            .resolve_pending_and_resume(PendingResolution::FurrowsSow {
+                                planting,
+                            })?
+                    }
+                    HarvestWork::DwellingPlan {
+                        action,
+                        decision_id,
+                        confirmed,
+                        ..
+                    } => {
+                        let Transition::Paused(_) = next.game.apply_with_plans(
+                            action,
+                            Some(feeding),
+                            Some(breeding),
+                            &policy,
+                        )?
+                        else {
+                            return Err("住居計画の選択を再現できません。".into());
+                        };
+                        finish_web_dwelling_plan(&mut next.game, decision_id, confirmed)?;
+                        Transition::Completed
+                    }
+                    HarvestWork::Ordinary(action) => {
+                        let a149_decision = action.space == Space::TravelingPlayers
+                            && next.game.public.players[0]
+                                .played_cards
+                                .iter()
+                                .any(|card_id| card_id == "A149");
+                        if a149_decision {
+                            next.game.apply_with_plans(
+                                action,
+                                Some(feeding),
+                                Some(breeding),
+                                &policy,
+                            )?
+                        } else {
+                            next.game.apply_with_harvest_policy(action, &policy)?;
+                            Transition::Completed
+                        }
+                    }
                 };
                 next.pending = None;
                 match transition {
@@ -859,10 +1107,82 @@ impl Session {
         Ok(())
     }
 
-    /// Resolve an A149 room-building decision from the human web client.
-    /// The engine performs the authoritative ordered-site, adjacency, payment,
-    /// and continuation checks; this endpoint only decodes the typed choice.
+    /// Resolve a supported card decision belonging to the human player.
+    /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(id) = self
+            .pending
+            .as_ref()
+            .and_then(PendingHarvest::dwelling_plan_id)
+        {
+            if input.get("cancel").and_then(Value::as_bool) == Some(true) {
+                check_dwelling_plan_id(input, id)?;
+                if input.get("confirmed").is_some()
+                    || self.game.public.active_player != 0
+                    || self.game.public.finished
+                {
+                    return Err("住居計画の取消を受け付けられません。".into());
+                }
+                self.pending = None;
+                return Ok(());
+            }
+        }
+        if let Some(PendingHarvest::Furrows {
+            action,
+            decision_id,
+            options,
+        }) = &self.pending
+        {
+            if self.game.public.active_player != 0 || self.game.public.finished {
+                return Err("the pending decision does not belong to the human player".into());
+            }
+            let planting = web_furrows_resolution(input, *decision_id)?;
+            if planting
+                .as_ref()
+                .is_some_and(|planting| !options.contains(planting))
+            {
+                return Err("この畑と作物は選択できません。".into());
+            }
+            let work = HarvestWork::Furrows {
+                action: action.clone(),
+                planting,
+            };
+            work.preview(&self.game, None)?;
+            self.pending = Some(PendingHarvest::Feeding(work));
+            return Ok(());
+        }
+        if let Some(PendingHarvest::DwellingPlan {
+            action,
+            decision_id,
+            offer_id: Some(offer_id),
+        }) = &self.pending
+        {
+            if self.game.public.active_player != 0 || self.game.public.finished {
+                return Err("the pending decision does not belong to the human player".into());
+            }
+            let confirmed = web_dwelling_plan_resolution(input, *offer_id)?;
+            if self.game.will_harvest_after_work() {
+                let work = HarvestWork::DwellingPlan {
+                    action: action.clone(),
+                    decision_id: *decision_id,
+                    offer_id: *offer_id,
+                    confirmed,
+                };
+                work.preview(&self.game, None)?;
+                self.pending = Some(PendingHarvest::Feeding(work));
+                return Ok(());
+            }
+
+            let mut next = self.clone();
+            let Transition::Paused(_) = next.game.apply_with_decisions(action.clone())? else {
+                return Err("住居計画の選択を再現できません。".into());
+            };
+            finish_web_dwelling_plan(&mut next.game, *decision_id, confirmed)?;
+            next.pending = None;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if self.pending.is_some() || self.game.public.finished {
             return Err("no card decision can be resolved right now".into());
         }
@@ -881,6 +1201,13 @@ impl Session {
                 )
                 .map_err(|e| format!("invalid room-site sequence: {e}"))?;
                 PendingResolution::BuildRooms { sites }
+            }
+            PendingKind::FurrowsSow { .. }
+                if crate::on_play_real_actions::is_furrows_pending(&self.game, pending, 0) =>
+            {
+                PendingResolution::FurrowsSow {
+                    planting: web_furrows_resolution(input, pending.id)?,
+                }
             }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())
@@ -991,6 +1318,41 @@ fn draft_json(draft: &DraftWeb, viewer: usize) -> Result<Value, String> {
     }))
 }
 
+fn web_draft_pool(
+    pool_kind: &str,
+    mode: DraftMode,
+    players: usize,
+) -> Result<(CardSet, DraftPool, String, String), String> {
+    Ok(match pool_kind {
+        "test_fixture" => {
+            let pool = fixture_pool(mode, players);
+            let set = fixture_card_set(&pool);
+            (
+                set,
+                pool,
+                "test-fixture-v1".to_string(),
+                format!("fixture-clockwise-v2-{}", mode.id()),
+            )
+        }
+        "verified_basic" => {
+            // The implemented card pool the project already labels
+            // "verified basic". Official card-by-card review is tracked by
+            // #115/#139 and is not asserted here. The draft supply check
+            // still gates the mode, so a mode needing more cards than exist
+            // is rejected rather than padded with unverified cards.
+            let set = crate::cards::verified_basic_card_set(players)?;
+            let pool = pool_from_card_set(&set);
+            (
+                set,
+                pool,
+                format!("verified-basic-{players}p-v1"),
+                format!("verified-basic-clockwise-v2-{}", mode.id()),
+            )
+        }
+        other => return Err(format!("unknown draft pool kind: {other}")),
+    })
+}
+
 fn parse_direction(value: Option<&str>, field: &str) -> Result<Direction, String> {
     match value {
         None | Some("right") => Ok(Direction::Right),
@@ -1088,7 +1450,21 @@ fn response(stream: &mut TcpStream, status: &str, mime: &str, content: &str) -> 
         .map_err(|e| e.to_string())?;
     stream.write_all(bytes).map_err(|e| e.to_string())
 }
-fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(), String> {
+fn web_view(session: &Session, store: Option<&DraftCheckpointStore>) -> Value {
+    let mut view = session.view();
+    view["draft_checkpoint"] = json!({
+        "enabled": store.is_some(),
+        "can_restore": store.is_some() && session.can_restore_draft(),
+    });
+    view
+}
+
+fn handle(
+    mut stream: TcpStream,
+    session: &mut Session,
+    port: u16,
+    store: Option<&DraftCheckpointStore>,
+) -> Result<(), String> {
     stream
         .set_read_timeout(Some(std::time::Duration::from_secs(5)))
         .map_err(|e| e.to_string())?;
@@ -1165,12 +1541,27 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
         return response(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX);
     }
     let result: Result<Value, String> = (|| match (method, path) {
-        ("GET", "/api/state") => Ok(session.view()),
+        ("GET", "/api/state") => Ok(web_view(session, store)),
         ("POST", "/api/preview") => {
             let input = serde_json::from_slice(&bytes).map_err(|_| "invalid preview request")?;
             session.preview_action(&input)
         }
         ("GET", "/api/draft/state") => session.draft_view(),
+        ("POST", "/api/draft/checkpoint/save") | ("POST", "/api/draft/checkpoint/restore") => {
+            let input: Value =
+                serde_json::from_slice(&bytes).map_err(|_| "不正な保存操作です。")?;
+            if !input.as_object().is_some_and(|object| object.is_empty()) {
+                return Err("保存・再開に追加の入力は指定できません。".into());
+            }
+            let store = store.ok_or("このサーバーではドラフトの途中保存が無効です。")?;
+            if path.ends_with("/save") {
+                store.save(session)?;
+                Ok(json!({"saved": true}))
+            } else {
+                store.restore(session)?;
+                Ok(web_view(session, Some(store)))
+            }
+        }
         ("POST", "/api/draft/new")
         | ("POST", "/api/draft/pick")
         | ("POST", "/api/draft/choice")
@@ -1184,7 +1575,7 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
                 "/api/draft/start-game" => session.start_draft_game(&value)?,
                 _ => session.reset_draft(),
             }
-            Ok(session.view())
+            Ok(web_view(session, store))
         }
         ("POST", "/api/save") => {
             // The save is an explicit user action: it returns the full state,
@@ -1203,7 +1594,7 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
         ("POST", "/api/load") => {
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             session.import_save(&value)?;
-            Ok(session.view())
+            Ok(web_view(session, store))
         }
         ("POST", "/api/new")
         | ("POST", "/api/play")
@@ -1222,7 +1613,7 @@ fn handle(mut stream: TcpStream, session: &mut Session, port: u16) -> Result<(),
             } else {
                 session.resolve_decision(&value)?;
             }
-            Ok(session.view())
+            Ok(web_view(session, store))
         }
         _ => Err("endpoint not found".into()),
     })();
@@ -1263,11 +1654,12 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
         .map_err(|error| error.to_string())?
         .port();
     let mut session = Session::new(config)?;
+    let store = DraftCheckpointStore::from_environment();
     println!("Agricola local UI: http://127.0.0.1:{bound}/");
     for accepted in listener.incoming() {
         match accepted {
             Ok(stream) => {
-                if let Err(error) = handle(stream, &mut session, bound) {
+                if let Err(error) = handle(stream, &mut session, bound, store.as_ref()) {
                     eprintln!("UI request error: {error}");
                 }
             }
@@ -1481,10 +1873,10 @@ mod tests {
         assert!(cpu_turn.play(&payload).is_err());
 
         let mut resolving = session.clone();
-        resolving.pending = Some(PendingHarvest::Feeding(Action {
+        resolving.pending = Some(PendingHarvest::Feeding(HarvestWork::Ordinary(Action {
             space: Space::Farmland,
             detail: Detail::Plow { cell: 2 },
-        }));
+        })));
         let free =
             json!({"kind": "free", "action": {"DiscardGood": {"good": "food", "quantity": 1}}});
         let unresolved_save = resolving.game.save_json().unwrap();
@@ -1559,14 +1951,14 @@ mod tests {
             .unwrap();
         while let Some(pending) = session.pending.clone() {
             match pending {
+                PendingHarvest::Furrows { .. } | PendingHarvest::DwellingPlan { .. } => {
+                    panic!("no D003 or D002 in this fixture")
+                }
                 PendingHarvest::Feeding(_) => session
                     .harvest(&json!({"feeding": FeedingPlan::default()}))
                     .unwrap(),
                 PendingHarvest::Breeding(action, feeding) => {
-                    let preview = session
-                        .game
-                        .preview_harvest(&action, Some(&feeding))
-                        .unwrap();
+                    let preview = action.preview(&session.game, Some(&feeding)).unwrap();
                     let choice = BreedingPlan::simple(&preview.players[0]);
                     session.harvest(&json!({"breeding": choice})).unwrap();
                 }
@@ -1651,7 +2043,7 @@ mod tests {
         for _ in 0..80 {
             if let Some(PendingHarvest::Feeding(action)) = session.pending.clone() {
                 let before = session.game.state_hash();
-                let preview = session.game.preview_harvest(&action, None).unwrap();
+                let preview = action.preview(&session.game, None).unwrap();
                 assert_eq!(preview.round, 4);
                 let mut plan = FeedingPlan::default();
                 plan.priorities.reverse();
@@ -1661,7 +2053,7 @@ mod tests {
                     PendingHarvest::Breeding(action, plans) => (action, plans),
                     _ => panic!("breeding choice must follow feeding choice"),
                 };
-                let after_feeding = session.game.preview_harvest(&action, Some(&plans)).unwrap();
+                let after_feeding = action.preview(&session.game, Some(&plans)).unwrap();
                 let choice = BreedingPlan::simple(&after_feeding.players[0]);
                 session.harvest(&json!({"breeding": choice})).unwrap();
                 let replay =
@@ -2101,14 +2493,14 @@ mod tests {
             if session.pending.is_some() {
                 let pending = session.pending.clone().expect("pending");
                 match pending {
+                    PendingHarvest::Furrows { .. } | PendingHarvest::DwellingPlan { .. } => {
+                        panic!("no D003 or D002 in this fixture")
+                    }
                     PendingHarvest::Feeding(_) => session
                         .harvest(&json!({"feeding": FeedingPlan::default()}))
                         .unwrap(),
                     PendingHarvest::Breeding(action, feeding) => {
-                        let preview = session
-                            .game
-                            .preview_harvest(&action, Some(&feeding))
-                            .unwrap();
+                        let preview = action.preview(&session.game, Some(&feeding)).unwrap();
                         let choice = BreedingPlan::simple(&preview.players[0]);
                         session.harvest(&json!({"breeding": choice})).unwrap();
                     }

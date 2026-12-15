@@ -175,7 +175,7 @@ pub(super) fn build_pastures(
     build_pastures_with_plan(p, regions, occupancy, None)
 }
 
-pub(super) fn build_pastures_with_plan(
+pub(crate) fn build_pastures_with_plan(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
