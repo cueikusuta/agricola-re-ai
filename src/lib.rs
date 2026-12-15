@@ -214,3 +214,4 @@ pub mod counting {
 
 pub use model::{Config, Game, Observation};
 pub mod b137_wholesaler_ops;
+pub mod farm_accum_vocab_ops;
