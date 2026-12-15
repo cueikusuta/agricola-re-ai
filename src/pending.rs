@@ -141,6 +141,8 @@ pub enum Continuation {
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
+    /// The field phase is settled; obtain new inputs before resuming the harvest.
+    HarvestReplan(Box<crate::harvest::HarvestReplanContinuation>),
 }
 
 /// The kind of decision pending.
@@ -320,6 +322,10 @@ pub enum PendingKind {
         target_house: Option<crate::model::House>,
         ordinary: bool,
     },
+    /// Confirm feeding plans for the actual post-exchange board.
+    HarvestFeedingPlans,
+    /// Confirm birth destinations for the actual post-feeding board.
+    HarvestBreedingPlans,
 }
 
 /// A single gain option.
@@ -448,6 +454,17 @@ pub enum PendingResolution {
         wood_sites: Vec<usize>,
     },
     RenovateWithWood,
+    /// Resolve a field bonus offer and explicitly request fresh harvest inputs.
+    /// The old HarvestDecisionWindow response keeps the previously fixed plans.
+    HarvestBonusAndRefreshPlans {
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+    },
+    HarvestFeedingPlans {
+        plans: Vec<crate::harvest::FeedingPlan>,
+    },
+    HarvestBreedingPlans {
+        plans: Vec<crate::breeding::BreedingPlan>,
+    },
 }
 
 impl PendingKind {
@@ -719,6 +736,20 @@ impl PendingDecision {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestBonusAndRefreshPlans { .. },
+            ) if payload.offer.follow_up
+                == Some(
+                    crate::harvest_window_and_adjacency::HarvestFollowUpAction::BonusPointExchange,
+                ) =>
+            {
+                Ok(())
+            }
+            (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
+            | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. }) => {
+                Ok(())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
@@ -809,6 +840,9 @@ impl PendingDecision {
                                 );
                             }
                         }
+                    }
+                    Some(HarvestFollowUpAction::BonusPointExchange) if !sites.is_empty() => {
+                        return Err("a bonus-point exchange does not take farm sites".into());
                     }
                     Some(_) => {}
                 }
