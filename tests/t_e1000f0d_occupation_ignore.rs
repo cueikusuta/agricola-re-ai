@@ -26,7 +26,10 @@ fn new_game(players: usize, seed: u64) -> Game {
         seed,
         additional_action_space_enabled: false,
     };
-    Game::with_cards(cfg, card_set_with_targets(players)).unwrap()
+    let mut g = Game::with_cards(cfg, card_set_with_targets(players)).unwrap();
+    g.public.start_player = 0;
+    g.public.active_player = 0;
+    g
 }
 
 #[test]
