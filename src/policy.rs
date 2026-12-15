@@ -783,6 +783,7 @@ fn card_priority(
                                 | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
                                 | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                                 | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerRoundGatedGain { .. }
                                 | CardEffect::AfterWorkerChoiceGain { .. } => 0,
                 | CardEffect::PlaceClayOnUnusedFarmyard
                 | CardEffect::FreePlayRoundOneLaborStart

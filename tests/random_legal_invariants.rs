@@ -53,6 +53,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::Animals(_) => "Animals",
         Detail::PlayMinorCostOption { .. } => "PlayMinorCostOption",
         Detail::WithCostSubstitution { .. } => "WithCostSubstitution",
+        Detail::DayLaborerGain(_) => "DayLaborerGain",
     }
 }
 
