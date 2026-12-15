@@ -201,6 +201,7 @@ pub struct FoodMerchantOutcome {
 /// For each grain harvested from fields (`harvested_grain_count`), the player may buy 1 vegetable:
 /// - 2 food each for grains that were the last grain harvested from a field (`last_grain_from_field_count`),
 /// - 3 food each for all other harvested grains.
+///
 /// Discounted (2-food) slots are applied first.
 pub fn apply_d113_food_merchant_on_grain_harvest(
     harvested_grain_count: u32,
