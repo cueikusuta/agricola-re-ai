@@ -88,7 +88,7 @@
 - **出典**：
   - Agricola: Revised Edition Unofficial Compendium v4.1（D109 Sowing Master）：*"When you play this card, you immediately get 1 wood. Each time after you use an action space with the 'Sow' action, you get 2 food."*
   - BGA カード Wiki（https://agricola.cloudfree.jp/?p=2812）：「このカードを出したとき、すぐに木材1を得る。「種をまく」アクションを持つアクションスペースを使用するたび、食料2を得る。」（他プレイヤー言及なし）
-- **実装・仕様反映**：Rust 実装はもともと所有者限定で正しいため、`data/bga-card-specs/D109.json` の `effects[1].notes`（「any player」誤記）を所有者限定に修正し、`tests/card_scenarios/band_d.rs` に他プレイヤー使用時の不発テストを追加。
+- **実装・仕様反映**：Rust 実装はもともと所有者限定で正しいため（`src/cards/band_d.rs` の D109 は `AfterWorkerGain` で所有者のみ発火し、`d109_dispatcher_route_matches_the_helper_boundary` テストで他プレイヤー使用時の不発をピン留め済み）。`data/bga-card-specs/D109.json` の `effects[1].notes` は PR #428 で「any player」誤記から所有者限定へ修正済み。本PR（#1308）はドキュメント記録のみでコード・テスト追加は行わず、`tests/card_scenarios/band_d.rs` への新規追加も行わない。
 
 ## Issue #390: A109 小商人 の発火経路（2026-12-12 決定）
 
