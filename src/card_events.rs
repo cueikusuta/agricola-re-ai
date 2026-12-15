@@ -1432,6 +1432,7 @@ fn handle_passive(
         crate::cards::PassiveRule::StoneRoomDiscount(n) => {
             p.stone_room_cost_discount += n;
         }
+        crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }

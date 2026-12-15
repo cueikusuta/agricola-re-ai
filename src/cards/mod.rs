@@ -4710,6 +4710,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | PassiveRule::ConstructionReedForWood => {}
                 PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
+                PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
                     direct_to_stone,
