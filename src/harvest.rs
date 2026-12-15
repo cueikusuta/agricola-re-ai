@@ -103,6 +103,12 @@ pub struct FeedingPlan {
     /// payment) when the owner cannot cover the 1 stone.
     #[serde(default)]
     pub e153_stone_exchange: bool,
+    /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
+    /// optionally pay 1 grain from supply to choose up to 2 distinct fields
+    /// currently planted with vegetables and place 1 vegetable on each
+    /// (1 field or empty/decline is allowed).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub d070_fields: Vec<usize>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -120,6 +126,7 @@ impl Default for FeedingPlan {
             d084_animal: None,
             a166_cattle_buy: None,
             e153_stone_exchange: false,
+            d070_fields: vec![],
         }
     }
 }
@@ -155,6 +162,10 @@ impl FeedingPlan {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
                 return Err("c055 conversion must be wood, clay or stone".into());
             }
+        }
+        if !self.d070_fields.is_empty() {
+            crate::field_crop_batch3_ops::STRAW_FERTILIZER
+                .validate_targets(&self.d070_fields, FARM_CELLS)?;
         }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
             if cattle_plan.animal != Animal::Cattle {
@@ -193,6 +204,33 @@ impl HarvestDetailPolicy for SimpleHarvestDetails {
 }
 
 impl Game {
+    /// Pre-field payments must see the same supply and standing crops in
+    /// committed play, replay, and any preview with an explicit feeding plan.
+    pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        use crate::field_crop_batch3_ops::{apply_d070_straw_fertilizer, STRAW_FERTILIZER};
+
+        if plans.len() != self.public.players.len() {
+            return Err("feeding plan count mismatch".into());
+        }
+        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+            if plan.d070_fields.is_empty() {
+                continue;
+            }
+            if !player.played_cards.iter().any(|id| id == "D070")
+                || !self.card_set.definition("D070").is_some_and(|card| {
+                    card.effects
+                        .contains(&CardEffect::HarvestFieldOptionalAddCrop {
+                            rule: STRAW_FERTILIZER,
+                        })
+                })
+            {
+                return Err("straw fertilizer requires a played D070".into());
+            }
+            apply_d070_straw_fertilizer(&mut player.farm, &mut player.supply, &plan.d070_fields)?;
+        }
+        self.harvest_fields()
+    }
+
     /// Only an internal preview copy is used to query policies at the
     /// beginning of the harvest. The real field phase happens in harvest().
     pub(crate) fn harvest_fields(&mut self) -> Result<()> {
@@ -477,7 +515,7 @@ impl Game {
                     c063_field_cell[id] = Some(cell_idx);
                 }
             }
-            self.harvest_fields()?;
+            self.harvest_fields_with_plan(feeding)?;
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.

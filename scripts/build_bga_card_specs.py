@@ -231,6 +231,7 @@ PREREQ = {
         "C050": [cond("stable_count", n=3), cond("pasture_count", n=3)],
         "C052": [cond("has_improvement", kind="cooking_improvement")],
         "C058": [cond("occupation_count", n=1)],
+    "D070": [cond("field_count", n=2)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A027": [cond("has_improvement", kind="fireplace"),
              cond("has_improvement", kind="cooking_hearth")],
@@ -2878,6 +2879,80 @@ CARDS = {
                  {"clay_delta": 0, "grain_delta": 0}),
             case("D066-not-triggered", {"clay": 1}, {"use_space": "forest", "exchange": True},
                  {"clay_delta": 0}),
+        ],
+    },
+    "D070": {
+        "post": "played_area",
+        "post_notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715).",
+        "effects": [
+            effect(
+                "harvest_field_phase",
+                [
+                    {
+                        "operation": "other",
+                        "target": "owner",
+                        "params": {
+                            "kind": "choice",
+                            "options": [
+                                {
+                                    "action": "pay_and_gain_vegetable",
+                                    "cost": {"good": "grain", "amount": 1},
+                                    "effect": {
+                                        "operation": "other",
+                                        "params": {
+                                            "kind": "add_good_to_single_crop_type_fields",
+                                            "crop_type": "vegetable",
+                                            "amount_per_field": 1,
+                                            "max_fields": 2,
+                                            "same_type": True,
+                                        },
+                                    },
+                                },
+                                {
+                                    "action": "decline",
+                                    "effect": None,
+                                },
+                            ],
+                        },
+                    }
+                ],
+                optional=True,
+                freq="every_harvest",
+                dur="instant",
+                snap="before_event",
+                decision="owner",
+            ),
+        ],
+        "status": "bga_checked",
+        "unresolved": [],
+        "checked_on": "2026-12-15",
+        "implementation_status": "tested",
+        "notes": "Cost: none. Prereq: 2 fields. Before each harvest field phase, may pay 1 grain from supply to place 1 vegetable on up to 2 fields with vegetables (at most 1 per field; 1 field or decline allowed).",
+        "tests": [
+            case(
+                "D070-pay-grain-gain-vegetable",
+                {"grain": 1, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": [2, 3]},
+                {"grain_delta": -1, "field_vegetable_delta": 2},
+            ),
+            case(
+                "D070-one-field",
+                {"grain": 1, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": [2]},
+                {"grain_delta": -1, "field_vegetable_delta": 1},
+            ),
+            case(
+                "D070-decline",
+                {"grain": 1, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": []},
+                {"grain_delta": 0, "field_vegetable_delta": 0},
+            ),
+            case(
+                "D070-insufficient-grain",
+                {"grain": 0, "vegetable_fields": 2},
+                {"run_harvest": True, "d070_fields": [2]},
+                {"effect_rejected": True, "reason": "insufficient grain to pay cost"},
+            ),
         ],
     },
     "D078": {
@@ -5616,7 +5691,10 @@ def build_spec(row: dict) -> dict:
         },
         "play": play,
         "effects": entry["effects"],
-        "post_play": {"destination": entry["post"]},
+        "post_play": {
+            "destination": entry["post"],
+            **({"notes": entry["post_notes"]} if entry.get("post_notes") else {}),
+        },
         "review": review,
     }
     return spec
