@@ -43,7 +43,9 @@
       "conditions": [
         {
           "predicate": "is_cumulative_space",
-          "params": { "resource": "wood" }
+          "params": {
+            "resource": "wood"
+          }
         }
       ],
       "steps": [
@@ -71,7 +73,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B108-wood-cumulative-space-bake-bread"
+      "B108-wood-cumulative-space-bake-bread",
+      "B108-not-triggered"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
