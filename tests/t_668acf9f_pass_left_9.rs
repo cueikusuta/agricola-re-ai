@@ -379,6 +379,7 @@ fn e002_and_e009_play_and_pass_left() {
         game.public
             .revealed
             .push(agricola_re_ai::model::RoundCard::MajorImprovement);
+        game.public.round = game.public.revealed.len() as u8;
     }
     game.apply(Action {
         space: Space::MajorImprovement,
