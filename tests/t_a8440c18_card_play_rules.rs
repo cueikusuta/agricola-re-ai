@@ -10,16 +10,22 @@ use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Improvement, Space, Tile};
 
 fn full_card_set() -> CardSet {
-    let mut defs = verified_basic_card_set(2).unwrap().into_definitions();
+    let mut defs = verified_basic_card_set(2).unwrap().definitions;
     defs.extend(verified_band_c_cards());
     defs.extend(verified_band_d_cards());
     defs.extend(verified_band_e_cards());
-    CardSet::from_definitions(defs).unwrap()
+    CardSet { definitions: defs }
 }
 
 fn new_game_with_hand_p0(card_ids: &[&str]) -> Game {
-    let cfg = Config::standard_for_players(2, 888);
-    let mut g = Game::new_with_card_set(cfg, full_card_set()).unwrap();
+    let cfg = Config {
+        players: 2,
+        seed: 888,
+        additional_action_space_enabled: false,
+    };
+    let mut g = Game::with_cards(cfg, full_card_set()).unwrap();
+    g.public.start_player = 0;
+    g.public.active_player = 0;
     for id in card_ids {
         if !g.cards.hands[0].iter().any(|c| c == id) {
             g.cards.hands[0].push((*id).to_owned());
@@ -80,13 +86,13 @@ fn c027_allows_workshops_via_minor_with_stone_discount() {
     })
     .unwrap();
     assert!(major_via_minor_allowed(
-        &g.public.players[0],
-        &g.card_set.definitions,
+        &g.card_set,
+        &g.public.players[0].played_cards,
         Improvement::Joinery
     ));
     assert!(!major_via_minor_allowed(
-        &g.public.players[0],
-        &g.card_set.definitions,
+        &g.card_set,
+        &g.public.players[0].played_cards,
         Improvement::Fireplace2
     ));
 }
