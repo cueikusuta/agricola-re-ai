@@ -2931,6 +2931,21 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        // Worker positions are omitted from the v5 hash. In sets where
+        // positions determine whether a card can be played, check them against
+        // the canonical replay, including the history used when workers move
+        // or return. All-empty positions may be omitted from the saved JSON.
+        if result.card_set.requires_worker_positions() {
+            let saved = &result.public.used_by_player;
+            let rebuilt = &replayed.public.used_by_player;
+            let positions_match = saved == rebuilt
+                || (used_by_player_is_empty(saved) && used_by_player_is_empty(rebuilt));
+            if !positions_match
+                || result.public.round_placement_history != replayed.public.round_placement_history
+            {
+                return Err("saved worker placements differ from logged action replay".into());
+            }
+        }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
         // save could fabricate a future action while keeping the v5 hash.

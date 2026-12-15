@@ -16,6 +16,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E029: no cost and no resolving effect beyond the two printed points.
+        CardDefinition {
+            use_limit: None,
+            id: "E029".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 2,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::WorkerOnSpace(Space::DayLaborer),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E061: two grain fields are required only when playing the card.
         CardDefinition {
             use_limit: None,
