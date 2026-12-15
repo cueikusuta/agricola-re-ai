@@ -1,6 +1,5 @@
 use agricola_re_ai::cards::{
     verified_band_a_cards, verified_band_b_cards, verified_band_d_cards, verified_basic_card_set,
-    CardSet,
 };
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Improvement, Pasture, Tile};
 
