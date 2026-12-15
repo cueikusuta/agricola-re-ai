@@ -4149,9 +4149,6 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
-            CardRequirement::HasCookingImprovement => {
-                crate::vocab_ext_ops::has_cooking_improvement(player)
-            }
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
