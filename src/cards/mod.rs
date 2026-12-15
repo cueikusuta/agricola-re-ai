@@ -1567,6 +1567,13 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost: Option<(Good, u32)>,
     },
+    /// After building 1 or more fences in a single action (`trigger: after_fence_build`),
+    /// the owner may optionally build `amount` stable(s) paying `wood_cost` wood each
+    /// (D089 厩番 / Stablehand: `amount: 1, wood_cost: 0`).
+    AfterFenceBuildStable {
+        amount: u32,
+        wood_cost: u32,
+    },
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
     /// `good` and `bonus_points` bonus points per remaining round (e.g.,
@@ -2195,6 +2202,7 @@ impl CardEffect {
                 "exchange_card_counter_for_boar_on_card"
             }
             CardEffect::PlowField { .. } => "plow_field",
+            CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -3308,7 +3316,8 @@ impl CardSet {
                         | CardEffect::AfterRoomBuildPlaceOnCard { amount, .. }
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
-                        | CardEffect::PlowField { amount, .. } => *amount,
+                        | CardEffect::PlowField { amount, .. }
+                        | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

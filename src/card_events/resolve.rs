@@ -1172,6 +1172,9 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+            handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
+        }
         CardEffect::OnPlayGainPerRemainingRound {
             good,
             amount,
