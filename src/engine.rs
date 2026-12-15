@@ -1846,7 +1846,8 @@ impl Game {
             }
         }
         for (seat, good, amount) in grants {
-            self.public.players[seat].supply.add(good, amount);
+            let supply = &mut self.public.players[seat].supply;
+            supply.set(good, supply.get(good).saturating_add(amount));
         }
         self.public.b140_farmyard_placed_this_round.clear();
         Ok(())
