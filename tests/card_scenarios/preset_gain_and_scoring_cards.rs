@@ -261,17 +261,17 @@ fn b077_requires_three_played_occupations_to_play() {
     player.supply.set(Good::Food, 1);
 
     assert!(
-        !can_play(&s.game.card_set, &definition, &player, 0, 1),
+        !can_play(&s.game.card_set, &definition, &player, 1, 0),
         "no occupation played: B077 is not playable"
     );
     player.played_cards = vec!["A116".into(), "A119".into()];
     assert!(
-        !can_play(&s.game.card_set, &definition, &player, 0, 1),
+        !can_play(&s.game.card_set, &definition, &player, 1, 0),
         "two occupations are below the printed three"
     );
-    player.played_cards.push("A098".into());
+    player.played_cards.push("A122".into());
     assert!(
-        can_play(&s.game.card_set, &definition, &player, 0, 1),
+        can_play(&s.game.card_set, &definition, &player, 1, 0),
         "three occupations meet the prerequisite"
     );
 }
