@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2599",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -63,26 +69,37 @@
         }
       ],
       "optional": false,
-      "frequency": "every_occurrence",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Once the owner lives in a stone house, each renovation by any player (including the owner) gives 2 food."
+      "notes": "Once the owner lives in a stone house, each renovation by any player (including the owner) gives 2 food. Renovations before the owner reaches a stone house do not grant food."
     },
     {
       "trigger": "end_scoring",
-      "conditions": [],
+      "conditions": [
+        {
+          "predicate": "house_is",
+          "params": {
+            "house": "stone"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "amount": {
+            "points": {
               "op": "custom",
               "args": [
                 "count",
-                "wood_or_clay_house_players"
+                "players_with_house_type",
+                [
+                  "wood",
+                  "clay"
+                ]
               ]
             }
           }
@@ -94,7 +111,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring: 1 bonus point per player living in a wood or clay house."
+      "notes": "Requires owner to live in a stone house. At scoring: 1 bonus point per player living in a wood or clay house."
     }
   ],
   "post_play": {
@@ -103,19 +120,20 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: the card reacts to renovations by every player ('あなたを含むプレイヤーが改築するたび'); after_renovation is documented for the owner's renovation only and no existing effect combines it with the any_player scope",
-      "effects.0.conditions: '石の家に住み次第' (only once living in a stone house) is modeled as a state condition; whether renovations before the owner reached a stone house grant food is not stated",
-      "effects.1.amount: '木の家かレンガの家のプレイヤー1人につき' needs a count source for players whose house is wood or clay (no established count source; own house is stone by the card's own condition)"
+      "effects.0: 語彙・基盤不足（V01提案） — after_renovation と any_player スコープの併用がエンジン未実装",
+      "effects.0: 残論点 — 所有者自身が石の家へ改築したその改築自体で食料2を得るか（after_event 判定、BGA日本語の「あなたを含む」と整合）vs 改築前から石の家に住んでいる必要があるか（before_event）の一次BGA実機確認が未取得（docs/rule-decisions.md 参照）",
+      "effects.1: 語彙・基盤不足（V02/B6提案） — プレイヤー横断の家材質カウント源（players_with_house_type: [wood, clay]）がエンジン未実装"
     ],
     "test_case_ids": [
       "E154-renovation-food",
       "E154-own-renovation",
       "E154-scoring",
-      "E154-not-stone"
+      "E154-not-stone",
+      "E154-scoring-not-stone"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Once living in a stone house: 2 food each time any player renovates and 1 bonus point per player in a wood or clay house at scoring. Status: needs_resolution due to the any-player renovation scope and the wood/clay-house count source. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "出典照合済み（Compendium v4.1 / BGA wiki ?p=2599）: 石の家に住み次第（非遡及）、各改築で食料2、および得点計算時に木の家・レンガの家のプレイヤー1人につきボーナス1点（得点ボーナスも石の家条件が必要のため effects.1.conditions に house_is: stone を追加、frequency を every_use に統一）。残課題は V01/V02 基盤不足と、所有者自身の石の家への改築自体の食料2発火タイミング確認。"
   }
 }

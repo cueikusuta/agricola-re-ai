@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-08",
+        "note": "Compendium v4.1 confirms printed English text: each time before you use the action space on the most recently revealed action space card (after it has been placed on the round space), you get 1 grain"
       }
     ]
   },
@@ -40,10 +46,10 @@
   },
   "effects": [
     {
-      "trigger": "before_action_space_use",
+      "trigger": "before_worker_space",
       "conditions": [
         {
-          "predicate": "space_is_newest_revealed_round_card_space",
+          "predicate": "worker_space_is_current_round_space",
           "params": {}
         }
       ],
@@ -54,17 +60,16 @@
           "params": {
             "good": "grain",
             "amount": 1
-          },
-          "notes": "Printed 「小麦1を得る」; the grain comes from the general supply and is paid before the space's own action resolves, so it can fund that same action."
+          }
         }
       ],
       "optional": false,
-      "frequency": "per_use",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "最も新しく公開された（ラウンドスペースに配置された）アクションスペースカードのアクションスペースを使用する前に、小麦1を得る。Implemented as CardEffect::BeforeNewestSpaceGain{good, amount}; the engine hook Game::apply_before_space_gain pays it before execute_work at every worker entry: the committed path (apply_with_plans_impl, right after the C112/A132 pre-work hook), the preview path (preview_harvest) and the pre-work resume path (resume_before_work, so a C112/A132 pause cannot swallow it). Newest = public.revealed.last() via card_events::is_newest_revealed_space, so it moves every round and never matches a basic space."
+      "notes": "Each time before you use the action space on the most recently revealed action space card (the current round's round space), you get 1 grain."
     }
   ],
   "post_play": {

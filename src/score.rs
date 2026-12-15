@@ -68,24 +68,14 @@ pub fn score(p: &Player) -> Score {
     );
     c.insert(
         "boar".into(),
-        // C148 泥だらけの入居者: boars kept ON the card count in the boar
-        // scoring category (spec note), so they are added here.
-        at_least(
-            p.animal_count(Animal::Boar) + p.card_animal_count(Animal::Boar),
-            &[1, 3, 5, 7],
-        ),
+        at_least(p.animal_count(Animal::Boar), &[1, 3, 5, 7]),
     );
     c.insert(
         "cattle".into(),
         at_least(p.animal_count(Animal::Cattle), &[1, 2, 4, 6]),
     );
-    c.insert(
-        "unused".into(),
-        -(p.farm
-            .iter()
-            .filter(|x| matches!(x.tile, Tile::Empty) && !x.stable)
-            .count() as i32),
-    );
+    let unused = crate::cards::unused_scoring_spaces(p) as i32;
+    c.insert("unused".into(), -unused);
     c.insert(
         "fenced_stables".into(),
         p.farm
@@ -154,10 +144,24 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
 }
 
 pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
-    let scores = players
+    // First compute base scores for all players
+    let mut scores = players
         .iter()
         .map(|p| score_with_cards(p, cards))
         .collect::<Vec<_>>();
+
+    // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
+    let cross_bonuses =
+        crate::cards::compute_cross_player_end_game_bonuses(players, &cards.definitions);
+    for (i, bonus) in cross_bonuses.into_iter().enumerate() {
+        if bonus != 0 {
+            scores[i]
+                .categories
+                .insert("cross_player_card_bonus".to_owned(), bonus);
+            scores[i].total += bonus;
+        }
+    }
+
     let mut rank = vec![1; players.len()];
     for i in 0..players.len() {
         rank[i] = 1 + scores

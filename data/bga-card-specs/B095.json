@@ -18,9 +18,9 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=3207",
+        "url": "https://agricola.cloudfree.jp/?p=3162",
         "language": "ja",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, points and effect"
       },
       {
@@ -39,24 +39,26 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "cost_type": "major_stone",
-            "by_rooms": true
+            "cost_type": "major_improvement_or_renovation_stone",
+            "good": "stone",
+            "per": "rooms_beyond_initial_two"
           }
         }
       ],
       "optional": false,
-      "frequency": "once",
-      "duration": "persistent",
-      "snapshot": "after_event",
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Each time you build a major improvement or renovate, reduce the stone cost by 1 for each room you have built beyond your initial 2-room house (rooms - 2)."
     }
   ],
   "post_play": {
@@ -69,8 +71,8 @@
       "B095-stone-discount"
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-04",
     "implementation_status": "implemented",
-    "notes": "Verified against Rust CardDefinition in verified_passive_cards(): Occupation, cost [], points 0, Passive MajorStoneDiscountByRooms. Zero diff."
+    "notes": "Verified against BGA wiki (?p=3162) and Rust implementation (Passive MajorStoneDiscountByRooms => rooms.len().saturating_sub(2))."
   }
 }

@@ -168,10 +168,12 @@ fn two_grain_sow() -> Detail {
             Plant {
                 cell: 6,
                 crop: Crop::Grain,
+                extra: false,
             },
             Plant {
                 cell: 11,
                 crop: Crop::Grain,
+                extra: false,
             },
         ],
         baking: vec![],
@@ -348,6 +350,7 @@ fn c160_basic_space_no_gain() {
             plantings: vec![Plant {
                 cell: 11,
                 crop: Crop::Vegetable,
+                extra: false,
             }],
             bake: 0,
         },

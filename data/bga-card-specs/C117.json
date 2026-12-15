@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2972",
         "language": "ja",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Official Appendix p.4 orthogonal adjacency definition for action spaces (shared edge including across board seams, no diagonals)"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C117 entry"
+      },
+      {
+        "url": "https://nl.boardgamearena.com/forum/viewtopic.php?t=45435",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA developer alexwjb confirmation: from 2nd move of the round onward, qualifying adjacent spaces yield 1 extra wood per use"
       }
     ]
   },
@@ -72,15 +90,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: 直交隣接（orthogonally adjacent）の定義・盤面モデルへのマッピング要確認"
+      "effects.0.conditions (語彙不足 V11): 直交隣接述語 `orthogonally_adjacent_to` は V11 提案段階でありコア語彙未登録のため raw_text 保持（ルール意味論自体は公式付録 p.4 により確定済み：ボード間隙間越し含む辺共有のみ・斜め不可・隣接自駒が複数あっても1使用につき木材1のみ・同一スペース上の自駒は除外）",
+      "board_geometry (基盤不足): 公式付録 p.4 の盤面幾何（基本スペース＋人数別拡張ボード＋全14ラウンドカードスペースのボード間継ぎ目隣接）を網羅した盤面座標モデルとコア語彙の対応が未整備"
     ],
     "test_case_ids": [
       "C117-normal",
+      "C117-multi-adjacent-cap",
+      "C117-diagonal-no-trigger",
       "C117-edge"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "Each time you use an action space that is orthogonally adjacent to another action space occupied by one of your people, you get 1 wood."
+    "checked_by": "Lane-C Batch C2-1 source audit",
+    "checked_on": "2026-12-13",
+    "implementation_status": "implemented",
+    "notes": "Rule semantics resolved via Official Appendix p.4, Compendium v4.1, and BGA dev comment (t=45435): orthogonally adjacent (shared edge, including across board seams; no diagonals) to another action space already occupied by one of your people grants 1 wood per use (boolean trigger, not per adjacent worker). Kept needs_resolution due to V11 vocabulary gap (orthogonally_adjacent_to not in core vocabulary) and incomplete round-card board-geometry mapping."
   }
 }
