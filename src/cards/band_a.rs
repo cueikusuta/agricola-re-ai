@@ -1033,7 +1033,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
-            use_limit: None,
         },
     ]
 }
