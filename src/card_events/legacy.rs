@@ -189,6 +189,7 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::AllowMajorViaMinor { .. }
                 | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
+                | crate::cards::PassiveRule::OtherFieldGain(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_) => {}
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n

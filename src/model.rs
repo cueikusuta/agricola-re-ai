@@ -3050,6 +3050,25 @@ impl Game {
         // reservation is about to add. Pinned by tests/c111_well_food_timing.rs.
         if self.card_set.enabled() {
             self.event_budget = default_event_budget();
+            // A019/B020 deliver tiles automatically; explicit choices settle
+            // separately on resume. Snapshot only players with a due field.
+            let due_fields: Vec<_> = self
+                .public
+                .players
+                .iter()
+                .filter(|player| {
+                    player
+                        .round_space_deliveries
+                        .get(&self.public.round)
+                        .is_some_and(|entries| {
+                            entries.iter().any(|entry| {
+                                entry.action.is_none()
+                                    && matches!(entry.payload, RoundSpacePayload::FieldTile)
+                            })
+                        })
+                })
+                .cloned()
+                .collect();
             // dispatch_start_round already walks every player, so one call covers them all.
             let _ = crate::card_events::dispatch_start_round_with_accumulations(
                 &self.card_set,
@@ -3075,6 +3094,17 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // Keep pre-round stock checks (e.g. C111) ahead of field income.
+            for before in &due_fields {
+                crate::field_sow_occ_ops::settle_field_gains(
+                    &self.card_set,
+                    &mut self.public.players,
+                    before,
+                    self.public.round,
+                    crate::field_sow_occ_ops::FieldGainSource::RoundSpaceFieldDelivery,
+                    &[],
+                )?;
+            }
             // Work-phase-start triggers (A076 わら粘土「各労働フェイズのはじめに」):
             // a distinct, later point than the round-start dispatch. The
             // preparation phase (round card reveal + accumulation refill) is
@@ -3406,17 +3436,17 @@ impl Game {
                     .into(),
             );
         }
-        // Only now remove the decision. The steps below are individually
-        // atomic (see `apply_pending_resolution`); if one still fails the
-        // decision is put back so it stays resolvable.
+        // Field rewards can touch other seats. Keep standalone decisions as
+        // atomic as the normal resume path, including any invalid payment.
+        let previous = self.clone();
         let pending = self.pending.take().expect("checked above");
-        match self.apply_pending_resolution(&pending, &decision) {
-            Ok(()) => self.record_pending_resolution(&pending, &decision, false),
-            Err(err) => {
-                self.pending = Some(pending);
-                Err(err)
-            }
+        let result = self
+            .apply_pending_with_field_gains(&pending, &decision, &previous)
+            .and_then(|()| self.record_pending_resolution(&pending, &decision, false));
+        if result.is_err() {
+            *self = previous;
         }
+        result
     }
 
     /// Resolve the pending decision AND run its continuation (if any).
@@ -3551,7 +3581,7 @@ impl Game {
         // must chain from the paused state to the FINAL state (after the
         // continuation), so it is appended at the end of this method.
         let apply_result = self
-            .apply_pending_resolution(&pending, &resolution)
+            .apply_pending_with_field_gains(&pending, &resolution, &state_snapshot)
             .and_then(|()| {
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
@@ -4528,6 +4558,45 @@ impl Game {
         child.state_hash_before = self.state_hash();
         self.pending = Some(child);
         Ok(())
+    }
+
+    fn apply_pending_with_field_gains(
+        &mut self,
+        pending: &PendingDecision,
+        resolution: &PendingResolution,
+        previous: &Game,
+    ) -> Result<(), String> {
+        use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+        self.apply_pending_resolution(pending, resolution)?;
+        let mut chosen = Vec::new();
+        let source = match (&pending.kind, resolution) {
+            (
+                PendingKind::PlowFields { valid_sites, .. },
+                PendingResolution::PlowFields { site_indices },
+            ) => {
+                chosen.extend(site_indices.iter().map(|&i| valid_sites[i]));
+                FieldGainSource::CardPlow
+            }
+            (
+                PendingKind::RoundSpace { .. },
+                PendingResolution::RoundSpace {
+                    detail: Some(crate::engine::Detail::Plow { .. }),
+                    ..
+                },
+            ) => FieldGainSource::RoundSpacePlow,
+            (PendingKind::RoundSpace { .. } | PendingKind::Custom { .. }, _) => {
+                FieldGainSource::CardPlow
+            }
+            _ => return Ok(()),
+        };
+        settle_field_gains(
+            &self.card_set,
+            &mut self.public.players,
+            &previous.public.players[pending.player],
+            self.public.round,
+            source,
+            &chosen,
+        )
     }
 
     fn apply_pending_resolution(
