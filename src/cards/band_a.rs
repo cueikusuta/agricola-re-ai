@@ -969,6 +969,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A033 新しい土地 (Big Country): minor improvement, no cost, 0 printed
+        // points, prerequisite: all 15 farmyard spaces used (no empty cell
+        // without a stable). On play, immediately gain 2 food and 1 bonus point
+        // for each complete round not yet started (`14 - round`). Eligible for
+        // 2/3/4 players. Spec: data/bga-card-specs/A033.json,
+        // tests: data/bga-card-tests/A033.json, wiki: agricola.cloudfree.jp/?p=3392.
+        CardDefinition {
+            use_limit: None,
+            id: "A033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::FarmyardAllUsed,
+                },
+                CardEffect::OnPlayGainPerRemainingRound {
+                    good: Good::Food,
+                    amount: 2,
+                    bonus_points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1584,6 +1608,68 @@ mod verified_band_a_tests {
         );
     }
 
+    fn a033_game_at_round(round: u8, fill_all_spaces: bool) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        let a033 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A033")
+            .expect("A033 must be registered in band A");
+        set.definitions.push(a033);
+
+        let mut hand0: Vec<String> = vec!["A033".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "A033" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 1324,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("A033 test game");
+        game.public.round = round;
+        if fill_all_spaces {
+            for cell in &mut game.public.players[0].farm {
+                if matches!(cell.tile, Tile::Empty) {
+                    cell.tile = Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
+                }
+            }
+        }
+        game
+    }
+
     fn four_player_band_a_game(card_id: &str) -> crate::model::Game {
         use crate::cards::verified_basic_card_set;
         use crate::model::{Config, Game};
@@ -1662,6 +1748,185 @@ mod verified_band_a_tests {
             .played_cards
             .push(card_id.to_string());
         game
+    }
+
+    #[test]
+    fn a033_definition_matches_spec_and_validates_for_2_to_4_players() {
+        let a033 = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A033")
+            .expect("A033 must be registered in band A");
+        assert_eq!(a033.kind, CardKind::MinorImprovement);
+        assert!(a033.cost.is_empty());
+        assert_eq!(a033.points, 0);
+        assert_eq!(a033.post_play, PostPlayDestination::PlayedArea);
+        assert!(a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::FarmyardAllUsed
+            }
+        )));
+        assert!(a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayGainPerRemainingRound {
+                good: Good::Food,
+                amount: 2,
+                bonus_points: 1
+            }
+        )));
+        assert!(!a033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(_) | CardRequirement::MaximumPlayers(_)
+            }
+        )));
+        // Keep A033 out of verified_basic_card_set(2) so baseline preset hashes stay stable.
+        let mut preset = verified_basic_card_set(2).expect("verified basic preset");
+        assert!(preset.definition("A033").is_none());
+        // Adding A033 to a full 2-player set must pass CardSet::validate.
+        preset.definitions.push(a033);
+        assert!(
+            preset.validate(2).is_ok(),
+            "A033 must pass CardSet::validate inside a full card pool"
+        );
+    }
+
+    #[test]
+    fn a033_prerequisite_requires_all_farmyard_spaces_used() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let a033 = set.definition("A033").expect("A033");
+        let mut p = Player::new(0, 0);
+        assert!(
+            !prerequisites_met(&set, a033, &p, 9),
+            "default farmyard has unused spaces"
+        );
+        // Fill 14 of 15 spaces; leaving one empty cell (even with clay_tokens) fails.
+        for cell in p.farm.iter_mut().take(14) {
+            if matches!(cell.tile, Tile::Empty) {
+                cell.tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+        }
+        p.farm[14].clay_tokens = 1;
+        assert!(
+            !prerequisites_met(&set, a033, &p, 9),
+            "empty space with clay token is still unused"
+        );
+        // An unfenced stable on the final empty space makes all 15 spaces used.
+        p.farm[14].stable = true;
+        assert!(
+            prerequisites_met(&set, a033, &p, 9),
+            "unfenced stable counts as a used farmyard space"
+        );
+    }
+
+    #[test]
+    fn a033_grants_food_and_bonus_points_by_remaining_rounds() {
+        use crate::engine::{Action, Detail};
+
+        // Rejected when farmyard still has unused spaces.
+        let mut blocked = a033_game_at_round(9, false);
+        let err = blocked.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A033".to_owned(),
+            },
+        });
+        assert!(err.is_err(), "A033 must fail when farmyard is not all used");
+
+        // Check multiple rounds: (round, expected_remaining_rounds, expected_food, expected_vp).
+        for (round, expected_food, expected_vp) in [
+            (1u8, 26u32, 13i32),
+            (9u8, 10u32, 5i32),
+            (13u8, 2u32, 1i32),
+            (14u8, 0u32, 0i32),
+        ] {
+            let mut game = a033_game_at_round(round, true);
+            let food_before = game.public.players[0].supply.food;
+            let meeting_food = game
+                .public
+                .accumulations
+                .get(&Space::MeetingPlace)
+                .copied()
+                .unwrap_or(0);
+            let score_before = crate::score::score(&game.public.players[0]).total;
+
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "A033".to_owned(),
+                },
+            })
+            .unwrap_or_else(|e| panic!("A033 play at round {round} failed: {e}"));
+
+            let p0 = &game.public.players[0];
+            assert!(p0.played_cards.iter().any(|id| id == "A033"));
+            assert_eq!(
+                p0.supply.food,
+                food_before + meeting_food + expected_food,
+                "round {round} food gain mismatch"
+            );
+            assert_eq!(
+                p0.bonus_points, expected_vp,
+                "round {round} bonus_points mismatch"
+            );
+            let score_after = crate::score::score(p0);
+            assert_eq!(
+                score_after.categories.get("bonus_points"),
+                Some(&expected_vp)
+            );
+            assert_eq!(
+                score_after.total,
+                score_before + expected_vp,
+                "round {round} total score delta mismatch"
+            );
+        }
+    }
+
+    #[test]
+    fn a033_save_load_replay_preserves_food_bonus_points_and_hash() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Game;
+
+        let mut game = a033_game_at_round(9, true);
+        let food_before = game.public.players[0].supply.food;
+        let meeting_food = game
+            .public
+            .accumulations
+            .get(&Space::MeetingPlace)
+            .copied()
+            .unwrap_or(0);
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A033".to_owned(),
+            },
+        })
+        .expect("A033 play at round 9");
+
+        let hash_before = game.state_hash();
+        let json = serde_json::to_string(&game).expect("serialize game after A033");
+        let reloaded: Game = serde_json::from_str(&json).expect("deserialize game after A033");
+
+        assert_eq!(reloaded.state_hash(), hash_before);
+        assert_eq!(
+            reloaded.public.players[0].supply.food,
+            food_before + meeting_food + 10
+        );
+        assert_eq!(reloaded.public.players[0].bonus_points, 5);
+        assert!(reloaded.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A033"));
+        assert_eq!(
+            crate::score::score(&reloaded.public.players[0]).total,
+            crate::score::score(&game.public.players[0]).total
+        );
     }
 
     #[test]
