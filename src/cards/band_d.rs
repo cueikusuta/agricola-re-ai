@@ -2820,7 +2820,7 @@ mod verified_band_d_tests {
 
     #[test]
     fn d092_child_ombudsman_offers_family_growth_from_round_5_for_minus_2_points() {
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).expect("basic card set");
         for c in verified_band_d_cards() {
             if c.id == "D092" {
                 set.definitions.push(c);
@@ -2875,7 +2875,7 @@ mod verified_band_d_tests {
 
     #[test]
     fn d092_child_ombudsman_does_not_trigger_before_round_5() {
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).expect("basic card set");
         for c in verified_band_d_cards() {
             if c.id == "D092" {
                 set.definitions.push(c);
