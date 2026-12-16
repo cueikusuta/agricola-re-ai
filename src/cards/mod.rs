@@ -3556,6 +3556,18 @@ pub fn post_play_is_played_area(dest: &PostPlayDestination) -> bool {
     matches!(dest, PostPlayDestination::PlayedArea)
 }
 
+/// Mark an already-built definition as a printed "pass left" card.
+///
+/// The destination belongs in the declarative `post_play` field (the spec's
+/// `post_play.destination`); definitions built through a small constructor can
+/// wrap that constructor instead of repeating the field. The runtime treats
+/// the field and the legacy `CardEffect::PostPlayPassLeft` as equivalent, so
+/// both encodings still reach `card_zones::handle_post_play_destination`.
+pub(crate) fn pass_left(mut definition: CardDefinition) -> CardDefinition {
+    definition.post_play = PostPlayDestination::LeftNeighborHand;
+    definition
+}
+
 /// Static text-attribute list for B100 散らかし屋 (Clutterer): the cards whose
 /// card text contains 「累積スペース」. B100 scores 1 point per card in this
 /// list played after it. Derived from the card texts quoted in each spec's
@@ -7221,8 +7233,8 @@ pub(crate) fn award_first_occupation_improvement_bonus(
             // A traveling improvement is not owned, even during its own
             // resolution while it is provisionally in the played zone (B003).
             CardKind::MinorImprovement
-                if card.post_play == PostPlayDestination::PlayedArea
-                    && !card.effects.contains(&CardEffect::PostPlayPassLeft) =>
+                if crate::post_play_destination::effective_post_play_target(card)
+                    == crate::post_play_destination::PostPlayTarget::PlayedArea =>
             {
                 count += 1;
             }
@@ -7923,6 +7935,8 @@ mod p1_2_repro_tests {
         let preset = verified_basic_card_set(2).unwrap();
         // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
         // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
+        // PR #560: A005 は実行時の共通 pass-left 経路で処理する。基本プリセットの
+        // 定義直列化は互換のため変更しない（content_hash 不変、59枚のIDと順序も不変）。
         assert_eq!(
             preset.content_hash(),
             "58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83",
