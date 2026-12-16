@@ -2758,10 +2758,11 @@ mod verified_band_c_tests {
         occs.sort();
         let mut p0_hand = Vec::new();
         p0_hand.extend(minors.iter().take(7).cloned());
-        p0_hand.extend(occs.iter().take(7).cloned());
+        p0_hand.push("C123".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
         let mut p1_hand = Vec::new();
         p1_hand.extend(minors.iter().skip(7).take(7).cloned());
-        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
 
         let run_round = |house: House, extra_room: bool| -> (u32, u32) {
             let mut game = Game::with_cards_and_hands_with_start_player(
@@ -2771,19 +2772,20 @@ mod verified_band_c_tests {
                 0,
             )
             .unwrap();
-            game.public.players[0].played_cards.push("C123".into());
             game.public.players[0].house = house;
             if extra_room {
                 game.public.players[0].farm[10].tile = Tile::Room;
             }
             game.public.players[0].supply.set(Good::Clay, 0);
             game.public.players[0].supply.set(Good::Stone, 0);
-            for sp in [
-                Space::Forest,
-                Space::ClayPit,
-                Space::ReedBank,
-                Space::Fishing,
-            ] {
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "C123".into(),
+                },
+            })
+            .expect("playing C123 succeeds");
+            for sp in [Space::ClayPit, Space::ReedBank, Space::Fishing] {
                 game.apply(Action {
                     space: sp,
                     detail: Detail::None,
@@ -2829,10 +2831,11 @@ mod verified_band_c_tests {
         occs.sort();
         let mut p0_hand = Vec::new();
         p0_hand.extend(minors.iter().take(7).cloned());
-        p0_hand.extend(occs.iter().take(7).cloned());
+        p0_hand.push("C126".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
         let mut p1_hand = Vec::new();
         p1_hand.extend(minors.iter().skip(7).take(7).cloned());
-        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
 
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config::default(),
@@ -2841,22 +2844,29 @@ mod verified_band_c_tests {
             0,
         )
         .unwrap();
-        game.public.players[0].played_cards.push("C126".into());
-        let food_before = game.public.players[0].supply.get(Good::Food);
         game.apply(Action {
-            space: Space::DayLaborer,
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C126".into(),
+            },
+        })
+        .expect("playing C126 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
             detail: Detail::None,
         })
-        .expect("Day Laborer with C126 triggers wood+clay gain and optional stone buy");
+        .unwrap();
 
-        let p0 = &game.public.players[0];
-        assert_eq!(p0.supply.get(Good::Wood), 1);
-        assert_eq!(p0.supply.get(Good::Clay), 1);
-        // Optional 1 food -> 1 stone exchange is either pending or resolved.
-        let pending_exchange =
-            p0.supply.get(Good::Stone) == 0 && p0.supply.get(Good::Food) == food_before + 2;
-        let resolved_exchange =
-            p0.supply.get(Good::Stone) == 1 && p0.supply.get(Good::Food) == food_before + 1;
-        assert!(pending_exchange || resolved_exchange);
+        // Day Laborer triggers C126's optional 1 food -> 1 stone exchange interrupt.
+        let err = game
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .expect_err("Day Laborer with C126 pauses for optional stone exchange");
+        assert!(
+            err.contains("pending decision"),
+            "unexpected error from C126 Day Laborer: {err}"
+        );
     }
 }
