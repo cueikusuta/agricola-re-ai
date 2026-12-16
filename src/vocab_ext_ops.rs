@@ -104,6 +104,20 @@ impl RoundGatedGainRule {
         )
     }
 
+    /// A worker detail may name a printed reward, not a reward amount.
+    /// Without one, use the first legal option from this rule.
+    pub(crate) fn selected_gain(
+        &self,
+        space: Space,
+        round: u8,
+        requested: Option<Good>,
+    ) -> Option<GainOption> {
+        self.legal_options(space, round)
+            .into_iter()
+            .map(|(_, option)| option)
+            .find(|option| requested.is_none_or(|good| option.good == good))
+    }
+
     /// Return `(option_index, option)` pairs legal when using `space` in `round`.
     pub fn legal_options(&self, space: Space, round: u8) -> Vec<(usize, GainOption)> {
         if self.trigger_space != space {
