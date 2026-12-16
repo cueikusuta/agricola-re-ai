@@ -232,6 +232,7 @@ pub mod d_round_and_cooking_ops;
 pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;
 pub mod e_action_and_build_ops;
+pub mod e_future_round_ops;
 pub mod harvest_exchange_ops;
 pub mod multi_type_card_ops;
 pub mod multiplayer_and_pass_ops;
