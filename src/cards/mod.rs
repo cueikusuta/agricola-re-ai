@@ -4397,7 +4397,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
 /// Collect resources granted before playing a minor improvement or building a
 /// major improvement (e.g. B075 木工作業場).
 pub(crate) fn before_play_improvement_gains(set: &CardSet, player: &Player) -> Vec<(Good, u32)> {
-    before_play_improvement_gains_from_defs(set.definitions(), player)
+    before_play_improvement_gains_from_defs(&set.definitions, player)
 }
 
 pub(crate) fn before_play_improvement_gains_from_defs(

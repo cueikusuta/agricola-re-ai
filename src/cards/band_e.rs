@@ -1649,26 +1649,42 @@ mod verified_band_e_tests {
 
     #[test]
     fn e147_livestock_driver_grants_non_cumulative_animal_by_fenced_stables_at_harvest() {
-        let mut defs = verified_basic_card_set(2).unwrap().definitions().to_vec();
-        defs.extend(
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Pasture};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
             verified_band_e_cards()
                 .into_iter()
                 .filter(|c| c.id == "E147"),
         );
-        let card_set = CardSet::new(defs).unwrap();
-        let minors0: Vec<String> = (1..=7).map(|i| format!("A0{i:02}")).collect();
-        let occs0: Vec<String> = (85..=91).map(|i| format!("A{i:03}")).collect();
-        let minors1: Vec<String> = (8..=14).map(|i| format!("A0{i:02}")).collect();
-        let occs1: Vec<String> = (92..=98).map(|i| format!("A{i:03}")).collect();
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "E147")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
 
         let run_harvest = |fenced_stables: usize, unfenced_stable: bool| -> (u32, u32, u32) {
-            let mut game = crate::model::Game::with_cards_and_hands(
-                crate::model::Config::default(),
-                card_set.clone(),
-                vec![
-                    (minors0.clone(), occs0.clone()),
-                    (minors1.clone(), occs1.clone()),
-                ],
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config::default(),
+                set.clone(),
+                vec![p0_hand.clone(), p1_hand.clone()],
+                0,
             )
             .unwrap();
             game.public.round = 4;
@@ -1681,7 +1697,7 @@ mod verified_band_e_tests {
                 for &c in &cells {
                     game.public.players[0].farm[c].stable = true;
                 }
-                game.public.players[0].pastures.push(crate::model::Pasture {
+                game.public.players[0].pastures.push(Pasture {
                     id: 1,
                     cells,
                     animal: None,
@@ -1697,9 +1713,9 @@ mod verified_band_e_tests {
                 Space::ReedBank,
                 Space::Fishing,
             ] {
-                game.apply(crate::model::Action {
+                game.apply(Action {
                     space: sp,
-                    detail: crate::model::Detail::None,
+                    detail: Detail::None,
                 })
                 .unwrap();
             }

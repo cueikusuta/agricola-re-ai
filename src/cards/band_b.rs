@@ -2688,22 +2688,43 @@ mod verified_b_afterworker_simple_tests {
 
     #[test]
     fn b075_woodworking_workshop_grants_wood_before_minor_and_major_improvements() {
-        let mut defs = verified_basic_card_set(2).unwrap().definitions().to_vec();
-        defs.extend(
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
             verified_b_afterworker_simple_cards()
                 .into_iter()
                 .filter(|c| c.id == "B075" || c.id == "B067"),
         );
-        let card_set = CardSet::new(defs).unwrap();
-        let mut minors0: Vec<String> = (1..=6).map(|i| format!("A0{i:02}")).collect();
-        minors0.push("B067".into());
-        let occs0: Vec<String> = (85..=91).map(|i| format!("A{i:03}")).collect();
-        let minors1: Vec<String> = (7..=13).map(|i| format!("A0{i:02}")).collect();
-        let occs1: Vec<String> = (92..=98).map(|i| format!("A{i:03}")).collect();
-        let mut game = crate::model::Game::with_cards_and_hands(
-            crate::model::Config::default(),
-            card_set,
-            vec![(minors0, occs0), (minors1, occs1)],
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "B075" && c.id != "B067")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = vec!["B067".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                seed: 7,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
         )
         .unwrap();
 
@@ -2712,9 +2733,11 @@ mod verified_b_afterworker_simple_tests {
         game.public.players[0].supply.set(Good::Wood, 0);
         game.public.players[0].supply.set(Good::Stone, 3);
 
-        game.apply(crate::model::Action {
+        game.apply(Action {
             space: Space::MeetingPlace,
-            detail: crate::model::Detail::PlayMinor("B067".into()),
+            detail: Detail::PlayMinor {
+                card_id: "B067".into(),
+            },
         })
         .expect("B075 grants 1 wood before playing minor improvement B067");
         assert!(game.public.players[0]
@@ -2723,77 +2746,100 @@ mod verified_b_afterworker_simple_tests {
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
 
         // Seat 1 takes a turn so Seat 0 can buy Well (cost 1 wood + 3 stone) with 0 wood.
-        game.apply(crate::model::Action {
+        game.apply(Action {
             space: Space::Forest,
-            detail: crate::model::Detail::None,
+            detail: Detail::None,
         })
         .unwrap();
-        game.apply(crate::model::Action {
-            space: Space::MajorImprovements,
-            detail: crate::model::Detail::BuyImprovement(crate::model::Improvement::Well),
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Well,
+                instant_bake: 0,
+            },
         })
         .expect("B075 grants 1 wood before building major improvement Well");
         assert!(game.public.players[0]
             .improvements
-            .contains(&crate::model::Improvement::Well));
+            .contains(&Improvement::Well));
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 0);
     }
 
     #[test]
     fn b067_handcart_grants_grain_per_accumulation_worker_before_bake_bread() {
-        let mut defs = verified_basic_card_set(2).unwrap().definitions().to_vec();
-        defs.extend(
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
             verified_b_afterworker_simple_cards()
                 .into_iter()
                 .filter(|c| c.id == "B067"),
         );
-        let card_set = CardSet::new(defs).unwrap();
-        let minors0: Vec<String> = (1..=7).map(|i| format!("A0{i:02}")).collect();
-        let occs0: Vec<String> = (85..=91).map(|i| format!("A{i:03}")).collect();
-        let minors1: Vec<String> = (8..=14).map(|i| format!("A0{i:02}")).collect();
-        let occs1: Vec<String> = (92..=98).map(|i| format!("A{i:03}")).collect();
-        let mut game = crate::model::Game::with_cards_and_hands(
-            crate::model::Config::default(),
-            card_set,
-            vec![(minors0, occs0), (minors1, occs1)],
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "B067")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
         )
         .unwrap();
 
+        game.public.round = 4;
         game.public.players[0].family = 3;
         game.public.players[0].played_cards.push("B067".into());
         game.public.players[0]
             .improvements
-            .push(crate::model::Improvement::Fireplace2);
+            .push(Improvement::Fireplace2);
         game.public.players[0].supply.set(Good::Grain, 0);
         let food_before = game.public.players[0].supply.get(Good::Food);
 
         // Place 2 of Seat 0's workers on accumulation spaces (Forest, ClayPit).
-        game.apply(crate::model::Action {
+        game.apply(Action {
             space: Space::Forest,
-            detail: crate::model::Detail::None,
+            detail: Detail::None,
         })
         .unwrap();
-        game.apply(crate::model::Action {
+        game.apply(Action {
             space: Space::ReedBank,
-            detail: crate::model::Detail::None,
+            detail: Detail::None,
         })
         .unwrap();
-        game.apply(crate::model::Action {
+        game.apply(Action {
             space: Space::ClayPit,
-            detail: crate::model::Detail::None,
+            detail: Detail::None,
         })
         .unwrap();
-        game.apply(crate::model::Action {
+        game.apply(Action {
             space: Space::Fishing,
-            detail: crate::model::Detail::None,
+            detail: Detail::None,
         })
         .unwrap();
 
         // Seat 0 takes GrainUtilization and bakes 2 grain gained from B067.
-        game.apply(crate::model::Action {
+        game.apply(Action {
             space: Space::GrainUtilization,
-            detail: crate::model::Detail::Sow {
+            detail: Detail::Sow {
                 plantings: vec![],
                 bake: 2,
             },
