@@ -560,9 +560,15 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
     affordable_with_cards(&[], p, i, false)
 }
 
-enum PostWorkMode {
+/// A preview settles the same optional play on a disposable clone. Committed
+/// work always records the pause, even when the headless caller will choose
+/// the default immediately.
+enum PostWorkMode<'a> {
     Commit(bool),
-    HarvestPreview(Option<usize>),
+    HarvestPreview {
+        fireplace_choice: Option<usize>,
+        paid_plow: Option<&'a [usize]>,
+    },
 }
 
 impl Game {
@@ -925,7 +931,7 @@ impl Game {
         player: usize,
         action: &Action,
         previous: &Player,
-        mode: PostWorkMode,
+        mode: PostWorkMode<'_>,
         // t_128d1f02: PRE-action public accumulation snapshots, taken by
         // the caller on the pre-action `self` clone (this method runs on
         // the post-action `next` copy). Accumulation spaces pay out
@@ -935,13 +941,16 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
-        let (allow_pause, fireplace_choice) = match mode {
-            PostWorkMode::Commit(allow_pause) => (allow_pause, None),
-            PostWorkMode::HarvestPreview(fireplace_choice) => (false, fireplace_choice),
+        let (allow_pause, fireplace_choice, mut selected_plow) = match mode {
+            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None),
+            PostWorkMode::HarvestPreview {
+                fireplace_choice,
+                paid_plow,
+            } => (false, fireplace_choice, paid_plow),
         };
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
-        if !self.card_set.enabled() && fireplace_choice.is_none() {
+        if !self.card_set.enabled() && fireplace_choice.is_none() && selected_plow.is_none() {
             return Ok((Transition::Completed, None));
         }
         // Immediate purchases and optional renovations from newly played cards
@@ -1051,6 +1060,48 @@ impl Game {
             let options =
                 preview_fireplaces.ok_or("this work did not grant the Hollow Warden purchase")?;
             self.buy_offered_major_improvement(player, &options, choice, false)?;
+        }
+        let mut after = None;
+        while let Some((pos, mut decision)) = crate::field_sow_special_ops::after_minor_plow_offer(
+            &self.card_set,
+            previous,
+            &self.public.players[player],
+            action.space,
+            &action.detail,
+            after,
+        ) {
+            if matches!(mode, PostWorkMode::Commit(_)) {
+                return Ok((
+                    Transition::Paused(Box::new(decision)),
+                    Some(crate::pending::ChainStep::AfterMinorFromHand),
+                ));
+            }
+            // D002/D003 and their pass-left have already been projected. Use
+            // the regular field/payment resolver (also pays other observers)
+            // before projecting the rest of the worker's effects.
+            if self.pending.is_some() {
+                return Err("another decision is pending".into());
+            }
+            let resolution = if matches!(&decision.kind,
+                crate::pending::PendingKind::PlowFields {source_card, ..} if source_card == "E018"
+            ) && selected_plow.is_some()
+            {
+                crate::pending::PendingResolution::PlowFields {
+                    site_indices: selected_plow.take().unwrap_or_default().to_vec(),
+                }
+            } else {
+                decision
+                    .kind
+                    .default_resolution()
+                    .ok_or("preview needs a plow choice")?
+            };
+            decision.state_hash_before = self.state_hash();
+            self.pending = Some(decision);
+            self.resolve_pending_and_resume(resolution)?;
+            after = Some(pos);
+        }
+        if selected_plow.is_some() {
+            return Err("this work did not grant the paid plow".into());
         }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
@@ -2598,7 +2649,7 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
     ) -> Result<PublicState> {
-        self.preview_harvest_with_card_details(action, feeding, planting, None)
+        self.preview_harvest_with_card_details(action, feeding, planting, None, None)
     }
 
     /// Preview a real, explicit optional construction decision on a discarded copy.
@@ -2609,15 +2660,18 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
         choice: &crate::pending::PendingResolution,
     ) -> Result<PublicState> {
-        self.preview_harvest_with_card_details(action, feeding, None, Some(choice))
+        self.preview_harvest_with_card_details(action, feeding, None, Some(choice), None)
     }
 
-    fn preview_harvest_with_card_details(
+    /// A present paid-plow selection is explicit: zero positions decline,
+    /// one position accepts. No selection retains the headless default.
+    pub(crate) fn preview_harvest_with_card_details(
         &self,
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
         mut construction: Option<&crate::pending::PendingResolution>,
+        paid_plow: Option<&[usize]>,
     ) -> Result<PublicState> {
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
@@ -2694,7 +2748,10 @@ impl Game {
             id,
             action,
             &self.public.players[id],
-            PostWorkMode::HarvestPreview(fireplace_choice),
+            PostWorkMode::HarvestPreview {
+                fireplace_choice,
+                paid_plow,
+            },
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
