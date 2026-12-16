@@ -2726,6 +2726,7 @@ mod tests {
                 PendingHarvest::PaidPlow(_)
                 | PendingHarvest::Furrows { .. }
                 | PendingHarvest::Construction { .. }
+                | PendingHarvest::BakingSheet { .. }
                 | PendingHarvest::CubeCutter(_) => {
                     panic!("no card-specific Web choice in this fixture")
                 }
@@ -3271,6 +3272,7 @@ mod tests {
                     PendingHarvest::PaidPlow(_)
                     | PendingHarvest::Furrows { .. }
                     | PendingHarvest::Construction { .. }
+                    | PendingHarvest::BakingSheet { .. }
                     | PendingHarvest::CubeCutter(_) => {
                         panic!("no card-specific Web choice in this fixture")
                     }
