@@ -1859,11 +1859,21 @@ pub(super) fn resolve_effect(
                 None
             };
             if let Some(choice) = payment {
-                let _ = crate::on_play_immediate_ops::apply_canvas_sack_on_play(
+                crate::on_play_immediate_ops::apply_canvas_sack_on_play(
                     &mut ctx.player.supply,
                     played_occupations,
                     choice,
-                );
+                )
+                .map_err(|err| match err {
+                    crate::on_play_immediate_ops::CanvasSackError::PrerequisiteNotMet {
+                        played_occupations,
+                    } => format!(
+                        "C040 Canvas Sack requires 0 played occupations (found {played_occupations})"
+                    ),
+                    crate::on_play_immediate_ops::CanvasSackError::InsufficientResource { good } => {
+                        format!("C040 Canvas Sack payment missing {good:?}")
+                    }
+                })?;
             }
             EffectResult::Resolved
         }

@@ -110,7 +110,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: minor,
             cost: vec![],
             points: 1,
-            effects: vec![CardEffect::OnPlayCanvasSack],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(0),
+                },
+                CardEffect::OnPlayCanvasSack,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
@@ -3521,6 +3526,69 @@ mod verified_band_c_tests {
         assert_eq!(game.public.players[0].supply.get(Good::Clay), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Reed), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+    }
+
+    #[test]
+    fn c040_canvas_sack_requires_zero_played_occupations() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C040" || c.id == "C109"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C040")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C109")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = vec!["C040".to_owned(), "C109".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = minors.iter().skip(6).take(7).cloned().collect::<Vec<_>>();
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C109".into(),
+            },
+        })
+        .expect("playing C109 succeeds");
+        let err = game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "C040".into(),
+                },
+            })
+            .expect_err("C040 must refuse play once an occupation is played");
+        assert!(
+            err.contains("prerequisites are unmet"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]
