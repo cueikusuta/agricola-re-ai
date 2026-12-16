@@ -763,11 +763,12 @@ pub(crate) fn after_minor_plow_offer(
             Detail::PlayMinor { card_id }
             | Detail::PlayMinorChoice { card_id, .. }
             | Detail::PlayMinorRoundSpaceOrder { card_id, .. }
-            | Detail::PlayMinorWithRoundSpaces { card_id, .. },
+            | Detail::PlayMinorWithRoundSpaces { card_id, .. }
+            | Detail::PlayMinorWithPlow { card_id, .. },
         ) => card_id,
         (
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-            Detail::GrowWithMinor { card_id },
+            Detail::GrowWithMinor { card_id } | Detail::PlayMinorWithPlow { card_id, .. },
         ) => card_id,
         _ => return None,
     };
