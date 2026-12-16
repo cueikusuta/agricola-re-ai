@@ -433,6 +433,8 @@ pub(super) fn effect_condition_holds(
                 && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
         }
         CardEffect::OnPlayGainPerCount { .. } => true,
+        CardEffect::OnPlayGainAmountEqualRound { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OnPlayGainEachOtherPlayer { .. } => false,
         // D007 三つ又の矛: the round table is resolved here, not in the handler,
         // so exactly one table entry (the current round's) is ever triggerable
         // and the other three rounds grant nothing. The round is public engine
