@@ -265,6 +265,7 @@ pub(super) fn effect_condition_holds(
         // C068 書棚 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
         CardEffect::AfterOccupationGain { .. } => false,
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => false,
         // B049 天秤 fires only from dispatch_play's two dedicated after-play
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
@@ -364,6 +365,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
         }
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => false,
         // D164 ペット育成人: the no-animals-at-home check runs in the handler.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -649,6 +651,9 @@ pub(super) fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
+        // step; never triggerable via the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => false,
         // B054 肥料運搬車: fires only from the after-sow dispatch
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
@@ -928,7 +933,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
-        | CardEffect::HarvestFieldBonusExchange { .. } => false,
+        | CardEffect::HarvestFieldBonusExchange { .. }
+        | CardEffect::EndScoringGainVegetablesByCardSets => false,
         CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
             trigger.site == EventKind::CardPlayed
         }

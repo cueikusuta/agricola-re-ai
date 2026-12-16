@@ -962,7 +962,8 @@ fn card_priority(
                                                                 }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
-                                                                CardEffect::AfterWorkerGainAnimalIfHomeEmpty { animal, .. } => {
+                                                                CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
+                                                                | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { animal, .. } => {
                                                                     card_animal_value(*animal) * horizon / 4
                                                                 }
                                                                 // Rarely fires at the cap: value a quarter of the
@@ -979,6 +980,10 @@ fn card_priority(
                                 // PerFoodCost but without food-cost scaling.
                                 | CardEffect::AfterOccupationGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
+                                }
+                                // E089 厩大工: free stable at 2nd/3rd/5th/7th occupation.
+                                CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
+                                    i64::try_from(counts.len()).unwrap_or(1) * 18
                                 }
                                 CardEffect::AfterWorkerGainIfUsed { good, amount, .. }
                                 | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
@@ -1224,7 +1229,12 @@ fn card_priority(
                                                                                                                                     let animal_val = if has_animal { card_animal_value(Animal::Sheep) } else { 0 };
                                                                                                                                     (card_good_value(Good::Food) * i64::from(max_food) + animal_val + i64::from(max_points)) * horizon / 2
                                                                                                                                 }
-                                                                // New variants for market followup cards (PR #393)
+                                                                                                                                // E083 牧人の笛: conditional per-harvest animal gain (needs an
+                                                                                                                                // empty unfenced stable), so valued at half the animal worth.
+                                                                                                                                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { animal, amount, .. } => {
+                                                                                                                                    card_animal_value(*animal) * i64::from(*amount) * horizon / 2
+                                                                                                                                }
+                                                                                                                                // New variants for market followup cards (PR #393)
                                 // New variants for market followup cards (PR #393)
                                 // New variants for after_worker_space simple gain cards (B017, B047, B051, B060, B063)
                                 CardEffect::AfterWorkerSpendPlowField { .. } => horizon * 4, // plowing is valuable
@@ -1468,7 +1478,7 @@ fn card_priority(
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 // Round-space placement chapter
-                                // (A019/A044/A047/B020/D043): the scheduled
+                                // (A019/A044/A047/B020/B045/D043): the scheduled
                                 // goods arrive over the coming rounds, so each
                                 // payload is valued at the per-remaining-round
                                 // discount the sibling scheduled-food arm
@@ -1710,6 +1720,9 @@ fn card_priority(
                                 | CardEffect::SowYieldDelta { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                CardEffect::EndScoringGainVegetablesByCardSets => {
+                                    card_good_value(crate::model::Good::Vegetable)
+                                }
                                 };
     }
     Some(value)

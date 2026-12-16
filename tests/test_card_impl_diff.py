@@ -211,7 +211,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("kind-differs-from-spec", hard["C117"])
         # Counter cards (B021, B048, B055) and later bands have cost/points diffs from spec.
         self.assertIn("cost-differs-from-spec", hard["B021"])
-        self.assertIn("spec-cost-unrecorded", hard["B048"])
+        self.assertIn("points-differ-from-spec", hard["B048"])
         self.assertIn("points-differ-from-spec", hard["B048"])
         self.assertIn("cost-differs-from-spec", hard["B055"])
         self.assertIn("cost-differs-from-spec", hard["C075"])

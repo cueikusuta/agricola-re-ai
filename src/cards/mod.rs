@@ -1022,6 +1022,14 @@ pub enum CardEffect {
     /// count), grant `amount` of `animal`. Appended at the enum tail so
     /// existing serde variants, saved-game bytes and `CardSet::content_hash`
     /// stay byte-identical.
+    /// D165 猪追い (Pig Stalker): after the owner uses an animal accumulation
+    /// space (`SheepMarket`/`PigMarket`/`CattleMarket`), if the owner occupies
+    /// an immediately above or below action space on the 2016 Revised board,
+    /// gain `amount` of `animal` (1 boar; at most once even if both are occupied).
+    AfterWorkerAnimalMarketAdjacentGain {
+        animal: Animal,
+        amount: u32,
+    },
     AfterWorkerGainAnimalIfHomeEmpty {
         space: Space,
         animal: Animal,
@@ -1066,7 +1074,7 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / D043 ウサギ小屋
+    /// A019 手押し鋤 / A044 池の小屋 / A047 格子垣 / B020 鎖状農具 / B045 イチゴ花壇 / D043 ウサギ小屋
     /// (spec `place_on_round_spaces`): on play, place `payloads` on upcoming
     /// round spaces and record them on the owner
     /// ([`crate::model::Player::round_space_deliveries`]). `targets` is always
@@ -1074,7 +1082,7 @@ pub enum CardEffect {
     /// (offset 1 = the next round), never "the rounds that remain".
     ///
     /// `payloads.len()` is either 1 (every target round receives the same
-    /// payload — A019's field tile, A044's food, A047's food) or equals the
+    /// payload — A019's field tile, A044/A047/B045's food) or equals the
     /// number of target rounds (D043 ウサギ小屋 places 0, 1, 2, 3 food). A
     /// target round past the last one (14) is dropped by the schedule helper,
     /// as is a zero-amount payload: nothing is stored for a round that never
@@ -1110,8 +1118,9 @@ pub enum CardEffect {
     /// fails here, so no PendingDecision is needed at the round-start
     /// dispatcher, which cannot represent a pause.
     ///
-    /// Only this card's own deliveries are taken, so two overlapping cards
-    /// never consume each other's markers. Appended at the enum tail so
+    /// Food delivery cards include A044/A047/B045/D043; field-tile cards are
+    /// A019/B020. Only this card's own deliveries are taken, so two overlapping
+    /// cards never consume each other's markers. Appended at the enum tail so
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
@@ -1753,6 +1762,28 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+    /// E083 牧人の笛 (Shepherd's Whistle): at the start of the breeding
+    /// phase of each harvest, if the owner has at least one unfenced stable
+    /// without an animal, gain `amount` of `animal` (printed: 1 sheep). Like
+    /// the harvest-feeding effects (D012 and the feeding exchanges), this
+    /// variant is `continue` in the registry event index — the generic phase
+    /// scan never fires it. Instead the engine's harvest step calls
+    /// [`crate::card_events::breeding_phase_start_grants`] at breeding-phase
+    /// start (after feeding, before births) to judge the unfenced-empty-stable
+    /// condition from the live farm state, and
+    /// [`crate::card_events::apply_breeding_phase_start_grants`] after the
+    /// breeding plan applies to place the gained animal (sheep) following
+    /// normal birth-priority placement. The split is deliberate: the breeding
+    /// plan is pre-computed from the post-feeding state, so placing the gained
+    /// animal before births could exceed a pasture/stable capacity the plan
+    /// already targets; placing after births avoids disrupting the plan while
+    /// preserving the breeding-phase-start timing for the condition itself.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+        animal: Animal,
+        amount: u32,
+    },
     /// Pay once to add crops to selected planted fields before the field
     /// phase. The owner's harvest plan supplies the targets (empty declines).
     HarvestFieldOptionalAddCrop {
@@ -1811,6 +1842,17 @@ pub enum CardEffect {
     /// Offer one optional exchange after field effects and before feeding.
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
+    /// E089 厩大工 (Stallwright): after playing an occupation (including this
+    /// card itself), if the owner's total played occupation count is in
+    /// `counts` (printed: 2, 3, 5, 7), build 1 stable at `wood_cost` wood
+    /// (printed: 0). Fired from `dispatch_play`'s occupation-play scan using
+    /// the existing `engine::free_stable_site_candidates` /
+    /// `engine::build_free_stable` foundation. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    AfterOccupationBuildStableAtCounts {
+        counts: Vec<u8>,
+        wood_cost: u32,
     },
     /// A111 Wall Builder: after building at least one room, place `amount` of
     /// `good` on each of the next `rounds` round spaces (stacking across events).
@@ -1876,6 +1918,9 @@ pub enum CardEffect {
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
+    /// B133 村の農婦 (Village Peasant Woman): at end scoring, gain 1 vegetable
+    /// per complete set of (1 major improvement, 1 minor improvement, 1 occupation).
+    EndScoringGainVegetablesByCardSets,
     /// D111 内装業者 (Interior Decorator): every time the owner renovates,
     /// place `amount` `good` on each of the next `rounds` round spaces (rounds
     /// past 14 are dropped). Paired with `StartRoundCollectOwnRoundSpace`.
@@ -2169,7 +2214,7 @@ impl RoundFilter {
 #[serde(rename_all = "snake_case")]
 pub enum RoundSpaceTargets {
     /// Explicit offsets (A019 手押し鋤: current round + 5; B020 鎖状農具:
-    /// +7/+8/+9; A044 池の小屋 / D043 ウサギ小屋: +1..+N).
+    /// +7/+8/+9; A044 池の小屋 / B045 イチゴ花壇 / D043 ウサギ小屋: +1..+N).
     Offsets(Vec<u8>),
     /// A047 格子垣: one offset per fence the owner has already built at play
     /// time (1..=fence count) — the printed count is read from
@@ -2373,6 +2418,9 @@ impl CardEffect {
                 "after_occupation_gain_per_food_cost"
             }
             CardEffect::AfterOccupationGain { .. } => "after_occupation_gain",
+            CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
+                "after_occupation_build_stable_at_counts"
+            }
             CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
                 "start_round_gain_if_no_minor_played"
             }
@@ -2400,6 +2448,9 @@ impl CardEffect {
             CardEffect::HarvestFeedingGain { .. } => "harvest_feeding_gain",
             CardEffect::HarvestFeedingOptionalExchange { .. } => {
                 "harvest_feeding_optional_exchange"
+            }
+            CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+                "breeding_phase_start_gain_animal_if_unfenced_empty_stable"
             }
 
             CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
@@ -2549,6 +2600,9 @@ impl CardEffect {
             CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
                 "after_worker_unused_accumulation_at_least_gain"
             }
+            CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => {
+                "after_worker_animal_market_adjacent_gain"
+            }
             CardEffect::AfterWorkerGainByOtherAccumulation { .. } => {
                 "after_worker_gain_by_other_accumulation"
             }
@@ -2571,7 +2625,7 @@ impl CardEffect {
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
             }
-            // Round-space placement chapter (A019/A044/A047/B020/D043)
+            // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
             CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
                 "on_play_place_alternating_payloads"
@@ -2717,6 +2771,9 @@ impl CardEffect {
             CardEffect::StableFertilizerExtraHarvest => "stable_fertilizer_extra_harvest",
             CardEffect::SowYieldDelta { .. } => "sow_yield_delta",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::EndScoringGainVegetablesByCardSets => {
+                "end_scoring_gain_vegetables_by_card_sets"
+            }
             CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                 "after_renovation_place_on_round_spaces_repeating"
             }
@@ -3308,6 +3365,14 @@ pub enum CardRequirement {
         animal: Animal,
         number: u32,
     },
+    /// B045 Strawberry Patch: at least `number` fields must contain a planted
+    /// crop of exactly `crop`. Unlike `MinimumCropFields`, C006 stone markers
+    /// do not count as a vegetable/grain crop for this printed prerequisite.
+    /// Appended to preserve the serialized names of existing variants.
+    MinimumFieldsWithCrop {
+        crop: Crop,
+        number: u8,
+    },
     /// Play window (`predicate: round_in`): playable only when the current
     /// round (`1..=14`) is in `rounds`. Supports arbitrary round sets
     /// (including ranges like `7..=14` or non-contiguous round lists).
@@ -3684,6 +3749,7 @@ impl CardSet {
                         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
                         | CardEffect::AfterWorkerAccumulationCountGain { .. }
                         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                        | CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
                         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -3757,6 +3823,9 @@ impl CardSet {
                             }
                         }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
+                            counts.len().max(1) as u32
+                        }
                         CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
@@ -3864,7 +3933,7 @@ impl CardSet {
                         | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
                             *amount
                         }
-                        // Round-space placement (A019/A044/A047/B020/D043):
+                        // Round-space placement (A019/A044/A047/B020/B045/D043):
                         // the payoff is per payload, so the largest payload
                         // amount bounds the sanity check; a field-tile
                         // placement pays no good and reports the neutral
@@ -3936,6 +4005,10 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                            amount,
+                            ..
+                        } => *amount,
                         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.
@@ -4051,7 +4124,8 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
-                        | CardEffect::Anytime(_) => 1,
+                        | CardEffect::EndScoringGainVegetablesByCardSets => 1,
+                        CardEffect::Anytime(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -4976,6 +5050,16 @@ fn prerequisites_met_in_context(
                     .count()
                     >= usize::from(*number)
             }
+            CardRequirement::MinimumFieldsWithCrop { crop, number } => {
+                player
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == *crop)
+                    })
+                    .count()
+                    >= usize::from(*number)
+            }
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
             }
@@ -5160,6 +5244,38 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         substitution_plan,
     )?;
     Ok(())
+}
+
+/// Compute bonus vegetables gained at end scoring (e.g. B133 村の農婦).
+pub(crate) fn end_scoring_bonus_vegetables(set: &CardSet, player: &Player) -> u32 {
+    let mut bonus = 0u32;
+    for cid in &player.played_cards {
+        if let Some(def) = set.definition(cid) {
+            for eff in &def.effects {
+                if matches!(eff, CardEffect::EndScoringGainVegetablesByCardSets) {
+                    let majors = player.improvements.len() as u32;
+                    let minors = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            set.definition(id)
+                                .is_some_and(|d| d.kind == CardKind::MinorImprovement)
+                        })
+                        .count() as u32;
+                    let occs = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            set.definition(id)
+                                .is_some_and(|d| d.kind == CardKind::Occupation)
+                        })
+                        .count() as u32;
+                    bonus = bonus.saturating_add(majors.min(minors).min(occs));
+                }
+            }
+        }
+    }
+    bonus
 }
 
 /// Apply static on-play (Before phase) effects without a game round.

@@ -82,6 +82,7 @@ pub(super) fn resolve_effect(
         // scan for improvements owns it.
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
         // B049 天秤: never fires via the generic phase scan;
         // dispatch_play's two after-play scans own it.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -522,6 +523,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { min, gains } => {
             handle_after_worker_unused_accumulation_at_least_gain(ctx, *min, gains, trigger_data)?
         }
+        // D165 猪追い: resolved in engine.rs using BoardLayout::revised_2016 + used_by_player.
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
@@ -1018,6 +1021,11 @@ pub(super) fn resolve_effect(
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+        // Dormant: E083 牧人の笛 is executed directly by the engine's
+        // harvest step, not via the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+            EffectResult::Resolved
+        }
         CardEffect::EndGameBonus { .. } => {
             // Scoring is handled separately in evaluation; no runtime effect.
             EffectResult::Resolved
@@ -1560,7 +1568,8 @@ pub(super) fn resolve_effect(
             handle_on_play_gain(ctx, player, good, amount)?
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
-        | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
+        | CardEffect::HarvestFieldBonusExchange { .. }
+        | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {
             ctx.player.c108_next_harvest_skip.arm();
             EffectResult::Resolved
