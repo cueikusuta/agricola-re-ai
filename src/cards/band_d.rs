@@ -48,6 +48,71 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             vec![],
             vec![CardEffect::HardCluster6Card],
         ),
+        // D078 葦の池 (Reed Pond): place 1 reed on each of the next 3 round spaces.
+        CardDefinition {
+            use_limit: None,
+            id: "D078".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Reed,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D047 教会墓地 (Churchyard): place 2 food on each remaining round space.
+        CardDefinition {
+            use_limit: None,
+            id: "D047".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets((1..=13).collect()),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 2,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D120 粘土配達人 (Clay Deliveryman): place 1 clay on each of rounds 6..=14.
+        CardDefinition {
+            use_limit: None,
+            id: "D120".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Absolute(vec![
+                        6, 7, 8, 9, 10, 11, 12, 13, 14,
+                    ]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Clay,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D002 住居計画 (Dwelling Plan): pay 1 food, then optionally
         // renovate at normal cost before passing the card to the left.
         CardDefinition {
@@ -1690,11 +1755,33 @@ mod verified_band_d_tests {
         );
     }
 
+    // ---------------- D071 植え替え (Replanting): post-field replant ----------------
+
+    /// D071 植え替え (Replanting): minor improvement, no cost, no
+    /// prerequisite, printed points 0. The replant itself is plan-driven via
+    /// `FeedingPlan::d071_replants` (see `src/harvest.rs` and
+    /// `field_crop_batch3_ops::apply_d071_replanting`), so the definition
+    /// carries the `ReplantLastCropAfterHarvest` vocabulary effect and no
+    /// automatic on-play behaviour. Not a traveling card (Issue #715): the
+    /// official appendix restricts the pass-left move to per-deck cards
+    /// 001-009, so the post-play destination stays PlayedArea.
+    #[test]
+    fn d071_definition_replant_last_crop_after_harvest() {
+        let set = set();
+        let card = set.definition("D071").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        assert_eq!(card.effects[0], CardEffect::ReplantLastCropAfterHarvest);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    }
+
     #[test]
     fn band_d_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "D100", "D105", "D109", "D032", "D034", "D038", "D065", "D030", "D007",
+            "D100", "D105", "D109", "D032", "D034", "D038", "D065", "D030", "D007", "D071",
         ] {
             assert!(
                 preset.definition(id).is_none(),
@@ -3030,6 +3117,95 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d078_d047_d120_on_play_round_space_deliveries() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        for cid in ["D078", "D047", "D120"] {
+            let def = verified_band_d_cards()
+                .into_iter()
+                .find(|c| c.id == cid)
+                .unwrap();
+            set.definitions.push(def);
+        }
+        set.definitions
+            .sort_by_key(|card| !matches!(card.id.as_str(), "D078" | "D047" | "D120"));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.reed = 1;
+        let food_before = game.public.players[0].supply.food;
+
+        // Round 1: seat 0 plays D078 (free, +1 reed on R2..=R4) via MeetingPlace,
+        // and D120 (+1 clay on R6..=R14) via Lessons.
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D078".into(),
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "D120".into(),
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Round 2 start: D078 delivers +1 reed (was 1 -> 2), D120 has not started yet (0 clay).
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.reed, 2);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+
+        // Round 2: seat 0 plays D047 (costs 1 stone + 1 reed, places 2 food on R3..=R14).
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D047".into(),
+            },
+        })
+        .unwrap();
+        for sp in [Space::Forest, Space::DayLaborer, Space::ClayPit] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        // Round 3 start: D078 delivers +1 reed (2-1+1=2), D047 delivers +2 food (+2 from DayLaborer = +4).
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.players[0].supply.reed, 2);
+        assert_eq!(game.public.players[0].supply.food, food_before + 4);
     }
 
     #[test]
