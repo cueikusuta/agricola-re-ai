@@ -25,7 +25,9 @@ fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
         Some(Detail::SowDetailed { plantings, baking }) => {
             !plantings.is_empty() && baking.is_empty()
         }
-        Some(Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
+        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
+            !plantings.is_empty()
+        }
         Some(Detail::Plow { .. }) => false, // Plow only, no sow
         _ => false,                         // Other details or None
     }
@@ -415,7 +417,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayReturnStablesForGood { .. } => true,
         // Only the committed worker-play path has an improvement decision
         // continuation; the direct play dispatcher must not buy here.
-        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlayFurrows => false,
+        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlaySiteManagerPurchase | CardEffect::OnPlayFurrows => false,
         CardEffect::OnPlayRenovate { .. } => true,
         // On-play exchange triggers on card play (Before phase via dispatch_play).
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
