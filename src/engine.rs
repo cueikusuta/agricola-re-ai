@@ -219,6 +219,11 @@ pub enum Detail {
         detail: Box<Detail>,
         payment: ConstructionPayment,
     },
+    /// Explicit, ordered minor-improvement field selection. Empty declines only the effect.
+    PlayMinorWithPlow {
+        card_id: String,
+        cells: Vec<usize>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +234,20 @@ pub enum ConstructionPayment {
     },
     Renovation,
 }
+impl Detail {
+    /// Preserve the explicit placement order for both work and reservations.
+    pub(crate) fn chosen_minor_plow_cells(&self) -> Option<&[usize]> {
+        let detail = match self {
+            Self::WithCostSubstitution { detail, .. } => detail.as_ref(),
+            detail => detail,
+        };
+        match detail {
+            Self::PlayMinorWithPlow { cells, .. } => Some(cells),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
     pub space: Space,
@@ -2663,7 +2682,7 @@ impl Game {
         self.preview_harvest_with_card_details(action, feeding, None, Some(choice), None)
     }
 
-    /// A present paid-plow selection is explicit: zero positions decline,
+    /// A present owner-plow selection is explicit: zero positions decline,
     /// one position accepts. No selection retains the headless default.
     pub(crate) fn preview_harvest_with_card_details(
         &self,
@@ -2671,8 +2690,13 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
         mut construction: Option<&crate::pending::PendingResolution>,
-        paid_plow: Option<&[usize]>,
+        plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
     ) -> Result<PublicState> {
+        use crate::pending::OwnerPlowSource;
+        let paid_plow = plow
+            .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
+            .map(|(_, sites)| sites);
+        let mut worker_plow = plow.filter(|(source, _)| *source != OwnerPlowSource::SeedAlmanac);
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
             || (!self.available_spaces().contains(&action.space)
@@ -2765,7 +2789,16 @@ impl Game {
         // `commit_pause_decision` writes on the committed path.
         let mut transition = transition;
         while let Transition::Paused(ref pending) = transition {
-            let choice = if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
+            let choice = if pending.player == id
+                && worker_plow.is_some_and(|(requested, _)| {
+                    OwnerPlowSource::offer(pending).is_some_and(|(source, _)| source == requested)
+                }) {
+                worker_plow
+                    .take()
+                    .map(|(_, sites)| crate::pending::PendingResolution::PlowFields {
+                        site_indices: sites.to_vec(),
+                    })
+            } else if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
                 construction.take().cloned()
             } else {
                 None
@@ -2785,6 +2818,9 @@ impl Game {
         }
         if construction.is_some() {
             return Err("this work action did not offer the requested construction".into());
+        }
+        if worker_plow.is_some() {
+            return Err("this work action did not offer the requested plow choice".into());
         }
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
@@ -3360,6 +3396,7 @@ impl Game {
                     }
                     Detail::PlayMinor { .. }
                     | Detail::PlayMinorChoice { .. }
+                    | Detail::PlayMinorWithPlow { .. }
                     | Detail::PlayMinorWithRoundSpaces { .. } => (
                         RoundSpaceGrantedAction::MinorImprovement,
                         Space::MajorImprovement,
@@ -3555,13 +3592,14 @@ impl Game {
             Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
             _ => FieldGainSource::CardPlow,
         };
+        let chosen = action.detail.chosen_minor_plow_cells().unwrap_or_default();
         settle_field_gains(
             &self.card_set,
             &mut self.public.players,
             before,
             self.public.round,
             source,
-            &[],
+            chosen,
         )
     }
 
@@ -3611,6 +3649,42 @@ impl Game {
         };
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
+        }
+        if let Detail::PlayMinorWithPlow { card_id, cells } = detail {
+            let ordinary = match space {
+                Space::MeetingPlace | Space::MajorImprovement => Detail::PlayMinor {
+                    card_id: card_id.clone(),
+                },
+                Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => Detail::GrowWithMinor {
+                    card_id: card_id.clone(),
+                },
+                _ => return Err("field choice is not valid at this action".into()),
+            };
+            let mut temporary = (*self.card_set).clone();
+            let card = temporary
+                .definitions
+                .iter_mut()
+                .find(|c| c.id == *card_id)
+                .ok_or("unknown card")?;
+            let (maximum, chosen) = card
+                .effects
+                .iter_mut()
+                .find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayPlowUpTo { maximum, sites } => {
+                        Some((*maximum, sites))
+                    }
+                    _ => None,
+                })
+                .ok_or("card does not offer field placement")?;
+            if cells.len() > usize::from(maximum) {
+                return Err("too many fields chosen".into());
+            }
+            *chosen = Some(cells.clone());
+            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let result =
+                self.execute_work_with_substitution(id, space, &ordinary, substitution_plan);
+            self.card_set = original;
+            return result;
         }
         if let Detail::PlayMinorRoundSpaceOrder {
             card_id,
@@ -4977,7 +5051,7 @@ fn plow(p: &mut Player, i: usize) -> Result<()> {
 /// action's adjacency rule (a new field must touch an existing one once the
 /// player has any); `false` allows a detached field, which C017 新しい畑
 /// (Newly-Plowed Field) prints ("it need not be adjacent to another field").
-fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
+pub(crate) fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable {
         return Err("field needs empty tile".into());
     }
