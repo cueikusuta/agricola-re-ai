@@ -975,7 +975,8 @@ fn card_priority(
                 } => {
                     card_good_value(Good::Food) * i64::from(*food + *points) * horizon / 2
                 }
-                CardEffect::AfterSowGainPerDistinctCrop { amount } => {
+                CardEffect::AfterSowGainPerDistinctCrop { amount }
+                | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
                     // Heuristic: ~1.5 distinct crops per sow action on average
                     card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
                 }

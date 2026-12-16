@@ -645,6 +645,15 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
+                    // A granted sow without a work space has its own dispatch.
+                    self.event_index
+                        .by_kind
+                        .get_mut(&EventKind::AfterSow)
+                        .unwrap()
+                        .push(card_id);
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerBonusPoints { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
@@ -1027,6 +1036,7 @@ impl CardRegistryBuilder {
                         } => 1,
                         crate::cards::CardEffect::AfterSowGain { amount, .. }
                         | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount }
+                        | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount }
                         | crate::cards::CardEffect::AfterWorkerBonusPoints { amount, .. } => {
                             *amount
                         }
