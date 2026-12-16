@@ -4,17 +4,77 @@
   "cases": [
     {
       "id": "D164-livestock-space-no-animals",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "animals_in_house": 0,
+        "pasture_capacity": 4,
+        "space": "pig_market",
+        "accumulated_boar": 2
       },
       "action": {
-        "verify_effect": "D164-livestock-space-no-animals"
+        "use_space": "pig_market",
+        "accommodate_taken_in_pasture": true
       },
       "expected": {
-        "effect_verified": true
+        "sheep_delta": 1
       },
-      "notes": "Test case for D164: D164-livestock-space-no-animals"
+      "notes": "Using an animal accumulation space and keeping 0 animals in the house afterward grants 1 sheep."
+    },
+    {
+      "id": "D164-livestock-space-animal-in-house",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "animals_in_house": 1,
+        "pasture_capacity": 4,
+        "space": "sheep_market",
+        "accumulated_sheep": 2
+      },
+      "action": {
+        "use_space": "sheep_market",
+        "accommodate_taken_in_pasture": true
+      },
+      "expected": {
+        "bonus_sheep_delta": 0
+      },
+      "notes": "Already having an animal in the house after using an animal accumulation space blocks the D164 sheep."
+    },
+    {
+      "id": "D164-taken-animal-placed-in-house",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "animals_in_house": 0,
+        "pasture_capacity": 0,
+        "space": "cattle_market",
+        "accumulated_cattle": 1
+      },
+      "action": {
+        "use_space": "cattle_market",
+        "accommodate_taken_in_house": true
+      },
+      "expected": {
+        "bonus_sheep_delta": 0
+      },
+      "notes": "Placing the animal taken from the accumulation space into the house means the house is not empty afterward, so D164 does not trigger."
+    },
+    {
+      "id": "D164-empty-livestock-space",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "animals_in_house": 0,
+        "space": "sheep_market",
+        "accumulated_sheep": 0
+      },
+      "action": {
+        "use_space": "sheep_market"
+      },
+      "expected": {
+        "sheep_delta": 1
+      },
+      "notes": "Using an animal accumulation space even with 0 accumulated animals still triggers D164 if the house has no animal afterward."
     }
   ]
 }

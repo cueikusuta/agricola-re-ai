@@ -23,7 +23,8 @@
       "setup": {
         "clay": 1,
         "wood": 0,
-        "stables": 0
+        "stables": 0,
+        "food": 0
       },
       "action": {
         "build_stables": 1,
@@ -31,8 +32,10 @@
       },
       "expected": {
         "stables_delta": 1,
-        "clay_delta": -1
-      }
+        "clay_delta": -1,
+        "food_delta": 1
+      },
+      "notes": "Building 1 stable using 1 clay instead of 2 wood also grants 1 food."
     },
     {
       "id": "C056-clay-limited",
@@ -40,7 +43,8 @@
       "setup": {
         "clay": 3,
         "wood": 3,
-        "stables": 0
+        "stables": 0,
+        "food": 0
       },
       "action": {
         "build_stables": 2,
@@ -49,16 +53,17 @@
       "expected": {
         "stables_delta": 2,
         "clay_delta": -1,
-        "wood_delta": -1
+        "wood_delta": -2,
+        "food_delta": 2
       },
-      "notes": "Exactly 1 stable per build action may use the clay alternative."
+      "notes": "Exactly 1 stable per build action may use 1 clay instead of 2 wood; the second stable still costs 2 wood."
     },
     {
       "id": "C056-timing-pending",
       "scope": "effect_only",
       "setup": {
-        "stables": 4,
-        "farmyard_space_left": 0
+        "stables": 3,
+        "stables_in_supply": 1
       },
       "action": {
         "build_stables": 1
@@ -66,7 +71,7 @@
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Fail-closed: 'last stable' cannot be detected with the established predicates."
+      "notes": "Fail-closed: building the 4th/last stable should grant 3 food instead of 1, but stable_ordinal_built/is_last_stable predicate and C054 supply-return edge case remain unresolved."
     }
   ]
 }

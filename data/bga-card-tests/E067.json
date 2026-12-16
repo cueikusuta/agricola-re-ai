@@ -6,27 +6,63 @@
       "id": "E067-0-oven",
       "scope": "effect_only",
       "setup": {
-        "bake_bread_improvements": 0
+        "this_card": "in_play",
+        "baking_improvements": 0
       },
       "action": {
-        "use_grain_seeds": true
+        "use_space": "grain_seeds"
       },
       "expected": {
         "grain_delta": 1
-      }
+      },
+      "notes": "With 0 baking improvements, using Grain Seeds grants only the base 1 grain (0 additional)."
     },
     {
       "id": "E067-2-ovens",
       "scope": "effect_only",
       "setup": {
-        "bake_bread_improvements": 2
+        "this_card": "in_play",
+        "baking_improvements": 2
       },
       "action": {
-        "use_grain_seeds": true
+        "use_space": "grain_seeds"
       },
       "expected": {
         "grain_delta": 3
-      }
+      },
+      "notes": "With 2 baking improvements (e.g., Fireplace + Clay Oven), using Grain Seeds grants 1 base + 2 additional = 3 grain."
+    },
+    {
+      "id": "E067-minor-baking-improvement",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "major_baking_improvements": 1,
+        "minor_baking_improvements": 1,
+        "baking_improvements": 2
+      },
+      "action": {
+        "use_space": "grain_seeds"
+      },
+      "expected": {
+        "grain_delta": 3
+      },
+      "notes": "Minor improvements with a Bake Bread symbol (e.g., Simple Oven E064 / Iron Oven E063) count alongside major baking improvements."
+    },
+    {
+      "id": "E067-other-space-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "baking_improvements": 2
+      },
+      "action": {
+        "use_space": "grain_utilization"
+      },
+      "expected": {
+        "grain_delta": 0
+      },
+      "notes": "Using Grain Utilization (or any space other than Grain Seeds) does not trigger E067."
     }
   ]
 }

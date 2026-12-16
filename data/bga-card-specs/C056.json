@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3033",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms 1 food per new stable (3 food instead for last stable) and 1 clay instead of 2 wood for 1 stable per build"
+      },
+      {
+        "url": "https://ms.boardgamearena.com/forum/viewtopic.php?t=27818",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum corroborating card text ('1 clay instead of 2 wood') and interaction with Groom (B089)"
+      },
+      {
+        "url": "https://forum.boardgamearena.com/viewtopic.php?t=50603",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA forum user report (unconfirmed by developer) noting BGA triggers 3 food only on the 4th stable even if 1 stable was returned via C054 Market Stall"
       }
     ]
   },
@@ -62,7 +80,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "For each newly built stable gain 1 food; for the last one gain 3 food instead (provisional: encoded as +1 per build with the final-build bonus left to the predicate flagged in unresolved)."
+      "notes": "For each newly built stable gain 1 food; for your last one gain 3 food instead (provisional: encoded as +1 per build with the final-build 3-food replacement left to the V02 predicate flagged in unresolved)."
     },
     {
       "trigger": "passive",
@@ -85,7 +103,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",
-      "notes": "Each time you build stables you may build exactly 1 of them for 1 clay instead of 1 wood."
+      "notes": "Each time you build stables you may build exactly 1 of them for 1 clay instead of 2 wood."
     }
   ],
   "post_play": {
@@ -94,7 +112,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V02 remaining)"
+      "effects[0] (V02 remaining): stable_ordinal_built / is_last_stable predicate is not yet in active vocabulary/engine, and C054 Market Stall edge case (4th stable on farmyard vs 0 left in supply; BGA forum t=50603 unconfirmed by dev) remains open",
+      "effects[1] (V04 remaining): build_stable_alternate_cost (1 clay instead of 2 wood, once per build) engine payment-choice wiring is pending"
     ],
     "test_case_ids": [
       "C056-normal",
@@ -103,8 +122,8 @@
       "C056-timing-pending"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "V04 (discount/exchange representation) resolved via cost_exchange; remaining gap: V02."
+    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=3033 / BGA Forum t=27818）: コスト木1・印刷点0・前提なし。厩を新規建設するたび食料1（最後の厩なら代わりに食料3）、また厩建設アクションごとにちょうど1棟まで木材2の代わりにレンガ1で建設できる（旧spec/testの木材1誤記を修正）。残課題は V02（stable_ordinal_built / is_last_stable 述語および C054 露店併用時の「最後の厩」判定：4棟目固定か残サプライ0か、BGAフォーラム t=50603 は開発者未確認）と V04（build_stable_alternate_cost のエンジン支払選択配線）。"
   }
 }

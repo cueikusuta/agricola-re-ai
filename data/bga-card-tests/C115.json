@@ -11,14 +11,31 @@
         "reed": 0
       },
       "action": {
-        "build_improvement": true,
+        "build_major_improvement": true,
         "use_card": true
       },
       "expected": {
-        "card_reed": 1,
+        "review_status": "needs_resolution",
+        "automatic_effect_execution_allowed": false
+      },
+      "notes": "After building a major improvement, 1 reed from the general supply is placed. Placement target unresolved: English \"on that card\" (the major improvement) vs Japanese \"このカードの上に\" (C115 itself). Test does not assume either interpretation until confirmed."
+    },
+    {
+      "id": "C115-minor-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_reed": 0,
+        "reed": 0
+      },
+      "action": {
+        "build_minor_improvement": true
+      },
+      "expected": {
+        "card_reed": 0,
         "owner_reed_delta": 0
       },
-      "notes": "After building an improvement, 1 reed from the general supply is stacked on the card."
+      "notes": "Building a minor improvement does not trigger Sower."
     },
     {
       "id": "C115-edge",
@@ -34,7 +51,7 @@
         "review_status": "needs_resolution",
         "automatic_effect_execution_allowed": false
       },
-      "notes": "Moving the stacked reed to the supply or exchanging it with Sow has no anytime free-action API; blocked until specified (vocabulary rule 5)."
+      "notes": "Moving the stacked reed to supply or exchanging it for an unconditional Sow action has no anytime free-action API (V10) or core V02/V07 vocabulary; EN vs JA card-placement target on major return is also unconfirmed."
     }
   ]
 }
