@@ -1817,6 +1817,12 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Any seat newly occupies Grove or Forest while the other of the
+    /// two woodland accumulation spaces is already occupied.
+    AfterAnyWorkerWoodlandPairGain {
+        good: Good,
+        amount: u32,
+    },
     /// B109 Paper Maker: whenever you play another occupation, optionally pay
     /// `give_amount` of `give` to gain `food_per_occupation` food per
     /// occupation already in play.
@@ -2175,6 +2181,9 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
             CardEffect::AfterOtherPlayerWorkerGain { .. } => "after_other_player_worker_gain",
+            CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => {
+                "after_any_worker_woodland_pair_gain"
+            }
             CardEffect::HarvestStartGainIfFields { .. } => "harvest_start_gain_if_fields",
             CardEffect::HarvestStartGain { .. } => "harvest_start_gain",
             CardEffect::AfterWorkerSpaceBuildStable { .. } => "after_worker_space_build_stable",
@@ -3461,6 +3470,7 @@ impl CardSet {
                         | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
