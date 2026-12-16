@@ -3806,7 +3806,13 @@ impl Game {
                     // original work step. Record that resolution below.
                     Transition::Paused(Box::new(child.clone()))
                 } else {
-                    match self.resume_post_work(player, resume, *completion) {
+                    let mut completion = *completion;
+                    if matches!(&resolution,
+                        PendingResolution::SiteManagerPurchase { baking, .. } if !baking.is_empty())
+                    {
+                        completion.site_manager_baked = true;
+                    }
+                    match self.resume_post_work(player, resume, completion) {
                         Err(err) => {
                             // Restore all state on error
                             *self = state_snapshot;
@@ -4035,7 +4041,9 @@ impl Game {
                 }
                 crate::pending::ChainStep::AfterHarvestBake => {
                     // Only run if this action actually baked bread.
-                    if is_bake_bread_detail(&completion.action.detail) {
+                    if completion.site_manager_baked
+                        || is_bake_bread_detail(&completion.action.detail)
+                    {
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
@@ -5252,6 +5260,13 @@ impl Game {
                 *improvement_index,
                 *must_spend_stone,
             ),
+            (
+                PendingKind::SiteManagerPurchase { options },
+                PendingResolution::SiteManagerPurchase {
+                    option_index,
+                    baking,
+                },
+            ) => self.resolve_site_manager_purchase(pending.player, options, *option_index, baking),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's

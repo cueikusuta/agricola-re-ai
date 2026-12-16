@@ -1,0 +1,106 @@
+//! D095's one purchase. Its four temporary substitutions never enter player
+//! state, affect another purchase, or alter ordinary improvement pricing.
+use super::*;
+use crate::model::{CostSubstitutionPlan, CostSubstitutionRule, CostSubstitutionScope};
+use crate::pending::SiteManagerOption;
+
+fn payment_projection(player: &Player) -> Player {
+    let mut payer = player.clone();
+    payer
+        .cost_substitutions
+        .extend(
+            [Good::Wood, Good::Clay, Good::Reed, Good::Stone].map(|material_from| {
+                CostSubstitutionRule {
+                    scope: CostSubstitutionScope::ImprovementCost,
+                    material_from,
+                    material_to: Good::Food,
+                    max_per_action: Some(1),
+                }
+            }),
+        );
+    payer
+}
+
+impl Game {
+    pub(crate) fn site_manager_options(&self, player_id: usize) -> Result<Vec<SiteManagerOption>> {
+        let player = &self.public.players[player_id];
+        let payer = payment_projection(player);
+        let mut options = Vec::new();
+        for &improvement in &self.public.improvement_market {
+            let base =
+                major_cost_with_cards(&self.card_set.definitions, &payer, improvement, false)?
+                    .into_iter()
+                    .collect();
+            for plan in payer
+                .enumerate_cost_substitution_plans(CostSubstitutionScope::ImprovementCost, &base)
+            {
+                let mut cost = payer.resolve_cost_with_substitution_plan(
+                    CostSubstitutionScope::ImprovementCost,
+                    &base,
+                    Some(&plan),
+                )?;
+                cost.retain(|_, amount| *amount > 0);
+                options.push(SiteManagerOption {
+                    improvement,
+                    mode: PurchaseMode::Pay,
+                    plan,
+                    cost,
+                });
+            }
+            for fireplace in [Improvement::Fireplace2, Improvement::Fireplace3] {
+                if matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5)
+                    && player.improvements.contains(&fireplace)
+                {
+                    options.push(SiteManagerOption {
+                        improvement,
+                        mode: PurchaseMode::Exchange(fireplace),
+                        plan: CostSubstitutionPlan::default(),
+                        cost: BTreeMap::new(),
+                    });
+                }
+            }
+        }
+        Ok(options)
+    }
+
+    pub(crate) fn resolve_site_manager_purchase(
+        &mut self,
+        player_id: usize,
+        offered: &[SiteManagerOption],
+        option_index: usize,
+        baking: &[BakeAllocation],
+    ) -> Result<()> {
+        let option = offered
+            .get(option_index)
+            .ok_or("invalid Site Manager option")?;
+        if !self.public.players[player_id]
+            .played_cards
+            .iter()
+            .any(|id| id == "D095")
+            || !self.site_manager_options(player_id)?.contains(option)
+        {
+            return Err("Site Manager option is no longer payable".into());
+        }
+        let mut payer = payment_projection(&self.public.players[player_id]);
+        let actual_rules = self.public.players[player_id].cost_substitutions.len();
+        buy_improvement(
+            &mut payer,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
+            self.public.round,
+            option.improvement,
+            PurchaseArgs {
+                instant_bake: 0,
+                allocation: Some(baking),
+                mode: option.mode,
+                substitution_plan: Some(&option.plan),
+                card_defs: &self.card_set.definitions,
+                via_minor: false,
+            },
+        )?;
+        payer.cost_substitutions.truncate(actual_rules);
+        self.public.players[player_id] = payer;
+        Ok(())
+    }
+}
