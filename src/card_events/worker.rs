@@ -1329,7 +1329,8 @@ pub(super) fn handle_plow_field(
             );
             Ok(EffectResult::Pending(decision))
         }
-        crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
+        crate::cards::PlowFieldTrigger::AfterMinorFromHand
+        | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
     }
 }
 
