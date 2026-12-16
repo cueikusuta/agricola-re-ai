@@ -19,7 +19,7 @@ python3 scripts/card_impl_diff.py \
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
 | `src/cards/*.rs` が定義するカードID | 377 |
-| 同・定義の総数（人数別バリアントを含む） | 384 |
+| 同・定義の総数（人数別バリアントを含む） | 383 |
 | 既定レジストリに登録されたID | 361 |
 | 一次台帳が「実装済み」と主張するID | 51 |
 | 差分が1件以上あるカード | 346 |
@@ -74,7 +74,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
 | `not-in-default-registry` | 情報提供 | 16 |
-| `player-count-variants` | 情報提供 | 2 |
+| `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 5 |
 | `preliminary-says-unimplemented` | 情報提供 | 326 |
 | `spec-cost-not-comparable` | 情報提供 | 1 |
@@ -295,7 +295,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B153 | 寮長 | Housemaster | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, prerequisite/end_scoring | 4/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B154 | 羊持ち | Sheep Keeper | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/after_animal_acquisition | 4/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B156 | 倉庫番 | Storehouse Keeper | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
-| B158 | 森林地区管理 | District Manager | occupation/occupation/occupation | 0/0 | 0/0 | end_work_phase, other, prerequisite/work_phase_end | 4/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `player-count-variants`, `effect-hook-differs-from-spec` |
+| B158 | 森林地区管理 | District Manager | occupation/occupation/occupation | 0/0 | 0/0 | end_work_phase, prerequisite/work_phase_end | 4/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B159 | 農家の大将 | Lieutenant General | occupation/occupation/occupation | 0/0 | 0/0 | passive, prerequisite/other_player_action | 4/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B160 | 飲み屋の亭主 | Pub Owner | occupation/occupation/occupation | 0/0 | 0/0 | end_work_phase, on_play, prerequisite/end_work_phase, on_play | 4/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `duplicate-id-across-builders` |
 | B161 | 軟弱者 | Weakling | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/your_turn_in_work_phase | 未記録/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |

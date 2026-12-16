@@ -298,9 +298,8 @@ fn b140_seed_take_stays_silent() {
     );
 }
 
-/// B158-normal: the owner used BOTH Forest and Copse (小さな森) this round,
-/// judged from the owner-wise `space_used_by` record while the workers still
-/// stand on the spaces.
+/// B158-normal: the owner used BOTH Forest and Grove this round, judged
+/// from the owner-wise record while the workers still stand on the spaces.
 #[test]
 fn b158_pays_five_food_only_when_owner_used_both_watched_spaces() {
     let mut game = game_with_card(4, 13, 0, "B158");
@@ -311,9 +310,9 @@ fn b158_pays_five_food_only_when_owner_used_both_watched_spaces() {
         (1, Space::DayLaborer),
         (2, Space::GrainSeeds),
         (3, Space::Fishing),
-        (0, Space::Copse),
+        (0, Space::Grove),
         (1, Space::Farmland),
-        (2, Space::Grove),
+        (2, Space::Copse),
         (3, Space::Hollow),
     ];
     let food_before = game.public.players[0].supply.food;
@@ -322,12 +321,12 @@ fn b158_pays_five_food_only_when_owner_used_both_watched_spaces() {
     assert_eq!(
         game.public.players[0].supply.food,
         food_before + 5,
-        "B158 pays 5 food for the owner's own Forest + Copse use"
+        "B158 pays 5 food for the owner's own Forest + Grove use"
     );
 }
 
 /// B158-not-triggered: only one watched space used by the owner is silent
-/// (the Copse slot belongs to another player).
+/// (the Grove slot belongs to another player).
 #[test]
 fn b158_stays_silent_when_only_one_watched_space_was_used() {
     let mut game = game_with_card(4, 14, 0, "B158");

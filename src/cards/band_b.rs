@@ -639,30 +639,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B158 森林地区管理 (District Manager): occupation, no cost; at the
-        // end of each work phase, if the owner used BOTH accumulation spaces
-        // Forest and Copse (小さな森) this round, gain 5 food. Owner scope
-        // rides `PublicState::space_used_by` (shared entries A025/A026/B151
-        // included) — the global `used` set cannot answer 「あなたが」.
-        // 4 players only (148-168 rule, spec eligibility 2-3:no / 4:yes).
-        CardDefinition {
-            use_limit: None,
-            id: "B158".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::WorkPhaseEndGainIfSpacesUsedByOwner {
-                    spaces: vec![Space::Forest, Space::Copse],
-                    good: Good::Food,
-                    amount: 5,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // B132 地主 (Estate Master): cost 0; at every harvest field phase, if
         // every farmyard space is used, gain 1 bonus point per vegetable
         // harvested this field phase (agricola.cloudfree.jp ?p=3125).

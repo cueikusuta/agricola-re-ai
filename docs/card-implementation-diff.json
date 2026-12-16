@@ -4,7 +4,7 @@
   "counts": {
     "code_cards": 377,
     "default_registry_cards": 361,
-    "code_definitions": 384,
+    "code_definitions": 383,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
@@ -23,7 +23,7 @@
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 16,
-      "player-count-variants": 2,
+      "player-count-variants": 1,
       "points-differ-from-spec": 5,
       "preliminary-says-unimplemented": 326,
       "spec-cost-not-comparable": 1,
@@ -10851,7 +10851,6 @@
       "points_spec": 0,
       "hooks_code": [
         "end_work_phase",
-        "other",
         "prerequisite"
       ],
       "effects_state": [
@@ -10879,19 +10878,17 @@
       "files": [
         "src/cards/band_b.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "player-count-variants",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "player-count-variants",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
