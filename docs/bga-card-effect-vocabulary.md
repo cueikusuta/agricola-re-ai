@@ -819,3 +819,29 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 |---|---|
 | `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`：トリガー元カードが変換対象とする建築資材を `amount` 個得る。`choice_when_multiple: true` の場合、複数資材対応カードでは所有者が対象資材からちょうど1種を選択する。E144 で使用。 |
 | `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |
+
+## 2026-12-11追補：カード畑のデータ語彙（Phase 3 非Rust契約）
+
+本節は仕様データとJSONスキーマの契約であり、**Rustエンジンでの実装完了を意味しない**。`card_as_field` と `harvested_this_card_at_least` は既存の「2026-12-11追補：カード付属ゾーン（保管・畑化・アクションスペース）の語彙（V07/V13/V14 系）」節を正本とし、本節は特殊畑クラスタ（B072 / E068 / E069 / D025 とスキーマの複合ロール語彙）で使う語彙を補う。対象カードの `review.implementation_status` は `not_started` のままとする。
+
+### カード畑の軸を分離する
+- カード畑は `FarmGrid` の `Tile::Field` ではなく、カードに結び付いた別の畑として表現する。`counts_as_fields`（通常の畑数/得点に寄与する枚数）と `plants_as_fields`（播種時に何畑相当として扱うか）は別の値であり、片方からもう片方を推定しない。
+- `sowable` はそのカードで播ける品目、`sown_like` / `harvested_like`（`card_as_field` では `sow_harvest_like`）は原文上の播種・収穫ルール類似を記録する。類似ルールだけから、収穫品の `Good` 型、得点カテゴリ、既存カードの閾値判定を推定しない。
+- `card_fields` の値を既存の全畑ルールへ自動的に合算する契約はまだない。隣接・耕作合法性、`FieldCountThresholds`、`HasWheatField`、収穫スナップショット、Web表示などは各呼び出し元の明示的な対応が必要であり、本差分ではRust側を変更しない。
+
+### 追加した操作・判定語彙
+| operation / predicate | params・意味 | 使用カード |
+|---|---|---|
+| `modify_capacity` / `kind=add_field_like` | `name`, `sowable`, `counts_as_fields`, `sown_like`, `harvested_like`, `harvest_yield`。カード畑のソース上の属性を別々に保持する。Rustランタイムの実装完了を意味しない。 | `E068` `E069` |
+| `other` / `kind=b072_pasture_sowing` | `eligible_pasture_space_counts`, `also_counts_as_field`, `animal_capacity_reduction_per_space`。B072の牧場サイズ・畑扱い・減容量を構造化する。ボーナス容量/既存家畜との相互作用とRust写像は未決。 | `B072` |
+| `add_occupation`（step operation、スキーマ契約） | `name`。複合カードが職業の役割も持つことをデータ化する。 | `D025`（`effects: null` のため未使用） |
+| `add_major_improvement`（step operation、スキーマ契約） | `improvement`, `has_effect`。市場の大進歩を消費するかどうかを含む仮想役割の記述。D025 の `Fireplace2` は「効果なし」と記録するが、調理・改築・カウント規則は未決。 | `D025`（`effects: null` のため未使用） |
+| `sow_on_card_field`（step operation、スキーマ契約） | `card_field_name`, `crop`。所有者が選択した場合に指定カード畑へ作物を直接播く。現行 `E070` は `when_last_crop_removed_from_card` + `resow_opposite_crop_on_card` で表現するため未使用。 | 未使用（スキーマ許可） |
+| `field_is` | `name`。カード畑を指定する判定。 | `E068` `E069` |
+| `harvested_last_grain` / `harvested_last_vegetable` / `harvested_last_wood` | 当該カード畑から対応品目の最後の1個を収穫したイベント。 | `E069`（vegetable）、`E068`（wood）、grain は語彙のみ |
+| `harvested_any` | 当該カード畑からその収穫の畑フェイズ中に1個以上収穫した判定。現行 `E072` は `harvested_this_card_at_least` を使用。 | 未使用（既存節の `harvested_this_card_at_least` を参照） |
+
+### カード別の未決事項（推測で確定しない）
+- **B072**: 1または2農場スペースの牧場へ播種し、畑としても扱い、サイズに応じて家畜収容数を減らす仕様までは記録する。牧場ボーナス容量との順序・適用範囲、および播種後に既存家畜が容量超過となる場合の扱いは未決で、コードへの写像は本差分に含めない。
+- **D025**: 仮想畑・職業・効果なし大進歩かまど（調理場等への返却交換可）の3役同時提供と、単一条件判定で1役のみを計上する制約は複合ロール基盤が未定義のため `effects: null` のまま。
+- **E068 / E069**: カード畑のイベント配送と、`sown_like` / `harvested_like`（木を小麦同様、等）を既存の収穫・得点規則へどう伝播させるかは未実装。
