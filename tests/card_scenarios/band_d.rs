@@ -8,6 +8,14 @@ use agricola_re_ai::engine::{Action, Detail, Plant};
 use agricola_re_ai::harvest::FeedingPlan;
 use agricola_re_ai::model::{Animal, Config, Crop, Game, Good, RoundCard, Space, Tile};
 
+fn band_d_minor_scenario(id: &str) -> Scenario {
+    let definition = verified_band_d_cards()
+        .into_iter()
+        .find(|card| card.id == id)
+        .expect("scenario card must be registered in band D");
+    Scenario::with_extra_cards(2, vec![definition])
+}
+
 // ---------------------------------------------------------------------------
 // D005 畑の粘土 (Field Clay): cost 1 food; gain 1 clay per sown field; pass left.
 // ---------------------------------------------------------------------------
@@ -159,20 +167,20 @@ fn d109_sow_spaces_gain_food_and_non_sow_does_not() {
 fn d038_milking_stool_requires_two_occupations_and_scores_cattle() {
     // 0 occupations -> illegal.
     {
-        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        let mut s = band_d_minor_scenario("D038");
         s.give_hand_card(0, "D038").set_good(0, Good::Wood, 1);
         assert!(s.play_minor("D038").is_err());
     }
     // 1 occupation -> still illegal.
     {
-        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        let mut s = band_d_minor_scenario("D038");
         s.add_played_occupations(0, 1, &[])
             .give_hand_card(0, "D038")
             .set_good(0, Good::Wood, 1);
         assert!(s.play_minor("D038").is_err());
     }
     // 2 occupations -> legal, pays 1 wood, and grants +2 bonus points for 5 cattle.
-    let mut base = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut base = band_d_minor_scenario("D038");
     base.add_played_occupations(0, 2, &[]).add_pasture(
         0,
         1,
@@ -182,7 +190,7 @@ fn d038_milking_stool_requires_two_occupations_and_scores_cattle() {
     );
     let base_total = base.score(0).total;
 
-    let mut with_d038 = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut with_d038 = band_d_minor_scenario("D038");
     with_d038
         .add_played_occupations(0, 2, &[])
         .give_hand_card(0, "D038")
@@ -198,7 +206,7 @@ fn d038_milking_stool_requires_two_occupations_and_scores_cattle() {
 #[test]
 fn d038_milking_stool_harvest_cattle_thresholds_in_real_engine() {
     for (cattle, expected_bonus_food) in [(0u32, 0u32), (1, 1), (3, 2), (5, 3)] {
-        let mut s = Scenario::with_extra_cards(2, verified_band_d_cards());
+        let mut s = band_d_minor_scenario("D038");
         s.set_round(4)
             .place_played_card(0, "D038")
             .set_good(0, Good::Food, 10)
@@ -227,14 +235,14 @@ fn d038_milking_stool_harvest_cattle_thresholds_in_real_engine() {
 
 #[test]
 fn d070_play_requires_two_fields() {
-    let mut s_one = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut s_one = band_d_minor_scenario("D070");
     s_one.set_field(0, 2, None).give_hand_card(0, "D070");
     assert!(
         s_one.play_minor("D070").is_err(),
         "D070 must require at least 2 fields"
     );
 
-    let mut s_two = Scenario::with_extra_cards(2, verified_band_d_cards());
+    let mut s_two = band_d_minor_scenario("D070");
     s_two
         .set_field(0, 2, Some((Crop::Vegetable, 1)))
         .set_field(0, 3, None)
