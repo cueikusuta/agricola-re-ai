@@ -115,6 +115,7 @@ fn dispatch(
         previous_accumulations,
         None,
         1,
+        vec![],
     )
     .expect("dispatch_after_worker_with_previous must succeed");
     (transition, pending)
