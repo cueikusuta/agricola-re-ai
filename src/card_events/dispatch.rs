@@ -910,6 +910,40 @@ pub fn dispatch_play_with_accumulations_and_space(
                     }
                 }
             }
+            // E089 厩大工 (Stallwright): after playing the 2nd, 3rd, 5th, or
+            // 7th occupation (including this card itself), build 1 stable for
+            // free. Scans all played cards including the newly placed card.
+            let occ_count = u8::try_from(crate::cards::occupation_count(ctx.card_set, ctx.player))
+                .unwrap_or(u8::MAX);
+            for id in &played {
+                let Some(card) = card_set.definition(id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    if let CardEffect::AfterOccupationBuildStableAtCounts { counts, wood_cost } =
+                        effect
+                    {
+                        if counts.contains(&occ_count) {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            if let Some(cell) = crate::engine::free_stable_site_candidates(
+                                ctx.player,
+                                crate::cards::StablePlacementScope::AnySite,
+                            )
+                            .into_iter()
+                            .next()
+                            {
+                                crate::engine::build_free_stable(ctx.player, cell, *wood_cost)?;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
