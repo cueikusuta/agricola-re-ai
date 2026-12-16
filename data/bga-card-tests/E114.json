@@ -90,7 +90,29 @@
           "vegetable": 1
         }
       },
-      "notes": "Pre-existing stables don't count; only stables built after this card is played. 3rd stable built (1st after play) grants vegetable."
+      "notes": "Pre-existing stables do not trigger retroactively, and count toward ordinal; building the 3rd overall stable grants 1 vegetable."
+    },
+    {
+      "id": "E114-multi-stable-same-turn",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "stables_built": 1
+      },
+      "action": {
+        "trigger": "after_stable_built",
+        "stable_numbers": [
+          2,
+          3
+        ]
+      },
+      "expected": {
+        "gains": {
+          "grain": 1,
+          "vegetable": 1
+        }
+      },
+      "notes": "Building the 2nd and 3rd stables in the same turn grants both 1 grain (2nd) and 1 vegetable (3rd)."
     }
   ]
 }

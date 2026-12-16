@@ -4,17 +4,72 @@
   "cases": [
     {
       "id": "D165-livestock-space-adjacent-occupied",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "space": "pig_market",
+        "owner_occupies_above": true,
+        "owner_occupies_below": false
       },
       "action": {
-        "verify_effect": "D165-livestock-space-adjacent-occupied"
+        "use_space": "pig_market"
       },
       "expected": {
-        "effect_verified": true
+        "bonus_boar_delta": 1
       },
-      "notes": "Test case for D165: D165-livestock-space-adjacent-occupied"
+      "notes": "Using an animal accumulation space while occupying the space immediately above grants 1 additional wild boar."
+    },
+    {
+      "id": "D165-both-above-and-below-occupied-grants-one",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "space": "sheep_market",
+        "owner_occupies_above": true,
+        "owner_occupies_below": true
+      },
+      "action": {
+        "use_space": "sheep_market"
+      },
+      "expected": {
+        "bonus_boar_delta": 1
+      },
+      "notes": "Occupying both the space above and the space below still grants only 1 additional wild boar."
+    },
+    {
+      "id": "D165-other-player-adjacent-no-trigger",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "space": "cattle_market",
+        "owner_occupies_above": false,
+        "owner_occupies_below": false,
+        "other_player_occupies_above": true
+      },
+      "action": {
+        "use_space": "cattle_market"
+      },
+      "expected": {
+        "bonus_boar_delta": 0
+      },
+      "notes": "Another player's worker on an adjacent vertical space does not trigger D165."
+    },
+    {
+      "id": "D165-no-vertical-adjacent-no-trigger",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "space": "pig_market",
+        "owner_occupies_above": false,
+        "owner_occupies_below": false
+      },
+      "action": {
+        "use_space": "pig_market"
+      },
+      "expected": {
+        "bonus_boar_delta": 0
+      },
+      "notes": "Without an own worker immediately above or below, D165 does not trigger."
     }
   ]
 }

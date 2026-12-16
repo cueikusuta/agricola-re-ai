@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2775",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Lookout 2016 Revised Edition Appendix; building resources (wood, clay, reed, stone) and accumulation space definitions"
       }
     ]
   },
@@ -40,13 +46,17 @@
   },
   "effects": [
     {
-      "trigger": "on_take_from_accumulation",
+      "trigger": "after_take_from_accumulation",
       "conditions": [
         {
-          "predicate": "accumulation_resource_count_at_least",
+          "predicate": "accumulation_per_good_threshold",
           "params": {
-            "resource_category": "building_material",
-            "count": 4
+            "thresholds": {
+              "wood": 4,
+              "clay": 4,
+              "reed": 4,
+              "stone": 4
+            }
           }
         }
       ],
@@ -55,9 +65,9 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "same_resource_taken",
+            "good": "same_good_as_taken",
             "amount": 1,
-            "note": "Gain 1 of the same building material that was taken (wood/clay/reed/stone)"
+            "note": "Gain 1 additional unit of the accumulating building resource (wood, clay, reed, or stone) taken"
           }
         },
         {
@@ -70,12 +80,12 @@
         }
       ],
       "optional": false,
-      "frequency": "per_use",
+      "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "When taking 4 or more of the same building material (wood, clay, reed, stone) from an accumulation space, gain 1 additional of that material and 1 food."
+      "notes": "Each time you take at least 4 of the same building resource (wood, clay, reed, or stone) already accumulated on an accumulation space (checked pre-take), gain 1 additional unit of that building resource and 1 food."
     }
   ],
   "post_play": {
@@ -84,19 +94,20 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].conditions: accumulation_resource_count_at_least with resource_category needs formalization",
-      "effects[0].steps[0].params: same_resource_taken reference needs formalization - gain 1 of the specific resource type taken",
-      "effects[0].trigger: on_take_from_accumulation needs to be in vocabulary"
+      "effects[0].trigger (V01): after_take_from_accumulation with pre-take accumulation payload is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented",
+      "effects[0].conditions[0] (V03): accumulation_per_good_threshold for building resources >= 4 is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented",
+      "effects[0].steps[0].params.good (V03): same_good_as_taken dynamic good reference is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented"
     ],
     "test_case_ids": [
       "D146-take-4-wood-gain-wood-food",
       "D146-take-4-clay-gain-clay-food",
       "D146-take-3-wood-no-gain",
-      "D146-take-mixed-no-gain"
+      "D146-take-mixed-no-gain",
+      "D146-take-4-food-no-gain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: When taking 4+ of same building material from accumulation, gain 1 more of that material + 1 food. Effect formalization needs resolution."
+    "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2775), and 2016 Appendix: requires >=4 of the same building resource (wood, clay, reed, or stone) already on the accumulation space pre-take (snapshot=before_event; bonus resources from other cards, mixed goods, and non-building resources like food/animals do not qualify). Kept needs_resolution pending V01 (after_take_from_accumulation) and V03 (accumulation_per_good_threshold, same_good_as_taken) vocabulary/engine implementation."
   }
 }

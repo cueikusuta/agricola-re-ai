@@ -188,6 +188,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         &post.public.work_quota,
     );
     if expected >= n {
+        if matches!(
+            post.pending.as_ref().map(|p| &p.continuation),
+            Some(crate::pending::Continuation::HarvestWindow(_))
+        ) {
+            return Verdict::Unsure;
+        }
         // All workers placed but round hasn't advanced — engine invariant broken.
         return Verdict::Fail("all workers placed but round not advanced".into());
     }
@@ -387,6 +393,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     //      mirroring the soundness contract applied to other bookkeeping
     //      ledgers (PR #327's bonus_points pattern).
     if post.public.card_accumulations != pre.public.card_accumulations {
+        return Verdict::Unsure;
+    }
+    // 11c. `space_extra_goods` (Issue #794): card effects or worker collection
+    //      may legally add/remove heterogeneous goods on action spaces; defer
+    //      to the full validator when the ledger changed.
+    if post.public.space_extra_goods != pre.public.space_extra_goods {
         return Verdict::Unsure;
     }
     // 12. post.cards: mid-round checks.
@@ -774,6 +786,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    if post.public.space_extra_goods != pre.public.space_extra_goods {
+        return Verdict::Unsure;
     }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {

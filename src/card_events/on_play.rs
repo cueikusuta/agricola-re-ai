@@ -102,6 +102,28 @@ pub(super) fn handle_on_play_gain_if_room_count(
     Ok(EffectResult::Resolved)
 }
 
+// C161 芋掘り (Potato Digger): on play, grant the single highest matching
+// `(min_empty_fields, amount)` tier of `good` based on the owner's empty
+// (unplanted, stone-free) field tiles.
+pub(super) fn handle_on_play_gain_by_empty_fields(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    tiers: &[(u8, u32)],
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    let amount = crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(p), tiers);
+    if amount > 0 {
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // Completed harvests before `round`: the number of `HARVEST_ROUNDS`
 // ([4, 7, 9, 11, 13, 14]) harvests whose round is strictly below `round`.
 fn completed_harvests(round: u8) -> u32 {
@@ -270,6 +292,44 @@ pub(super) fn handle_on_play_gain_if_remaining_rounds(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// A033 新しい土地 (Big Country): on play, immediately gain `amount` of `good`
+// and `bonus_points` bonus points for each complete round not yet started
+// (`14 - round`, so 0 in round 14, 5 in round 9, 13 in round 1).
+pub(super) fn handle_on_play_gain_per_remaining_round(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+    bonus_points: u32,
+) -> Result<EffectResult, String> {
+    let remaining = u32::from(14u8.saturating_sub(ctx.round));
+    let p = &mut ctx.player;
+    if amount > 0 && remaining > 0 {
+        let gain = remaining
+            .checked_mul(amount)
+            .ok_or("remaining-rounds resource bonus overflow")?;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(gain)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    if bonus_points > 0 && remaining > 0 {
+        let pts = i32::try_from(
+            remaining
+                .checked_mul(bonus_points)
+                .ok_or("remaining-rounds points bonus overflow")?,
+        )
+        .map_err(|_| "remaining-rounds points bonus overflow".to_owned())?;
+        p.bonus_points = p
+            .bonus_points
+            .checked_add(pts)
+            .ok_or("bonus points overflow")?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -517,19 +577,45 @@ pub fn handle_moonshine(
     }
     occupations.sort();
     let chosen = occupations.remove(0);
-    // 2. Resolve the pay-or-pass choice.
-    let pay = match decision {
-        MoonshineDecision::Pay => true,
-        MoonshineDecision::Pass => false,
-        MoonshineDecision::Auto => ctx.player.supply.food >= food_cost,
+    // 2. Price only the chosen occupation. Passing it is not a play.
+    let payment = if matches!(decision, MoonshineDecision::Pass) {
+        None
+    } else {
+        let card = ctx
+            .card_set
+            .definition(&chosen)
+            .ok_or("unknown occupation")?;
+        match crate::cards::payer_before_card_cost(&ctx.card_set.definitions, card, ctx.player) {
+            Err(crate::cards::BeforeCardCostError::OccupationForbidden)
+                if matches!(decision, MoonshineDecision::Auto) =>
+            {
+                None
+            }
+            Err(error) => return Err(error.into()),
+            Ok(payer)
+                if matches!(decision, MoonshineDecision::Auto) && payer.supply.food < food_cost =>
+            {
+                None
+            }
+            Ok(payer) => {
+                let mut supply = payer.supply.clone();
+                supply.pay(Good::Food, food_cost)?;
+                Some(supply)
+            }
+        }
     };
-    if pay {
-        ctx.player.supply.pay(Good::Food, food_cost)?;
+    if let Some(supply) = payment {
         // Zone move: hand -> played (2016 Lookout p.6), then apply the played
         // card's own Before-phase effects and points.
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
             .map_err(|e| e.to_string())?;
-        crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+        ctx.player.supply = supply;
+        crate::cards::apply_on_play_effects_at_round(
+            ctx.card_set,
+            ctx.player,
+            &chosen,
+            Some(ctx.round),
+        )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
         }

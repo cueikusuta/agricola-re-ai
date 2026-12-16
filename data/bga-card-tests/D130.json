@@ -5,38 +5,81 @@
     {
       "id": "D130-did-not-use-meeting-place-build-room",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "used_spaces_this_round": [
+          "forest",
+          "reed_bank"
+        ],
+        "house": "wood",
+        "owner_resources": {
+          "wood": 5,
+          "reed": 2
+        }
+      },
       "action": {
-        "play": "D130"
+        "trigger": "after_work_phase",
+        "choice": "build_rooms",
+        "rooms_to_build": 1
       },
       "expected": {
-        "play_allowed": true
+        "rooms_built": 1,
+        "person_placed": false,
+        "owner_resources": {
+          "wood": 0,
+          "reed": 0
+        }
       },
-      "notes": "Test case for D130: At end of work phase if you didn't use Meeting Place action space: may take Build Room action without placing a person."
+      "notes": "Owner did not use Meeting Place this work phase -> may take Build Rooms action at end of work phase without placing a person, paying normal costs."
     },
     {
       "id": "D130-used-meeting-place-no-effect",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "used_spaces_this_round": [
+          "meeting_place",
+          "forest"
+        ],
+        "house": "wood",
+        "owner_resources": {
+          "wood": 5,
+          "reed": 2
+        }
+      },
       "action": {
-        "play": "D130"
+        "trigger": "after_work_phase",
+        "choice": "build_rooms"
       },
       "expected": {
-        "play_allowed": true
+        "allowed": false
       },
-      "notes": "Test case for D130: At end of work phase if you didn't use Meeting Place action space: may take Build Room action without placing a person."
+      "notes": "Owner used Meeting Place this work phase -> Recreational Carpenter does not trigger."
     },
     {
       "id": "D130-archway-interaction",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": false,
+        "played_via_archway_during_return_home": true,
+        "used_spaces_this_round": [
+          "forest",
+          "clay_pit"
+        ],
+        "house": "wood",
+        "owner_resources": {
+          "wood": 5,
+          "reed": 2
+        }
+      },
       "action": {
-        "play": "D130"
+        "trigger": "after_work_phase",
+        "choice": "build_rooms"
       },
       "expected": {
-        "play_allowed": true
+        "allowed": false
       },
-      "notes": "Test case for D130: At end of work phase if you didn't use Meeting Place action space: may take Build Room action without placing a person."
+      "notes": "When played via Archway (D051) worker-move timing, Recreational Carpenter does not trigger in that same round (BGA #196177)."
     }
   ]
 }

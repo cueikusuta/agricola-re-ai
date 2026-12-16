@@ -6,29 +6,99 @@
       "id": "D156-initial-setup",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": false
       },
       "action": {
-        "verify_effect": "D156-initial-setup"
+        "play_card": {
+          "card_id": "D156"
+        }
       },
       "expected": {
-        "effect_verified": true
+        "card_storage": {
+          "grain": 3,
+          "food": 3
+        },
+        "owner_resources": {}
       },
-      "notes": "Test case for D156: D156-initial-setup"
+      "notes": "On play, place 3 grain and 3 food from general supply onto D156 (not into owner's supply)."
     },
     {
       "id": "D156-building-materials-gain",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "card_storage": {
+          "grain": 3,
+          "food": 3
+        }
       },
       "action": {
-        "verify_effect": "D156-building-materials-gain"
+        "use_action_space": {
+          "actor": "owner",
+          "space": "resource_market"
+        }
       },
       "expected": {
-        "effect_verified": true
+        "card_storage": {
+          "grain": 2,
+          "food": 2
+        },
+        "owner_resources_delta": {
+          "grain": 1,
+          "food": 1
+        }
       },
-      "notes": "Test case for D156: D156-building-materials-gain"
+      "notes": "When owner uses Resource Market, take 1 grain and 1 food from D156 into owner's supply."
+    },
+    {
+      "id": "D156-depleted-no-gain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_storage": {
+          "grain": 0,
+          "food": 0
+        }
+      },
+      "action": {
+        "use_action_space": {
+          "actor": "owner",
+          "space": "resource_market"
+        }
+      },
+      "expected": {
+        "card_storage": {
+          "grain": 0,
+          "food": 0
+        },
+        "owner_resources_delta": {}
+      },
+      "notes": "Once D156 is depleted after 3 uses, using Resource Market grants no additional grain or food."
+    },
+    {
+      "id": "D156-other-space-no-gain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_storage": {
+          "grain": 3,
+          "food": 3
+        }
+      },
+      "action": {
+        "use_action_space": {
+          "actor": "owner",
+          "space": "day_laborer"
+        }
+      },
+      "expected": {
+        "card_storage": {
+          "grain": 3,
+          "food": 3
+        },
+        "owner_resources_delta": {}
+      },
+      "notes": "Using an action space other than Resource Market does not take goods from D156."
     }
   ]
 }
