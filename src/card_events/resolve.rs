@@ -1518,6 +1518,17 @@ pub(super) fn resolve_effect(
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
+        CardEffect::SkipNextHarvest => {
+            ctx.player.c108_next_harvest_skip.arm();
+            EffectResult::Resolved
+        }
+        CardEffect::SowYieldDelta { delta } => {
+            ctx.player.sow_yield_delta += *delta;
+            EffectResult::Resolved
+        }
+        CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => {
+            EffectResult::Resolved
+        }
         CardEffect::HarvestFinalBonusExchange { .. } => {
             if !(1..=14).contains(&ctx.round) {
                 return Err("final bonus exchange requires a real play round".into());
