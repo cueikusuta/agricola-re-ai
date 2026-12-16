@@ -9,7 +9,7 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::TriggerPhase;
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
-use crate::model::{Good, Player};
+use crate::model::{Good, Player, Space};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -141,6 +141,8 @@ pub enum Continuation {
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
+    /// The field phase is settled; obtain new inputs before resuming the harvest.
+    HarvestReplan(Box<crate::harvest::HarvestReplanContinuation>),
 }
 
 /// The kind of decision pending.
@@ -311,6 +313,19 @@ pub enum PendingKind {
     /// Virtuoso): optionally discard resources down to `keep_max` and/or take
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
+    /// D003: legal choices for one optional planting.
+    FurrowsSow { options: Vec<crate::engine::Plant> },
+    /// A wood-for-reed option is affordable. Never spend wood as a default.
+    RenovationPayment {
+        source_card: String,
+        cost: crate::cards::RenovateCost,
+        target_house: Option<crate::model::House>,
+        ordinary: bool,
+    },
+    /// Confirm feeding plans for the actual post-exchange board.
+    HarvestFeedingPlans,
+    /// Confirm birth destinations for the actual post-feeding board.
+    HarvestBreedingPlans,
     /// A095 釣り師 (Angler): the granted "Major or Minor Improvement" action.
     /// Unlike [`PendingKind::ImprovementAction`] (A023), which can only offer
     /// market majors, this decision offers BOTH kinds in one list: majors
@@ -482,6 +497,50 @@ pub enum PendingResolution {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         sites: Vec<usize>,
     },
+    /// Choose one offered planting or decline Furrows without spending seed.
+    FurrowsSow {
+        planting: Option<crate::engine::Plant>,
+    },
+    BuildRoomsWithWood {
+        sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
+    RenovateWithWood,
+    /// Resolve a field bonus offer and explicitly request fresh harvest inputs.
+    /// The old HarvestDecisionWindow response keeps the previously fixed plans.
+    HarvestBonusAndRefreshPlans {
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+    },
+    HarvestFeedingPlans {
+        plans: Vec<crate::harvest::FeedingPlan>,
+    },
+    HarvestBreedingPlans {
+        plans: Vec<crate::breeding::BreedingPlan>,
+    },
+}
+
+impl PendingDecision {
+    pub(crate) fn is_a149_room_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::BuildRooms {
+                source_card,
+                trigger_space: Space::TravelingPlayers,
+                ..
+            } if source_card == "A149"
+        )
+    }
+
+    /// A committed grant belongs to the actor of its real work continuation.
+    pub(crate) fn is_a149_room_grant(&self) -> bool {
+        self.is_a149_room_offer()
+            && matches!(
+                &self.continuation,
+                Continuation::PostWork { player, completion, .. }
+                    if *player == self.player
+                        && completion.action.space == Space::TravelingPlayers
+            )
+    }
 }
 
 impl PendingKind {
@@ -545,6 +604,11 @@ impl PendingKind {
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
+            Self::RenovationPayment { ordinary, .. } => Some(PendingResolution::Renovate {
+                confirmed: *ordinary,
+            }),
+            // No player input: decline rather than choose a crop or field.
+            Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -725,6 +789,25 @@ impl PendingDecision {
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
+                PendingKind::RenovationPayment { .. },
+                PendingResolution::RenovateWithWood
+                | PendingResolution::Renovate { confirmed: false },
+            )
+            | (
+                PendingKind::RenovationPayment { ordinary: true, .. },
+                PendingResolution::Renovate { confirmed: true },
+            ) => Ok(()),
+            (PendingKind::FurrowsSow { options }, PendingResolution::FurrowsSow { planting }) => {
+                if planting
+                    .as_ref()
+                    .is_none_or(|plant| options.contains(plant))
+                {
+                    Ok(())
+                } else {
+                    Err("planting was not offered by Furrows".into())
+                }
+            }
+            (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
             ) => {
@@ -740,7 +823,8 @@ impl PendingDecision {
             }
             (
                 PendingKind::BuildRooms { valid_sites, .. },
-                PendingResolution::BuildRooms { sites },
+                PendingResolution::BuildRooms { sites }
+                | PendingResolution::BuildRoomsWithWood { sites, .. },
             ) => {
                 // The empty list is the player's optional decline. A nonempty
                 // list must use offered farm cells exactly once each; the
@@ -755,6 +839,20 @@ impl PendingDecision {
                     }
                     seen.push(site);
                 }
+                Ok(())
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestBonusAndRefreshPlans { .. },
+            ) if payload.offer.follow_up
+                == Some(
+                    crate::harvest_window_and_adjacency::HarvestFollowUpAction::BonusPointExchange,
+                ) =>
+            {
+                Ok(())
+            }
+            (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
+            | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. }) => {
                 Ok(())
             }
             (
@@ -849,6 +947,9 @@ impl PendingDecision {
                                 );
                             }
                         }
+                    }
+                    Some(HarvestFollowUpAction::BonusPointExchange) if !sites.is_empty() => {
+                        return Err("a bonus-point exchange does not take farm sites".into());
                     }
                     Some(_) => {}
                 }
@@ -1510,6 +1611,7 @@ mod tests {
             .filter_map(|c| c.use_limit.map(|l| (c.id.clone(), l)))
             .collect();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };
@@ -1569,6 +1671,7 @@ mod tests {
             .filter_map(|c| c.use_limit.map(|l| (c.id.clone(), l)))
             .collect();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };
@@ -1879,6 +1982,7 @@ mod tests {
         game.card_set = std::sync::Arc::new(set.clone());
         game.card_use_limits = std::collections::BTreeMap::new();
         game.cards = crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![], vec![]],
             undealt: vec![],
         };
