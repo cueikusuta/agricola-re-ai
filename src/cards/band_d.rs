@@ -988,6 +988,26 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D127 稼ぎ頭 (Hardworking Man): 3+ players occupation.
+        // Owner-only personal action space usable when every other player has strictly more rooms;
+        // grants Day Laborer (+2 food, no Day Laborer combos) + optional Build Room + optional
+        // Major Improvement (modeled in `anytime_free_action_ops::apply_hardworking_man_action`).
+        CardDefinition {
+            use_limit: None,
+            id: "D127".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::HardworkingManPersonalSpace,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D157 pays only for a new fifth person after the occupation is played.
         CardDefinition {
             use_limit: None,
@@ -3004,6 +3024,122 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d127_reachable_through_three_plus_registry() {
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let def = set
+            .definition("D127")
+            .expect("D127 must be in verified_band_d_three_plus_player_cards");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+    }
+
+    #[test]
+    fn d127_hardworking_man_action_space_condition_and_combined_action() {
+        use crate::anytime_free_action_ops::{
+            apply_hardworking_man_action, hardworking_man_condition_met, HardworkingManError,
+            RenovationHouseMaterial,
+        };
+        use crate::model::Supply;
+
+        assert!(hardworking_man_condition_met(2, &[3, 4]));
+        assert!(!hardworking_man_condition_met(2, &[2, 4]));
+        assert!(!hardworking_man_condition_met(3, &[3, 3]));
+
+        // Condition met: take Day Laborer (+2 food, no combos) + 1 Wood Room + Major Improvement (2 Clay).
+        let mut supply = Supply::default();
+        supply.set(Good::Wood, 5);
+        supply.set(Good::Reed, 2);
+        supply.set(Good::Clay, 2);
+        let out = apply_hardworking_man_action(
+            &mut supply,
+            3,
+            true,
+            2,
+            &[3, 4],
+            RenovationHouseMaterial::Wood,
+            1,
+            Some(&[(Good::Clay, 2)]),
+            false,
+        )
+        .expect("D127 combined action should succeed when all others have more rooms");
+        assert_eq!(out.food_gained, 2);
+        assert!(!out.triggers_day_laborer_combos);
+        assert_eq!(out.rooms_built, 1);
+        assert!(out.major_improvement_acquired);
+        assert_eq!(supply.get(Good::Food), 2);
+        assert_eq!(supply.get(Good::Wood), 0);
+        assert_eq!(supply.get(Good::Reed), 0);
+        assert_eq!(supply.get(Good::Clay), 0);
+
+        // Rejects non-owner, 2-player, equal room counts, and minor improvements.
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                2,
+                true,
+                2,
+                &[3],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                false,
+            ),
+            Err(HardworkingManError::InsufficientPlayerCount)
+        );
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                3,
+                false,
+                2,
+                &[3, 4],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                false,
+            ),
+            Err(HardworkingManError::OwnerOnlySpace)
+        );
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                3,
+                true,
+                2,
+                &[2, 4],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                false,
+            ),
+            Err(HardworkingManError::RoomCountConditionNotMet)
+        );
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                3,
+                true,
+                2,
+                &[3, 4],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                true,
+            ),
+            Err(HardworkingManError::MinorImprovementForbidden)
+        );
     }
 
     #[test]
