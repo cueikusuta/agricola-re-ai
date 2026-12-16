@@ -5,7 +5,7 @@ const path = require("node:path");
 const {gunzipSync} = require("node:zlib");
 const {test}=require("node:test");
 const {chromium}=require("playwright-core");
-const url=process.env.AGRICOLA_WEB_URL;
+const url=process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const old=JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname,"fixtures/a139-web-saves.json.gz"))));
 const fixtures=JSON.parse(gunzipSync(fs.readFileSync(path.join(__dirname,"fixtures/a020-web-saves.json.gz"))));
 const endpoint=(p)=>new URL(p,url).href;
