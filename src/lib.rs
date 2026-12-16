@@ -134,6 +134,7 @@ pub mod synergy_eval;
 pub mod trigger_phase;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
+pub mod undeployed_person_ops;
 pub mod v05_v10_turn_flow_guard;
 pub mod validation;
 pub mod verification;
