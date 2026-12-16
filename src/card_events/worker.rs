@@ -1011,6 +1011,21 @@ pub fn apply_after_worker_optional_decision(
             player.supply.set(receive_good, next);
             Ok(())
         }
+        ("B109", "optional_food_per_occupation") => {
+            let food_gain = payload
+                .get("food_gain")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing food_gain")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next_food = player
+                .supply
+                .get(Good::Food)
+                .checked_add(food_gain)
+                .ok_or("resource overflow")?;
+            player.supply.set(Good::Food, next_food);
+            Ok(())
+        }
         _ => Err(format!(
             "unknown after-worker optional effect: card {card} action {action}"
         )),
