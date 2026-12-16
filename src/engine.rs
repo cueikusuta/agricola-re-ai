@@ -664,7 +664,7 @@ mod site_manager;
 /// A preview settles the same optional play on a disposable clone. Committed
 /// work always records the pause, even when the headless caller will choose
 /// the default immediately.
-enum PostWorkMode<'a> {
+pub(crate) enum PostWorkMode<'a> {
     Commit(bool),
     HarvestPreview {
         fireplace_choice: Option<usize>,
@@ -1142,7 +1142,7 @@ impl Game {
     /// encounters a pause it cannot represent. When `allow_pause` is true
     /// (`apply_with_plans`), pauses are enabled and propagated to the engine
     /// for the full resume contract.
-    fn apply_post_work_card_effects(
+    pub(crate) fn apply_post_work_card_effects(
         &mut self,
         player: usize,
         action: &Action,
@@ -4311,7 +4311,11 @@ impl Game {
     }
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.
-    fn execute_worker_with_field_gains(&mut self, before: &Player, action: &Action) -> Result<()> {
+    pub(crate) fn execute_worker_with_field_gains(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.execute_work(before.id, action)?;
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
