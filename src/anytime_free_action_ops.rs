@@ -380,3 +380,11 @@ pub fn apply_retraining_major_swap(
     improvement_market.push(from);
     Ok(())
 }
+
+/// Applies C143 Stone Buyer (石買い付け人) once-per-round purchase from the
+/// round after play: pay 2 food to gain 1 stone.
+pub fn apply_stone_buyer_round_purchase(supply: &mut Supply) -> Result<(), String> {
+    supply.pay(Good::Food, 2)?;
+    supply.set(Good::Stone, supply.get(Good::Stone).saturating_add(1));
+    Ok(())
+}

@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 319,
-    "default_registry_cards": 303,
-    "code_definitions": 325,
+    "code_cards": 320,
+    "default_registry_cards": 304,
+    "code_definitions": 326,
     "ledger_rows": 840,
     "preliminary_rows": 840,
-    "declared_implemented_by_preliminary": 34,
-    "cards_with_findings": 292,
+    "declared_implemented_by_preliminary": 51,
+    "cards_with_findings": 289,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 273,
+    "cards_with_informational_findings_only": 270,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 89,
+      "effect-hook-differs-from-spec": 90,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 285,
+      "preliminary-says-unimplemented": 269,
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
@@ -126,16 +126,13 @@
       "B012",
       "B016",
       "B017",
-      "B019",
       "B020",
-      "B021",
       "B030",
       "B037",
       "B038",
       "B040",
       "B041",
       "B047",
-      "B048",
       "B049",
       "B051",
       "B054",
@@ -190,7 +187,6 @@
       "C013",
       "C016",
       "C017",
-      "C019",
       "C020",
       "C026",
       "C035",
@@ -217,18 +213,16 @@
       "C103",
       "C106",
       "C111",
-      "C115",
       "C116",
       "C117",
       "C118",
-      "C120",
       "C121",
       "C132",
       "C136",
       "C141",
       "C142",
+      "C143",
       "C147",
-      "C148",
       "C161",
       "D002",
       "D003",
@@ -269,7 +263,6 @@
       "D105",
       "D109",
       "D117",
-      "D118",
       "D140",
       "D141",
       "D143",
@@ -277,7 +270,6 @@
       "D146",
       "D148",
       "D152",
-      "D158",
       "D164",
       "D166",
       "D168",
@@ -289,24 +281,17 @@
       "E012",
       "E016",
       "E024",
-      "E027",
-      "E031",
       "E032",
       "E033",
       "E034",
       "E035",
       "E036",
-      "E038",
       "E050",
-      "E051",
-      "E052",
       "E055",
-      "E056",
       "E059",
       "E061",
       "E067",
       "E071",
-      "E074",
       "E076",
       "E079",
       "E084",
@@ -326,8 +311,7 @@
       "E121",
       "E135",
       "E137",
-      "E153",
-      "E162"
+      "E153"
     ],
     "code_ids_not_in_default_registry": [
       "A036",
@@ -372,13 +356,13 @@
       "B011",
       "B002",
       "B121",
+      "C019",
       "C075",
       "C011",
       "C002",
+      "D158",
       "D020",
-      "D012",
-      "D002",
-      "E031"
+      "D012"
     ],
     "with_findings": [
       "A001",
@@ -391,14 +375,14 @@
       "C002",
       "C011",
       "C075",
-      "D002",
       "D012",
-      "D020",
-      "E031"
+      "D020"
     ],
     "without_findings": [
       "A005",
-      "B010"
+      "B010",
+      "C019",
+      "D158"
     ]
   },
   "cards": [
@@ -6447,16 +6431,12 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
+      "findings": [],
       "finding_class": {
         "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
+        "informational": [],
         "parser_gap": []
       }
     },
@@ -6580,10 +6560,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
         "cost-differs-from-spec"
       ],
@@ -6592,7 +6571,6 @@
           "cost-differs-from-spec"
         ],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -7001,10 +6979,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "spec-cost-unrecorded",
         "points-differ-from-spec"
       ],
@@ -7013,9 +6990,7 @@
           "spec-cost-unrecorded",
           "points-differ-from-spec"
         ],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
+        "informational": [],
         "parser_gap": []
       }
     },
@@ -10978,16 +10953,12 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
+      "findings": [],
       "finding_class": {
         "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
+        "informational": [],
         "parser_gap": []
       }
     },
@@ -12651,16 +12622,14 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -12880,10 +12849,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
         "cost-differs-from-spec"
       ],
@@ -12892,7 +12860,6 @@
           "cost-differs-from-spec"
         ],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -13173,6 +13140,67 @@
       }
     },
     {
+      "card_id": "C143",
+      "name_ja": "石買い付け人",
+      "name_en": "Stone Buyer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C147",
       "name_ja": "牛の飼育士",
       "name_en": "Cowherd",
@@ -13262,16 +13290,14 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -15754,16 +15780,14 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -16175,16 +16199,12 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
+      "findings": [],
       "finding_class": {
         "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
+        "informational": [],
         "parser_gap": []
       }
     },
@@ -16807,16 +16827,14 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -16862,10 +16880,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
         "cost-differs-from-spec"
       ],
@@ -16874,7 +16891,6 @@
           "cost-differs-from-spec"
         ],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -17207,10 +17223,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
         "points-differ-from-spec"
       ],
@@ -17219,7 +17234,6 @@
           "points-differ-from-spec"
         ],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -17315,10 +17329,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
         "cost-differs-from-spec"
       ],
@@ -17327,7 +17340,6 @@
           "cost-differs-from-spec"
         ],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -17377,10 +17389,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
         "cost-differs-from-spec",
         "points-differ-from-spec"
@@ -17391,7 +17402,6 @@
           "points-differ-from-spec"
         ],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -17500,10 +17510,9 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "cost-differs-from-spec",
         "points-differ-from-spec"
       ],
@@ -17512,9 +17521,7 @@
           "cost-differs-from-spec",
           "points-differ-from-spec"
         ],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
+        "informational": [],
         "parser_gap": []
       }
     },
@@ -17791,16 +17798,14 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -18846,16 +18851,12 @@
         "src/cards/counter_cards.rs"
       ],
       "definitions": 1,
-      "declared": "未実装または未照合",
+      "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
+      "findings": [],
       "finding_class": {
         "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
+        "informational": [],
         "parser_gap": []
       }
     }
