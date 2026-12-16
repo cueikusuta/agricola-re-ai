@@ -545,3 +545,64 @@ fn only_the_four_player_experimental_pool_contains_b159() {
         59
     );
 }
+
+#[test]
+fn a020_reserved_plow_keeps_the_chosen_order_with_an_empty_payment_plan() {
+    let mut root = game(
+        &[GRANT, "A020"],
+        Some(RoundSpaceAction::ChooseAction {
+            options: vec![RoundSpaceGrantedAction::MinorImprovement],
+        }),
+        false,
+    );
+    act(&mut root, collect(GrainSeeds));
+    other_seats(&mut root, false);
+    act(&mut root, minor(GRANT));
+    act(&mut root, collect(DayLaborer));
+    act(&mut root, collect(Grove));
+    assert!(matches!(
+        root.apply_with_decisions(collect(Hollow)).unwrap(),
+        Transition::Paused(_)
+    ));
+    assert_eq!(root.public.round, 2);
+    let pending_save = root.save_json().unwrap();
+    check_replay(&root, "A020 reservation before choice");
+    for (wrapped, cells) in [
+        (false, vec![14, 13]),
+        (true, vec![14, 13]),
+        (true, vec![13, 14]),
+        (true, vec![]),
+    ] {
+        let mut g = Game::load_json(&pending_save).unwrap();
+        let grain_before = grain(&g, 0);
+        let detail = Detail::PlayMinorWithPlow {
+            card_id: "A020".into(),
+            cells: cells.clone(),
+        };
+        let detail = if wrapped {
+            Detail::WithCostSubstitution {
+                detail: Box::new(detail),
+                plan: Default::default(),
+            }
+        } else {
+            detail
+        };
+        expect_food(&mut g, u32::from(cells.len() == 2), |g| {
+            g.resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry: 0,
+                detail: Some(detail),
+            })
+            .unwrap_or_else(|error| panic!("wrapped={wrapped}, cells={cells:?}: {error}"));
+        });
+        assert_eq!(grain(&g, 0), grain_before - 1);
+        assert!(g.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A020"));
+        let mut ordered = cells;
+        ordered.sort_unstable();
+        assert_eq!(physical(&g, 0), ordered);
+        assert!(g.pending().is_none());
+        check_replay(&g, "A020 reservation after choice");
+    }
+}

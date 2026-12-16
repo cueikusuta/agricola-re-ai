@@ -97,6 +97,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
+        CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::OnPlayPlowUpTo { .. } => TriggerPhase::Before,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainChoice { .. } => TriggerPhase::Before,
@@ -344,7 +345,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
         CardEffect::PlowField { trigger, .. } => match trigger {
             crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
-            crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            crate::cards::PlowFieldTrigger::AfterMinorFromHand
+            | crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
             | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
             | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                 TriggerPhase::After

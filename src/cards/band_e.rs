@@ -5,7 +5,7 @@ use super::{
 };
 use crate::model::{Animal, Crop, Good, Space};
 
-/// E-deck band 070-120 cards whose printed effects are fully expressible with
+/// E-deck cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
 /// E117 p=2636). Kept out of the A/B two-player preset, same as
 /// [`verified_band_c_cards`] and [`verified_band_d_cards`].
@@ -566,6 +566,27 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 animal_rewards: vec![],
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E018 Seed Almanac: only subsequent minor improvements from hand.
+        CardDefinition {
+            id: "E018".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(4),
+                },
+                CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::AfterMinorFromHand,
+                    amount: 1,
+                    optional: true,
+                    once_per_game: false,
+                    cost: Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT),
+                },
+            ],
         },
     ]
 }

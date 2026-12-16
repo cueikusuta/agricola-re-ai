@@ -247,7 +247,8 @@ pub(super) fn effect_condition_holds(
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
-        CardEffect::OnPlayGainChoice { .. } => false,
+        CardEffect::OnPlayGainChoice { .. } | CardEffect::AdditionalPlayCostInRounds { .. } => false,
+        CardEffect::OnPlayPlowUpTo { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -714,7 +715,10 @@ pub(super) fn effect_condition_holds(
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.all_accumulated_animals_accommodated
                 }
-                crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
+                // The post-play chain owns this choice after the minor's
+                // immediate effects have fully resolved.
+                crate::cards::PlowFieldTrigger::AfterMinorFromHand
+                | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
