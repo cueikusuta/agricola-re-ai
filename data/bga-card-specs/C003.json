@@ -20,21 +20,41 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3086",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C003 entry and Person's action / Turn definition"
+      },
+      {
+        "url": "http://playagricola.com/Agricola/Cards/index.php?id=1182",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "PlayAgricola card DB noting Revised Edition work-phase restriction"
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_unplaced_person",
+        "params": {
+          "scope": "owner",
+          "min": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -59,7 +79,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "When played during the work phase, immediately place another one of your unplaced people."
+      "notes": "When played during the work phase, immediately place another unplaced person (counts as a consecutive turn). If played outside the work phase, no extra placement occurs. Card passes to the left neighbor's hand."
     }
   ],
   "post_play": {
@@ -68,17 +88,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.prerequisites: unplaced-person requirement (未配置の人物1) not expressible in current vocabulary",
-      "effects[0].params.requires_unplaced_person: not in vocabulary"
+      "play.prerequisites[0]: V02 proposed predicate has_unplaced_person (1 person yet to place) is not yet registered in the established vocabulary or engine.",
+      "effects[0]: requires work-phase condition predicate and B5 consecutive-turn placement engine hook; additionally, English Revised text allows optional placement ('can') whereas Japanese BGA wiki reads mandatory ('する') — BGA runtime decline behavior is unconfirmed."
     ],
     "test_case_ids": [
       "C003-normal",
+      "C003-no-unplaced-person",
       "C003-not-in-work-phase",
       "C003-cost",
       "C003-pass-left"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_by": "primary source verification (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: immediately place another unplaced person; card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。"
   }
