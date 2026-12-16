@@ -1205,6 +1205,7 @@ fn card_priority(
                                     let cost = card_good_value(*give) * i64::from(*give_amount);
                                     (gain - cost) * horizon / 4
                                 }
+                                CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
