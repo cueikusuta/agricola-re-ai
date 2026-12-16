@@ -3,7 +3,7 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -841,6 +841,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C123 フリーメイソン (Freemason): as long as you live in a 2-room clay
+        // house, gain 2 clay at the start of each work phase; as long as you
+        // live in a 2-room stone house, gain 2 stone at the start of each work
+        // phase (agricola.cloudfree.jp ?p=2966, Unofficial Compendium v4.1).
+        card(
+            "C123",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::WorkPhaseStartGain {
+                    good: Good::Clay,
+                    amount: 2,
+                    house: Some(House::Clay),
+                    rooms: Some(2),
+                },
+                CardEffect::WorkPhaseStartGain {
+                    good: Good::Stone,
+                    amount: 2,
+                    house: Some(House::Stone),
+                    rooms: Some(2),
+                },
+            ],
+        ),
     ]
 }
 #[cfg(test)]
