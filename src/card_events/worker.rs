@@ -1075,7 +1075,9 @@ pub(super) fn handle_after_worker_space_build_rooms(
 
     let valid_sites = crate::engine::room_build_candidates(ctx.player);
     let default_sites = crate::engine::default_room_build_sites(ctx.player, reed_discount_per_room);
-    if default_sites.is_empty() {
+    if default_sites.is_empty()
+        && !crate::engine::can_pay_room_with_wood(ctx.player, reed_discount_per_room, ctx.card_set)
+    {
         // No room can be built right now, so the optional action has no
         // meaningful decision to present.
         return Ok(EffectResult::Resolved);
@@ -1368,7 +1370,8 @@ pub(super) fn handle_plow_field(
             );
             Ok(EffectResult::Pending(decision))
         }
-        crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
+        crate::cards::PlowFieldTrigger::AfterMinorFromHand
+        | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
     }
 }
 
