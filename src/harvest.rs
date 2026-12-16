@@ -187,6 +187,17 @@ impl FeedingPlan {
             crate::field_crop_batch3_ops::STRAW_FERTILIZER
                 .validate_targets(&self.d070_fields, FARM_CELLS)?;
         }
+        // D071 植え替え (Replanting): the plan names each replanted field at
+        // most once and only inside the farmyard, like every other plan-driven
+        // field route. The exactly-one-good condition is checked at execution.
+        {
+            let cells: BTreeSet<usize> = self.d071_replants.iter().map(|entry| entry.0).collect();
+            if cells.len() != self.d071_replants.len()
+                || self.d071_replants.iter().any(|entry| entry.0 >= FARM_CELLS)
+            {
+                return Err("d071 replant fields must be distinct in-range cells".into());
+            }
+        }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
             if cattle_plan.animal != Animal::Cattle {
                 return Err("a166 cattle buy must place cattle".into());
@@ -937,6 +948,7 @@ impl Game {
                     if frozen.a118_wood_buys != plan.a118_wood_buys
                         || frozen.a166_cattle_buy != plan.a166_cattle_buy
                         || frozen.d070_fields != plan.d070_fields
+                        || frozen.d071_replants != plan.d071_replants
                         || frozen.c063_brew != plan.c063_brew
                     {
                         return Err("feeding cannot change already resolved field choices".into());
@@ -2199,5 +2211,45 @@ mod harvest_feeding_tests {
         assert_eq!(p.supply.stone, 2);
         assert_eq!(p.supply.food, 0);
         assert_eq!(p.bonus_points, 0);
+    }
+}
+
+#[cfg(test)]
+mod d071_replant_plan_tests {
+    use super::*;
+    use crate::model::Crop;
+
+    fn replant(cell: usize, crop: Crop) -> (usize, Crop) {
+        (cell, crop)
+    }
+
+    // D071 植え替え plan hygiene: each field is named at most once and only
+    // inside the farmyard, mirroring the D070 target validation. The
+    // exactly-one-good and seed-payment conditions are execution checks.
+    #[test]
+    fn d071_plan_accepts_distinct_in_range_cells() {
+        let plan = FeedingPlan {
+            d071_replants: vec![replant(1, Crop::Grain), replant(4, Crop::Vegetable)],
+            ..Default::default()
+        };
+        plan.validate().unwrap();
+    }
+
+    #[test]
+    fn d071_plan_rejects_duplicate_cells() {
+        let plan = FeedingPlan {
+            d071_replants: vec![replant(2, Crop::Grain), replant(2, Crop::Vegetable)],
+            ..Default::default()
+        };
+        assert!(plan.validate().is_err());
+    }
+
+    #[test]
+    fn d071_plan_rejects_out_of_range_cells() {
+        let plan = FeedingPlan {
+            d071_replants: vec![replant(FARM_CELLS, Crop::Grain)],
+            ..Default::default()
+        };
+        assert!(plan.validate().is_err());
     }
 }
