@@ -319,7 +319,9 @@ pub enum PendingKind {
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
     /// D003: legal choices for one optional planting.
-    FurrowsSow { options: Vec<crate::engine::Plant> },
+    FurrowsSow {
+        options: Vec<crate::engine::Plant>,
+    },
     /// A wood-for-reed option is affordable. Never spend wood as a default.
     RenovationPayment {
         source_card: String,
@@ -332,7 +334,13 @@ pub enum PendingKind {
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
     /// D095: the purchase is required when an option exists.
-    SiteManagerPurchase { options: Vec<SiteManagerOption> },
+    SiteManagerPurchase {
+        options: Vec<SiteManagerOption>,
+    },
+    FinalHarvestBonus {
+        card_id: String,
+        maximum: u32,
+    },
 }
 
 /// A single gain option.
@@ -485,6 +493,9 @@ pub enum PendingResolution {
         option_index: usize,
         baking: Vec<crate::engine::BakeAllocation>,
     },
+    FinalHarvestBonus {
+        count: u32,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -622,6 +633,9 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::FinalHarvestBonus { .. } => {
+                Some(PendingResolution::FinalHarvestBonus { count: 0 })
+            }
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -827,6 +841,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::FinalHarvestBonus { maximum, .. },
+                PendingResolution::FinalHarvestBonus { count },
+            ) if count <= maximum => Ok(()),
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
