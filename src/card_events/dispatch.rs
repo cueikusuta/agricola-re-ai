@@ -839,6 +839,29 @@ pub fn dispatch_play_with_accumulations_and_space(
         }
     }
 
+    // C038 キリスト教 (Christianity): grant each other player amount of good.
+    if let Some(card) = card_set.definition(new_card_id) {
+        for effect in &card.effects {
+            if let CardEffect::OnPlayGainEachOtherPlayer { good, amount } = effect {
+                let grants = players
+                    .iter()
+                    .enumerate()
+                    .filter(|(idx, _)| *idx != player)
+                    .map(|(idx, p)| {
+                        p.supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .map(|next| (idx, next))
+                            .ok_or("resource overflow")
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                for (idx, next) in grants {
+                    players[idx].supply.set(*good, next);
+                }
+            }
+        }
+    }
+
     // Update card points for the newly played card before post-play destination handling.
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
