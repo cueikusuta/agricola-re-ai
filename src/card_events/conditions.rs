@@ -62,6 +62,25 @@ pub(super) fn built_fences_in_action(trigger: &PhaseTriggerData, player: &Player
     }
 }
 
+/// Only the owner who already had this effect may exchange after building.
+pub(super) fn can_offer_fence_build_exchange(
+    trigger: &PhaseTriggerData,
+    player: &Player,
+    card_id: &str,
+    wood_cost: u32,
+    fence_cost: u32,
+) -> bool {
+    trigger.site == EventKind::WorkerPlaced
+        && trigger.space.is_some()
+        && built_fences_in_action(trigger, player)
+        && trigger
+            .previous_player
+            .as_ref()
+            .is_some_and(|before| before.played_cards.iter().any(|id| id == card_id))
+        && player.supply.wood >= wood_cost
+        && player.fence_materials_remaining() >= fence_cost
+}
+
 // Round-card (Stage) reveal bookkeeping shared by the before/after-worker
 // round-card predicates. `revealed[i]` is the card revealed in round `i + 1`.
 pub(super) fn space_is_revealed_in(
@@ -188,6 +207,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
+        CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
@@ -745,6 +766,9 @@ pub(super) fn effect_condition_holds(
                 crate::cards::PlowFieldTrigger::AfterMinorFromHand
                 | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
+        }
+        CardEffect::AfterFenceBuildExchange { wood_amount, fence_amount, .. } => {
+            can_offer_fence_build_exchange(trigger, player, card_id, *wood_amount, *fence_amount)
         }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             if *amount == 0 || trigger.site != EventKind::WorkerPlaced {
