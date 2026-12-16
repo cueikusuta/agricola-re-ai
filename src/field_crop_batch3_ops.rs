@@ -403,6 +403,80 @@ mod tests {
         );
     }
 
+    // D071 edge cases beyond the vegetable success path: a grain seed grows
+    // into the sow yield of 3, a field without a standing crop is rejected,
+    // and a seed the supply cannot pay is rejected without mutating state.
+    #[test]
+    fn d071_grain_seed_yield_and_invalid_target_or_seed_rejection() {
+        // A grain seed grows into a stack of 3, paid from the supply.
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, Some(Crop::Vegetable), 1);
+        let mut supply = Supply {
+            grain: 1,
+            ..Supply::default()
+        };
+        assert_eq!(
+            apply_d071_replanting(
+                &mut farm,
+                &mut supply,
+                1,
+                Crop::Grain,
+                true,
+                D071ReplantPolicy::AfterFieldHarvestOnly,
+            )
+            .unwrap(),
+            3
+        );
+        assert_eq!(supply.grain, 0);
+        assert_eq!(
+            farm[1].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+
+        // A field that holds no standing crop (already replanted or empty)
+        // is not the "exactly 1 good remaining" state.
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, None, 0);
+        let mut supply = Supply {
+            grain: 1,
+            ..Supply::default()
+        };
+        assert!(apply_d071_replanting(
+            &mut farm,
+            &mut supply,
+            1,
+            Crop::Grain,
+            true,
+            D071ReplantPolicy::AfterFieldHarvestOnly
+        )
+        .is_err());
+
+        // Without a seed in the supply the sow cannot be paid: the replant
+        // fails and leaves the standing good untouched.
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, Some(Crop::Grain), 1);
+        let mut supply = Supply::default();
+        assert!(apply_d071_replanting(
+            &mut farm,
+            &mut supply,
+            1,
+            Crop::Grain,
+            true,
+            D071ReplantPolicy::AfterFieldHarvestOnly
+        )
+        .is_err());
+        assert_eq!(
+            farm[1].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1
+            }
+        );
+    }
+
     #[test]
     fn d072_grants_extra_harvest_per_unfenced_stable_only() {
         let mut farm = empty_farm();
