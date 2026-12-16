@@ -818,6 +818,37 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D166 厩の乳搾り (Stable Milker): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterTurnMultipleStablesGainAnimal {
+                min_stables: 2,
+                animal: crate::model::Animal::Cattle,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D168 家畜の世話人 (Livestock Attendant): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D168".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterStableOrdinalGain {
+                good_rewards: vec![],
+                animal_rewards: vec![
+                    (2, crate::model::Animal::Cattle, 1),
+                    (3, crate::model::Animal::Boar, 1),
+                    (4, crate::model::Animal::Sheep, 1),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -864,6 +895,31 @@ mod verified_band_d_tests {
             after_worker(&set, &mut p, space).unwrap();
         }
         p
+    }
+
+    /// D017 ドリル鍬 (Drill Harrow): minor improvement, 1 wood, 0 points,
+    /// no prerequisite; before each unconditional Sow the owner may pay
+    /// 3 food to plow 1 field. The interactive before-sow behaviour
+    /// (accept/decline, repeatable, <3 food, bake-only) is covered by
+    /// `tests/plow_field_foundation.rs`; this pins the printed definition.
+    #[test]
+    fn d017_definition_before_unconditional_sow_plow_for_three_food() {
+        let set = set();
+        let card = set.definition("D017").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        assert!(matches!(
+            &card.effects[0],
+            CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: Some((Good::Food, 3)),
+            }
+        ));
     }
 
     #[test]
