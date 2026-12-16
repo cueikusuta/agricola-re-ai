@@ -5428,7 +5428,7 @@ impl Game {
     fn apply_harvest_breeding_buy_offer(
         &mut self,
         pending: &PendingDecision,
-        payload: &crate::harvest_window_and_adjacency::HarvestDecisionPayload,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
         choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
     ) -> Result<(), String> {
         use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
