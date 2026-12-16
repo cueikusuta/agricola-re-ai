@@ -121,6 +121,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::OnPlayFirstOccupationImprovementBonus
         | CardEffect::OnPlayUnstartedStageBonus
         | CardEffect::OnPlayPayAnimal { .. } => TriggerPhase::Before,
+        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+        | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before
@@ -386,6 +389,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
+        CardEffect::SkipNextHarvest => TriggerPhase::Before,
+        CardEffect::ReplantLastCropAfterHarvest => TriggerPhase::After,
+        CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
+        CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
     }
 }
@@ -981,6 +988,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 all_players.len(),
+                all_players,
                 ResolutionRoute::PhaseScan,
             )?;
 
@@ -1302,6 +1310,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             effect,
             trigger_data,
             player_count,
+            &[],
             ResolutionRoute::ChosenOrder,
         )?;
 
@@ -1563,7 +1572,8 @@ fn handle_passive(
         | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
         | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
         | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
-        | crate::cards::PassiveRule::ConstructionReedForWood => {}
+        | crate::cards::PassiveRule::ConstructionReedForWood
+        | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
         crate::cards::PassiveRule::StoneRoomDiscount(n) => {
             p.stone_room_cost_discount += n;
         }

@@ -590,6 +590,11 @@ pub struct Player {
     /// Skipped when zero for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
     pub sow_yield_delta: i32,
+    /// C108 居候 (Layabout) one-shot skip flag for the next harvest.
+    /// Excluded from `PlayerHashMaterialV5` and skipped when unarmed for
+    /// `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Player::c108_skip_is_unarmed")]
+    pub c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip,
     /// Active round-gated resource-choice rules (e.g. A114 Seasonal Worker: grain or
     /// vegetable from round 6+ on Day Laborer). Excluded from `PlayerHashMaterialV5`
     /// and skipped when empty for `LOG_VERSION=5` compatibility.
@@ -801,6 +806,7 @@ impl Player {
             space_scoped_discounts: Vec::new(),
             flexible_cost_substitutions: Vec::new(),
             sow_yield_delta: 0,
+            c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip::default(),
             round_gated_gain_rules: Vec::new(),
             same_good_accumulation_rules: Vec::new(),
             per_animal_gained_rules: Vec::new(),
@@ -815,6 +821,10 @@ impl Player {
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
         }
+    }
+
+    fn c108_skip_is_unarmed(skip: &crate::field_crop_batch3_ops::C108NextHarvestSkip) -> bool {
+        !skip.armed
     }
 
     /// Resolve a post-discount cost map using either an explicit player-chosen
