@@ -1022,6 +1022,14 @@ pub enum CardEffect {
     /// count), grant `amount` of `animal`. Appended at the enum tail so
     /// existing serde variants, saved-game bytes and `CardSet::content_hash`
     /// stay byte-identical.
+    /// D165 猪追い (Pig Stalker): after the owner uses an animal accumulation
+    /// space (`SheepMarket`/`PigMarket`/`CattleMarket`), if the owner occupies
+    /// an immediately above or below action space on the 2016 Revised board,
+    /// gain `amount` of `animal` (1 boar; at most once even if both are occupied).
+    AfterWorkerAnimalMarketAdjacentGain {
+        animal: Animal,
+        amount: u32,
+    },
     AfterWorkerGainAnimalIfHomeEmpty {
         space: Space,
         animal: Animal,
@@ -1754,6 +1762,28 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+    /// E083 牧人の笛 (Shepherd's Whistle): at the start of the breeding
+    /// phase of each harvest, if the owner has at least one unfenced stable
+    /// without an animal, gain `amount` of `animal` (printed: 1 sheep). Like
+    /// the harvest-feeding effects (D012 and the feeding exchanges), this
+    /// variant is `continue` in the registry event index — the generic phase
+    /// scan never fires it. Instead the engine's harvest step calls
+    /// [`crate::card_events::breeding_phase_start_grants`] at breeding-phase
+    /// start (after feeding, before births) to judge the unfenced-empty-stable
+    /// condition from the live farm state, and
+    /// [`crate::card_events::apply_breeding_phase_start_grants`] after the
+    /// breeding plan applies to place the gained animal (sheep) following
+    /// normal birth-priority placement. The split is deliberate: the breeding
+    /// plan is pre-computed from the post-feeding state, so placing the gained
+    /// animal before births could exceed a pasture/stable capacity the plan
+    /// already targets; placing after births avoids disrupting the plan while
+    /// preserving the breeding-phase-start timing for the condition itself.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+        animal: Animal,
+        amount: u32,
+    },
     /// Pay once to add crops to selected planted fields before the field
     /// phase. The owner's harvest plan supplies the targets (empty declines).
     HarvestFieldOptionalAddCrop {
@@ -2417,6 +2447,9 @@ impl CardEffect {
             CardEffect::HarvestFeedingOptionalExchange { .. } => {
                 "harvest_feeding_optional_exchange"
             }
+            CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+                "breeding_phase_start_gain_animal_if_unfenced_empty_stable"
+            }
 
             CardEffect::OnPlayGainAnimal { .. } => "on_play_gain_animal",
             CardEffect::AnimalHolding { .. } => "animal_holding",
@@ -2565,6 +2598,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
                 "after_worker_unused_accumulation_at_least_gain"
+            }
+            CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => {
+                "after_worker_animal_market_adjacent_gain"
             }
             CardEffect::AfterWorkerGainByOtherAccumulation { .. } => {
                 "after_worker_gain_by_other_accumulation"
@@ -3693,6 +3729,7 @@ impl CardSet {
                         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
                         | CardEffect::AfterWorkerAccumulationCountGain { .. }
                         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                        | CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
                         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -3949,6 +3986,10 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                            amount,
+                            ..
+                        } => *amount,
                         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.
