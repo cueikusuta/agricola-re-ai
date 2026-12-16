@@ -64,13 +64,12 @@ pub fn deploy_undeployed_person(
     // Create the action
     let action = Action { space, detail };
 
-    // Save the previous family count for family growth settlement
-    let previous_family = game.public.players[player].family;
-
     // Execute the work (this includes cost payment, resource gains, etc.)
     // We use execute_worker_with_field_gains which does the full flow:
     // execute_work -> settle_family_gains -> settle_field_gains
     let before_player = game.public.players[player].clone();
+    let before_accumulations = game.public.accumulations.clone();
+    let before_animal_accumulations = game.public.animal_accumulations.clone();
     game.execute_worker_with_field_gains(&before_player, &action)?;
 
     // Commit worker placement (updates occupancy, used spaces, worker count)
@@ -85,8 +84,8 @@ pub fn deploy_undeployed_person(
         &action,
         &before_player,
         PostWorkMode::Commit(false), // false = don't allow pause
-        &game.public.accumulations,
-        &game.public.animal_accumulations,
+        &before_accumulations,
+        &before_animal_accumulations,
     )?;
 
     Ok(DeployUndeployedPersonResult::Deployed { space })
@@ -95,8 +94,8 @@ pub fn deploy_undeployed_person(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Config, Good, Space};
     use crate::engine::Detail;
+    use crate::model::{Config, Space};
 
     /// Creates a basic 2-player game in round 1, work phase, with player 0 having 2 family members.
     fn setup_game() -> Game {
@@ -143,7 +142,12 @@ mod tests {
 
         // Deploy a person to Forest (simple accumulation space)
         let result = deploy_undeployed_person(&mut game, 0, Space::Forest, Detail::None);
-        assert!(matches!(result, Ok(DeployUndeployedPersonResult::Deployed { space: Space::Forest })));
+        assert!(matches!(
+            result,
+            Ok(DeployUndeployedPersonResult::Deployed {
+                space: Space::Forest
+            })
+        ));
 
         // Verify worker was placed
         assert_eq!(game.public.workers_placed[0], 1);
@@ -162,7 +166,10 @@ mod tests {
         game.public.workers_placed[0] = 2; // All workers placed
 
         let result = deploy_undeployed_person(&mut game, 0, Space::Forest, Detail::None);
-        assert!(matches!(result, Ok(DeployUndeployedPersonResult::NoUndeployedPersons)));
+        assert!(matches!(
+            result,
+            Ok(DeployUndeployedPersonResult::NoUndeployedPersons)
+        ));
     }
 
     #[test]
@@ -174,7 +181,10 @@ mod tests {
         game.public.workers_placed[1] = 1;
 
         let result = deploy_undeployed_person(&mut game, 0, Space::Forest, Detail::None);
-        assert!(matches!(result, Ok(DeployUndeployedPersonResult::SpaceNotAvailable)));
+        assert!(matches!(
+            result,
+            Ok(DeployUndeployedPersonResult::SpaceNotAvailable)
+        ));
     }
 
     #[test]
@@ -190,14 +200,22 @@ mod tests {
             stables: vec![],
         };
         let result = deploy_undeployed_person(&mut game, 0, Space::FarmExpansion, detail);
-        assert!(matches!(result, Ok(DeployUndeployedPersonResult::Deployed { space: Space::FarmExpansion })));
+        assert!(matches!(
+            result,
+            Ok(DeployUndeployedPersonResult::Deployed {
+                space: Space::FarmExpansion
+            })
+        ));
 
         // Verify worker was placed
         assert_eq!(game.public.workers_placed[0], 1);
         assert!(game.public.used.contains(&Space::FarmExpansion));
 
         // Verify room was built
-        assert!(matches!(game.public.players[0].farm[0].tile, crate::model::Tile::Room));
+        assert!(matches!(
+            game.public.players[0].farm[0].tile,
+            crate::model::Tile::Room
+        ));
 
         // Verify resources paid (5 wood + 2 reed for 1 room)
         assert_eq!(game.public.players[0].supply.wood, 0);
@@ -208,12 +226,19 @@ mod tests {
     fn test_deploy_undeployed_person_runs_after_worker_triggers() {
         let mut game = setup_game();
         // Give player 0 a Fireplace to enable Bake Bread
-        game.public.players[0].improvements.push(crate::model::Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(crate::model::Improvement::Fireplace2);
         game.public.players[0].supply.grain = 2;
 
         // Deploy a person to Forest
         let result = deploy_undeployed_person(&mut game, 0, Space::Forest, Detail::None);
-        assert!(matches!(result, Ok(DeployUndeployedPersonResult::Deployed { space: Space::Forest })));
+        assert!(matches!(
+            result,
+            Ok(DeployUndeployedPersonResult::Deployed {
+                space: Space::Forest
+            })
+        ));
 
         // Verify worker was placed and wood gained
         assert_eq!(game.public.workers_placed[0], 1);
@@ -231,13 +256,14 @@ mod tests {
         game.public.players[0].farm[1].tile = crate::model::Tile::Room;
 
         // Deploy a person to FamilyGrowthWithRoom
-        let result = deploy_undeployed_person(
-            &mut game,
-            0,
-            Space::FamilyGrowthWithRoom,
-            Detail::None,
-        );
-        assert!(matches!(result, Ok(DeployUndeployedPersonResult::Deployed { space: Space::FamilyGrowthWithRoom })));
+        let result =
+            deploy_undeployed_person(&mut game, 0, Space::FamilyGrowthWithRoom, Detail::None);
+        assert!(matches!(
+            result,
+            Ok(DeployUndeployedPersonResult::Deployed {
+                space: Space::FamilyGrowthWithRoom
+            })
+        ));
 
         // Verify worker was placed
         assert_eq!(game.public.workers_placed[0], 1);
@@ -253,16 +279,25 @@ mod tests {
 
         // First deployment
         let result1 = deploy_undeployed_person(&mut game, 0, Space::Forest, Detail::None);
-        assert!(matches!(result1, Ok(DeployUndeployedPersonResult::Deployed { .. })));
+        assert!(matches!(
+            result1,
+            Ok(DeployUndeployedPersonResult::Deployed { .. })
+        ));
         assert_eq!(game.public.workers_placed[0], 1);
 
         // Second deployment (player has 2 family members)
         let result2 = deploy_undeployed_person(&mut game, 0, Space::ClayPit, Detail::None);
-        assert!(matches!(result2, Ok(DeployUndeployedPersonResult::Deployed { .. })));
+        assert!(matches!(
+            result2,
+            Ok(DeployUndeployedPersonResult::Deployed { .. })
+        ));
         assert_eq!(game.public.workers_placed[0], 2);
 
         // Third deployment should fail (no more undeployed persons)
         let result3 = deploy_undeployed_person(&mut game, 0, Space::ReedBank, Detail::None);
-        assert!(matches!(result3, Ok(DeployUndeployedPersonResult::NoUndeployedPersons)));
+        assert!(matches!(
+            result3,
+            Ok(DeployUndeployedPersonResult::NoUndeployedPersons)
+        ));
     }
 }
