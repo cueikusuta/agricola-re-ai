@@ -869,9 +869,8 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// E050 野草: after a sow action, gain `amount` food per distinct crop type sown
-    /// in that action. Fired from the after-worker scan when the action space is
-    /// a sow space.
+    /// Historical E050: only the worker-space scan paid for a sow.
+    /// Keep this variant intact for embedded card sets in v5 saves.
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
@@ -1766,6 +1765,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// E050 野草: one payment per crop kind, including a sow without a
+    /// worker space. A distinct effect keeps old saves' outcomes reproducible.
+    AfterSowGainPerDistinctCropIncludingGrants {
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2206,6 +2210,9 @@ impl CardEffect {
             }
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
+                "after_sow_gain_per_distinct_crop_including_grants"
+            }
             CardEffect::PlaceClayOnUnusedFarmyard => "place_clay_on_unused_farmyard",
             CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
@@ -3419,7 +3426,10 @@ impl CardSet {
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
-                        | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        | CardEffect::AfterSowGainPerDistinctCrop { amount }
+                        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
+                            *amount
+                        }
                         // Round-space placement (A019/A044/A047/B020/D043):
                         // the payoff is per payload, so the largest payload
                         // amount bounds the sanity check; a field-tile
