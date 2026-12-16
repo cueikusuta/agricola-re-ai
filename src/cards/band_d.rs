@@ -2826,13 +2826,22 @@ mod verified_band_d_tests {
                 set.definitions.push(c);
             }
         }
-        let p0_hand: Vec<String> = vec![
-            "M1", "M2", "M3", "M4", "M5", "M6", "M7", "O1", "O2", "O3", "O4", "O5", "O6", "O7",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        let p1_hand = p0_hand.clone();
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Minor)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].to_vec());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].to_vec());
         let mut game = Game::with_cards_and_hands(
             Config {
                 players: 2,
@@ -2881,13 +2890,22 @@ mod verified_band_d_tests {
                 set.definitions.push(c);
             }
         }
-        let p0_hand: Vec<String> = vec![
-            "M1", "M2", "M3", "M4", "M5", "M6", "M7", "O1", "O2", "O3", "O4", "O5", "O6", "O7",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        let p1_hand = p0_hand.clone();
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Minor)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].to_vec());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].to_vec());
         let mut game = Game::with_cards_and_hands(
             Config {
                 players: 2,
