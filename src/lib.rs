@@ -48,6 +48,7 @@ pub mod evaluation;
 pub mod exit_student;
 pub mod exit_teacher_dataset;
 pub mod farm_accum_vocab_ops;
+pub mod farm_and_bake_ops;
 pub mod farm_geometry;
 pub mod fence_and_stable_triggers;
 pub mod fence_mixed_payment_ops;
@@ -117,6 +118,7 @@ pub mod score;
 pub mod seat_rotation_eval;
 pub mod sow_hooks;
 pub mod sow_lifecycle_hooks;
+pub mod space_accum;
 pub mod space_resource_transfer_ops;
 pub mod space_subaction_triggers;
 pub mod space_transfer_group_a_ops;
@@ -138,6 +140,7 @@ pub mod web;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub mod worker_placement_ops;
+pub mod worker_placement_t3_ops;
 pub mod worker_relocation;
 
 #[cfg(feature = "perf-count-alloc")]
@@ -221,15 +224,25 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
+pub mod c_harvest_and_round_ops;
 pub mod d_harvest_and_fence_ops;
+pub mod d_round_and_cooking_ops;
+pub mod d_stone_and_trigger_ops;
+pub mod d_well_and_truffle_ops;
+pub mod multi_type_card_ops;
+pub mod multiplayer_and_pass_ops;
+pub mod special_rule_cards_ops;
 pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;
 pub mod card_action_space_ops;
+pub mod cd_special_and_renovate_ops;
 pub mod end_scoring_c031_c033_ops;
 pub mod future_round_goods_ops;
+pub mod hard_cluster_7_ops;
 pub mod multi_type_hearth_ops;
 pub mod post_action_purchase_ops;
 pub mod scoring_and_pair_ops;
 pub mod space_use_extra_action_ops;
 pub mod stone_house_and_alt_ops;
+pub mod threshold_and_cache_ops;
 pub mod trigger_bonus_ops;
