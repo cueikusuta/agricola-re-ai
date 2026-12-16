@@ -2757,7 +2757,7 @@ mod verified_b_afterworker_simple_tests {
             },
             None,
             None,
-            &crate::engine::SimpleHarvestDetails,
+            &crate::harvest::SimpleHarvestDetails,
         )
         .expect("2nd occupation triggers B109 pending decision");
         assert!(game.pending.is_some());
