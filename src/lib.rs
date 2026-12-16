@@ -131,6 +131,7 @@ pub mod special_field_unified_ops;
 pub mod stock_threshold_ops;
 pub mod stone_house_bonus_ops;
 pub mod synergy_eval;
+pub mod trigger_phase;
 pub mod turn_flow_ops;
 pub mod turn_flow_windows;
 pub mod v05_v10_turn_flow_guard;
