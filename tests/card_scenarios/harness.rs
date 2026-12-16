@@ -9,8 +9,9 @@
 #![allow(dead_code)]
 
 use agricola_re_ai::cards::{
-    card_set_for_game, card_set_full_catalog, update_card_points_on_play, CardDefinition,
-    CardEffect, CardKind, CardSet, PassiveRule,
+    card_set_for_game, card_set_full_catalog, players_guarded_effects_valid,
+    update_card_points_on_play, CardDefinition, CardEffect, CardKind, CardSet,
+    PassiveRule,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::harvest::{FeedingPlan, HarvestDetailPolicy};
@@ -56,12 +57,17 @@ impl Scenario {
     }
 
     /// Build a game with the experimental pool plus extra card definitions
-    /// (e.g. `verified_exchange_cards()` for A036 / D009).
+    /// (e.g. `verified_exchange_cards()` for A036 / D009). Extra cards that are
+    /// not eligible for the given player count (e.g. `MinimumPlayers(3)` in a
+    /// 2-player game) are silently ignored.
     pub fn with_extra_cards(players: usize, extra: Vec<CardDefinition>) -> Self {
         let mut set = card_set_for_game(players, true);
         for def in extra {
             if set.definition(&def.id).is_none() {
-                set.definitions.push(def);
+                // Filter out cards with unsatisfied player-count prerequisites.
+                if players_guarded_effects_valid(&def.id, &def.effects, players).is_none() {
+                    set.definitions.push(def);
+                }
             }
         }
         Self::with_card_set(players, 42, set)

@@ -3754,7 +3754,7 @@ fn player_guard_segments(effects: &[CardEffect]) -> Vec<PlayerGuardSegment> {
 /// first player-count run are unguarded; a trailing run with no following
 /// regular effect is a whole-card requirement. Non-player prerequisites are
 /// play-time checks on the effect they precede and are ignored here.
-fn players_guarded_effects_valid(
+pub fn players_guarded_effects_valid(
     card_id: &str,
     effects: &[CardEffect],
     players: usize,
