@@ -1678,6 +1678,13 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// Virtual action space granted while this card is in play
+    /// (`docs/vocab-design/virtual-action-spaces.md` §8 Plan A).
+    /// Appended at enum tail to preserve serde order and LOG_VERSION=5 hashes.
+    VirtualActionSpace {
+        space: Space,
+        access: VirtualSpaceAccess,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -1691,13 +1698,6 @@ pub enum OccupationOrderReward {
     /// farm (no-op if no legal empty cell exists, so playing the occupation
     /// is never blocked by a full farm).
     PlowField { amount: u32 },
-    /// Virtual action space granted while this card is in play
-    /// (`docs/vocab-design/virtual-action-spaces.md` §8 Plan A).
-    /// Appended at enum tail to preserve serde order and LOG_VERSION=5 hashes.
-    VirtualActionSpace {
-        space: Space,
-        access: VirtualSpaceAccess,
-    },
 }
 
 /// Access policy for a card-granted virtual action space.
