@@ -1704,8 +1704,7 @@ mod verified_band_e_tests {
             if fenced_stables > 0 {
                 let cells: Vec<usize> = (1..=fenced_stables).collect();
                 for &c in &cells {
-                    game.public.players[0].farm[c].tile = crate::model::Tile::Pasture { id: 0 };
-                    game.public.players[0].farm[c].tile = Tile::Pasture;
+                    game.public.players[0].farm[c].tile = Tile::Pasture { id: 0 };
                     game.public.players[0].farm[c].stable = true;
                 }
                 game.public.players[0].fences = crate::model::pasture_border(&cells);
