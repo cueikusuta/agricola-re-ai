@@ -329,7 +329,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A008 食材かご (Food Basket): cost 1 reed; prerequisites 2 occupations and
-        // 2 improvements in front; on play gain 1 grain and 1 vegetable.
+        // 2 improvements in front; on play gain 1 grain and 1 vegetable, then
+        // pass the card to the left neighbour's hand (spec post_play.destination
+        // = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "A008".to_owned(),
@@ -352,7 +354,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // A139 窪地のみはり (Hollow Warden), data/bga-card-specs/A139.json.
         CardDefinition {
@@ -698,11 +700,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         // A002 移動耕作 (Shifting Cultivation): minor improvement, 2 food, no
         // prerequisite, 0 points; on play plow 1 field (adjacency as with the
-        // Farmland action). agricola.cloudfree.jp ?p=3423: "すぐに畑を1つ耕す。
-        // このカードはあなたの前に置かずに、あなたの左隣のプレイヤーの手札に
-        // 入れる。" The spec's post_play destination (left_neighbor_hand) has
-        // no engine counterpart in this chapter — the engine keeps played
-        // cards in the played area, so only the plow effect applies here.
+        // Farmland action) and then pass the card to the left neighbour's hand.
+        // agricola.cloudfree.jp ?p=3423: "すぐに畑を1つ耕す。このカードは
+        // あなたの前に置かずに、あなたの左隣のプレイヤーの手札に入れる。"
+        // The spec's post_play destination is left_neighbor_hand.
         CardDefinition {
             use_limit: None,
             id: "A002".to_owned(),
@@ -714,7 +715,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 adjacent: true,
                 vegetable_only: false,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // A006 納屋 (Storage Barn): minor improvement, no cost, no
         // prerequisite, 0 points. On play, gain 1 of the good paired with each
@@ -1232,7 +1233,54 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A168: occupation, cost 0, 0 points.
+                CardEffect::OnPlayGainPerRemainingRound {
+                    good: Good::Food,
+                    amount: 2,
+                    bonus_points: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "A004".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
+                },
+                CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople,
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A009 子供の動物市場 (Young Animal Market): pay 1 sheep, gain 1 cattle; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "A009".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: Animal::Sheep,
+                        number: 1,
+                    },
+                },
+                CardEffect::OnPlayExchangeAnimal {
+                    give: Animal::Sheep,
+                    give_amount: 1,
+                    receive: Animal::Cattle,
+                    receive_amount: 1,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "A168".to_owned(),

@@ -430,6 +430,14 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft
+                                | crate::cards::CardEffect::OnPlayPayAlternativeCost { .. }
+                                | crate::cards::CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+                                | crate::cards::CardEffect::OnPlayExchangeAnimal { .. }
+                                | crate::cards::CardEffect::OnPlayGainWoodPerAccumulationSpace
+                                | crate::cards::CardEffect::OnPlayBuyAnimalWithFood { .. }
+                                | crate::cards::CardEffect::OnPlayExchangeUpTo { .. }
+                                | crate::cards::CardEffect::OnPlaySowCrop { .. }
+                                | crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. }
                                 // A019/A044/A047/B020/B045/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
@@ -1107,6 +1115,20 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayAddStoneToEmptyFields {
                             amount, ..
                         } => *amount,
+                        crate::cards::CardEffect::OnPlayPayAlternativeCost { .. }
+                        | crate::cards::CardEffect::OnPlaySowCrop { .. } => 1,
+                        crate::cards::CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+                        | crate::cards::CardEffect::OnPlayGainWoodPerAccumulationSpace => 6,
+                        crate::cards::CardEffect::OnPlayExchangeAnimal { receive_amount, .. } => {
+                            *receive_amount
+                        }
+                        crate::cards::CardEffect::OnPlayBuyAnimalWithFood { .. } => 1,
+                        crate::cards::CardEffect::OnPlayExchangeUpTo { max_amount, .. } => {
+                            *max_amount
+                        }
+                        crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals {
+                            max_exchanges,
+                        } => u32::from(*max_exchanges),
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
