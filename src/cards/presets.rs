@@ -688,6 +688,12 @@ mod verified_minor_worker_tests {
 /** Verified deterministic on-play effects for the 2016 A/B starter cards. */
 pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
     vec![
+        // A005 粘土の山 (Clay Mound): cost 1 food; on play gain 1 clay per
+        // stored 2 clay, then pass the card to the left neighbour's hand
+        // (spec post_play.destination = left_neighbor_hand). The definition
+        // keeps PlayedArea so the basic preset's serialized content hash stays
+        // stable for legacy state-hash goldens; effective_post_play_target
+        // applies the pass-left rule at runtime by card ID.
         CardDefinition {
             use_limit: None,
             id: "A005".into(),
@@ -749,7 +755,9 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain.
+        // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain;
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "E007".into(),
@@ -760,9 +768,11 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Food,
                 amount: 4,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2 food.
+        // E008 農産物直売所 (Farmers Market): OnPlayGain 1 vegetable, cost 2
+        // food; then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "E008".into(),
@@ -773,9 +783,11 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Vegetable,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone in supply, cost 1 food.
+        // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone
+        // in supply, cost 1 food; then pass the card to the left neighbour's
+        // hand (spec post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "D004".into(),
@@ -788,7 +800,7 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Wood,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
 }
