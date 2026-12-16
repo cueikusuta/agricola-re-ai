@@ -3586,6 +3586,7 @@ impl Game {
                     matches!(
                         effect,
                         crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
+                        | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
                     )
                 }
             });

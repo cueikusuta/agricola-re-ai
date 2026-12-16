@@ -506,7 +506,8 @@ impl CardRegistryBuilder {
                                 // A041 キッチンスライサー: the fireplace -> hearth
                                 // upgrade is detected at the same clay-construction
                                 // After scan as the renovation follow-ups.
-                                | crate::cards::CardEffect::AfterFireplaceUpgradeGain { .. } => {
+                                | crate::cards::CardEffect::AfterFireplaceUpgradeGain { .. }
+                                | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
                                     EventKind::ClayConstruction
                                 }
                 crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
@@ -536,7 +537,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
-                crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
+                | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -649,6 +654,15 @@ impl CardRegistryBuilder {
                                 }
                 crate::cards::CardEffect::AfterSowGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
+                    // A granted sow without a work space has its own dispatch.
+                    self.event_index
+                        .by_kind
+                        .get_mut(&EventKind::AfterSow)
+                        .unwrap()
+                        .push(card_id);
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerBonusPoints { .. } => EventKind::WorkerPlaced,
@@ -890,6 +904,9 @@ impl CardRegistryBuilder {
                         } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
@@ -1035,6 +1052,7 @@ impl CardRegistryBuilder {
                         } => 1,
                         crate::cards::CardEffect::AfterSowGain { amount, .. }
                         | crate::cards::CardEffect::AfterSowGainPerDistinctCrop { amount }
+                        | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount }
                         | crate::cards::CardEffect::AfterWorkerBonusPoints { amount, .. } => {
                             *amount
                         }
