@@ -2586,6 +2586,9 @@ pub enum PassiveRule {
     ConstructionReedForWood,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
+    /// E017: two fields may replace the single Farmland/Cultivation plow,
+    /// and each field sown receives one fewer good.
+    SkimmerPlow,
     /// D127 稼ぎ頭 (Hardworking Man): owner-only personal action space usable when every other
     /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
     /// optional Build Room, and optional Major Improvement.
@@ -4861,6 +4864,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
+                PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
