@@ -649,6 +649,9 @@ pub(super) fn effect_condition_holds(
         // harvest step (harvest.rs); never triggerable via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        // Dormant: E083 牧人の笛 is executed directly by the engine's harvest
+        // step; never triggerable via the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => false,
         // B054 肥料運搬車: fires only from the after-sow dispatch
         // (EventKind::AfterSow) right after the owner's Sow resolved; the
         // zero-stable case grants nothing (judged inside the handler, which
