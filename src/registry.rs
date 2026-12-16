@@ -580,7 +580,10 @@ impl CardRegistryBuilder {
                 // A079 園芸用くわ / C073 海藻肥料: both fire after the
                 // owner's unconditional Sow resolves.
                 crate::cards::CardEffect::AfterSowGainIfVegetableSown { .. }
-                | crate::cards::CardEffect::AfterSowGainWithRoundAlternative { .. } => {
+                | crate::cards::CardEffect::AfterSowGainWithRoundAlternative { .. }
+                // E071/E079: both halves fire when the owner's sow resolves.
+                | crate::cards::CardEffect::AfterSowGainIfSownAtLeast { .. }
+                | crate::cards::CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
                     EventKind::AfterSow
                 }
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
@@ -686,7 +689,12 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
-                crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterFenceBuildStable { .. }
+                | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
+                | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
+                | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
+                | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
+                | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -939,6 +947,10 @@ impl CardRegistryBuilder {
                         // B054/B117/B160: fixed printed amounts (1) on the
                         // chapter-1 remaining-effect variants.
                         | crate::cards::CardEffect::AfterSowGainPerStable { amount, .. }
+                        | crate::cards::CardEffect::AfterSowGainIfSownAtLeast { amount, .. }
+                        | crate::cards::CardEffect::AfterSowExtraCropOnPastureAdjacent {
+                            amount,
+                        }
                         | crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
                             amount,
                             ..
@@ -1163,6 +1175,17 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
+                            amount,
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
+                        | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal {
+                            amount,
+                            ..
+                        } => *amount,
+                        crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
