@@ -926,7 +926,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A045 防火用貯水池 (Fire Protection Pond): minor improvement costing
-        // 1 food, 0 printed points, no prerequisites. Once the owner lives in
+        // 1 food, 0 printed points, requires a wooden house. Once the owner lives in
         // a house that is no longer wooden, place 1 food on each of the next
         // 6 round spaces and gain it when each of those rounds starts. The
         // spec records `frequency: once_per_game`, so the shared
@@ -953,6 +953,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     rounds: 6,
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(crate::model::House::Wood),
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

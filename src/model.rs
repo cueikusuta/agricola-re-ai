@@ -5464,6 +5464,13 @@ impl Game {
                     )
                     .map_err(|e| format!("A149 room build failed: {e}"))?;
                 }
+                if !sites.is_empty() {
+                    crate::card_events::award_pending_room_build_gains(
+                        &self.card_set,
+                        &self.public.players[pending.player],
+                        &mut projected,
+                    )?;
+                }
                 self.public.players[pending.player] = projected;
                 Ok(())
             }
