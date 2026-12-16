@@ -3763,11 +3763,19 @@ impl Game {
                 return Err(error);
             }
         };
-        let next_pending = match self.stage_followup_pending(&deferred, continuation.clone()) {
-            Ok(next) => next,
-            Err(err) => {
-                *self = state_snapshot;
-                return Err(err);
+        let has_ordered_child = self
+            .pending
+            .as_ref()
+            .is_some_and(|d| d.context.get("ordered_effects").is_some());
+        let next_pending = if deferred.is_empty() && has_ordered_child {
+            None
+        } else {
+            match self.stage_followup_pending(&deferred, continuation.clone()) {
+                Ok(next) => next,
+                Err(err) => {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
             }
         };
         let transition = if let Some(next_pending) = next_pending {
