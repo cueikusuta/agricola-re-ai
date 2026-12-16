@@ -5090,24 +5090,12 @@ impl Game {
                     ..
                 },
                 PendingResolution::ImprovementAction { improvement_index },
-            ) => {
-                let imp_option = &available_improvements[*improvement_index];
-                // Verify stone requirement
-                if *must_spend_stone && !imp_option.costs_stone {
-                    return Err("chosen improvement must cost at least 1 stone".into());
-                }
-                let improvement = self
-                    .public
-                    .improvement_market
-                    .get(imp_option.index)
-                    .copied()
-                    .ok_or_else(|| "improvement unavailable".to_string())?;
-                if improvement.id() != imp_option.improvement_id {
-                    return Err("improvement market changed".into());
-                }
-                self.buy_major_improvement_from_pending(pending.player, improvement)?;
-                Ok(())
-            }
+            ) => self.buy_offered_major_improvement(
+                pending.player,
+                available_improvements,
+                *improvement_index,
+                *must_spend_stone,
+            ),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's
