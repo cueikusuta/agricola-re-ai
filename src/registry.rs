@@ -645,11 +645,13 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerBonusPoints { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
+                | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. }
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 | crate::cards::CardEffect::AnimalHolding { .. } => continue,
-                crate::cards::CardEffect::OnPlayGainChoice { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayGainChoice { .. }
+                | crate::cards::CardEffect::OnPlayPlowUpTo { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayPlaceOnCard { .. }
                 | crate::cards::CardEffect::AfterWorkerPlaceOnCard { .. }
                 | crate::cards::CardEffect::AfterWorkerGainFromCard { .. }
@@ -790,6 +792,8 @@ impl CardRegistryBuilder {
                         } => *amount,
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::Prerequisite { .. }
+                        | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. }
+                        | crate::cards::CardEffect::OnPlayPlowUpTo { .. }
                         | crate::cards::CardEffect::Passive { .. }
                         | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
                         | crate::cards::CardEffect::FreePlayRoundOneLaborStart
