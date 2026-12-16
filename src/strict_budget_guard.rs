@@ -193,8 +193,11 @@ pub fn evaluate_budget_acceptance(
     let mut totals: Vec<u64> = records.iter().map(|r| r.total_elapsed_us).collect();
     totals.sort_unstable();
     let pick = |pct: usize| -> u64 {
-        let idx = ((totals.len().saturating_sub(1)) * pct) / 100;
-        totals[idx]
+        // Nearest-rank percentile with ceil rank, matching
+        // `crate::decision_budget::percentile_ms` so p95/p99 report the tail
+        // instead of collapsing to the low end on small samples.
+        let rank = ((totals.len() - 1) * pct).div_ceil(100);
+        totals[rank.min(totals.len() - 1)]
     };
 
     let max_us = *totals.last().unwrap_or(&0);
@@ -206,6 +209,33 @@ pub fn evaluate_budget_acceptance(
 
     let allowed_ceiling = hard_limit_us.saturating_add(max_allowed_overshoot_us);
     let mut failure_reasons = Vec::new();
+    // Fail closed on any record whose own accounting disagrees with the gate
+    // configuration or with its elapsed time; otherwise an inconsistent record
+    // could pass the aggregate max check silently.
+    for (idx, record) in records.iter().enumerate() {
+        if record.hard_limit_us != hard_limit_us {
+            failure_reasons.push(format!(
+                "record[{idx}] hard_limit_us ({}us) does not match acceptance hard_limit_us ({hard_limit_us}us)",
+                record.hard_limit_us
+            ));
+        }
+        let expected_overshoot = record.total_elapsed_us.saturating_sub(record.hard_limit_us);
+        if record.overshoot_us != expected_overshoot {
+            failure_reasons.push(format!(
+                "record[{idx}] overshoot_us ({}us) is inconsistent with total_elapsed_us ({}) - hard_limit_us ({}) = {expected_overshoot}us",
+                record.overshoot_us, record.total_elapsed_us, record.hard_limit_us
+            ));
+        }
+        let record_ceiling = record
+            .hard_limit_us
+            .saturating_add(max_allowed_overshoot_us);
+        if record.total_elapsed_us > record_ceiling {
+            failure_reasons.push(format!(
+                "record[{idx}] elapsed ({}us) exceeded its allowed ceiling ({record_ceiling}us)",
+                record.total_elapsed_us
+            ));
+        }
+    }
     if max_us > allowed_ceiling {
         failure_reasons.push(format!(
             "max turn elapsed ({max_us}us) exceeded allowed ceiling ({allowed_ceiling}us)"
@@ -305,5 +335,70 @@ mod tests {
         let json = serde_json::to_string(&fail).expect("serialize");
         let parsed: BudgetAcceptanceSummary = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(parsed, fail);
+    }
+
+    fn record(total_elapsed_us: u64, hard_limit_us: u64) -> TurnBudgetRecord {
+        TurnBudgetRecord {
+            hard_limit_us,
+            total_elapsed_us,
+            overshoot_us: total_elapsed_us.saturating_sub(hard_limit_us),
+            search_steps: 1,
+            used_fallback: false,
+            phase_elapsed_us: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn percentiles_use_nearest_rank_ceil_and_report_the_tail() {
+        // 20 sorted samples 1_000..=20_000us.
+        let records: Vec<TurnBudgetRecord> =
+            (1..=20).map(|ms| record(ms * 1_000, 50_000)).collect();
+        let summary = evaluate_budget_acceptance(&records, 50_000, 0).expect("eval");
+        assert!(summary.passed, "{:?}", summary.failure_reasons);
+        // rank = ceil((20 - 1) * q): p50 -> index 10, p95 -> index 19, p99 -> index 19.
+        assert_eq!(summary.p50_us, 11_000);
+        assert_eq!(summary.p95_us, 20_000);
+        assert_eq!(summary.p99_us, 20_000);
+        assert_eq!(summary.max_us, 20_000);
+
+        // 101 samples 1_000..=101_000us: p95 is rank ceil(100 * 0.95) = 95 -> 96_000us.
+        let wide: Vec<TurnBudgetRecord> = (1..=101).map(|ms| record(ms * 1_000, 200_000)).collect();
+        let summary = evaluate_budget_acceptance(&wide, 200_000, 0).expect("eval");
+        assert_eq!(summary.p50_us, 51_000);
+        assert_eq!(summary.p95_us, 96_000);
+        assert_eq!(summary.p99_us, 100_000);
+    }
+
+    #[test]
+    fn acceptance_rejects_inconsistent_per_record_accounting() {
+        // hard_limit_us disagrees with the gate configuration.
+        let mismatched_limit = record(10_000, 40_000);
+        let summary = evaluate_budget_acceptance(&[mismatched_limit], 50_000, 2_000).expect("eval");
+        assert!(!summary.passed);
+        assert!(summary
+            .failure_reasons
+            .iter()
+            .any(|r| r.contains("does not match acceptance hard_limit_us")));
+
+        // overshoot_us claims zero even though elapsed exceeded the record limit.
+        let wrong_overshoot = TurnBudgetRecord {
+            hard_limit_us: 50_000,
+            total_elapsed_us: 60_000,
+            overshoot_us: 0,
+            search_steps: 1,
+            used_fallback: false,
+            phase_elapsed_us: BTreeMap::new(),
+        };
+        let summary = evaluate_budget_acceptance(&[wrong_overshoot], 50_000, 20_000).expect("eval");
+        assert!(!summary.passed);
+        assert!(summary
+            .failure_reasons
+            .iter()
+            .any(|r| r.contains("overshoot_us") && r.contains("inconsistent")));
+
+        // A consistent record within its allowed ceiling still passes.
+        let compliant = record(48_000, 50_000);
+        let summary = evaluate_budget_acceptance(&[compliant], 50_000, 2_000).expect("eval");
+        assert!(summary.passed, "{:?}", summary.failure_reasons);
     }
 }
