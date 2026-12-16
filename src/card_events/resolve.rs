@@ -646,6 +646,16 @@ pub(super) fn resolve_effect(
         } => handle_harvest_field_gain_if_grain_harvested_at_least(
             ctx, player, *threshold, good, *amount,
         )?,
+        CardEffect::AfterRoomBuildGain {
+            house,
+            good,
+            amount,
+        } => {
+            if let Some(previous) = &trigger_data.previous_player {
+                award_room_build_gain(previous, ctx.player, *house, *good, *amount)?;
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }

@@ -204,7 +204,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // after-play scans)
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => TriggerPhase::After,
         // Clay construction purchase — After phase
-        CardEffect::AfterClayConstructionGain { .. } => TriggerPhase::After,
+        CardEffect::AfterClayConstructionGain { .. }
+        | CardEffect::AfterRoomBuildGain { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainInRounds { .. } => TriggerPhase::Before,
         CardEffect::AfterRenovationInRounds { .. }
         | CardEffect::StartRoundGainInRounds { .. }
@@ -1435,9 +1436,12 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
+        // Ownership of a board worker is checked before payment in the
+        // canonical play validator. This post-placement dispatch has only
+        // the global used spaces, which cannot establish who is there.
+        crate::cards::CardRequirement::WorkerOnSpace(_) => true,
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
-        crate::cards::CardRequirement::HasPersonOnActionSpace(_) => true,
         crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {
             crate::cards::unused_farm_spaces(p) >= usize::from(*min)
         }
@@ -1923,14 +1927,69 @@ fn gain_good(
     good: Good,
     amount: u32,
 ) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    let next = p
+    gain_good_for_player(ctx.player, good, amount)?;
+    Ok(EffectResult::Resolved)
+}
+
+fn gain_good_for_player(player: &mut Player, good: Good, amount: u32) -> Result<(), String> {
+    let next = player
         .supply
         .get(good)
         .checked_add(amount)
         .ok_or("resource overflow")?;
-    p.supply.set(good, next);
-    Ok(EffectResult::Resolved)
+    player.supply.set(good, next);
+    Ok(())
+}
+
+/// Use the successful construction's room delta, not the requested cells
+/// or the number of times the action fired. The same pre-action snapshot
+/// is retained across a paused trigger order.
+fn rooms_built_of_material(previous: &Player, player: &Player, house: House) -> u32 {
+    if previous.id != player.id || previous.house != house || player.house != house {
+        return 0;
+    }
+    player.rooms().saturating_sub(previous.rooms()) as u32
+}
+
+fn award_room_build_gain(
+    previous: &Player,
+    player: &mut Player,
+    house: House,
+    good: Good,
+    amount: u32,
+) -> Result<(), String> {
+    let rooms = rooms_built_of_material(previous, player, house);
+    if rooms != 0 {
+        let total = amount.checked_mul(rooms).ok_or("room reward overflow")?;
+        gain_good_for_player(player, good, total)?;
+    }
+    Ok(())
+}
+
+/// An extra BuildRooms action (A149) resolves during AfterWorker, after the
+/// ordinary construction phase. Apply just the room rewards to its fully
+/// paid projection; replaying the whole phase would repeat unrelated effects.
+pub(crate) fn award_pending_room_build_gains(
+    card_set: &CardSet,
+    previous: &Player,
+    projected: &mut Player,
+) -> Result<(), String> {
+    for id in &previous.played_cards {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::AfterRoomBuildGain {
+                house,
+                good,
+                amount,
+            } = effect
+            {
+                award_room_build_gain(previous, projected, *house, *good, *amount)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn handle_after_clay_construction_gain(
