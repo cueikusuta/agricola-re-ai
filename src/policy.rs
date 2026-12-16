@@ -796,6 +796,7 @@ fn card_priority(
                                 // This projection has no improvement market;
                                 // do not pretend the paid Fireplace is a gain.
                                 | CardEffect::OnPlayBuildFireplace
+                                | CardEffect::OnPlaySiteManagerPurchase
                                 // The headless default declines without choosing a crop.
                                 | CardEffect::OnPlayFurrows
                                 // A006 納屋: the owned-pair gains are simulated
