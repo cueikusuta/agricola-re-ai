@@ -841,6 +841,7 @@ pub(super) fn resolve_effect(
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
+        | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
@@ -1289,6 +1290,20 @@ pub(super) fn resolve_effect(
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
         }
+        CardEffect::AfterFenceBuildExchange {
+            wood_amount,
+            fence_amount,
+            food_amount,
+            points,
+        } => handle_after_fence_build_exchange(
+            ctx,
+            card_id,
+            *wood_amount,
+            *fence_amount,
+            *food_amount,
+            *points,
+            trigger_data,
+        )?,
         CardEffect::AfterFencePlaceSheepOnLargePasture { min_spaces, amount } => {
             if let Some(prev) = trigger_data.previous_player.as_ref() {
                 let prev_cells: std::collections::BTreeSet<usize> = prev
