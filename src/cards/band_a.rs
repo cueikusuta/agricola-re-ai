@@ -2386,7 +2386,7 @@ mod verified_band_a_tests {
         })
         .unwrap();
         let food_before = game.public.players[0].supply.get(Good::Food);
-        game.apply(Action {
+        game.apply_with_decisions(Action {
             space: Space::Fishing,
             detail: Detail::None,
         })

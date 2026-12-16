@@ -2759,7 +2759,7 @@ mod verified_band_c_tests {
         })
         .unwrap();
         // Seat 0 uses Day Laborer (gains 2 food -> total 4 food) and triggers C082 pending decision
-        game.apply(Action {
+        game.apply_with_decisions(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
         })
