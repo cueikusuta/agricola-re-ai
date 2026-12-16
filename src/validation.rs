@@ -206,7 +206,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         let work_phase_end_paused = post.pending.as_ref().is_some_and(|decision| {
             matches!(
                 decision.continuation,
-                crate::pending::Continuation::WorkPhaseEnd { .. }
+                crate::pending::Continuation::WorkPhaseEnd(_)
             )
         });
         if work_phase_end_paused {
@@ -2046,12 +2046,14 @@ mod tests {
             String::new(),
             serde_json::json!({}),
         );
-        decision.continuation = crate::pending::Continuation::WorkPhaseEnd {
-            player: 0,
-            chapter_resume: true,
-            feeding: None,
-            breeding: None,
-        };
+        decision.continuation = crate::pending::Continuation::WorkPhaseEnd(Box::new(
+            crate::pending::WorkPhaseEndContinuation {
+                player: 0,
+                chapter_resume: true,
+                feeding: None,
+                breeding: None,
+            },
+        ));
         let (pre, post) = filled_quota_pair_with_pending(Some(decision));
         let verdict = check_incremental(&post, &pre);
         assert!(

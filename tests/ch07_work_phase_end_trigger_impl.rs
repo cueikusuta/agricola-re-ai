@@ -533,6 +533,7 @@ fn e023_offer_sows_exactly_one_crop() {
         plantings: vec![Plant {
             cell: 3,
             crop: Crop::Grain,
+            extra: false,
         }],
         bake: 0,
     })
@@ -586,6 +587,7 @@ fn e026_round7_offer_resolves_before_the_harvest_and_round_8_is_silent() {
         plantings: vec![Plant {
             cell: 3,
             crop: Crop::Grain,
+            extra: false,
         }],
         bake: 0,
     })

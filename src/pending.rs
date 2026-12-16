@@ -168,15 +168,19 @@ pub enum Continuation {
     /// once every seat's offers resolved. The harvest/breeding plans the
     /// original apply computed are frozen here because the paused state no
     /// longer carries them.
-    WorkPhaseEnd {
-        player: usize,
-        /// `true` when the pause came from the chapter offer queue (the
-        /// resumed player's generic scan already completed before the
-        /// pause, so the resume must not re-run it).
-        chapter_resume: bool,
-        feeding: Option<Vec<crate::harvest::FeedingPlan>>,
-        breeding: Option<Vec<crate::breeding::BreedingPlan>>,
-    },
+    WorkPhaseEnd(Box<WorkPhaseEndContinuation>),
+}
+
+/// Payload for [`Continuation::WorkPhaseEnd`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkPhaseEndContinuation {
+    pub player: usize,
+    /// `true` when the pause came from the chapter offer queue (the
+    /// resumed player's generic scan already completed before the
+    /// pause, so the resume must not re-run it).
+    pub chapter_resume: bool,
+    pub feeding: Option<Vec<crate::harvest::FeedingPlan>>,
+    pub breeding: Option<Vec<crate::breeding::BreedingPlan>>,
 }
 
 /// The kind of decision pending.

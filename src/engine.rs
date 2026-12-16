@@ -2049,12 +2049,14 @@ impl Game {
             .get("work_phase_end_chapter")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        pending.continuation = crate::pending::Continuation::WorkPhaseEnd {
-            player,
-            chapter_resume,
-            feeding: feeding.map(<[FeedingPlan]>::to_vec),
-            breeding: breeding.map(<[BreedingPlan]>::to_vec),
-        };
+        pending.continuation = crate::pending::Continuation::WorkPhaseEnd(Box::new(
+            crate::pending::WorkPhaseEndContinuation {
+                player,
+                chapter_resume,
+                feeding: feeding.map(<[FeedingPlan]>::to_vec),
+                breeding: breeding.map(<[BreedingPlan]>::to_vec),
+            },
+        ));
         self.pending = Some((*pending).clone());
         Transition::Paused(pending)
     }

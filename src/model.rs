@@ -4028,12 +4028,13 @@ impl Game {
                     }
                 }
             }
-            crate::pending::Continuation::WorkPhaseEnd {
-                player,
-                chapter_resume,
-                feeding,
-                breeding,
-            } => {
+            crate::pending::Continuation::WorkPhaseEnd(cont) => {
+                let crate::pending::WorkPhaseEndContinuation {
+                    player,
+                    chapter_resume,
+                    feeding,
+                    breeding,
+                } = *cont;
                 // Re-enter the end-of-work-phase dispatcher at `player` in
                 // seat order (the offer queue resumes there), and finish the
                 // round transition (harvest + round advance) when the last
@@ -5007,7 +5008,7 @@ impl Game {
             | crate::pending::Continuation::RoundBoundary(_)
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
-            | crate::pending::Continuation::WorkPhaseEnd { .. } => None,
+            | crate::pending::Continuation::WorkPhaseEnd(_) => None,
         };
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
