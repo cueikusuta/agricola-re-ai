@@ -19,6 +19,22 @@
       }
     },
     {
+      "id": "C003-no-unplaced-person",
+      "scope": "legal_play",
+      "setup": {
+        "phase": "work",
+        "unplaced_persons": 0,
+        "persons": 2
+      },
+      "action": {
+        "play": "C003"
+      },
+      "expected": {
+        "playable": false
+      },
+      "notes": "Cannot be played if the player has no unplaced person remaining."
+    },
+    {
       "id": "C003-not-in-work-phase",
       "scope": "effect_only",
       "setup": {
@@ -41,7 +57,8 @@
         "wood": 0,
         "clay": 0,
         "stone": 0,
-        "reed": 0
+        "reed": 0,
+        "unplaced_persons": 1
       },
       "action": {
         "play": "C003"
@@ -49,13 +66,14 @@
       "expected": {
         "playable_without_resources": true
       },
-      "notes": "The card has no resource cost; it is playable with an empty stock."
+      "notes": "The card has no resource cost; it is playable with an empty stock when prerequisite is met."
     },
     {
       "id": "C003-pass-left",
       "scope": "effect_only",
       "setup": {
-        "hand_before": 1
+        "hand_before": 1,
+        "unplaced_persons": 1
       },
       "action": {
         "play": "C003"
