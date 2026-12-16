@@ -2705,6 +2705,8 @@ pub enum PassiveRule {
     /// E017: two fields may replace the single Farmland/Cultivation plow,
     /// and each field sown receives one fewer good.
     SkimmerPlow,
+    /// Voluntary harvest-start exchange of standing grain for wild boar.
+    HarvestGrainForBoar,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -5019,6 +5021,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
+                | PassiveRule::HarvestGrainForBoar
                 | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::ForbidOccupationPlay

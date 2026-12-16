@@ -109,7 +109,60 @@ pub struct FeedingPlan {
     /// (1 field or empty/decline is allowed).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub d070_fields: Vec<usize>,
+    /// None declines the B165 exchange before the field phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub b165_exchange: Option<HarvestGrainForBoar>,
 }
+/// B165 exchanges grain on distinct standing fields for wild boar.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarvestGrainForBoar {
+    pub fields: Vec<usize>,
+    pub placement: crate::engine::AnimalPlan,
+}
+
+pub(crate) fn apply_harvest_grain_for_boar(
+    card_set: &crate::cards::CardSet,
+    player: &mut crate::model::Player,
+    choice: &HarvestGrainForBoar,
+) -> Result<()> {
+    if !player.played_cards.iter().any(|id| id == "B165")
+        || !card_set.definition("B165").is_some_and(|card| {
+            card.effects.contains(&crate::cards::CardEffect::Passive {
+                rule: crate::cards::PassiveRule::HarvestGrainForBoar,
+            })
+        })
+    {
+        return Err("harvest grain exchange requires a played B165".into());
+    }
+    if choice.placement.animal != Animal::Boar {
+        return Err("harvest grain exchange grants wild boar".into());
+    }
+    let mut after = player.clone();
+    let n = crate::field_crop_batch2_ops::apply_b165_game_catcher(&mut after.farm, &choice.fields)?;
+    let plan = &choice.placement;
+    let assigned: u64 = plan
+        .to_pastures
+        .iter()
+        .map(|&(_, count)| u64::from(count))
+        .sum::<u64>()
+        + plan.to_stables.len() as u64
+        + u64::from(plan.pet)
+        + u64::from(plan.cook)
+        + u64::from(plan.discard)
+        + plan
+            .to_cards
+            .iter()
+            .map(|placement| u64::from(placement.quantity))
+            .sum::<u64>();
+    if assigned != u64::from(n) {
+        return Err("B165 must place or return each granted boar exactly once".into());
+    }
+    crate::engine::place_animals(&mut after, plan, n, &card_set.definitions)?;
+    crate::card_events::award_animal_acquisition_bonuses(card_set, &mut after)?;
+    *player = after;
+    Ok(())
+}
+
 impl Default for FeedingPlan {
     fn default() -> Self {
         Self {
@@ -127,6 +180,7 @@ impl Default for FeedingPlan {
             a166_cattle_buy: None,
             e153_stone_exchange: false,
             d070_fields: vec![],
+            b165_exchange: None,
         }
     }
 }
@@ -258,6 +312,23 @@ impl Game {
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
     pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        self.settle_harvest_grain_for_boar(plans)?;
+        self.harvest_fields_after_start_choices(plans)
+    }
+
+    fn settle_harvest_grain_for_boar(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        if plans.len() != self.public.players.len() {
+            return Err("feeding plan count mismatch".into());
+        }
+        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+            if let Some(choice) = &plan.b165_exchange {
+                apply_harvest_grain_for_boar(&self.card_set, player, choice)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn harvest_fields_after_start_choices(&mut self, plans: &[FeedingPlan]) -> Result<()> {
         use crate::field_crop_batch3_ops::{apply_d070_straw_fertilizer, STRAW_FERTILIZER};
 
         if plans.len() != self.public.players.len() {
@@ -604,6 +675,7 @@ impl Game {
                     }
                 }
             }
+            self.settle_harvest_grain_for_boar(feeding)?;
             // C063 クラフトビール醸造所: the brewery takes 1 grain from a
             // standing grain field at the start of the field phase, before the
             // fields yield. Recorded per player so the feeding step knows the
@@ -651,7 +723,7 @@ impl Game {
                     c063_field_cell[id] = Some(cell_idx);
                 }
             }
-            self.harvest_fields_with_plan(feeding)?;
+            self.harvest_fields_after_start_choices(feeding)?;
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.
@@ -863,6 +935,7 @@ impl Game {
                     if frozen.a118_wood_buys != plan.a118_wood_buys
                         || frozen.a166_cattle_buy != plan.a166_cattle_buy
                         || frozen.d070_fields != plan.d070_fields
+                        || frozen.b165_exchange != plan.b165_exchange
                         || frozen.c063_brew != plan.c063_brew
                     {
                         return Err("feeding cannot change already resolved field choices".into());

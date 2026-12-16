@@ -21,7 +21,7 @@ impl PendingHarvest {
     pub(super) fn plow_source(&self) -> Option<OwnerPlowSource> {
         match self {
             Self::PaidPlow(offer) => Some(offer.source),
-            Self::Feeding(HarvestWork::PaidPlow { source, .. })
+            Self::Feeding(HarvestWork::PaidPlow { source, .. }, _)
             | Self::Breeding(HarvestWork::PaidPlow { source, .. }, _) => Some(*source),
             _ => None,
         }
@@ -67,7 +67,7 @@ impl Session {
                 Some(*decision_id)
             }
             PendingHarvest::PaidPlow(offer) if offer.work.is_some() => offer.id,
-            PendingHarvest::Feeding(HarvestWork::PaidPlow { id, .. })
+            PendingHarvest::Feeding(HarvestWork::PaidPlow { id, .. }, _)
             | PendingHarvest::Breeding(HarvestWork::PaidPlow { id, .. }, _) => Some(*id),
             _ => None,
         }

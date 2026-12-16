@@ -203,6 +203,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
                 | crate::cards::PassiveRule::OtherFieldGain(_)
+                | crate::cards::PassiveRule::HarvestGrainForBoar
                 | crate::cards::PassiveRule::OwnFieldGain(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::ForbidOccupationPlay

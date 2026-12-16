@@ -2775,9 +2775,27 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
-        mut construction: Option<&crate::pending::PendingResolution>,
+        construction: Option<&crate::pending::PendingResolution>,
         plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
     ) -> Result<PublicState> {
+        let mut next = self.preview_before_harvest(action, planting, construction, plow)?;
+        if let Some(plans) = feeding {
+            next.harvest_fields_with_plan(plans)?;
+            next.feed_after_fields(plans)?;
+        } else {
+            next.harvest_fields()?;
+        }
+        Ok(next.public)
+    }
+
+    /// Project only the completed worker placement, before the harvest starts.
+    pub(crate) fn preview_before_harvest(
+        &self,
+        action: &Action,
+        planting: Option<&Plant>,
+        mut construction: Option<&crate::pending::PendingResolution>,
+        plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
+    ) -> Result<Self> {
         use crate::pending::OwnerPlowSource;
         let paid_plow = plow
             .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
@@ -2923,13 +2941,7 @@ impl Game {
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
         next.dispatch_owner_work_phase_end()?;
-        if let Some(plans) = feeding {
-            next.harvest_fields_with_plan(plans)?;
-            next.feed_after_fields(plans)?;
-        } else {
-            next.harvest_fields()?;
-        }
-        Ok(next.public)
+        Ok(next)
     }
 
     /// Read-only legality probe for free actions. Reuse the *same* transactional

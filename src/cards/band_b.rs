@@ -46,6 +46,23 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B165 Game Provider (4+): optional standing-grain exchange before harvest.
+        CardDefinition {
+            use_limit: None,
+            id: "B165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::HarvestGrainForBoar,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.
