@@ -2220,6 +2220,7 @@
       "points_spec": 0,
       "hooks_code": [
         "after_renovation",
+        "prerequisite",
         "round_start"
       ],
       "effects_state": [
@@ -2234,7 +2235,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "HouseIs"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
@@ -15231,7 +15234,9 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "end_scoring"
+      ],
       "players_code": null,
       "players_spec": [
         2,
