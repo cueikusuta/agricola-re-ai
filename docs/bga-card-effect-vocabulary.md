@@ -120,7 +120,9 @@
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
-`column_with_room` `wood_on_card`
+`column_with_room` `wood_on_card` `unused_spaces_adjacent_to_house`
+
+- `unused_spaces_adjacent_to_house`（D033）は、縦横いずれかで部屋に接する未使用区画の数。複数の部屋に接する区画も1つとし、斜めのみの隣接、厩、畑、牧場は数えない。通常の未使用区画の減点は別に計算する。
 
 - `major_improvement` は所有し自分の場にある大きい進歩の枚数（交換で市場へ返却済みは除く）、`minor_improvement` は自分の場に出ている小さい進歩のみの枚数（大進歩・未プレイ手札・左隣移動済みは除く、`B133` 等で使用）、`improvement` は両者の合計、`occupation` は場に出ている職業（`B133` 自身も含む）を指す。
 
@@ -564,7 +566,8 @@
 |---|---|---|
 | `target: all_tied_most` / `sole_most` | `metric`（`rooms`, `vegetables_on_fields`, `fenced_stables`, `pastures`, `animal_capacity`, `family_size`）。全プレイヤー中で最多（タイ全員含む `all_tied_most`、単独のみ `sole_most`）のプレイヤー全員に `gain_points` を適用 | `B136` 執事（部屋最多タイ全員3点）、`C136` 牧場長（収容力最多タイ）、`D135` 園芸事務長（畑野菜最多タイ）、`D136` 家畜活動家（柵内厩最多タイ）、`D157` パーティー主催者（単独5人）、`E135` ピクルス作り（野菜最多タイ）、`E136` 畜産労働者（牧場最多タイ） |
 | `ceil_div` (`expression.op`) | `[expr, n]`。切り上げ除算（`0.5点切り上げ` = `ceil_div(pair_count, 2)`） | `D031` 貯蔵部屋（小麦＋野菜ペアごとに0.5点切り上げ）、`E133` チャンピオンブリーダー（0.5点） |
-| `per_entity_threshold_sum` (`expression.op`) | `[entity_collection, metric, threshold_table]`。各畑・各牧場・各柵外厩ごとに個別に閾値表を評価して合算 | `C099` ガーデンデザイナー（各畑の食料1/4/7→1/2/3点）、`D029` 畜糞用くまで（柵外厩1に家畜1、最大3点） |
+| `per_entity_threshold_sum` (`expression.op`) | `[entity_collection, metric, threshold_table]`。各畑・各牧場・各柵外厩ごとに個別に閾値表を評価して合算 | `C099` ガーデンデザイナー（各畑の食料1/4/7→1/2/3点） |
+| `species_with_one_unfenced_singleton_stable` (`count` の対象) | 羊・猪・牛のうち、その種を1頭だけ飼う柵外厩がちょうど1つある種の数（0～3）。同種の該当厩が複数ならその種だけ除外 | `D029` 畜糞用くまで |
 | `max_scoring_categories_count` (`count` source) | 通常の得点カテゴリで最大点（4点）に達しているカテゴリ数 | `D100` 君主、`E127` 勤勉な農夫 |
 | `player_count_threshold` (`predicate` / `expression`) | `metric`, `thresholds_by_player_count: {"1":9,"2":8,"3":7,"4":6,"5":5,"6":5}` | `B035` 装蹄刀（人数別羊閾値） |
 | `negate_unused_space_penalty` (`operation: other`) | `cost_per_space`（食料1等）, `max_spaces`（`"any"`）。未使用農場マスの-1点減点を免除（正の得点にはせず村長条件に寄与） | `D132` 隠れ農夫 |

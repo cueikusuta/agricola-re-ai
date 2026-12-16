@@ -3031,6 +3031,21 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        // Worker positions are omitted from the v5 hash. In sets where
+        // positions determine whether a card can be played, check them against
+        // the canonical replay, including the history used when workers move
+        // or return. All-empty positions may be omitted from the saved JSON.
+        if result.card_set.requires_worker_positions() {
+            let saved = &result.public.used_by_player;
+            let rebuilt = &replayed.public.used_by_player;
+            let positions_match = saved == rebuilt
+                || (used_by_player_is_empty(saved) && used_by_player_is_empty(rebuilt));
+            if !positions_match
+                || result.public.round_placement_history != replayed.public.round_placement_history
+            {
+                return Err("saved worker placements differ from logged action replay".into());
+            }
+        }
         use crate::cards::CardEffect;
         let effects = || {
             result
@@ -4109,8 +4124,13 @@ impl Game {
                 crate::pending::ChainStep::AfterCardPlay => {
                     let prev_len = completion.previous_player.played_cards.len();
                     if prev_len < played_cards.len() {
-                        for (card_index, card_id) in played_cards.iter().enumerate().skip(prev_len)
-                        {
+                        let played_minor_improvement =
+                            played_cards.iter().skip(prev_len).any(|card_id| {
+                                card_set.definition(card_id).is_some_and(|card| {
+                                    card.kind == crate::cards::CardKind::MinorImprovement
+                                })
+                            });
+                        for (card_index, card_id) in played_cards.iter().enumerate() {
                             let Some(card) = card_set.definition(card_id) else {
                                 continue;
                             };
@@ -4122,7 +4142,61 @@ impl Game {
                                 if after.is_some_and(|a| pos <= a) {
                                     continue;
                                 }
-                                if let crate::cards::CardEffect::OnPlayRenovate {
+                                if card_index < prev_len {
+                                    if played_minor_improvement {
+                                        if let crate::cards::CardEffect::AfterImprovementChooseGain {
+                                            options,
+                                        } = effect
+                                        {
+                                            let mut dec = crate::pending::PendingDecision::new(
+                                                next.next_decision_id,
+                                                player,
+                                                crate::pending::PendingKind::ChooseGain {
+                                                    source_card: card_id.clone(),
+                                                    options: options
+                                                        .iter()
+                                                        .map(|&(good, amount)| {
+                                                            crate::pending::GainOption {
+                                                                good,
+                                                                amount,
+                                                            }
+                                                        })
+                                                        .collect(),
+                                                },
+                                                String::new(),
+                                                serde_json::json!({
+                                                    "card_index": card_index,
+                                                    "effect_index": effect_index,
+                                                    "phase": "Interrupt",
+                                                }),
+                                            );
+                                            next.next_decision_id += 1;
+                                            next.cards = cards;
+                                            next.public.players = players;
+                                            next.public.improvement_market = improvement_market;
+                                            next.delayed_well = delayed_well;
+                                            next.public.well_food_schedule = well_food_schedule;
+                                            next.event_budget = event_budget;
+                                            next.public.card_uses = card_uses;
+                                            next.public.card_uses_game = card_uses_game;
+                                            dec.state_hash_before = next.state_hash();
+                                            dec.continuation = crate::pending::Continuation::PostWork {
+                                                player,
+                                                resume: crate::pending::PostWorkResume {
+                                                    step: crate::pending::ChainStep::AfterCardPlay,
+                                                    phase:
+                                                        crate::card_events::TriggerPhase::Interrupt,
+                                                    after: pos,
+                                                    space_applied: resume.space_applied,
+                                                },
+                                                completion: Box::new(completion),
+                                            };
+                                            next.pending = Some(dec.clone());
+                                            *self = next;
+                                            return Ok(Transition::Paused(Box::new(dec)));
+                                        }
+                                    }
+                                } else if let crate::cards::CardEffect::OnPlayRenovate {
                                     cost,
                                     optional: true,
                                     target_house,
@@ -5404,6 +5478,13 @@ impl Game {
                         *reed_discount_per_room,
                     )
                     .map_err(|e| format!("A149 room build failed: {e}"))?;
+                }
+                if !sites.is_empty() {
+                    crate::card_events::award_pending_room_build_gains(
+                        &self.card_set,
+                        &self.public.players[pending.player],
+                        &mut projected,
+                    )?;
                 }
                 self.public.players[pending.player] = projected;
                 Ok(())

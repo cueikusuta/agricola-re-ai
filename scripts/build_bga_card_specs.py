@@ -206,6 +206,7 @@ PREREQ = {
     # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
     # bound; PR #409 carried the same fix on a stale stack.
     "A044": [cond("occupation_count", n=2, max=2)],
+    "A045": [cond("house_is", house="wood")],
     # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
     # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
     # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051
@@ -528,6 +529,7 @@ CARDS = {
                        notes="Each time the owner builds a major or minor improvement, including this card itself, gain 1 food. Owner only; other players' improvements do not trigger."),
             ],
             "status": "bga_checked",
+            "implementation_status": "tested",
             "unresolved": [],
             "checked_by": "AgricolaDB transcription + BGA Wiki + Unofficial Compendium v4.1 cross-check",
             "checked_on": "2026-12-09",
@@ -2780,14 +2782,33 @@ CARDS = {
     },
     "E029": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [],
-        "notes": "Printed 2 points and no additional effect (confirmed empty effect list).",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/E029.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-15",
+                "note": "Card face reproduced by the BGA wiki; current Day Laborer prerequisite, no cost and 2 points.",
+            },
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-15",
+                "note": "Publisher rules p. 6: workers remain on action spaces during work and return home at the end of the round.",
+            },
+        ],
+        "notes": "Free to play while the owner has a person on Day Laborer. Worth 2 printed points, with no additional effect.",
         "tests": [
-            case("E029-normal", {"points": 0}, {"play": "E029"},
-                 {"points_delta": 2}),
-            case("E029-prereq-fail", {"worker_on_day_laborer": False},
+            case("E029-normal", {"own_worker_on_day_laborer": True, "points": 0},
+                 {"play": "E029"}, {"points_delta": 2, "post_play": "played_area"}),
+            case("E029-prereq-fail", {"own_worker_on_day_laborer": False},
                  {"play": "E029"}, {"play_legal": False},
-                 "legal_play", "Prerequisite requires a worker on Day Laborer."),
+                 "legal_play", "The owner must currently occupy Day Laborer."),
+            case("E029-other-owner", {"own_worker_on_day_laborer": False, "other_worker_on_day_laborer": True},
+                 {"play": "E029"}, {"play_legal": False}, "legal_play"),
+            case("E029-past-visit", {"own_worker_used_day_laborer_in_previous_round": True, "own_worker_on_day_laborer": False},
+                 {"play": "E029"}, {"play_legal": False}, "legal_play"),
         ],
     },
     "E031": {
