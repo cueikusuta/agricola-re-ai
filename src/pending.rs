@@ -468,6 +468,41 @@ pub enum PendingResolution {
     },
 }
 
+/// Optional single-field offers this Web editor can present. The formal engine
+/// still validates the selected farm cell and payment at resolution time.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum OwnerPlowSource {
+    SeedAlmanac,
+    MolePlow,
+}
+
+impl OwnerPlowSource {
+    pub(crate) fn offer(pending: &PendingDecision) -> Option<(Self, &[usize])> {
+        let PendingKind::PlowFields {
+            source_card,
+            valid_sites,
+            amount: 1,
+            once_per_game: false,
+            trigger_space,
+            cost,
+        } = &pending.kind
+        else {
+            return None;
+        };
+        if valid_sites.is_empty() {
+            return None;
+        }
+        let source = match (source_card.as_str(), cost, trigger_space) {
+            ("E018", Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT), _) => {
+                Self::SeedAlmanac
+            }
+            ("C020", None, Space::Farmland | Space::Cultivation) => Self::MolePlow,
+            _ => return None,
+        };
+        Some((source, valid_sites))
+    }
+}
+
 impl PendingDecision {
     pub(crate) fn is_a149_room_offer(&self) -> bool {
         matches!(

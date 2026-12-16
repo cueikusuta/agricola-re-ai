@@ -17,6 +17,7 @@ use crate::harvest_window_and_adjacency::{
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
 use crate::model::{Config, Game, Observation, PublicState, Space};
+use crate::pending::OwnerPlowSource;
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{
     fallback_detail, resolve_decision_with_clock, CardChoiceDetails, DetailPolicy, SimpleDetails,
@@ -164,6 +165,7 @@ enum PendingHarvest {
 enum HarvestWork {
     PaidPlow {
         prior: Box<HarvestWork>,
+        source: OwnerPlowSource,
         position: Option<usize>,
         id: u64,
     },
@@ -376,7 +378,10 @@ impl HarvestWork {
         match self {
             Self::Ordinary(action) => game.preview_harvest(action, feeding),
             Self::PaidPlow {
-                prior, position, ..
+                prior,
+                source,
+                position,
+                ..
             } => {
                 let (planting, construction) = match prior.as_ref() {
                     Self::Ordinary(_) => (None, None),
@@ -391,7 +396,7 @@ impl HarvestWork {
                     feeding,
                     planting,
                     construction,
-                    Some(position.as_slice()),
+                    Some((*source, position.as_slice())),
                 )
             }
 
@@ -1077,6 +1082,13 @@ impl Session {
     /// in-progress draft holds a separate state machine. Saving there would
     /// silently drop a decision, so the export is refused instead.
     fn save_blocker(&self) -> Option<&'static str> {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(PendingHarvest::is_mole_plow)
+        {
+            return Some("もぐら鋤の選択と必要な収穫を確定してから保存してください。");
+        }
         if matches!(self.pending, Some(PendingHarvest::PaidPlow(_)))
             || self.cancel_plow_id().is_some()
         {
