@@ -4998,6 +4998,92 @@ impl Game {
                         self.public.round,
                         confirmed,
                     )
+                } else if let crate::pending::PendingKind::Custom {
+                    payload: pending_payload,
+                    ..
+                } = &pending.kind
+                {
+                    if pending_payload.get("type").and_then(|v| v.as_str())
+                        == Some("choose_future_round_food")
+                    {
+                        let current_round = pending_payload
+                            .get("current_round")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("choose_future_round_food missing current_round")?
+                            as u8;
+                        let target_round = payload
+                            .get("target_round")
+                            .and_then(|v| v.as_u64())
+                            .ok_or("choose_future_round_food resolution missing target_round")?
+                            as u8;
+                        if target_round <= current_round || target_round > 14 {
+                            return Err(
+                                "target_round must be a future round (current_round+1..=14)".into(),
+                            );
+                        }
+                        let count = usize::from(target_round - current_round);
+                        let delayed = self.delayed_well.entry(target_round).or_default();
+                        let mirror = self
+                            .public
+                            .well_food_schedule
+                            .entry(target_round)
+                            .or_default();
+                        for _ in 0..count {
+                            delayed.push(pending.player);
+                            mirror.push(pending.player);
+                        }
+                        Ok(())
+                    } else if pending_payload.get("type").and_then(|v| v.as_str())
+                        == Some("buy_building_resource")
+                    {
+                        let Some(good_str) = payload.get("good").and_then(|v| v.as_str()) else {
+                            return Ok(());
+                        };
+                        if good_str == "none" {
+                            return Ok(());
+                        }
+                        let good = match good_str {
+                            "wood" => Good::Wood,
+                            "clay" => Good::Clay,
+                            "reed" => Good::Reed,
+                            "stone" => Good::Stone,
+                            _ => {
+                                return Err(format!(
+                                    "unsupported building resource for buy_building_resource: {good_str}"
+                                ));
+                            }
+                        };
+                        let cost = if good == Good::Stone {
+                            pending_payload
+                                .get("stone_food_cost")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(2) as u32
+                        } else {
+                            pending_payload
+                                .get("wood_clay_reed_food_cost")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(1) as u32
+                        };
+                        let player = &mut self.public.players[pending.player];
+                        player.supply.pay(Good::Food, cost)?;
+                        player.supply.set(good, player.supply.get(good) + 1);
+                        Ok(())
+                    } else if pending.context.get("type").and_then(|v| v.as_str())
+                        == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
+                    {
+                        let offer: crate::round_boundary::RoundBoundaryOffer = pending
+                            .context
+                            .get("offer")
+                            .cloned()
+                            .and_then(|v| serde_json::from_value(v).ok())
+                            .ok_or("missing offer in round_boundary_offer context")?;
+                        let resolution: crate::round_boundary::RoundBoundaryResolution =
+                            serde_json::from_value(payload.clone())
+                                .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
+                        self.apply_round_boundary_offer(pending.player, &offer, &resolution)
+                    } else {
+                        Ok(())
+                    }
                 } else {
                     if pending.context.get("type").and_then(|v| v.as_str())
                         == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
@@ -5268,6 +5354,20 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, .. },
+            ) if payload.offer.stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
+                && payload.offer.follow_up.as_ref()
+                    == Some(
+                        &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                            "breeding_buy".to_string(),
+                        ),
+                    ) =>
+            {
+                self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
@@ -5321,6 +5421,38 @@ impl Game {
                 .ok_or("bonus-point exchange requires a valid played card")?;
         if choice == HarvestDecisionChoice::Accept {
             crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, 1)?;
+        }
+        Ok(())
+    }
+
+    fn apply_harvest_breeding_buy_offer(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+        let round = self.public.round;
+        let harvest_idx = crate::harvest::harvest_index_for_round(round)
+            .ok_or("breeding-phase buy requires a harvest round")?;
+        let player = &mut self.public.players[pending.player];
+        if payload.offer.player != pending.player
+            || payload.offer.stage != HarvestSubStage::BreedingPhase
+            || !player
+                .played_cards
+                .iter()
+                .any(|id| id == &payload.offer.card_id)
+        {
+            return Err("breeding-phase buy requires a valid played card".into());
+        }
+        let (costs, gain_good, gain_amount) =
+            crate::harvest::breeding_optional_buy_rule(&self.card_set, &payload.offer.card_id)
+                .ok_or("breeding-phase buy requires a matching card effect")?;
+        if choice == HarvestDecisionChoice::Accept {
+            player.supply.pay(Good::Food, costs[harvest_idx])?;
+            player
+                .supply
+                .set(gain_good, player.supply.get(gain_good) + gain_amount);
         }
         Ok(())
     }

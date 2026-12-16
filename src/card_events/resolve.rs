@@ -327,6 +327,22 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerScheduleFood { space, rounds } => {
             handle_after_worker_schedule_food(ctx, space, *rounds, trigger_data)?
         }
+        CardEffect::HarvestBreedingOptionalBuy { .. } => EffectResult::Resolved,
+        CardEffect::OnPlayChooseFutureRoundFoodByDistance => {
+            handle_on_play_choose_future_round_food_by_distance(ctx, card_id)?
+        }
+        CardEffect::AfterWorkerOptionalBuyBuildingResource {
+            spaces,
+            wood_clay_reed_food_cost,
+            stone_food_cost,
+        } => handle_after_worker_optional_buy_building_resource(
+            ctx,
+            card_id,
+            spaces,
+            *wood_clay_reed_food_cost,
+            *stone_food_cost,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?
         }

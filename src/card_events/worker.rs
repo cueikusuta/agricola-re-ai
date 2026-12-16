@@ -259,6 +259,59 @@ pub(super) fn handle_after_worker_optional_bundle_gain(
     Ok(EffectResult::Pending(decision))
 }
 
+pub(super) fn handle_on_play_choose_future_round_food_by_distance(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+) -> Result<EffectResult, String> {
+    if ctx.round >= 14 {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "choose_future_round_food",
+        "card": card_id,
+        "current_round": ctx.round,
+        "min_round": ctx.round + 1,
+        "max_round": 14,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_optional_buy_building_resource(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    wood_clay_reed_food_cost: u32,
+    stone_food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !trigger.space.is_some_and(|sp| spaces.contains(&sp)) {
+        return Ok(EffectResult::Resolved);
+    }
+    let min_cost = wood_clay_reed_food_cost.min(stone_food_cost);
+    if ctx.players[ctx.card_owner].supply.get(Good::Food) < min_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "buy_building_resource",
+        "card": card_id,
+        "wood_clay_reed_food_cost": wood_clay_reed_food_cost,
+        "stone_food_cost": stone_food_cost,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(decision))
+}
+
 // A052 手投げ斧 (Throwing Axe): after the owner uses `space` (Forest /
 // Copse / Grove), if the `accumulation` animal market (pig_market) holds at
 // least `min` standing animals, grant `amount` of `good` (printed: 2 food)

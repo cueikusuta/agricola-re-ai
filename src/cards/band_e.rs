@@ -503,6 +503,16 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "E139".into(),
+            name: "Bunny Breeder".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChooseFutureRoundFoodByDistance],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1636,5 +1646,89 @@ mod verified_band_e_tests {
         assert!(!owner.farm[2].stable);
         assert!(owner.farm[10].stable);
         assert_eq!(owner.animal_count(Animal::Sheep), 4);
+    }
+
+    #[test]
+    fn e139_bunny_breeder_schedules_distance_food_on_chosen_future_round() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+        use crate::pending::PendingResolution;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let e139 = verified_band_e_cards()
+            .into_iter()
+            .find(|c| c.id == "E139")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = e139;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_occs: Vec<String> = vec!["E139".into()];
+        p0_occs.extend(
+            occs.iter()
+                .filter(|id| id.as_str() != "E139")
+                .take(6)
+                .cloned(),
+        );
+        let p1_occs: Vec<String> = occs
+            .iter()
+            .filter(|id| !p0_occs.contains(id))
+            .take(7)
+            .cloned()
+            .collect();
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 139,
+            },
+            set,
+            vec![
+                (minors[..7].to_vec(), p0_occs),
+                (minors[7..14].to_vec(), p1_occs),
+            ],
+        )
+        .unwrap();
+        // Round 1: play E139 and choose round 5 -> places 5 - 1 = 4 food on round 5.
+        game.apply_with_plans(
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "E139".into(),
+                },
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("playing E139 pauses for future round choice");
+        let pending = game.pending.clone().expect("E139 pending choice");
+        game.resolve_pending_and_resume(
+            pending.id,
+            PendingResolution::Custom {
+                payload: serde_json::json!({ "target_round": 5 }),
+            },
+        )
+        .expect("resolving E139 schedules 4 food on round 5");
+        let scheduled = game
+            .public
+            .well_food_schedule
+            .get(&5)
+            .map(|v| v.iter().filter(|&&p| p == 0).count())
+            .unwrap_or(0);
+        assert_eq!(scheduled, 4);
     }
 }

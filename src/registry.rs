@@ -539,6 +539,15 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::HarvestBreedingOptionalBuy { .. } => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::OnPlayChooseFutureRoundFoodByDistance => {
+                    EventKind::CardPlayed
+                }
+                crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerGainPerAnimal { .. } => {
                     EventKind::WorkerPlaced
                 }

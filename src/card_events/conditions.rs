@@ -445,6 +445,14 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerScheduleFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::HarvestBreedingOptionalBuy { .. } => false,
+        CardEffect::OnPlayChooseFutureRoundFoodByDistance => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::AfterWorkerOptionalBuyBuildingResource { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|sp| spaces.contains(&sp))
+        }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
