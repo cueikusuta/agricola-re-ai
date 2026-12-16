@@ -118,6 +118,10 @@ pub enum Detail {
     PlayOccupation {
         card_id: String,
     },
+    PlayOccupationChoice {
+        card_id: String,
+        option: usize,
+    },
     /// Play an occupation and choose its future round spaces at play time.
     PlayOccupationWithRoundSpaces {
         card_id: String,
@@ -3609,6 +3613,63 @@ impl Game {
                         self.card_set = original;
                         return result;
                     }
+                    Detail::PlayOccupationChoice { card_id, option }
+                        if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
+                    {
+                        let card = self.card_set.definition(card_id).ok_or("unknown card")?;
+                        let double_spec: Option<(u8, Vec<Good>)> =
+                            card.effects.iter().find_map(|e| {
+                                match e {
+                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                    max_round,
+                                    goods,
+                                } => Some((*max_round, goods.clone())),
+                                _ => None,
+                            }
+                            });
+                        let (max_round, goods) =
+                            double_spec.ok_or("card does not offer an occupation choice")?;
+                        if *option >= goods.len() {
+                            return Err("occupation choice index out of range".into());
+                        }
+                        self.pay_for_card_play(
+                            player,
+                            card_id,
+                            crate::cards::CardKind::Occupation,
+                            0,
+                            None,
+                        )?;
+                        let mut ctx = CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        play_from_hand(&mut ctx, player, card_id)?;
+                        dispatch_play_with_accumulations(
+                            &self.card_set,
+                            player,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            &self.public.used,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            false,
+                        )?;
+                        if self.public.round <= max_round {
+                            let good = goods[*option];
+                            let cur = self.public.players[player].supply.get(good);
+                            self.public.players[player].supply.gain(good, cur);
+                        }
+                        return Ok(());
+                    }
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
@@ -3951,7 +4012,7 @@ impl Game {
                         | Detail::BuyWithMode { .. }
                 ) | (
                     Space::Lessons | Space::ExtraLessons,
-                    Detail::PlayOccupation { .. }
+                    Detail::PlayOccupation { .. } | Detail::PlayOccupationChoice { .. }
                 ) | (
                     Space::Fencing,
                     Detail::Fence { .. } | Detail::FenceDetailed { .. }
@@ -4306,9 +4367,35 @@ impl Game {
                 // Occupation play: Lessons requires an occupation selection.
                 // (2016 Lookout p.8: multiple card effects → active player's
                 // chosen order; here the play IS the selection.)
-                let Detail::PlayOccupation { card_id } = detail else {
-                    return Err("occupation selection required".into());
+                let (card_id, chosen_option) = match detail {
+                    Detail::PlayOccupation { card_id } => (card_id, None),
+                    Detail::PlayOccupationChoice { card_id, option } => (card_id, Some(*option)),
+                    _ => return Err("occupation selection required".into()),
                 };
+                if let Some(card) = self.card_set.definition(card_id) {
+                    let double_spec: Option<(u8, Vec<Good>)> =
+                        card.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                max_round,
+                                goods,
+                            } => Some((*max_round, goods.clone())),
+                            _ => None,
+                        });
+                    if let Some((max_round, goods)) = double_spec {
+                        if let Some(opt) = chosen_option {
+                            if opt >= goods.len() {
+                                return Err("occupation choice index out of range".into());
+                            }
+                        } else if self.public.round <= max_round {
+                            return Err(
+                                "card requires a choice: use PlayOccupationChoice with the chosen option"
+                                    .into(),
+                            );
+                        }
+                    } else if chosen_option.is_some() {
+                        return Err("card does not offer an occupation choice".into());
+                    }
+                }
                 let count = self.public.players[id]
                     .played_cards
                     .iter()
@@ -4360,6 +4447,27 @@ impl Game {
                     false, // is_improvement_action
                     Some(space),
                 )?;
+                if let Some(opt) = chosen_option {
+                    if let Some(card) = self.card_set.definition(card_id) {
+                        if let Some((max_round, goods)) =
+                            card.effects.iter().find_map(|e| {
+                                match e {
+                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                    max_round,
+                                    goods,
+                                } => Some((*max_round, goods)),
+                                _ => None,
+                            }
+                            })
+                        {
+                            if self.public.round <= max_round {
+                                let good = goods[opt];
+                                let cur = self.public.players[id].supply.get(good);
+                                self.public.players[id].supply.gain(good, cur);
+                            }
+                        }
+                    }
+                }
             }
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
