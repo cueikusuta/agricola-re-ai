@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D003.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-15",
+        "note": "Card face: the owner can (need not) sow in exactly one field."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/de_agricolare_artifex.html_DECK_rules_DE_EN_web_2.pdf",
+        "language": "en",
+        "checked_on": "2026-12-15",
+        "note": "Publisher clarification: field-count-limited sowing is not unconditional."
       }
     ]
   },
@@ -51,12 +63,12 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -67,11 +79,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "D003-normal",
-      "D003-no-field"
+      "D003-no-field",
+      "D003-declined",
+      "D003-save-replay",
+      "D003-conditional-sow"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Immediately sow in exactly 1 field; pass left."
+    "implementation_status": "implemented",
+    "notes": "May immediately sow in exactly one field with the usual crop cost and yield, then pass left. The field limit is not an unconditional Sow. Unspecified headless choice declines."
   }
 }

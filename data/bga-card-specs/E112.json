@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2641",
         "language": "ja",
-        "checked_on": "2026-11-24",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page (rev. 2024/10/10); confirms occupation, no cost/prereq, 0 VP, and optional grain-field harvest replacement from general supply"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-24",
-        "note": "English list page row used to cross-check the card id, name and effect text"
+        "checked_on": "2026-12-14",
+        "note": "English list page row used to cross-check the card id, name, and effect summary"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 E112 entry confirms per-grain-field replacement during harvest: leave grain on field and take 1 grain from general supply instead"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=100442",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA developer-confirmed bug fix (#100442) confirms per-field granularity: owner selects any subset of their grain fields during field phase to leave unharvested and receive 1 supply grain per selected field"
+      },
+      {
+        "url": "https://et.boardgamearena.com/bug?id=119328",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA ruling (#119328): E112 does not combine with E073 Scythe on the same field (both replace normal field harvest); use E112 on other grain fields"
       }
     ]
   },
@@ -42,8 +60,10 @@
       "trigger": "harvest_field_phase",
       "conditions": [
         {
-          "predicate": "harvesting_grain_field",
-          "params": {}
+          "predicate": "grain_field_count",
+          "params": {
+            "n": 1
+          }
         }
       ],
       "steps": [
@@ -51,18 +71,20 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "leave_grain_take_from_supply",
-            "description": "Leave the grain on the field and take 1 grain from the general supply instead of harvesting from the field."
+            "kind": "gain_grain_without_removing_from_field",
+            "granularity": "per_grain_field",
+            "amount_per_field": 1,
+            "source": "general_supply"
           }
         }
       ],
       "optional": true,
-      "frequency": "every_use",
+      "frequency": "every_harvest",
       "duration": "permanent",
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "When harvesting a grain field, you may leave the grain on the field and take 1 grain from the general supply instead. The field retains its grain."
+      "notes": "During each harvest's field phase, for each grain field the owner would harvest, they may independently choose to leave its grain on the field and take 1 grain from the general supply instead. Does not apply to vegetable fields and does not combine with Scythe (E073) on the same field."
     }
   ],
   "post_play": {
@@ -71,18 +93,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.trigger: exact trigger name for 'harvesting a grain field' not in vocabulary; 'harvest_field_phase' used provisionally",
-      "effects.0.conditions: predicate 'harvesting_grain_field' is custom; granularity of per-field vs per-harvest choice is undecided",
-      "effects.0.steps.0.params: custom 'other' operation with descriptive action; exact mechanical resolution (field grain count unchanged, supply grain gained) needs engine mapping"
+      "effects[0].steps[0] (V11/V01): per-field harvest replacement operation gain_grain_without_removing_from_field and its field-phase selection hook are proposed V11 vocabulary not yet finalized in the confirmed core vocabulary/engine",
+      "interaction edge case: whether a grain field replaced by E112 still counts as 'harvested' for secondary field-harvest triggers (e.g., A064 Barley Mill) lacks direct primary/BGA confirmation (documented in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "E112-steal-from-supply",
-      "E112-field-retains-grain",
+      "E112-multi-field-partial-choice",
       "E112-not-triggered-on-vegetable-field"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_by": "AI primary-source verification (C4-4)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Each time you harvest a grain field, you may leave the grain on the field and take 1 grain from the general supply instead. The field's grain is not removed. Does not apply to vegetable fields."
+    "notes": "Per-field granularity resolved via Compendium v4.1 and BGA bug #100442 (owner independently selects any subset of grain fields during field phase to leave unharvested and gain 1 supply grain each); non-combination with E073 Scythe on the same field confirmed via BGA #119328. Stays needs_resolution for V11 harvest-replacement vocabulary/engine hook and secondary trigger interaction."
   }
 }

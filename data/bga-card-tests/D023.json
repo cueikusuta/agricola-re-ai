@@ -5,21 +5,25 @@
     {
       "id": "D023-rounds3to5",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "round": 4
+      },
       "action": {
         "play": "D023"
       },
       "expected": {
         "play_allowed": true,
         "owner_only_action_space": true,
-        "rounds_3_to_5_action": "renovation"
+        "rounds_3_to_5_action": "renovation_only"
       },
-      "notes": "D023 is free; creates an owner-only action space; rounds 3-5: perform a renovation action (action-space formalization unresolved)"
+      "notes": "D023 is free; creates a persistent owner-only action space; in rounds 3-5 it provides a plain Renovation action (no bonus improvement). Blocked on V13 card-action-space foundation."
     },
     {
       "id": "D023-rounds6to8",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "round": 6
+      },
       "action": {
         "play": "D023"
       },
@@ -28,7 +32,21 @@
         "rounds_6_to_8_gain": ["vegetable", "boar", "cattle"],
         "gain_one_of": true
       },
-      "notes": "Rounds 6-8: gain one of vegetable/boar/cattle (trigger timing unresolved)"
+      "notes": "In rounds 6-8, placing a person on D023 grants a choice of 1 vegetable, 1 boar, or 1 cattle (reusable each round in R6-8). Blocked on V13 card-action-space foundation."
+    },
+    {
+      "id": "D023-inactive-rounds",
+      "scope": "effect_only",
+      "setup": {
+        "round": 9
+      },
+      "action": {
+        "use_card_space": "D023"
+      },
+      "expected": {
+        "space_usable": false
+      },
+      "notes": "Outside rounds 3-8 (rounds 1-2 and 9-14), D023 provides no action and cannot be used."
     }
   ]
 }

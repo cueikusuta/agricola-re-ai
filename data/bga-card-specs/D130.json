@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1: exact English text ('At the end of each work phase in which you did not use the Meeting Place action space, you can take a Build Rooms action without placing a person.')"
+      },
+      {
+        "url": "https://pt.boardgamearena.com/bug?id=196177",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #196177: Archway (D051) worker-move timing interaction with Recreational Carpenter"
       }
     ]
   },
@@ -38,28 +50,7 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "passive",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "action": "At end of work phase if you didn't use Meeting Place action space: may take Build Room action without placing a person."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
     "notes": "Occupation stays in play area"
@@ -67,8 +58,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: end-of-work-phase trigger with negative condition (did not use Meeting Place) needs phase timing formalization",
-      "effects: 'without placing a person' means free action slot; interaction with Archway (move worker) noted as not triggering in same round"
+      "vocabulary_gap: negative round-history predicate (did not use meeting_place during this work phase; proposed V02 game_history_constraint) is not yet registered/implemented in core vocabulary/engine",
+      "vocabulary_gap: after_work_phase optional grant_action(build_rooms, without_person=true, must_pay_cost=true) window and multi-player end-of-work-phase resolution order are not yet implemented in engine (V05)",
+      "rule_interaction: Archway (D051) worker-move timing interaction (BGA #196177: playing D130 via Archway move does not trigger D130 in that round) requires formal phase-boundary specification between end of work phase and returning home phase"
     ],
     "test_case_ids": [
       "D130-did-not-use-meeting-place-build-room",
@@ -76,8 +68,8 @@
       "D130-archway-interaction"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. At end of work phase, if you did not use the Meeting Place action space, may take a Build Room action without placing a person. Archway interaction: if worker moved via Archway, Sunday Carpenter does not trigger that round (timing: end of work phase -> return home phase). Status: needs_resolution due to phase timing and negative condition formalization."
+    "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per round at after_work_phase. If the owner did not use the 'Meeting Place' (meeting_place) action space during that work phase, they may take a normal 'Build Rooms' action (paying usual room costs for their current house material) without placing a person. Archway interaction: if worker moved via Archway to play Recreational Carpenter, it does not trigger that round (timing: end of work phase -> return home phase; BGA #196177). Remains needs_resolution due to unimplemented V02 negative round-history predicate and V05 end-of-work-phase action-grant window."
   }
 }
