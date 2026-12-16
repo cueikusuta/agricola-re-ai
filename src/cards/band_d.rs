@@ -2829,7 +2829,7 @@ mod verified_band_d_tests {
         let minors: Vec<String> = set
             .definitions
             .iter()
-            .filter(|c| c.kind == CardKind::Minor)
+            .filter(|c| c.kind == CardKind::MinorImprovement)
             .map(|c| c.id.clone())
             .collect();
         let occs: Vec<String> = set
@@ -2893,7 +2893,7 @@ mod verified_band_d_tests {
         let minors: Vec<String> = set
             .definitions
             .iter()
-            .filter(|c| c.kind == CardKind::Minor)
+            .filter(|c| c.kind == CardKind::MinorImprovement)
             .map(|c| c.id.clone())
             .collect();
         let occs: Vec<String> = set
