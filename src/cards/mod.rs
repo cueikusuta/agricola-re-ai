@@ -1792,6 +1792,15 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
+    /// B052 成育農場 (Growing Farm): on play, gain good equal to the current round.
+    OnPlayGainAmountEqualRound {
+        good: Good,
+    },
+    /// C038 キリスト教 (Christianity): on play, each other player gains amount of good.
+    OnPlayGainEachOtherPlayer {
+        good: Good,
+        amount: u32,
+    },
     /// Award the first matching tier using the board before worker placement.
     /// The inspected accumulation may be on a different space.
     AfterWorkerGainByOtherAccumulation {
@@ -2071,6 +2080,8 @@ impl CardEffect {
             #[cfg(test)]
             CardEffect::PendingProbe { .. } => "pending_probe",
             CardEffect::OnPlayGain { .. } => "on_play_gain",
+            CardEffect::OnPlayGainAmountEqualRound { .. } => "on_play_gain_amount_equal_round",
+            CardEffect::OnPlayGainEachOtherPlayer { .. } => "on_play_gain_each_other_player",
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
@@ -2976,6 +2987,8 @@ pub enum CardRequirement {
     MinimumFields(u8),
     /// Unused farm spaces: neither a tile nor a stable.
     MinimumUnusedFarmSpaces(u8),
+    /// B052 成育農場 (Growing Farm): pasture spaces >= completed rounds (round - 1).
+    PastureCountAtLeastCompletedRounds,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3337,7 +3350,9 @@ impl CardSet {
                         | CardEffect::OnPlayGainPerCount { amount, .. }
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
-                        | CardEffect::OnPlayGainIfRound { amount, .. } => *amount,
+                        | CardEffect::OnPlayGainIfRound { amount, .. }
+                        | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
+                        CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
@@ -4435,6 +4450,15 @@ pub fn can_play(
         && prerequisites_met(set, card, player, round)
 }
 
+pub(crate) fn pasture_spaces_cover_completed_rounds(player: &Player, round: u8) -> bool {
+    player
+        .pastures
+        .iter()
+        .map(|pasture| pasture.cells.len())
+        .sum::<usize>()
+        >= usize::from(round.saturating_sub(1))
+}
+
 fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, round: u8) -> bool {
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
@@ -4478,6 +4502,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
+            CardRequirement::PastureCountAtLeastCompletedRounds => {
+                pasture_spaces_cover_completed_rounds(player, round)
+            }
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no
             // crop and no C006 stone (a stone field counts as sown).
             CardRequirement::MinimumEmptyFields(min) => {
@@ -4627,6 +4654,7 @@ pub(crate) fn apply_on_play_effects_at_round(
             matches!(
                 effect,
                 CardEffect::OnPlayUnstartedStageBonus
+                    | CardEffect::OnPlayGainAmountEqualRound { .. }
                     | CardEffect::HarvestFinalBonusExchange { .. }
             )
         })
@@ -4643,6 +4671,10 @@ pub(crate) fn apply_on_play_effects_at_round(
             }
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
+            }
+            CardEffect::OnPlayGainAmountEqualRound { good } => {
+                let round = round.ok_or("on-play effect requires the current round")?;
+                safe_gain(player, *good, u32::from(round))?;
             }
             CardEffect::OnPlayGainAnimal { animal, .. } => {
                 accommodate_one_animal(player, id, *animal, set);
