@@ -342,3 +342,48 @@ pub fn apply_whisky_distiller_action(
         })
     }
 }
+
+/// Validation errors for C003 Carriage Trip (馬車旅行).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CarriageTripError {
+    NoUnplacedPerson,
+}
+
+/// Outcome of playing C003 Carriage Trip (馬車旅行).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriageTripOutcome {
+    pub placed_extra_person: bool,
+    pub remaining_unplaced_people: u8,
+    pub passed_to_seat: Option<usize>,
+}
+
+/// Resolves C003 Carriage Trip (馬車旅行):
+/// requires at least 1 unplaced person; if played during the work phase, immediately places 1
+/// additional unplaced person; then passes the card to the left neighbor's hand (clockwise next
+/// seat when `player_count >= 2`).
+pub fn apply_carriage_trip_on_play(
+    in_work_phase: bool,
+    unplaced_people: &mut u8,
+    owner_seat: usize,
+    player_count: usize,
+) -> Result<CarriageTripOutcome, CarriageTripError> {
+    if *unplaced_people == 0 {
+        return Err(CarriageTripError::NoUnplacedPerson);
+    }
+    let placed_extra_person = if in_work_phase {
+        *unplaced_people -= 1;
+        true
+    } else {
+        false
+    };
+    let passed_to_seat = if player_count >= 2 {
+        Some((owner_seat + 1) % player_count)
+    } else {
+        None
+    };
+    Ok(CarriageTripOutcome {
+        placed_extra_person,
+        remaining_unplaced_people: *unplaced_people,
+        passed_to_seat,
+    })
+}

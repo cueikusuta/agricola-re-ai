@@ -533,6 +533,7 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayBuildFireplace
                 | crate::cards::CardEffect::OnPlayFurrows
+                | crate::cards::CardEffect::OnPlayCarriageTrip
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
@@ -982,6 +983,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayBuildFireplace
                         | crate::cards::CardEffect::OnPlayFurrows
+                        | crate::cards::CardEffect::OnPlayCarriageTrip
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.

@@ -1678,6 +1678,9 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// C003 馬車旅行 (Carriage Trip): when played during the work phase with at least 1 unplaced
+    /// person, immediately place another unplaced person before passing this card to the left.
+    OnPlayCarriageTrip,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2082,6 +2085,7 @@ impl CardEffect {
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
             CardEffect::OnPlayFurrows => "on_play_furrows",
+            CardEffect::OnPlayCarriageTrip => "on_play_carriage_trip",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -3165,6 +3169,7 @@ impl CardSet {
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlayFurrows
+                        | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
