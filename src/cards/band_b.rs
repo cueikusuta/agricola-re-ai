@@ -2686,11 +2686,16 @@ mod verified_b_afterworker_simple_tests {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Tile};
         let mut set = verified_basic_card_set(2).unwrap();
-        let b163 = verified_band_b_cards()
+        let b163 = verified_b_afterworker_simple_cards()
             .into_iter()
             .find(|c| c.id == "B163")
             .unwrap();
-        set.definitions.push(b163);
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = b163;
         let minors: Vec<String> = set
             .definitions
             .iter()
