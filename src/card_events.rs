@@ -1439,6 +1439,10 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
         crate::cards::CardRequirement::MinimumRound(min) => ctx.round >= *min,
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
+        // Ownership of a board worker is checked before payment in the
+        // canonical play validator. This post-placement dispatch has only
+        // the global used spaces, which cannot establish who is there.
+        crate::cards::CardRequirement::WorkerOnSpace(_) => true,
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {

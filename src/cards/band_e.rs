@@ -16,6 +16,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E029: no cost and no resolving effect beyond the two printed points.
+        CardDefinition {
+            use_limit: None,
+            id: "E029".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 2,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::WorkerOnSpace(Space::DayLaborer),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E066 穀物小屋 (Barn Shed): cost 2 wood, prereq 3 occupations, 0 VP;
         // whenever another player (or self in solo) uses Forest, owner gains 1 grain.
         CardDefinition {
