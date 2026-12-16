@@ -1504,6 +1504,22 @@ fn card_priority(
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. } => 0,
+                                CardEffect::AfterWorkerOptionalMultiExchange {
+                                    give,
+                                    give_amount,
+                                    gains,
+                                    ..
+                                } => {
+                                    let gain_val: i64 = gains
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum();
+                                    let cost_val = card_good_value(*give) * i64::from(*give_amount);
+                                    (gain_val - cost_val).max(0) * horizon.min(4) / 4
+                                }
+                                CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                                    ..
+                                } => 3,
                                 };
     }
     Some(value)

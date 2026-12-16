@@ -887,6 +887,75 @@ pub(super) fn handle_after_worker_optional_exchange(
     Ok(EffectResult::Resolved)
 }
 
+pub(super) fn handle_after_worker_optional_multi_exchange(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    give: &Good,
+    give_amount: u32,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) && ctx.player.supply.get(*give) >= give_amount {
+        let decision = PendingDecision::new(
+            0,
+            ctx.card_owner,
+            crate::pending::PendingKind::Custom {
+                source_card: "C082".to_string(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "C082",
+                    "space": space,
+                    "action": "optional_multi_exchange",
+                    "cost_good": give,
+                    "cost_amount": give_amount,
+                    "gains": gains,
+                }),
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        return Ok(EffectResult::Pending(decision));
+    }
+    Ok(EffectResult::Resolved)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_optional_pay_for_food_per_person_and_good(
+    ctx: &mut DispatchContext<'_>,
+    space: &Space,
+    give: &Good,
+    give_amount: u32,
+    food_per_person: u32,
+    bonus_good: &Good,
+    bonus_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space == Some(*space) && ctx.player.supply.get(*give) >= give_amount {
+        let decision = PendingDecision::new(
+            0,
+            ctx.card_owner,
+            crate::pending::PendingKind::Custom {
+                source_card: "A138".to_string(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": "A138",
+                    "space": space,
+                    "action": "optional_food_per_person_and_good",
+                    "cost_good": give,
+                    "cost_amount": give_amount,
+                    "food_per_person": food_per_person,
+                    "bonus_good": bonus_good,
+                    "bonus_amount": bonus_amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        return Ok(EffectResult::Pending(decision));
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // Resolve an optional after-worker decision created by the B017/B060/B063
 // handlers ([`handle_after_worker_spend_plow_field`],
 // [`handle_after_worker_pay_to_schedule_food`],
@@ -1009,6 +1078,55 @@ pub fn apply_after_worker_optional_decision(
                 .checked_add(receive_amount)
                 .ok_or("resource overflow")?;
             player.supply.set(receive_good, next);
+            Ok(())
+        }
+        ("C082", "optional_multi_exchange") => {
+            let gains: Vec<(Good, u32)> = payload
+                .get("gains")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing gains")?;
+            player.supply.pay(cost_good, cost_amount)?;
+            for (good, amount) in gains {
+                let next = player
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(good, next);
+            }
+            Ok(())
+        }
+        ("A138", "optional_food_per_person_and_good") => {
+            let food_per_person = payload
+                .get("food_per_person")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing food_per_person")?
+                as u32;
+            let bonus_good: Good = payload
+                .get("bonus_good")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing bonus_good")?;
+            let bonus_amount = payload
+                .get("bonus_amount")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing bonus_amount")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let food_gain = u32::from(player.people)
+                .checked_mul(food_per_person)
+                .ok_or("resource overflow")?;
+            let next_food = player
+                .supply
+                .get(Good::Food)
+                .checked_add(food_gain)
+                .ok_or("resource overflow")?;
+            player.supply.set(Good::Food, next_food);
+            let next_bonus = player
+                .supply
+                .get(bonus_good)
+                .checked_add(bonus_amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(bonus_good, next_bonus);
             Ok(())
         }
         _ => Err(format!(
