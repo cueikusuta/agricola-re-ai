@@ -16,5 +16,7 @@ mod card_scenarios {
     mod band_d;
     mod band_e;
     mod c160_outrider;
+    mod c129_second_spouse;
     pub mod harness;
+    mod preset_gain_and_scoring_cards;
 }
