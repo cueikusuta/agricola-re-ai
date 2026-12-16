@@ -109,6 +109,12 @@ pub struct FeedingPlan {
     /// (1 field or empty/decline is allowed).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub d070_fields: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub d071_replants: Vec<(usize, crate::model::Crop)>,
+    /// D072 厩舎肥料 (Stable Fertilizer): during harvest field phase, harvest up to
+    /// `count_unfenced_stables(farm)` additional crops from these distinct field indices.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub d072_extra_harvest_fields: Vec<usize>,
     /// B165 獲物調達人 (Game Provider): immediately before each harvest,
     /// discard 1 grain each from 1, 3, or 4 distinct grain fields to gain
     /// 1, 2, or 3 boar respectively.
@@ -139,6 +145,8 @@ impl Default for FeedingPlan {
             a166_cattle_buy: None,
             e153_stone_exchange: false,
             d070_fields: vec![],
+            d071_replants: vec![],
+            d072_extra_harvest_fields: vec![],
             b165_boar_exchange: None,
         }
     }
@@ -282,7 +290,7 @@ impl Game {
             return Err("feeding plan count mismatch".into());
         }
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
-            if plan.d070_fields.is_empty() {
+            if player.c108_next_harvest_skip.armed || plan.d070_fields.is_empty() {
                 continue;
             }
             if !player.played_cards.iter().any(|id| id == "D070")
@@ -326,7 +334,49 @@ impl Game {
                 }
             }
         }
-        self.harvest_fields()
+        self.harvest_fields()?;
+        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+            if player.c108_next_harvest_skip.armed {
+                continue;
+            }
+            if !plan.d072_extra_harvest_fields.is_empty() {
+                if !player.played_cards.iter().any(|id| id == "D072")
+                    || !self.card_set.definition("D072").is_some_and(|card| {
+                        card.effects
+                            .contains(&crate::cards::CardEffect::StableFertilizerExtraHarvest)
+                    })
+                {
+                    return Err("D072 extra harvest requires D072 Stable Fertilizer".into());
+                }
+                crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
+                    &mut player.farm,
+                    &mut player.supply,
+                    &plan.d072_extra_harvest_fields,
+                    crate::field_crop_batch3_ops::D072TargetPolicy::DistinctFieldsOnly,
+                )?;
+            }
+            if !plan.d071_replants.is_empty() {
+                if !player.played_cards.iter().any(|id| id == "D071")
+                    || !self.card_set.definition("D071").is_some_and(|card| {
+                        card.effects
+                            .contains(&crate::cards::CardEffect::ReplantLastCropAfterHarvest)
+                    })
+                {
+                    return Err("D071 replanting requires D071 Replanting".into());
+                }
+                for &(cell_index, new_crop) in &plan.d071_replants {
+                    crate::field_crop_batch3_ops::apply_d071_replanting(
+                        &mut player.farm,
+                        &mut player.supply,
+                        cell_index,
+                        new_crop,
+                        true,
+                        crate::field_crop_batch3_ops::D071ReplantPolicy::AfterFieldHarvestOnly,
+                    )?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Only an internal preview copy is used to query policies at the
@@ -362,6 +412,9 @@ impl Game {
             }
         }
         for p in 0..self.public.players.len() {
+            if self.public.players[p].c108_next_harvest_skip.armed {
+                continue;
+            }
             // Route the harvest trigger through the dispatcher so the event
             // budget and per-card use limits apply.
             if carded {
@@ -428,6 +481,9 @@ impl Game {
             return Err("feeding plan per player required".into());
         }
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
+            if player.c108_next_harvest_skip.armed {
+                continue;
+            }
             feed(player, plan)?;
         }
         Ok(())
@@ -748,6 +804,9 @@ impl Game {
                 return Ok(());
             }
             for (player, plan) in self.public.players.iter_mut().zip(breeding) {
+                if player.c108_next_harvest_skip.armed {
+                    continue;
+                }
                 plan.apply(player)?;
             }
             // A153/B154: breeding births are animal acquisitions too — the spec
@@ -825,6 +884,9 @@ impl Game {
             )?
         {
             return Ok(());
+        }
+        for player in &mut self.public.players {
+            player.c108_next_harvest_skip.consume_on_harvest();
         }
         Ok(())
     }
