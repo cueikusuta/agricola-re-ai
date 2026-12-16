@@ -2872,12 +2872,14 @@ mod verified_band_d_tests {
             .expect("DayLaborer pauses for D092");
         assert!(
             game.pending.is_some(),
-            "D092 should pause with a pending decision (tr={tr:?}, round={}, active={}, family={}, rooms={}, played={:?})",
+            "D092 should pause with a pending decision (tr={tr:?}, round={}, active={}, family={}, rooms={}, played={:?}, enabled={}, def={:?})",
             game.public.round,
             game.public.active_player,
             game.public.players[0].family,
             game.public.players[0].rooms(),
             game.public.players[0].played_cards,
+            game.card_set.enabled(),
+            game.card_set.definition("D092").map(|c| &c.effects),
         );
 
         game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
