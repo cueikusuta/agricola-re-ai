@@ -34,6 +34,12 @@
         "language": "en",
         "checked_on": "2026-12-03",
         "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D141.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-16",
+        "note": "Printed Japanese card image: 3+ marking and Grain Seeds effect."
       }
     ]
   },
@@ -101,12 +107,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "D141-on-play-grain",
-      "D141-sow-action-grain",
+      "D141-grain-seeds-action",
       "D141-other-action"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. On play, gain 1 grain. Each time you use the Grain Seeds action space (not Sow / Grain Utilization), gain 1 additional grain. Verified against Compendium v4.1."
+    "implementation_status": "tested",
+    "notes": "Cost: none. On play, gain 1 grain. Each time you use the Grain Seeds action space (not Sow / Grain Utilization), gain 1 additional grain. Verified against Compendium v4.1. The printed card is 3+; new experimental pools now exclude it at two seats. Both existing Grain Seeds benefits are unchanged. Saved two-seat games retain their original embedded card definition."
   }
 }
