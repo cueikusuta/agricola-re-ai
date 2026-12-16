@@ -5,10 +5,73 @@
     {
       "id": "B034-livestock-accommodated",
       "scope": "effect_only",
-      "setup": { "livestock": 0, "accumulation_livestock": ["sheep", "boar"] },
-      "action": { "accommodate_all": true },
-      "expected": { "bonus_points": 2 },
-      "notes": "First time accommodating 2 livestock from accumulation -> 2 bonus points"
+      "setup": {
+        "livestock": 0,
+        "space": "sheep_market",
+        "animals_on_space": 3,
+        "free_capacity": 4
+      },
+      "action": {
+        "take_animals": 3,
+        "accommodated": 3
+      },
+      "expected": {
+        "points_delta": 3
+      },
+      "notes": "First time all 3 sheep taken from Sheep Market are accommodated on the farm -> 3 bonus points."
+    },
+    {
+      "id": "B034-partial-accommodation-keeps-active",
+      "scope": "effect_only",
+      "setup": {
+        "livestock": 0,
+        "space": "sheep_market",
+        "animals_on_space": 2,
+        "has_fireplace": true
+      },
+      "action": {
+        "take_animals": 2,
+        "accommodated": 1,
+        "cooked": 1
+      },
+      "expected": {
+        "points_delta": 0,
+        "effect_consumed": false
+      },
+      "notes": "Cooking or failing to accommodate at least one taken animal neither triggers nor voids Special Food."
+    },
+    {
+      "id": "B034-second-time-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "already_triggered": true,
+        "space": "boar_market",
+        "animals_on_space": 2,
+        "free_capacity": 4
+      },
+      "action": {
+        "take_animals": 2,
+        "accommodated": 2
+      },
+      "expected": {
+        "points_delta": 0
+      },
+      "notes": "Once-per-game effect does not trigger a second time."
+    },
+    {
+      "id": "B034-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "sheep": 1
+      },
+      "action": {
+        "play": "B034"
+      },
+      "expected": {
+        "play_allowed": false,
+        "error": "prerequisite_not_met"
+      },
+      "notes": "Cannot be played if the owner already has any animal on their farm."
     }
   ]
 }
