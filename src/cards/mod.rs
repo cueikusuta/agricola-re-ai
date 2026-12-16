@@ -2584,6 +2584,8 @@ pub enum PassiveRule {
     ForbidOccupationPlay,
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
+    /// A physical field tile gained by the player who already owns this card.
+    OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4819,6 +4821,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
+                | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood => {}
