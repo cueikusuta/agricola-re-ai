@@ -429,7 +429,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | crate::cards::CardEffect::PostPlayPassLeft
-                                // A019/A044/A047/B020/D043: the placement is a
+                                // A019/A044/A047/B020/B045/D043: the placement is a
                                 // play-time event; the round-start collection
                                 // is indexed below.
                                 | crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
@@ -445,7 +445,7 @@ impl CardRegistryBuilder {
                     EventKind::ImprovementPlayed
                 }
                 crate::cards::CardEffect::StartRoundGain { .. } => EventKind::RoundStart,
-                // A019/B020 (+ A044/A047/D043): collected at each round start.
+                // A019/B020 (+ A044/A047/B045/D043): collected at each round start.
                 crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => EventKind::RoundStart,
                 crate::cards::CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => {
                     EventKind::RoundStart
@@ -484,6 +484,9 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
+                    EventKind::CardPlayed
+                }
                 // B049 fires from dispatch_play's two after-play scans when an
                 // occupation or an improvement is placed, so it is indexed under
                 // the card-play event.
@@ -709,6 +712,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::CardEmptyTrigger { .. }
                 | crate::cards::CardEffect::CardThresholdTrigger { .. }
                 | crate::cards::CardEffect::EndGameScoreFromCard { .. }
+                | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                 | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                 | crate::cards::CardEffect::StartRoundGainFromCard { .. }
                 | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }
@@ -885,6 +889,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
+                        | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                         | crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                             ..
@@ -1097,6 +1102,10 @@ impl CardRegistryBuilder {
                         // A001/C002/E001: the on-play stable build carries its
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterOccupationBuildStableAtCounts {
+                            counts,
+                            ..
+                        } => counts.len().max(1) as u32,
                         crate::cards::CardEffect::OnPlayBuildFireplace
                         | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                         | crate::cards::CardEffect::OnPlayFurrows
@@ -1122,7 +1131,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerBonusPoints { amount, .. } => {
                             *amount
                         }
-                        // A019/A044/A047/B020/D043: the payoff is per placed
+                        // A019/A044/A047/B020/B045/D043: the payoff is per placed
                         // payload; a field tile pays no good (neutral unit).
                         crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                             first,

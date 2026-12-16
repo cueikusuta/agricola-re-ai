@@ -980,6 +980,10 @@ fn card_priority(
                                 | CardEffect::AfterOccupationGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // E089 厩大工: free stable at 2nd/3rd/5th/7th occupation.
+                                CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
+                                    i64::try_from(counts.len()).unwrap_or(1) * 18
+                                }
                                 CardEffect::AfterWorkerGainIfUsed { good, amount, .. }
                                 | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
                                     good,
@@ -1467,7 +1471,7 @@ fn card_priority(
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 // Round-space placement chapter
-                                // (A019/A044/A047/B020/D043): the scheduled
+                                // (A019/A044/A047/B020/B045/D043): the scheduled
                                 // goods arrive over the coming rounds, so each
                                 // payload is valued at the per-remaining-round
                                 // discount the sibling scheduled-food arm
@@ -1712,6 +1716,9 @@ fn card_priority(
                                 CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                                     ..
                                 } => 2,
+                                CardEffect::EndScoringGainVegetablesByCardSets => {
+                                    card_good_value(crate::model::Good::Vegetable)
+                                }
                                 };
     }
     Some(value)

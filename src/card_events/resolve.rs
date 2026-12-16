@@ -82,6 +82,7 @@ pub(super) fn resolve_effect(
         // scan for improvements owns it.
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
         // B049 天秤: never fires via the generic phase scan;
         // dispatch_play's two after-play scans own it.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -1555,7 +1556,8 @@ pub(super) fn resolve_effect(
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. }
-        | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
+        | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. }
+        | CardEffect::EndScoringGainVegetablesByCardSets => {
             EffectResult::Resolved
         }
         CardEffect::SkipNextHarvest => {
