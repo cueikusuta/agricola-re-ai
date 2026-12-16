@@ -558,7 +558,10 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
-                | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { .. } => EventKind::WorkerPlaced,
+                | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterAnyWorkerOthersGain { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -948,6 +951,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount, ..
                         }
