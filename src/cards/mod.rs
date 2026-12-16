@@ -5081,7 +5081,6 @@ pub(crate) struct PlayValidatePayArgs<'a> {
 }
 
 /// Boardless low-level helper for card-effect fixtures.
-#[cfg(test)]
 pub(crate) fn play_validate_pay(
     set: &CardSet,
     hand: &mut [String],

@@ -1703,7 +1703,7 @@ pub(super) fn handle_after_worker_accumulation_at_most_grant_improvement_action(
         }
         // `card_costs` reports `None` only when the aggregated cost overflows;
         // such a card is not payable and is not offered.
-        let Some(cost) = crate::cards::card_costs(card, player, 0) else {
+        let Some(cost) = crate::cards::card_costs(card, player, 0, None) else {
             continue;
         };
         options.push(crate::pending::MajorOrMinorOption::Minor {
