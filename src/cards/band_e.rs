@@ -696,9 +696,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         CardDefinition {
             use_limit: None,
             id: "E065".to_owned(),
