@@ -839,6 +839,17 @@ pub fn dispatch_play_with_accumulations_and_space(
         }
     }
 
+    // Phase 4c: After — on-play effects of the newly played card that may
+    // pause for a player choice after core play & card-play triggers.
+    let _ = resolve_phase_for_card(
+        &mut ctx,
+        player,
+        TriggerPhase::After,
+        &trigger,
+        new_card_id,
+        &all_players,
+    )?;
+
     // Update card points for the newly played card before post-play destination handling.
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {

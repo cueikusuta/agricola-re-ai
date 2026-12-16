@@ -1693,7 +1693,7 @@ mod verified_band_e_tests {
         p0_hand.extend(p0_occs);
         let mut p1_hand = minors[7..14].to_vec();
         p1_hand.extend(p1_occs);
-        let mut game = Game::with_cards_and_hands(
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 139,
@@ -1701,6 +1701,7 @@ mod verified_band_e_tests {
             },
             set,
             vec![p0_hand, p1_hand],
+            0,
         )
         .unwrap();
         // Round 1: play E139 and choose round 5 -> places 5 - 1 = 4 food on round 5.
