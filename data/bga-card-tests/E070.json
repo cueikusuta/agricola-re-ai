@@ -3,51 +3,87 @@
   "card_id": "E070",
   "cases": [
     {
-      "id": "E070-resow-on-empty",
+      "id": "E070-remove-last-grain-sow-vegetable",
       "scope": "effect_only",
       "setup": {
-        "this_card": "grain_1"
+        "card_played": true,
+        "crop_on_card_field": {
+          "grain": 1
+        }
       },
       "action": {
-        "play": "E070",
-        "use": "harvest_all_grain_from_card"
+        "remove_last_crop_from_card": "grain",
+        "removal_source": "non_harvest_effect",
+        "choose_resow": true
       },
       "expected": {
-        "may_sow_vegetable_on_card": true,
-        "sown_amount": 1
-      },
-      "notes": "Last grain removed -> may resow the opposite type (vegetable) on this card."
+        "may_sow_opposite_crop": true,
+        "crop_sown_on_card": "vegetable",
+        "crop_gained_to_hand": 0,
+        "optional": true,
+        "decision_owner": "owner"
+      }
     },
     {
-      "id": "E070-no-resow-partial",
+      "id": "E070-remove-last-vegetable-sow-grain",
       "scope": "effect_only",
       "setup": {
-        "this_card": "grain_2"
+        "card_played": true,
+        "crop_on_card_field": {
+          "vegetable": 1
+        }
       },
       "action": {
-        "play": "E070",
-        "use": "harvest_one_grain_from_card"
+        "remove_last_crop_from_card": "vegetable",
+        "removal_source": "non_harvest_effect",
+        "choose_resow": true
       },
       "expected": {
-        "may_sow_on_card": false
-      },
-      "notes": "Removing one of two grains is not the last grain; no resow triggers."
+        "may_sow_opposite_crop": true,
+        "crop_sown_on_card": "grain",
+        "crop_gained_to_hand": 0,
+        "optional": true,
+        "decision_owner": "owner"
+      }
     },
     {
-      "id": "E070-resow-vegetable-side",
+      "id": "E070-no-effect-until-last",
       "scope": "effect_only",
       "setup": {
-        "this_card": "vegetable_1"
+        "card_played": true,
+        "crop_on_card_field": {
+          "grain": 2
+        }
       },
       "action": {
-        "play": "E070",
-        "use": "harvest_all_vegetables_from_card"
+        "remove_crop_from_card": "grain",
+        "amount": 1
       },
       "expected": {
-        "may_sow_grain_on_card": true,
-        "sown_amount": 1
+        "last_crop_removed": false,
+        "resow_offered": false
+      }
+    },
+    {
+      "id": "E070-decline-no-gain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "crop_on_card_field": {
+          "grain": 1
+        }
       },
-      "notes": "Last vegetable removed -> may resow grain on this card."
+      "action": {
+        "remove_last_crop_from_card": "grain",
+        "choose_resow": false
+      },
+      "expected": {
+        "crop_sown_on_card": null,
+        "crop_gained_to_hand": 0,
+        "card_field_empty": true,
+        "optional": true,
+        "decision_owner": "owner"
+      }
     }
   ]
 }

@@ -3,8 +3,8 @@ mod construction;
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,
-    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    build_stable_with_clay, build_stable_with_wood, can_build_room_with_reed_discount,
+    can_pay_room_with_wood, can_renovate_with_cost, check_wood_sites, default_room_build_sites,
     free_stable_site_candidates, renovate_with_cost, renovation_offer, renovation_quote,
     renovation_target, room_build_candidates, room_quote, settle_renovation_decision,
     stable_site_available, take_clay_from_cells, ConstructionQuote,
@@ -560,6 +560,11 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
     affordable_with_cards(&[], p, i, false)
 }
 
+enum PostWorkMode {
+    Commit(bool),
+    HarvestPreview(Option<usize>),
+}
+
 impl Game {
     /// List currently executable alternative-action options for `player_id` when
     /// gaining `trigger` (e.g. C140 Minor Improvement -> Bake Bread).
@@ -920,7 +925,7 @@ impl Game {
         player: usize,
         action: &Action,
         previous: &Player,
-        allow_pause: bool,
+        mode: PostWorkMode,
         // t_128d1f02: PRE-action public accumulation snapshots, taken by
         // the caller on the pre-action `self` clone (this method runs on
         // the post-action `next` copy). Accumulation spaces pay out
@@ -930,9 +935,13 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        let (allow_pause, fireplace_choice) = match mode {
+            PostWorkMode::Commit(allow_pause) => (allow_pause, None),
+            PostWorkMode::HarvestPreview(fireplace_choice) => (false, fireplace_choice),
+        };
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
-        if !self.card_set.enabled() {
+        if !self.card_set.enabled() && fireplace_choice.is_none() {
             return Ok((Transition::Completed, None));
         }
         // Immediate purchases and optional renovations from newly played cards
@@ -942,9 +951,11 @@ impl Game {
         // so confirming the renovation lets `renovation_qualifies` see
         // `previous.house != player.house` and fire all `AfterRenovation*`
         // triggers (D081, B016, B134, A120, etc.).
+        let mut preview_fireplaces = None;
         if previous.played_cards.len() < self.public.players[player].played_cards.len() {
             let played = self.public.players[player].played_cards.clone();
-            for (card_index, card_id) in played.iter().enumerate().skip(previous.played_cards.len())
+            'new_cards: for (card_index, card_id) in
+                played.iter().enumerate().skip(previous.played_cards.len())
             {
                 let Some(card) = self.card_set.definition(card_id) else {
                     continue;
@@ -976,6 +987,10 @@ impl Game {
                     }
                     if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
                         let available_improvements = self.payable_fireplace_options(player)?;
+                        if card_id == "A139" && fireplace_choice.is_some() {
+                            preview_fireplaces = Some(available_improvements);
+                            break 'new_cards;
+                        }
                         if !available_improvements.is_empty() {
                             let decision = crate::pending::PendingDecision::new(
                                 0,
@@ -1031,6 +1046,11 @@ impl Game {
                     }
                 }
             }
+        }
+        if let Some(choice) = fireplace_choice {
+            let options =
+                preview_fireplaces.ok_or("this work did not grant the Hollow Warden purchase")?;
+            self.buy_offered_major_improvement(player, &options, choice, false)?;
         }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
@@ -2034,7 +2054,7 @@ impl Game {
             player,
             &action,
             &self.public.players[player],
-            allow_pause,
+            PostWorkMode::Commit(allow_pause),
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
@@ -2437,7 +2457,7 @@ impl Game {
             player,
             &completion.action,
             &pre_work_player,
-            true,
+            PostWorkMode::Commit(true),
             &pre_work_accum,
             &pre_work_animal_accum,
         )?;
@@ -2663,11 +2683,18 @@ impl Game {
         if grants_furrows {
             crate::on_play_real_actions::finish_furrows(&mut next, id, planting)?;
         }
+        let fireplace_choice = match construction {
+            Some(crate::pending::PendingResolution::ImprovementAction { improvement_index }) => {
+                construction = None;
+                Some(*improvement_index)
+            }
+            _ => None,
+        };
         let (transition, _) = next.apply_post_work_card_effects(
             id,
             action,
             &self.public.players[id],
-            false,
+            PostWorkMode::HarvestPreview(fireplace_choice),
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
@@ -2693,7 +2720,11 @@ impl Game {
             if let Some(pending) = next.pending.as_mut() {
                 pending.state_hash_before = hash;
             }
-            transition = next.resolve_pending_and_resume(resolution)?;
+            transition = if pending.is_a149_room_offer() {
+                next.preview_pending_room_event(resolution)?
+            } else {
+                next.resolve_pending_and_resume(resolution)?
+            };
         }
         if construction.is_some() {
             return Err("this work action did not offer the requested construction".into());
@@ -2904,7 +2935,7 @@ impl Game {
                 player,
                 decision_id,
                 resolution,
-                ..
+                from_resume,
             } => {
                 if event.kind != "pending_resolution" || event.player != Some(player) {
                     return Err("replay pending_resolution metadata/player mismatch".into());
@@ -2933,9 +2964,28 @@ impl Game {
                         }
                     }
                 }
-                // During replay, resolve the pending decision AND run its continuation
-                // (if any) to match the original game's resume behavior.
-                self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                // A149 logs old enough to omit the annotation must reproduce
+                // their historical counter totals. New logs must prove the
+                // actual room addition from the replayed decision; the
+                // annotation is neither a grant nor a worker action.
+                let room_event = event
+                    .payload
+                    .get("PendingResolution")
+                    .and_then(|v| v.get("room_construction"))
+                    .map(|value| serde_json::from_value(value.clone()))
+                    .transpose()
+                    .map_err(|e| format!("invalid room construction event: {e}"))?;
+                if let Some(pending) = self.pending.as_ref().filter(|p| p.is_a149_room_grant()) {
+                    if player != pending.player || (!from_resume && room_event.is_some()) {
+                        return Err("replay room construction metadata/player mismatch".into());
+                    }
+                    self.replay_pending_room_event(resolution, room_event.as_ref(), &event.after)?;
+                } else if room_event.is_some() {
+                    return Err("recorded room construction requires a real A149 grant".into());
+                } else {
+                    // Replay every other decision and its continuation unchanged.
+                    self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                }
             }
         }
         if self.state_hash() != event.after {
@@ -4052,8 +4102,20 @@ impl Game {
                             build_room(p, i)?;
                         }
                     }
-                    for &i in stables {
-                        build_stable(p, i)?
+                    let has_c056 = p.played_cards.iter().any(|id| id == "C056");
+                    let mut clay_stable_used = false;
+                    for (idx, &i) in stables.iter().enumerate() {
+                        let remaining_stables = (stables.len() - idx) as u32;
+                        if has_c056
+                            && !clay_stable_used
+                            && p.supply.clay >= 1
+                            && p.supply.wood < 2 * remaining_stables
+                        {
+                            build_stable_with_clay(p, i, 1)?;
+                            clay_stable_used = true;
+                        } else {
+                            build_stable(p, i)?;
+                        }
                     }
                 } else {
                     return Err("build details required".into());
@@ -5065,11 +5127,26 @@ impl Game {
         Ok(options)
     }
 
-    pub(crate) fn buy_major_improvement_from_pending(
+    pub(crate) fn buy_offered_major_improvement(
         &mut self,
         player_id: usize,
-        item: Improvement,
+        offered: &[crate::pending::ImprovementOption],
+        choice: usize,
+        must_spend_stone: bool,
     ) -> Result<()> {
+        let option = offered.get(choice).ok_or("invalid improvement index")?;
+        if must_spend_stone && !option.costs_stone {
+            return Err("chosen improvement must cost at least 1 stone".into());
+        }
+        let item = self
+            .public
+            .improvement_market
+            .get(option.index)
+            .copied()
+            .ok_or("improvement unavailable")?;
+        if item.id() != option.improvement_id {
+            return Err("improvement market changed".into());
+        }
         let p = &mut self.public.players[player_id];
         buy_improvement(
             p,
