@@ -896,6 +896,21 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C009 自動水受け皿 (Automatic Water Trough): cost 1 wood; if able to hold animals, buy sheep/boar/cattle for 0/1/2 food; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "C009".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayBuyAnimalWithFood {
+                    options: vec![(Animal::Sheep, 0), (Animal::Boar, 1), (Animal::Cattle, 2)],
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C126 掘削人 (Excavator): each Day Labourer action also grants 1 wood
         // and 1 clay, and afterwards the owner may pay 1 food for 1 stone
         // (agricola.cloudfree.jp ?p=2967, Unofficial Compendium v4.1).
