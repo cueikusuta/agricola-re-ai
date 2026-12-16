@@ -981,6 +981,7 @@ fn card_priority(
                 // it is valued like D081's clay-bonus shape: a single
                 // payload of `amount` at the recurring discount.
                 | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
+                | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { good, amount, .. }
                 | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { good, amount, .. }
                 | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { good, amount, .. }
                 | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { good, amount, .. }
@@ -1581,6 +1582,17 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::AfterImprovementGain { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                }
+                                CardEffect::AfterImprovementChooseGain { options } => options
+                                    .iter()
+                                    .map(|(good, amount)| {
+                                        card_good_value(*good) * i64::from(*amount)
+                                    })
+                                    .max()
+                                    .unwrap_or(0)
+                                    * horizon,
                                 CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
                                     let net = card_good_value(Good::Wood)
                                         * (2i64 - i64::from(*wood_cost)).max(0);
