@@ -70,6 +70,19 @@ pub fn apply_on_play_effects_legacy(
                     .ok_or("resource overflow")?;
                 player.supply.set(*good, next);
             }
+            CardEffect::OnPlayGainByAnimalTiers {
+                animal,
+                good,
+                tiers,
+            } => {
+                let amount = crate::cards::animal_threshold_gain(player, *animal, tiers);
+                let next = player
+                    .supply
+                    .get(*good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*good, next);
+            }
             CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
                 let amount = crate::cards::resolve_threshold_tier(
                     crate::cards::empty_field_count(player),
@@ -190,6 +203,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
                 | crate::cards::PassiveRule::OtherFieldGain(_)
+                | crate::cards::PassiveRule::OwnFieldGain(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::ForbidOccupationPlay
                 | crate::cards::PassiveRule::IgnoreOccupationLessons
@@ -208,6 +222,7 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
+                crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
                 crate::cards::PassiveRule::LawnFertilizerSizeOne => {
                     player.lawn_fertilizer_size_one = true
                 }
@@ -217,6 +232,7 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::PastureWithStableBonus(n) => {
                     player.pasture_with_stable_bonus += n
                 }
+                crate::cards::PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
                     player.extra_sow_crop_per_field += n
                 }
