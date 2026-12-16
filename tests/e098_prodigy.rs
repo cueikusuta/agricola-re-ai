@@ -9,7 +9,7 @@ use agricola_re_ai::{Config, Game};
 
 const PRODIGY: &str = "E098";
 
-fn board(prior: bool) -> Game {
+fn board_with_occupations(prior: bool, extra: &[&str]) -> Game {
     let set = card_set_for_game(2, true);
     // Leave E098 first in B003's existing sorted occupation choice, other
     // than the contrasting prior occupation which is played in round one.
@@ -17,10 +17,15 @@ fn board(prior: bool) -> Game {
     if prior {
         occupations.push("D143".to_owned());
     }
+    occupations.extend(extra.iter().map(|id| (*id).to_owned()));
     occupations.extend(
         set.definitions
             .iter()
-            .filter(|c| c.kind == CardKind::Occupation && c.id.as_str() > PRODIGY)
+            .filter(|c| {
+                c.kind == CardKind::Occupation
+                    && c.id.as_str() > PRODIGY
+                    && !extra.contains(&c.id.as_str())
+            })
             .map(|c| c.id.clone())
             .take(7 - occupations.len()),
     );
@@ -89,8 +94,16 @@ fn minor(id: &str) -> Detail {
     Detail::PlayMinor { card_id: id.into() }
 }
 
+fn board(prior: bool) -> Game {
+    board_with_occupations(prior, &[])
+}
+
 fn already_has_two(prior: bool) -> Game {
-    let mut g = board(prior);
+    two_improvements(prior, &[])
+}
+
+fn two_improvements(prior: bool, extra: &[&str]) -> Game {
+    let mut g = board_with_occupations(prior, extra);
     work(&mut g, Space::Forest, Detail::None);
     work(&mut g, Space::ReedBank, Detail::None);
     work(&mut g, Space::MeetingPlace, minor("B062"));
@@ -270,4 +283,18 @@ fn e098_saved_total_also_accepts_bonus_from_existing_big_country() {
     let loaded = Game::load_json(&json).unwrap();
     assert!(loaded.save_json().unwrap() == json);
     assert_eq!(loaded.log.events, g.log.events);
+}
+
+#[test]
+fn e098_and_e101_accumulate_in_one_replayed_player_balance() {
+    let mut g = two_improvements(false, &["E101"]);
+    work(&mut g, Space::Lessons, lessons(PRODIGY));
+    check_reload_and_score(&g, 2);
+
+    for space in [Space::ReedBank, Space::Forest, Space::Fishing] {
+        work(&mut g, space, Detail::None);
+    }
+    assert_eq!((g.public.round, g.public.active_player), (4, 0));
+    work(&mut g, Space::Lessons, lessons("E101"));
+    check_reload_and_score(&g, 7);
 }
