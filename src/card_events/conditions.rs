@@ -343,7 +343,17 @@ pub(super) fn effect_condition_holds(
                 && is_sow_space(trigger.space)
                 && is_unconditional_sow(trigger.sow_detail.as_ref())
         }
-        CardEffect::AfterSowGainPerDistinctCrop { .. } => {
+        // Ordinary and reserved sow actions have a work-space dispatch of
+        // their own. Only space-free grants such as D003 need the payload.
+        CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
+            if trigger.site == EventKind::AfterSow =>
+        {
+            player.last_sow_payload.as_ref().is_some_and(|sow| {
+                sow.action_space.is_none() && sow.distinct_crop_types > 0
+            })
+        }
+        CardEffect::AfterSowGainPerDistinctCrop { .. }
+        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && is_sow_space(trigger.space)
                 && trigger.sow_detail.is_some()
@@ -698,10 +708,17 @@ pub(super) fn effect_condition_holds(
         CardEffect::MajorImprovementFreeFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
-        CardEffect::AfterRoomBuildPlaceOnCard { .. } => {
+        CardEffect::AfterRoomBuildPlaceOnCard { .. }
+        | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space == Some(Space::FarmExpansion)
                 && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
+        }
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction

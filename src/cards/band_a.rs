@@ -956,6 +956,25 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A111 壁装飾人 (Wall Builder): each time you build at least one room,
+        // place 1 food on each of the next 4 round spaces; collect all stacked
+        // markers at the start of those rounds.
+        CardDefinition {
+            use_limit: None,
+            id: "A111".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterRoomBuildPlaceOnRoundSpaces {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 4,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A041 キッチンスライサー (Vegetable Slicer): minor improvement costing
         // 1 wood, 0 printed points, no prerequisites. Each time the owner
         // upgrades a かまど (Fireplace2/Fireplace3) into a 調理場
@@ -2633,6 +2652,84 @@ mod verified_band_a_tests {
         assert_eq!(game.public.players[0].family, 3);
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
+    }
+
+    #[test]
+    fn a111_wall_builder_places_and_stacks_food_on_next_four_round_spaces() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let def = verified_band_a_cards()
+            .into_iter()
+            .find(|c| c.id == "A111")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "A111");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        // Put A111 in play cleanly and give seat 0 wood/reed for 2 rooms.
+        game.cards.hands[0].retain(|id| id != "A111");
+        game.public.players[0].played_cards.push("A111".into());
+        game.public.players[0].supply.wood = 10;
+        game.public.players[0].supply.reed = 4;
+        let food_before = game.public.players[0].supply.food;
+
+        // Round 1: seat 0 builds a room at farm[1] -> places 1 food on rounds 2,3,4,5.
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![1],
+                stables: vec![],
+            },
+        })
+        .unwrap();
+        // Finish Round 1.
+        for sp in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.food, food_before + 1);
+
+        // Round 2: seat 0 builds a second room at farm[2] -> stacks 1 food on rounds 3,4,5,6.
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![2],
+                stables: vec![],
+            },
+        })
+        .unwrap();
+        for sp in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 3);
+        // Round 3 collects BOTH stacked food markers (1 from R1 build + 1 from R2 build).
+        assert_eq!(game.public.players[0].supply.food, food_before + 3);
     }
 }
 

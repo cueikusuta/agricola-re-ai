@@ -889,9 +889,8 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// E050 野草: after a sow action, gain `amount` food per distinct crop type sown
-    /// in that action. Fired from the after-worker scan when the action space is
-    /// a sow space.
+    /// Historical E050: only the worker-space scan paid for a sow.
+    /// Keep this variant intact for embedded card sets in v5 saves.
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
@@ -1729,6 +1728,28 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// A111 Wall Builder: after building at least one room, place `amount` of
+    /// `good` on each of the next `rounds` round spaces (stacking across events).
+    AfterRoomBuildPlaceOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
+    /// C043 Farm Building: after building a major improvement, place `amount` of
+    /// `good` on each of the next `rounds` round spaces.
+    AfterMajorImprovementPlaceOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
+    /// C045 Stew: after using `space`, place `amount` of `good` on each of the
+    /// next `rounds` round spaces.
+    AfterWorkerSpacePlaceOnRoundSpaces {
+        space: Space,
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
     /// E079 土起こしシャベル (Field Spade): after a sow in at least
     /// `min_fields` fields, gain `amount` of `good` (printed: 1 stone when
     /// at least 1 field was sown). Fired from the after-sow dispatcher
@@ -1784,6 +1805,11 @@ pub enum CardEffect {
     /// A077: resolve the owner’s immediate Pig Market gain before actor choices can pause.
     AfterAnyWorkerPigMarketGain {
         good: Good,
+        amount: u32,
+    },
+    /// E050 野草: one payment per crop kind, including a sow without a
+    /// worker space. A distinct effect keeps old saves' outcomes reproducible.
+    AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
 }
@@ -2235,6 +2261,9 @@ impl CardEffect {
             }
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
+                "after_sow_gain_per_distinct_crop_including_grants"
+            }
             CardEffect::PlaceClayOnUnusedFarmyard => "place_clay_on_unused_farmyard",
             CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
@@ -2396,6 +2425,15 @@ impl CardEffect {
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
             CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
+            CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
+                "after_room_build_place_on_round_spaces"
+            }
+            CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
+                "after_major_improvement_place_on_round_spaces"
+            }
+            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
+                "after_worker_space_place_on_round_spaces"
+            }
         }
     }
 }
@@ -3451,7 +3489,10 @@ impl CardSet {
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
-                        | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        | CardEffect::AfterSowGainPerDistinctCrop { amount }
+                        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
+                            *amount
+                        }
                         // Round-space placement (A019/A044/A047/B020/D043):
                         // the payoff is per payload, so the largest payload
                         // amount bounds the sanity check; a field-tile
@@ -3504,7 +3545,10 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
-                        CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGain { amount, .. }
+                        | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
+                        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
