@@ -2752,6 +2752,8 @@ mod verified_band_c_tests {
             vec![p0_hand, p1_hand],
         )
         .unwrap();
+        game.public.start_player = 0;
+        game.public.active_player = 0;
         game.public.round = 4;
         for _ in 0..3 {
             let sp = game.hidden_round_deck.remove(0);
