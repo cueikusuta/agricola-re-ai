@@ -5481,19 +5481,16 @@ impl Game {
             ) => match choice {
                 None => Ok(()),
                 Some(crate::pending::MajorOrMinorChoice::Major { improvement_index }) => {
-                    let imp_option = available_majors
-                        .get(*improvement_index)
-                        .ok_or_else(|| "invalid major improvement index".to_string())?;
-                    let improvement = self
-                        .public
-                        .improvement_market
-                        .get(imp_option.index)
-                        .copied()
-                        .ok_or_else(|| "improvement unavailable".to_string())?;
-                    if improvement.id() != imp_option.improvement_id {
-                        return Err("improvement market changed".into());
-                    }
-                    self.buy_major_improvement_from_pending(pending.player, improvement)
+                    // Main unified the major purchase path behind
+                    // `buy_offered_major_improvement` (index/id revalidation,
+                    // canonical PurchaseMode::Pay); C072's festival choice
+                    // imposes no stone requirement.
+                    self.buy_offered_major_improvement(
+                        pending.player,
+                        available_majors,
+                        *improvement_index,
+                        false,
+                    )
                 }
                 Some(crate::pending::MajorOrMinorChoice::Minor { card_id }) => {
                     if !available_minors.iter().any(|id| id == card_id) {
