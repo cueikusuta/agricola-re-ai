@@ -353,7 +353,7 @@ pub const fn ceil_div(numerator: u32, divisor: u32) -> u32 {
 
 /// Evaluate a per-entity threshold table across `values` and sum the resulting
 /// points, optionally capped at `cap` (`per_entity_threshold_sum`, e.g. `C099`
-/// ガーデンデザイナー and `D029` 畜糞用くまで).
+/// ガーデンデザイナー). D029 instead checks exact counts per species.
 ///
 /// `thresholds` contains `(min_value, points)` pairs; for each entity value,
 /// the highest `points` whose `min_value <= value` is awarded (or `0` if none).
