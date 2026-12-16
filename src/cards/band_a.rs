@@ -2296,7 +2296,7 @@ mod verified_band_a_tests {
         p0_hand.extend(p0_occs.clone());
         let mut p1_hand = minors[7..14].to_vec();
         p1_hand.extend(p1_occs);
-        let mut game = Game::with_cards_and_hands(
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 168,
@@ -2304,6 +2304,7 @@ mod verified_band_a_tests {
             },
             set,
             vec![p0_hand, p1_hand],
+            0,
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Food, 5);
@@ -2378,7 +2379,7 @@ mod verified_band_a_tests {
         p0_hand.extend(p0_occs);
         let mut p1_hand = minors[7..14].to_vec();
         p1_hand.extend(p1_occs);
-        let mut game = Game::with_cards_and_hands(
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 147,
@@ -2386,6 +2387,7 @@ mod verified_band_a_tests {
             },
             set,
             vec![p0_hand, p1_hand],
+            0,
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Food, 5);
@@ -2485,7 +2487,7 @@ mod verified_band_a_tests {
         p0_hand.extend(p0_occs);
         let mut p1_hand = minors[7..14].to_vec();
         p1_hand.extend(p1_occs);
-        let mut game = Game::with_cards_and_hands(
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 93,
@@ -2493,6 +2495,7 @@ mod verified_band_a_tests {
             },
             set,
             vec![p0_hand, p1_hand],
+            0,
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Wood, 6);
