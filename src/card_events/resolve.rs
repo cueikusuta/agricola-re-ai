@@ -670,6 +670,18 @@ pub(super) fn resolve_effect(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+            good,
+            amount,
+            rounds,
+        } => handle_after_renovation_place_on_round_spaces_repeating(
+            ctx,
+            card_id,
+            good,
+            *amount,
+            *rounds,
+            trigger_data,
+        )?,
         CardEffect::AfterRoomBuildPlaceOnRoundSpaces {
             good,
             amount,

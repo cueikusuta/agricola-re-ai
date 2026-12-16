@@ -507,7 +507,8 @@ impl CardRegistryBuilder {
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
-                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                                     EventKind::ClayConstruction
                                 }
                                 // A041 キッチンスライサー: the fireplace -> hearth
@@ -926,6 +927,7 @@ impl CardRegistryBuilder {
                                                                         | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }

@@ -981,6 +981,7 @@ fn card_priority(
                 // it is valued like D081's clay-bonus shape: a single
                 // payload of `amount` at the recurring discount.
                 | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
+                | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { good, amount, .. }
                 | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { good, amount, .. }
                 | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { good, amount, .. }
                 | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { good, amount, .. }
