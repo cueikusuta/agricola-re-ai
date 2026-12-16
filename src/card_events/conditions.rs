@@ -506,6 +506,23 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerScheduleFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerOptionalBuyAnimalFromTable { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && matches!(
+                    trigger.space,
+                    Some(Space::SheepMarket | Space::PigMarket | Space::CattleMarket)
+                )
+        }
+        CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|prev| player.rooms().saturating_sub(prev.rooms()) >= 1)
+        }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
