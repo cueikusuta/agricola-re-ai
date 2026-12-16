@@ -1678,6 +1678,19 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// B163 Pastor: on play, if the owner is the ONLY player with exactly
+    /// `rooms` rooms, gain all `(good, amount)` entries.
+    OnPlayGainIfOnlyOwnerWithRooms {
+        rooms: u8,
+        gains: Vec<(Good, u32)>,
+    },
+    /// E083 Shepherd's Pipe: at the start of each harvest's breeding phase, if
+    /// the owner has at least one unfenced stable with no animal in it, gain
+    /// `amount` of `animal`.
+    BreedingPhaseStartGainAnimalIfEmptyUnfencedStable {
+        animal: Animal,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -1691,6 +1704,12 @@ pub enum OccupationOrderReward {
     /// farm (no-op if no legal empty cell exists, so playing the occupation
     /// is never blocked by a full farm).
     PlowField { amount: u32 },
+    /// No reward on this occupation order index (e.g., E089 Stable Architect
+    /// skips the 1st, 4th, and 6th occupations).
+    None,
+    /// Build 1 free stable on the first legal empty cell (no-op if none or
+    /// already at the 4-stable cap, so playing the occupation is never blocked).
+    BuildStable,
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2253,6 +2272,12 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
+                "on_play_gain_if_only_owner_with_rooms"
+            }
+            CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable { .. } => {
+                "breeding_phase_start_gain_animal_if_empty_unfenced_stable"
+            }
         }
     }
 }
@@ -3091,6 +3116,10 @@ impl CardSet {
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
                         | CardEffect::HarvestFieldBonusExchange { .. }
+                        | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
+                        | CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable {
+                            ..
+                        }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -3386,6 +3415,8 @@ impl CardSet {
                                     | OccupationOrderReward::PlowField { amount } => {
                                         *amount == 0 || *amount > 30
                                     }
+                                    OccupationOrderReward::None
+                                    | OccupationOrderReward::BuildStable => false,
                                 })
                             {
                                 0

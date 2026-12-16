@@ -720,7 +720,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
-        | CardEffect::HarvestFieldBonusExchange { .. } => false,
+        | CardEffect::HarvestFieldBonusExchange { .. }
+        | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
+        | CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,

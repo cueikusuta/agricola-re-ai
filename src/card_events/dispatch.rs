@@ -519,6 +519,40 @@ pub fn dispatch_play_with_accumulations_and_space(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    // B163 Pastor: on play, if the owner is the ONLY player with exactly
+    // `rooms` rooms, immediately grant all listed goods.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        for effect in &new_card.effects {
+            if let CardEffect::OnPlayGainIfOnlyOwnerWithRooms { rooms, gains } = effect {
+                let target = usize::from(*rooms);
+                let owner_rooms = players[player]
+                    .farm
+                    .iter()
+                    .filter(|c| c.tile == crate::model::Tile::Room)
+                    .count();
+                let only_owner = owner_rooms == target
+                    && players.iter().enumerate().all(|(i, other)| {
+                        i == player
+                            || other
+                                .farm
+                                .iter()
+                                .filter(|c| c.tile == crate::model::Tile::Room)
+                                .count()
+                                != target
+                    });
+                if only_owner {
+                    for (good, amount) in gains {
+                        let next = players[player]
+                            .supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .ok_or("resource overflow")?;
+                        players[player].supply.set(*good, next);
+                    }
+                }
+            }
+        }
+    }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
@@ -770,6 +804,18 @@ pub fn dispatch_play_with_accumulations_and_space(
                                     let _placed = crate::engine::auto_plow_up_to_fields(
                                         ctx.player, *amount, true,
                                     )?;
+                                }
+                                crate::cards::OccupationOrderReward::None => {}
+                                crate::cards::OccupationOrderReward::BuildStable => {
+                                    let stables_built =
+                                        ctx.player.farm.iter().filter(|c| c.stable).count();
+                                    if stables_built < 4 {
+                                        if let Some(cell) = ctx.player.farm.iter_mut().find(|c| {
+                                            c.tile == crate::model::Tile::Empty && !c.stable
+                                        }) {
+                                            cell.stable = true;
+                                        }
+                                    }
                                 }
                             }
                         }

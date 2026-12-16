@@ -1490,6 +1490,10 @@ fn card_priority(
                                             crate::cards::OccupationOrderReward::PlowField {
                                                 amount,
                                             } => card_good_value(Good::Food) * i64::from(*amount) * 2,
+                                            crate::cards::OccupationOrderReward::None => 0,
+                                            crate::cards::OccupationOrderReward::BuildStable => {
+                                                card_good_value(Good::Wood) * 2
+                                            }
                                         })
                                         .sum();
                                     total * horizon.min(6) / 6
@@ -1504,6 +1508,16 @@ fn card_priority(
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. } => 0,
+                                CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {
+                                    gains
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum::<i64>()
+                                        / 2
+                                }
+                                CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable {
+                                    ..
+                                } => 2,
                                 };
     }
     Some(value)

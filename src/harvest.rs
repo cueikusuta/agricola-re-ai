@@ -672,6 +672,45 @@ impl Game {
             {
                 return Ok(());
             }
+            if self.card_set.enabled() {
+                for player in &mut self.public.players {
+                    let triggers: Vec<(crate::model::Animal, u32)> = player
+                        .played_cards
+                        .iter()
+                        .filter_map(|id| self.card_set.definition(id))
+                        .flat_map(|def| def.effects.iter())
+                        .filter_map(|eff| match eff {
+                            CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable {
+                                animal,
+                                amount,
+                            } => Some((*animal, *amount)),
+                            _ => None,
+                        })
+                        .collect();
+                    for (animal, amount) in triggers {
+                        let mut gained = 0u32;
+                        for _ in 0..amount {
+                            let empty_unfenced =
+                                player.farm.iter().enumerate().find_map(|(idx, cell)| {
+                                    let fenced =
+                                        player.pastures.iter().any(|pa| pa.cells.contains(&idx));
+                                    (cell.stable && cell.stable_animal.is_none() && !fenced)
+                                        .then_some(idx)
+                                });
+                            if let Some(idx) = empty_unfenced {
+                                player.farm[idx].stable_animal = Some(animal);
+                                gained += 1;
+                            }
+                        }
+                        if gained > 0 {
+                            crate::card_events::award_animal_acquisition_bonuses(
+                                &self.card_set,
+                                player,
+                            )?;
+                        }
+                    }
+                }
+            }
             for (player, plan) in self.public.players.iter_mut().zip(breeding) {
                 plan.apply(player)?;
             }
