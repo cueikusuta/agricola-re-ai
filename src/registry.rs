@@ -533,6 +533,7 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::OnPlayBuildFireplace
+                | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
@@ -1002,6 +1003,7 @@ impl CardRegistryBuilder {
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayBuildFireplace
+                        | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                         | crate::cards::CardEffect::OnPlayFurrows
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public

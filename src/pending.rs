@@ -106,6 +106,10 @@ pub struct WorkCompletion {
     pub harvest_plans: Option<Vec<FeedingPlan>>,
     /// Explicit breeding plans, same contract as `harvest_plans`.
     pub breeding_plans: Option<Vec<BreedingPlan>>,
+    /// The worker detail did not contain the D095 oven purchase's baking plan:
+    /// retain just the fact that it baked before any later card pause.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub site_manager_baked: bool,
     /// Pre-action state hash for the work event's `before` field when the
     /// game records events; empty string otherwise.
     pub logged_before: String,
@@ -327,6 +331,8 @@ pub enum PendingKind {
     HarvestFeedingPlans,
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
+    /// D095: the purchase is required when an option exists.
+    SiteManagerPurchase { options: Vec<SiteManagerOption> },
 }
 
 /// A single gain option.
@@ -353,6 +359,15 @@ pub struct ImprovementOption {
     pub cost: BTreeMap<Good, u32>,
     /// Whether this improvement costs at least 1 stone.
     pub costs_stone: bool,
+}
+
+/// A legal D095 market purchase and its exact payment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteManagerOption {
+    pub improvement: crate::model::Improvement,
+    pub mode: crate::engine::PurchaseMode,
+    pub plan: crate::model::CostSubstitutionPlan,
+    pub cost: BTreeMap<Good, u32>,
 }
 
 /// A pending decision awaiting resolution.
@@ -466,6 +481,10 @@ pub enum PendingResolution {
     HarvestBreedingPlans {
         plans: Vec<crate::breeding::BreedingPlan>,
     },
+    SiteManagerPurchase {
+        option_index: usize,
+        baking: Vec<crate::engine::BakeAllocation>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -565,6 +584,12 @@ impl PendingKind {
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
             }),
+            Self::SiteManagerPurchase { options } if !options.is_empty() => {
+                Some(PendingResolution::SiteManagerPurchase {
+                    option_index: 0,
+                    baking: Vec::new(),
+                })
+            }
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
             // B016: the optional (printed "may") stable build is DECLINED on
@@ -743,6 +768,10 @@ impl PendingDecision {
                     Err("invalid improvement index".into())
                 }
             }
+            (
+                PendingKind::SiteManagerPurchase { options },
+                PendingResolution::SiteManagerPurchase { option_index, .. },
+            ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
@@ -2034,6 +2063,7 @@ mod tests {
                     placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
+                    site_manager_baked: false,
                     logged_before: String::new(),
                 }),
             },
@@ -2124,6 +2154,7 @@ mod tests {
                     placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
+                    site_manager_baked: false,
                     logged_before: String::new(),
                 }),
             },

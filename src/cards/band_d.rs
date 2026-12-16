@@ -59,6 +59,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayFurrows],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
+        // D095 現場監督 (Site Manager): the immediate major purchase can
+        // replace one of each building material by one food, on this grant only.
+        card(
+            "D095",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::OnPlaySiteManagerPurchase],
+        ),
         // D049 本棚 (Bookshelf): the owner receives food before paying
         // for each occupation. The number of occupations is a prerequisite,
         // not a limit on subsequent uses.
