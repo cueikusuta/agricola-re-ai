@@ -331,8 +331,6 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
             vec![
                 gain(Space::Fishing, Good::Wood, 1),
                 gain(Space::Forest, Good::Food, 1),
-                gain(Space::Copse, Good::Food, 1),
-                gain(Space::Grove, Good::Food, 1),
             ],
         ),
         card(
@@ -537,9 +535,9 @@ mod verified_minor_worker_tests {
         assert_eq!(p.supply.wood, 2);
     }
     #[test]
-    fn a042_wood_spaces_grant_food() {
+    fn a042_only_forest_grants_food_among_wood_spaces() {
         let p = owner("A042", 2, &[Space::Forest, Space::Copse, Space::Grove]);
-        assert_eq!(p.supply.food, 3);
+        assert_eq!(p.supply.food, 1);
     }
     #[test]
     fn a042_only_triggers_on_listed_spaces() {
@@ -732,19 +730,23 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A077 Hod (fallback for A072 Calcium Fertilizers): OnPlayGain 1 clay.
-        // The spec's second effect (any-player Pig Market clay gain) is not expressible
-        // with current CardEffect variants (no any-player condition on AfterWorkerGain).
+        // A077 Hod: on-play clay and a reaction for its owner whenever any seat uses Pig Market.
         CardDefinition {
             use_limit: None,
             id: "A077".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![CardEffect::OnPlayGain {
-                good: Good::Clay,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterAnyWorkerPigMarketGain {
+                    good: Good::Clay,
+                    amount: 2,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E007 Pumpernickel (ライ麦パン): OnPlayGain 4 food, cost 1 grain.
@@ -3369,22 +3371,46 @@ pub fn verified_multiplayer_passive_cards(players: usize) -> Vec<CardDefinition>
     if players < 3 {
         return vec![];
     }
-    vec![CardDefinition {
-        use_limit: None,
-        id: "A143".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::StoneDiscount(1),
-            },
-        ],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    }]
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "A143".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::StoneDiscount(1),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C129 二人目の配偶者 (Second Spouse): occupation, cost 0, 0 points, 3+
+        // players. Ongoing: may use the Urgent Wish for Children space
+        // (FamilyGrowthNoRoom, rounds 12-13) even when occupied by exactly one
+        // other player's first person of the round, provided the owner has no
+        // person there. Implemented as PassiveRule::SecondSpouseUrgentWishForChildren
+        // consulted by engine `passive_shared_space_allowed`.
+        CardDefinition {
+            use_limit: None,
+            id: "C129".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SecondSpouseUrgentWishForChildren,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+    ]
 }
 #[cfg(test)]
 mod m6_extra_passive_tests {

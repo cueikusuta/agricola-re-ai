@@ -38,45 +38,75 @@
     "printed_points": 0
   },
   "effects": [
-      {
-        "trigger": "stone_accumulation_space_revealed",
-        "conditions": [],
-        "steps": [
-          {
-            "operation": "other",
-            "target": "card",
-            "params": {
-              "kind": "move_all_goods_on_card_to_supply",
-              "good": "wood",
-              "notes": "Discard all wood on this card when Quarry (stone accumulation space) is newly revealed"
-            }
-          }
-        ],
-        "optional": false,
-        "frequency": "every_use",
-        "duration": "instant",
-        "snapshot": "before_effect",
-        "order": 0,
-        "decision_owner": "none",
-        "notes": "When Quarry action space card is newly revealed, discard all wood on this card."
-      }
-    ],
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "board",
+          "params": {
+            "kind": "grant_personal_accumulation_space",
+            "space_id": "tree_inspector",
+            "visibility": "owner_only",
+            "good": "wood",
+            "amount_per_round": 1
+          },
+          "notes": "Stocked without a person: 1 wood at every round start, usable only by the owner."
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "The card is an owner-only wood accumulation space (wood 1) that grows by 1 wood each round."
+    },
+    {
+      "trigger": "stone_accumulation_space_revealed",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "move_all_goods_on_card_to_supply",
+            "good": "wood",
+            "source": "card",
+            "destination": "supply"
+          },
+          "notes": "All wood on the card is discarded before the newly revealed accumulation is stocked."
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "instant",
+      "snapshot": "before_effect",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Every newly revealed Quarry action-space card discards all wood on this card first."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-      "status": "needs_resolution",
-      "unresolved_fields": [
-        "effects: personal_accumulation_space not in standard vocabulary; stone_accumulation_space_revealed is in vocabulary (2026-11-09 supplement); move_all_goods_on_card_to_supply kind for specific good only"
-      ],
-      "test_case_ids": [
-        "D116-accumulate-wood",
-        "D116-quarry-revealed-discard",
-        "D116-owner-only-access"
-      ],
-      "checked_by": "AI source comparison",
-      "checked_on": "2026-11-20",
-      "implementation_status": "not_started",
-      "notes": "Classification: stage 4 P6 (own accumulation space + reset). Uses PS, TR-SITE, STACK. Ban status: weak per ledger. Personal accumulation space only usable by owner; Quarry reveal resets wood on card to 0."
-    }
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects.0: the card text makes this card an owner-only accumulation space (wood 1) that the owner uses, which implies a worker placement on the card, while docs/vocab-design/virtual-action-spaces.md (appendix B) classifies D116 as card accumulation that involves no labour placement and excludes it from the virtual-action-space work. Resolve which reading holds before encoding the accumulation/use step; guessing would change turn structure.",
+      "effects.0.params: no vocabulary entry exists yet for an owner-only accumulation space whose stock grows by 1 wood each round (grant_virtual_action_space covers the space, not its round-by-round stocking)."
+    ],
+    "test_case_ids": [
+      "D116-quarry-revealed-discard",
+      "D116-discard-when-empty",
+      "D116-both-quarries",
+      "D116-accumulate-wood",
+      "D116-owner-only-access"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-05",
+    "implementation_status": "not_started",
+    "notes": "Free cost; no prerequisite; 0 printed points; ban=weak per the ledger. The discard rule is unambiguous and encoded: every newly revealed Quarry action-space card makes the owner discard all wood standing on this card before the new stock is placed. The accumulation/use identity is held open (see unresolved_fields), so the review status stays needs_resolution instead of being promoted. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+  }
 }
