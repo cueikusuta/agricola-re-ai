@@ -251,8 +251,11 @@ mod tests {
     #[test]
     fn test_deploy_undeployed_person_family_growth() {
         let mut game = setup_game();
-        // Advance to round 7 so Stage 2 round card FamilyGrowthWithRoom is revealed
+        // Advance to round 7 and reveal Stage 2 round card FamilyGrowthWithRoom
         game.public.round = 7;
+        game.public
+            .revealed
+            .push(crate::model::RoundCard::FamilyGrowthWithRoom);
         // Ensure player 0 has at least 3 rooms for family growth (2 -> 3)
         game.public.players[0].farm[0].tile = crate::model::Tile::Room;
         game.public.players[0].farm[1].tile = crate::model::Tile::Room;
