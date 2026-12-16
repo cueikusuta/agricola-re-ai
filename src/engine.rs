@@ -540,7 +540,10 @@ fn can_buy(defs: &[crate::cards::CardDefinition], p: &Player, market: &[Improvem
         .any(|&i| affordable_with_cards(defs, p, i, false) || can_exchange_fireplace_for(p, i))
 }
 
-fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
+/// Printed cost of a major improvement with the owner's discounts applied.
+/// Shared with A095 釣り師's granted Major-or-Minor action, whose candidate
+/// list shows the same discounted price the Major Improvement space charges.
+pub(crate) fn major_cost(p: &Player, i: Improvement) -> Vec<(Good, u32)> {
     apply_global_major_discounts(p, i.cost())
 }
 
@@ -6328,6 +6331,41 @@ impl Game {
             },
         )
     }
+}
+
+/// Buy one major improvement at its printed cost, with no instant baking and
+/// no Fireplace exchange. Used by A095 釣り師's granted "Major or Minor
+/// Improvement" action, which reaches the market outside the Major Improvement
+/// space: the market lookup, the discount rules (`major_cost`) and the Well's
+/// delayed-food side effect are exactly the space path's, but the granted
+/// action never bakes and cannot ask which Fireplace to exchange, so it always
+/// pays the printed cost (`PurchaseMode::Pay`) instead of silently exchanging
+/// an owned Fireplace the way the legacy `PurchaseMode::Auto` detail does.
+pub(crate) fn buy_major_improvement(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    card_defs: &[crate::cards::CardDefinition],
+) -> Result<()> {
+    buy_improvement(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        PurchaseArgs {
+            instant_bake: 0,
+            allocation: None,
+            mode: PurchaseMode::Pay,
+            substitution_plan: None,
+            card_defs,
+            via_minor: false,
+        },
+    )
 }
 
 /// Buy a Major Improvement for an `on_play` real action grant (A139 / D002 / D003).
