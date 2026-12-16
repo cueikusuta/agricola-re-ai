@@ -1051,41 +1051,40 @@ pub fn dispatch_play_with_accumulations_and_space(
     // Post-play destination (2016 Lookout: printed "pass left" cards move to
     // the left neighbour's hand after play). Runs after every phase so the
     // card leaves the played area only once its own on-play effects resolved.
+    // The shared helper accepts both definition encodings (`post_play` field
+    // and the legacy `PostPlayPassLeft` effect), uses the canonical clockwise
+    // left-neighbour seat, and adjusts `card_points` atomically.
     if let Some(card) = card_set.definition(new_card_id) {
-        if matches!(
-            card.post_play,
-            crate::cards::PostPlayDestination::LeftNeighborHand
-        ) && players.len() >= 2
-            // D002 and D003 finish their pending choice before passing left
-            // in the normal worker path; other play routes still pass here.
-            && !(matches!(
+        // D002 and D003 finish their pending choice before passing left
+        // in the normal worker path; other play routes still pass here.
+        let deferred =
+            matches!(
                 played_on_space,
-                Some(Space::MeetingPlace | Space::MajorImprovement
-                    | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth)
-            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player],card_set)
-                || crate::on_play_real_actions::can_defer_furrows(card, &players[player])))
-        {
-            let left = (player + 1) % players.len();
-            // Use canonical move_card API for zone transition (Issue #266).
+                Some(
+                    Space::MeetingPlace
+                        | Space::MajorImprovement
+                        | Space::FamilyGrowthWithRoom
+                        | Space::ModestFamilyGrowth
+                )
+            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(
+                card,
+                &players[player],
+                card_set,
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
+        if !deferred {
+            let num_players = players.len();
             let mut move_ctx = CardMoveCtx {
                 cards,
                 players,
                 improvement_market,
             };
-            move_card(
+            crate::card_zones::handle_post_play_destination(
                 &mut move_ctx,
+                card_set,
+                player,
                 new_card_id,
-                CardZone::Played { player },
-                CardZone::Hand { player: left },
+                num_players,
             )?;
-            // The card left the owner's played area, so its printed points
-            // (possibly negative) leave the owner's card_points cache with
-            // it (validate_card_points invariant). Points were already added
-            // above, so this subtraction is now safe.
-            players[player].card_points = players[player]
-                .card_points
-                .checked_sub(card.points)
-                .ok_or("card points underflow on pass-left")?;
         }
     }
     Ok(())

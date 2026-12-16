@@ -1,7 +1,8 @@
 //! B-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
+    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
+    ScoreBonusRule,
 };
 use crate::model::{Animal, Good, Space};
 
@@ -200,7 +201,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B006 採石場見学 (Excursion to the Quarry): cost 2 food; prerequisite:
-        // at least 1 occupation played; on play gain 1 stone per family member.
+        // at least 1 occupation played; on play gain 1 stone per family member,
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "B006".to_owned(),
@@ -217,10 +220,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B007 賃金 (Wages): cost 0 (free); on play gain 2 food + 1 food per
-        // major improvement in the bottom row (Joinery / Pottery / Basketry).
+        // major improvement in the bottom row (Joinery / Pottery / Basketry),
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "B007".to_owned(),
@@ -238,7 +243,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B037 大農場の称号 (Grange): minor improvement, no cost, 3 printed
         // points; on play the owner gains 1 food. Uses the existing
@@ -916,6 +921,40 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     },
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B001 裕福な生活 (Upscale Lifestyle): cost 3 wood; gain 5 clay + optional paid renovation; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "B001".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 5,
+                },
+                CardEffect::OnPlayRenovate {
+                    cost: RenovateCost::Normal,
+                    optional: true,
+                    target_house: None,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B004 薪の山 (Wood Pile): cost 0; gain 1 wood per own person on accumulation spaces; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "B004".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGainWoodPerAccumulationSpace,
+                CardEffect::PostPlayPassLeft,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B124 整地人 (Land Leveler): occupation, 0 VP.
