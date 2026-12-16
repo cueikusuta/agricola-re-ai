@@ -2949,6 +2949,24 @@ impl Game {
                 .iter()
                 .flat_map(|card| &card.effects)
         };
+        let skimmer_enabled = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::SkimmerPlow
+                }
+            )
+        });
+        if skimmer_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, actual)| saved.sow_yield_delta != actual.sow_yield_delta)
+        {
+            return Err("saved sow yield differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         if field_bonus_enabled && result.pending != replayed.pending {
@@ -3210,6 +3228,46 @@ impl Game {
         self.public.well_food_schedule.remove(&self.public.round);
         self.queue_due_round_space()?;
         Ok(())
+    }
+
+    /// A granted minor is a hand play, not a worker placement. If the owner
+    /// has a paid plow, finish that decision before advancing the reservation
+    /// queue. Resolving the plow cannot itself be another hand play.
+    fn finish_reserved_action(
+        &mut self,
+        previous: &Self,
+        pending: &PendingDecision,
+        resolution: &PendingResolution,
+    ) -> Result<Transition, String> {
+        if let (
+            PendingKind::RoundSpace { .. },
+            PendingResolution::RoundSpace {
+                detail: Some(detail),
+                ..
+            },
+        ) = (&pending.kind, resolution)
+        {
+            let player = pending.player;
+            if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
+                &self.card_set,
+                &previous.public.players[player],
+                &self.public.players[player],
+                Space::MajorImprovement,
+                detail,
+                None,
+            ) {
+                if self.pending.is_some() {
+                    return Err("another decision is pending".into());
+                }
+                dec.id = self.next_decision_id;
+                self.next_decision_id = dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                dec.state_hash_before = self.state_hash();
+                dec.continuation = crate::pending::Continuation::RoundSpace;
+                self.pending = Some(dec.clone());
+                return Ok(Transition::Paused(Box::new(dec)));
+            }
+        }
+        self.queue_due_round_space()
     }
 
     /// Offer the first player's due reservations in starting-player order.
@@ -3587,7 +3645,8 @@ impl Game {
                     crate::pending::ChainStep::AfterWorker => {
                         crate::registry::EventKind::WorkerPlaced
                     }
-                    crate::pending::ChainStep::AfterCardPlay => {
+                    crate::pending::ChainStep::AfterCardPlay
+                    | crate::pending::ChainStep::AfterMinorFromHand => {
                         crate::registry::EventKind::CardPlayed
                     }
                 }
@@ -3737,13 +3796,15 @@ impl Game {
                     Ok(t) => t,
                 }
             }
-            crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
-                Ok(t) => t,
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
+            crate::pending::Continuation::RoundSpace => {
+                match self.finish_reserved_action(&state_snapshot, &pending, &resolution) {
+                    Ok(t) => t,
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
                 }
-            },
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -3763,7 +3824,13 @@ impl Game {
                     // original work step. Record that resolution below.
                     Transition::Paused(Box::new(child.clone()))
                 } else {
-                    match self.resume_post_work(player, resume, *completion) {
+                    let mut completion = *completion;
+                    if matches!(&resolution,
+                        PendingResolution::SiteManagerPurchase { baking, .. } if !baking.is_empty())
+                    {
+                        completion.site_manager_baked = true;
+                    }
+                    match self.resume_post_work(player, resume, completion) {
                         Err(err) => {
                             // Restore all state on error
                             *self = state_snapshot;
@@ -3883,6 +3950,7 @@ impl Game {
         // Determine which steps remain to run based on where we paused.
         let steps = [
             crate::pending::ChainStep::AfterCardPlay,
+            crate::pending::ChainStep::AfterMinorFromHand,
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
@@ -3972,9 +4040,28 @@ impl Game {
                         }
                     }
                 }
+                crate::pending::ChainStep::AfterMinorFromHand => {
+                    // No worker dispatcher has run yet. A prior card play
+                    // decision (e.g. renovate then pass left) is now settled.
+                    if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
+                        &card_set,
+                        &completion.previous_player,
+                        &players[player],
+                        completion.action.space,
+                        &completion.action.detail,
+                        after,
+                    ) {
+                        dec.id = next.next_decision_id;
+                        next.next_decision_id =
+                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                        return self.commit_second_pause(next, &dec, player, step, &completion);
+                    }
+                }
                 crate::pending::ChainStep::AfterHarvestBake => {
                     // Only run if this action actually baked bread.
-                    if is_bake_bread_detail(&completion.action.detail) {
+                    if completion.site_manager_baked
+                        || is_bake_bread_detail(&completion.action.detail)
+                    {
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
@@ -4700,6 +4787,18 @@ impl Game {
                     ..
                 },
             ) => FieldGainSource::RoundSpacePlow,
+            (
+                PendingKind::RoundSpace { .. },
+                PendingResolution::RoundSpace {
+                    detail: Some(detail),
+                    ..
+                },
+            ) => {
+                if let Some(cells) = detail.chosen_field_order() {
+                    chosen.extend_from_slice(cells);
+                }
+                FieldGainSource::CardPlow
+            }
             (PendingKind::RoundSpace { .. } | PendingKind::Custom { .. }, _) => {
                 FieldGainSource::CardPlow
             }
@@ -5090,24 +5189,19 @@ impl Game {
                     ..
                 },
                 PendingResolution::ImprovementAction { improvement_index },
-            ) => {
-                let imp_option = &available_improvements[*improvement_index];
-                // Verify stone requirement
-                if *must_spend_stone && !imp_option.costs_stone {
-                    return Err("chosen improvement must cost at least 1 stone".into());
-                }
-                let improvement = self
-                    .public
-                    .improvement_market
-                    .get(imp_option.index)
-                    .copied()
-                    .ok_or_else(|| "improvement unavailable".to_string())?;
-                if improvement.id() != imp_option.improvement_id {
-                    return Err("improvement market changed".into());
-                }
-                self.buy_major_improvement_from_pending(pending.player, improvement)?;
-                Ok(())
-            }
+            ) => self.buy_offered_major_improvement(
+                pending.player,
+                available_improvements,
+                *improvement_index,
+                *must_spend_stone,
+            ),
+            (
+                PendingKind::SiteManagerPurchase { options },
+                PendingResolution::SiteManagerPurchase {
+                    option_index,
+                    baking,
+                },
+            ) => self.resolve_site_manager_purchase(pending.player, options, *option_index, baking),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's
