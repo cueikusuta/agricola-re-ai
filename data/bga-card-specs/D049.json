@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Printed text (JA/EN) confirms: 3 occupations prerequisite, 1 wood cost, 1 printed point, and 3 food immediately before EACH occupation play (even before its cost is paid). No per-game maximum is printed; the JA commentary's 'MAX 12 food' is an example under a 14-round game, not a rule cap. The card is a minor improvement, so it never triggers for its own play. effects was null. post_play corrected to played_area (Issue #715). New vocabulary: trigger before_play_occupation with snapshot=before_event; established prerequisite predicate occupation_count(n=3)."
   }
 }
