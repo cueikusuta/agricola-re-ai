@@ -343,6 +343,44 @@ pub fn apply_whisky_distiller_action(
     }
 }
 
+/// Swap choice for D027 Retraining (再教育) at the end of a renovation turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RetrainingSwap {
+    JoineryToPottery,
+    PotteryToBasketry,
+}
+
+/// Applies D027 Retraining (再教育) optional major-improvement swap at the end
+/// of a renovation turn: returns the player's current craft improvement to the
+/// shared market and takes the upgraded craft improvement from the market.
+pub fn apply_retraining_major_swap(
+    player_improvements: &mut Vec<crate::model::Improvement>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    swap: RetrainingSwap,
+) -> Result<(), String> {
+    let (from, to) = match swap {
+        RetrainingSwap::JoineryToPottery => (
+            crate::model::Improvement::Joinery,
+            crate::model::Improvement::Pottery,
+        ),
+        RetrainingSwap::PotteryToBasketry => (
+            crate::model::Improvement::Pottery,
+            crate::model::Improvement::Basketry,
+        ),
+    };
+    let Some(player_idx) = player_improvements.iter().position(|imp| *imp == from) else {
+        return Err("player does not own source improvement for D027 swap".into());
+    };
+    let Some(market_idx) = improvement_market.iter().position(|imp| *imp == to) else {
+        return Err("target improvement is not available in market for D027 swap".into());
+    };
+    player_improvements.remove(player_idx);
+    improvement_market.remove(market_idx);
+    player_improvements.push(to);
+    improvement_market.push(from);
+    Ok(())
+}
+
 /// Outcome of D014 Hammer Crusher (ハンマー破砕機) pre-stone-renovation trigger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HammerCrusherOutcome {

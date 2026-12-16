@@ -344,18 +344,42 @@ CARDS = {
         ],
     },
     "A016": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("clay", 1)]),
             effect("passive", [special("substitute_cost", material_from="wood", material_to="clay",
                                        scope="fence_building")],
-                   freq="always", dur="permanent", snap="live_state", order=1),
+                   optional=True, decision="owner", freq="always", dur="permanent",
+                   snap="live_state", order=1,
+                   notes="Each paid fence can be paid with wood or clay. First apply any free fences; "
+                         "the owner then chooses how many remaining wood payments to replace."),
         ],
-        "notes": "Gain 1 clay on play; clay may replace wood when building fences.",
+        "extra_references": [
+            {"url": "https://agricola.cloudfree.jp/wp-content/uploads/A016.jpg",
+             "language": "ja", "checked_on": "2026-12-16",
+             "note": "Printed Japanese card image: clay is optional in place of wood when building fences."},
+            {"url": "https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=7",
+             "language": "en", "checked_on": "2026-12-16",
+             "note": "Lookout 2016 appendix, p. 7: each new fence is priced independently at one wood."},
+        ],
+        "notes": "Gain 1 clay on play. In an explicit fencing payment, the owner can use all wood, "
+                 "all clay, or any affordable mix after applying fence discounts. An unspecified "
+                 "payment retains the existing automatic rule for compatibility; this is not forced "
+                 "on players who provide an explicit choice. See #550 and #1647.",
         "tests": [
             case("A016-normal", {"clay": 0}, {"play": "A016"}, {"clay_delta": 1}),
             case("A016-substitute", {"clay": 4, "wood": 0, "fence_segments": 4},
-                 {"build_fences": 4}, {"wood_spent": 0, "clay_spent": 4}),
+                 {"build_fences": 4, "selected_clay": 4}, {"wood_spent": 0, "clay_spent": 4}),
+            case("A016-chooses-wood", {"clay": 4, "wood": 4, "fence_segments": 4},
+                 {"build_fences": 4, "selected_clay": 0}, {"wood_spent": 4, "clay_spent": 0}),
+            case("A016-mixed-payment", {"clay": 4, "wood": 4, "fence_segments": 4},
+                 {"build_fences": 4, "selected_clay": 2}, {"wood_spent": 2, "clay_spent": 2}),
+            case("A016-free-wood-first", {"clay": 1, "wood": 0, "fence_segments": 3, "free_fence_wood": 2},
+                 {"build_fences": 3, "selected_clay": 1}, {"wood_spent": 0, "clay_spent": 1}),
+            case("A016-insufficient", {"clay": 2, "wood": 1, "fence_segments": 4},
+                 {"build_fences": 4}, {"legal": False, "wood_spent": 0, "clay_spent": 0, "fences_added": 0},
+                 scope="legal_play"),
         ],
     },
     "A021": {
@@ -1029,7 +1053,8 @@ CARDS = {
                    cond=[cond("all_accumulated_animals_accommodated")],
                    optional=True, freq="once_per_game", dur="permanent", decision="owner"),
         ],
-        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field.",
+        "implementation_status": "tested",
+        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1737: all accumulated animals must be accommodated before this owner’s once-only optional plow.",
         "tests": [
             case("A017-normal", {"animals_pending": 2, "capacity": 2},
                  {"accommodate_accumulation_animals": True}, {"fields_delta": 1}),
@@ -1078,6 +1103,7 @@ CARDS = {
         ],
     },
     "A057": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1086,12 +1112,16 @@ CARDS = {
                    [gain("food", threshold_table("cattle", [(1, 2), (2, 3), (3, 4)]))],
                    order=1),
         ],
-        "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food.",
+        "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food. Apply only the highest tier for each species. A space with a stable is not unused.",
         "tests": [
             case("A057-normal", {"sheep": 3, "cattle": 2}, {"play": "A057"},
                  {"food_delta": 6}),
             case("A057-boundary", {"sheep": 1, "cattle": 1}, {"play": "A057"},
                  {"food_delta": 4}),
+            case("A057-four-unused", {"unused_farmyard_spaces": 4, "wood": 2},
+                 {"play": "A057"}, {"legal": True, "wood_delta": -2}),
+            case("A057-three-unused", {"unused_farmyard_spaces": 3, "wood": 2},
+                 {"play": "A057"}, {"legal": False, "wood_delta": 0}),
             case("A057-zero", {"sheep": 0, "cattle": 0}, {"play": "A057"},
                  {"food_delta": 0}),
         ],
@@ -1897,15 +1927,37 @@ CARDS = {
     "C087": {
         "post": "played_area",
         "effects": None,
-        "notes": "Place 1 stone room on this card; once your stone house has 4 or more rooms, you may build that room at any time without paying materials.",
+        "checked_on": "2026-12-13",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1 (p.33, C087 Mason): confirms stone room on card and free anytime placement once owner has a stone house with at least 4 rooms",
+            },
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Lookout 2016 Official Rules (pp.7-8): standard room placement requires an unused farmyard space orthogonally adjacent to an existing room",
+            },
+            {
+                "url": "https://br.boardgamearena.com/bug?id=111642",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "BGA bug #111642 (marked not a bug by developer): confirms both stone house and at least 4 rooms are required before placing the stored stone room",
+            },
+        ],
+        "notes": "Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki (?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner lives in a stone house with 4 or more rooms, they may add that stone room at any time (once per game, optional) to an orthogonally adjacent unused farmyard space without paying building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room and V10 anytime free-action window blockers.",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].steps: a stone room carried on the card (このカードの上に石の部屋1を置く) has no vocabulary representation",
-            "effects[1].trigger: 'any time' (いつでも) triggers are undefined in the vocabulary and stay needs_resolution (same fail-closed rule as A071/C018/C057)",
+            "vocabulary/engine blocker (V07): storing a stone room tile on the card (add_to_card_storage with item_kind='stone_room') and consuming it into an orthogonally adjacent unused farmyard space is not yet registered/implemented in the active vocabulary",
+            "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo boundary, deterministic replay hash) is not yet defined in the engine (same fail-closed rule as A071/C018/C057)"
         ],
         "tests": [
-            case("C087-normal", {}, {"play": "C087"},
-                 {"review_status": "needs_resolution"}),
+            case("C087-normal", {"stone_room_on_card": 1, "house": "stone", "rooms": 4, "adjacent_unused_space": True, "stone": 0, "reed": 0, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"rooms_delta": 1, "stone_room_on_card": 0, "stone_delta": 0, "reed_delta": 0}, "effect_only", "With a stone house of at least 4 rooms and an orthogonally adjacent unused farmyard space, the owner can add the stored stone room at any time without paying building resources."),
+            case("C087-under-4-rooms-blocked", {"stone_room_on_card": 1, "house": "stone", "rooms": 3, "adjacent_unused_space": True, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"legal": False}, "legal_play", "Having a stone house with fewer than 4 rooms (or a non-stone house with 4+ rooms) does not unlock adding the stored stone room."),
+            case("C087-once-only", {"stone_room_on_card": 0, "house": "stone", "rooms": 5, "adjacent_unused_space": True, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"legal": False}, "legal_play", "Only 1 stone room is placed on the card on play; once built, the card cannot be activated again."),
         ],
     },
     "D002": {
@@ -3529,7 +3581,7 @@ CARDS = {
                         "note": "Unofficial Compendium v4.1 C020 entry confirming Round 9+ prerequisite and optional additional field plow on Farmland or Cultivation",
                     },
                 ],
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked.",
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1736: the round-nine gate and optional extra field on Farmland or Cultivation remain in place.",
                 "tests": [
                     case("C020-normal",
                          {"empty_spaces": 3},
@@ -3565,7 +3617,7 @@ CARDS = {
                 "unresolved": [],
                 "checked_on": "2026-12-13",
                 "checked_by": "secondary source cross-reference (Compendium v4.1, BGA wiki)",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
             },
             "C054": {
                 "post": "played_area",

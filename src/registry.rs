@@ -396,6 +396,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainByEmptyFields { .. }
+                | crate::cards::CardEffect::OnPlayGainByAnimalTiers { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
@@ -701,7 +702,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::OnPlayGainBySpace { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayGainBySpace { .. }
+                | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                     EventKind::Harvest
                 }
@@ -803,7 +805,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
-                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
+                        | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -833,7 +836,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => {
                             *amount
                         }
-                        crate::cards::CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+                        crate::cards::CardEffect::OnPlayGainByEmptyFields { tiers, .. }
+                        | crate::cards::CardEffect::OnPlayGainByAnimalTiers { tiers, .. } => {
                             if tiers.is_empty() || tiers.iter().any(|(_, a)| *a == 0) {
                                 0
                             } else {
