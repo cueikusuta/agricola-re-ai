@@ -2696,9 +2696,7 @@ impl Game {
         let paid_plow = plow
             .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
             .map(|(_, sites)| sites);
-        let mut worker_plow = plow
-            .filter(|(source, _)| *source == OwnerPlowSource::MolePlow)
-            .map(|(_, sites)| sites);
+        let mut worker_plow = plow.filter(|(source, _)| *source != OwnerPlowSource::SeedAlmanac);
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
             || (!self.available_spaces().contains(&action.space)
@@ -2792,12 +2790,12 @@ impl Game {
         let mut transition = transition;
         while let Transition::Paused(ref pending) = transition {
             let choice = if pending.player == id
-                && OwnerPlowSource::offer(pending)
-                    .is_some_and(|(source, _)| source == OwnerPlowSource::MolePlow)
-            {
+                && worker_plow.is_some_and(|(requested, _)| {
+                    OwnerPlowSource::offer(pending).is_some_and(|(source, _)| source == requested)
+                }) {
                 worker_plow
                     .take()
-                    .map(|sites| crate::pending::PendingResolution::PlowFields {
+                    .map(|(_, sites)| crate::pending::PendingResolution::PlowFields {
                         site_indices: sites.to_vec(),
                     })
             } else if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
@@ -2822,7 +2820,7 @@ impl Game {
             return Err("this work action did not offer the requested construction".into());
         }
         if worker_plow.is_some() {
-            return Err("this work action did not offer the extra Mole Plow field".into());
+            return Err("this work action did not offer the requested plow choice".into());
         }
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
