@@ -2859,19 +2859,25 @@ mod verified_band_d_tests {
         // Add a 3rd room so seat 0 has an empty room (family = 2, rooms = 3).
         game.public.players[0].farm[1].tile = crate::model::Tile::Room;
 
-        game.apply_with_plans(
-            Action {
-                space: Space::DayLaborer,
-                detail: Detail::None,
-            },
-            None,
-            None,
-            &crate::harvest::SimpleHarvestDetails,
-        )
-        .expect("DayLaborer pauses for D092");
+        let tr = game
+            .apply_with_plans(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("DayLaborer pauses for D092");
         assert!(
             game.pending.is_some(),
-            "D092 should pause with a pending decision"
+            "D092 should pause with a pending decision (tr={tr:?}, round={}, active={}, family={}, rooms={}, played={:?})",
+            game.public.round,
+            game.public.active_player,
+            game.public.players[0].family,
+            game.public.players[0].rooms(),
+            game.public.players[0].played_cards,
         );
 
         game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
