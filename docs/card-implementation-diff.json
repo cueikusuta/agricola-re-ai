@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 310,
-    "default_registry_cards": 294,
-    "code_definitions": 316,
+    "code_cards": 313,
+    "default_registry_cards": 297,
+    "code_definitions": 319,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
-    "cards_with_findings": 283,
+    "cards_with_findings": 286,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 264,
+    "cards_with_informational_findings_only": 267,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 85,
+      "effect-hook-differs-from-spec": 86,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 276,
+      "preliminary-says-unimplemented": 279,
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
@@ -145,10 +145,12 @@
       "B063",
       "B064",
       "B066",
+      "B067",
       "B068",
       "B070",
       "B071",
       "B073",
+      "B075",
       "B086",
       "B089",
       "B097",
@@ -317,6 +319,7 @@
       "E121",
       "E135",
       "E137",
+      "E147",
       "E153",
       "E162"
     ],
@@ -7821,6 +7824,68 @@
       }
     },
     {
+      "card_id": "B067",
+      "name_ja": "手押し台車",
+      "name_en": "Hand Truck",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "before_bake_bread"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_bake_bread"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "enclosing_functions": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B068",
       "name_ja": "マメ畑",
       "name_en": "Beanfield",
@@ -8078,6 +8143,70 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B075",
+      "name_ja": "木工作業場",
+      "name_en": "Wood Workshop",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_play_improvement"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "enclosing_functions": [
+        "verified_b_afterworker_simple_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -18223,6 +18352,54 @@
       ],
       "hooks_spec": [
         "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E147",
+      "name_ja": "家畜追い立て人",
+      "name_en": "Animal Driver",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_start"
       ],
       "players_code": null,
       "players_spec": null,

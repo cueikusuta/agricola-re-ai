@@ -586,7 +586,10 @@ impl CardRegistryBuilder {
                 // C084 ライ麦飼料 family: fires at the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. } => EventKind::RoundEnd,
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
-                | crate::cards::CardEffect::HarvestStartGain { .. } => EventKind::Harvest,
+                | crate::cards::CardEffect::HarvestStartGain { .. }
+                | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => {
+                    EventKind::Harvest
+                }
                 // Chapter 1 round-start cards
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
@@ -671,7 +674,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
+                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                | crate::cards::CardEffect::BeforePlayImprovementGain { .. }
+                | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => continue,
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay => EventKind::CardPlayed,
                     crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
@@ -889,7 +894,8 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
-                        crate::cards::CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        crate::cards::CardEffect::AfterRenovationBuildStable { .. }
+                        | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         // C084: `grain` is a payment, not a grant.
                         crate::cards::CardEffect::SpecialBreed { .. } => 1,
                         // B134: the food amount bounds the resource gain; the
@@ -907,6 +913,11 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::HarvestStartGainIfFields { amount, .. }
                         | crate::cards::CardEffect::HarvestStartGain { amount, .. }
+                        | crate::cards::CardEffect::BeforePlayImprovementGain { amount, .. }
+                        | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms {
                             amount, ..
                         }

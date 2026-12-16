@@ -503,6 +503,15 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "E147".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestStartGainAnimalByFencedStables],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1636,5 +1645,75 @@ mod verified_band_e_tests {
         assert!(!owner.farm[2].stable);
         assert!(owner.farm[10].stable);
         assert_eq!(owner.animal_count(Animal::Sheep), 4);
+    }
+
+    #[test]
+    fn e147_livestock_driver_grants_non_cumulative_animal_by_fenced_stables_at_harvest() {
+        let mut defs = verified_basic_card_set(2).unwrap().definitions().to_vec();
+        defs.extend(
+            verified_band_e_cards()
+                .into_iter()
+                .filter(|c| c.id == "E147"),
+        );
+        let card_set = CardSet::new(defs).unwrap();
+        let minors0: Vec<String> = (1..=7).map(|i| format!("A0{i:02}")).collect();
+        let occs0: Vec<String> = (85..=91).map(|i| format!("A{i:03}")).collect();
+        let minors1: Vec<String> = (8..=14).map(|i| format!("A0{i:02}")).collect();
+        let occs1: Vec<String> = (92..=98).map(|i| format!("A{i:03}")).collect();
+
+        let run_harvest = |fenced_stables: usize, unfenced_stable: bool| -> (u32, u32, u32) {
+            let mut game = crate::model::Game::with_cards_and_hands(
+                crate::model::Config::default(),
+                card_set.clone(),
+                vec![
+                    (minors0.clone(), occs0.clone()),
+                    (minors1.clone(), occs1.clone()),
+                ],
+            )
+            .unwrap();
+            game.public.round = 4;
+            for p in &mut game.public.players {
+                p.supply.set(Good::Food, 10);
+            }
+            game.public.players[0].played_cards.push("E147".into());
+            if fenced_stables > 0 {
+                let cells: Vec<usize> = (1..=fenced_stables).collect();
+                for &c in &cells {
+                    game.public.players[0].farm[c].stable = true;
+                }
+                game.public.players[0].pastures.push(crate::model::Pasture {
+                    id: 1,
+                    cells,
+                    animal: None,
+                    quantity: 0,
+                });
+            }
+            if unfenced_stable {
+                game.public.players[0].farm[11].stable = true;
+            }
+            for sp in [
+                Space::Forest,
+                Space::ClayPit,
+                Space::ReedBank,
+                Space::Fishing,
+            ] {
+                game.apply(crate::model::Action {
+                    space: sp,
+                    detail: crate::model::Detail::None,
+                })
+                .unwrap();
+            }
+            let p0 = &game.public.players[0];
+            (
+                p0.animal_count(Animal::Sheep),
+                p0.animal_count(Animal::Boar),
+                p0.animal_count(Animal::Cattle),
+            )
+        };
+
+        assert_eq!(run_harvest(0, true), (0, 0, 0));
+        assert_eq!(run_harvest(1, true), (1, 0, 0));
+        assert_eq!(run_harvest(2, false), (0, 1, 0));
+        assert_eq!(run_harvest(3, false), (0, 0, 1));
     }
 }

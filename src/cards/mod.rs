@@ -1678,6 +1678,22 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// E147 家畜追い立て人 (Livestock Driver): at the start of each harvest,
+    /// gain 1 sheep / 1 wild boar / 1 cattle for 1 / 2 / 3+ fenced stables
+    /// respectively (non-cumulative).
+    HarvestStartGainAnimalByFencedStables,
+    /// B075 木工作業場 (Woodworking Workshop): before playing a minor
+    /// improvement or building a major improvement, gain `amount` of `good`.
+    BeforePlayImprovementGain {
+        good: Good,
+        amount: u32,
+    },
+    /// B067 手押し台車 (Handcart): before each Bake Bread action, gain `amount`
+    /// of `good` per own family member currently on an accumulation space.
+    BeforeBakeBreadGainPerAccumulationWorker {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2253,6 +2269,13 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::HarvestStartGainAnimalByFencedStables => {
+                "harvest_start_gain_animal_by_fenced_stables"
+            }
+            CardEffect::BeforePlayImprovementGain { .. } => "before_play_improvement_gain",
+            CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => {
+                "before_bake_bread_gain_per_accumulation_worker"
+            }
         }
     }
 }
@@ -3206,7 +3229,12 @@ impl CardSet {
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
-                        | CardEffect::HarvestStartGain { amount, .. } => *amount,
+                        | CardEffect::HarvestStartGain { amount, .. }
+                        | CardEffect::BeforePlayImprovementGain { amount, .. }
+                        | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { amount, .. } => {
+                            *amount
+                        }
+                        CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount,
                             ..
@@ -4348,14 +4376,38 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
     if !prerequisites_met(set, card, player, round) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
+    let mut temp_player = player.clone();
+    if kind == CardKind::MinorImprovement {
+        for (good, amount) in before_play_improvement_gains(set, player) {
+            temp_player
+                .supply
+                .set(good, temp_player.supply.get(good) + amount);
+        }
+    }
     player.supply = projected_card_supply(
         &set.definitions,
         card,
-        player,
+        &temp_player,
         extra_food,
         substitution_plan,
     )?;
     Ok(())
+}
+
+/// Collect resources granted before playing a minor improvement or building a
+/// major improvement (e.g. B075 木工作業場).
+pub(crate) fn before_play_improvement_gains(set: &CardSet, player: &Player) -> Vec<(Good, u32)> {
+    let mut gains = Vec::new();
+    for cid in &player.played_cards {
+        if let Some(def) = set.definition(cid) {
+            for eff in &def.effects {
+                if let CardEffect::BeforePlayImprovementGain { good, amount } = eff {
+                    gains.push((*good, *amount));
+                }
+            }
+        }
+    }
+    gains
 }
 
 /// Apply static on-play (Before phase) effects without a game round.

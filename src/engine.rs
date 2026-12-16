@@ -4194,6 +4194,37 @@ impl Game {
                             &[],
                         )
                     });
+                    if *bake > 0 {
+                        let acc_workers = self
+                            .public
+                            .used_by_player
+                            .get(id)
+                            .map(|spaces| {
+                                spaces
+                                    .iter()
+                                    .filter(|&&sp| {
+                                        crate::bonus_scoring_ops::is_accumulation_space(sp)
+                                    })
+                                    .count() as u32
+                            })
+                            .unwrap_or(0);
+                        if acc_workers > 0 {
+                            for cid in &p.played_cards {
+                                if let Some(def) = self.card_set.definition(cid) {
+                                    for eff in &def.effects {
+                                        if let crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                            good,
+                                            amount,
+                                        } = eff
+                                        {
+                                            let bonus = amount.saturating_mul(acc_workers);
+                                            p.supply.set(*good, p.supply.get(*good) + bonus);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     bake_bread(p, *bake)?;
                     // After-sow trigger fires once the sow resolved (official timing:
                     // after each Sow). An action that only baked never sowed and never fires it.
@@ -4216,6 +4247,37 @@ impl Game {
                             &[],
                         )
                     });
+                    if !baking.is_empty() {
+                        let acc_workers = self
+                            .public
+                            .used_by_player
+                            .get(id)
+                            .map(|spaces| {
+                                spaces
+                                    .iter()
+                                    .filter(|&&sp| {
+                                        crate::bonus_scoring_ops::is_accumulation_space(sp)
+                                    })
+                                    .count() as u32
+                            })
+                            .unwrap_or(0);
+                        if acc_workers > 0 {
+                            for cid in &p.played_cards {
+                                if let Some(def) = self.card_set.definition(cid) {
+                                    for eff in &def.effects {
+                                        if let crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                            good,
+                                            amount,
+                                        } = eff
+                                        {
+                                            let bonus = amount.saturating_mul(acc_workers);
+                                            p.supply.set(*good, p.supply.get(*good) + bonus);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     bake_allocated(p, baking)?;
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
@@ -5213,8 +5275,31 @@ fn buy_improvement(
             .expect("validated exchange");
         p.improvements.remove(index);
         market.push(old);
+        for (good, amount) in crate::cards::before_play_improvement_gains(card_defs, p) {
+            p.supply.set(good, p.supply.get(good) + amount);
+        }
     } else {
-        let costs = payable_major_cost_with_plan(card_defs, p, item, via_minor, substitution_plan)?;
+        let before_gains = crate::cards::before_play_improvement_gains(card_defs, p);
+        let costs = if before_gains.is_empty() {
+            payable_major_cost_with_plan(card_defs, p, item, via_minor, substitution_plan)?
+        } else {
+            let mut temp_player = p.clone();
+            for (good, amount) in &before_gains {
+                temp_player
+                    .supply
+                    .set(*good, temp_player.supply.get(*good) + *amount);
+            }
+            payable_major_cost_with_plan(
+                card_defs,
+                &temp_player,
+                item,
+                via_minor,
+                substitution_plan,
+            )?
+        };
+        for (good, amount) in before_gains {
+            p.supply.set(good, p.supply.get(good) + amount);
+        }
         for (good, n) in costs {
             p.supply.pay(good, n)?;
         }
