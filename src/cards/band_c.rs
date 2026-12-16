@@ -685,6 +685,39 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
+        // 0 printed points. On play, immediately gain 1 reed and 1 food;
+        // anytime (and during feeding) may turn 1 reed into 2 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Reed, 1)],
+                        take_field_grain: false,
+                        receive_food: 2,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -2680,5 +2713,42 @@ mod verified_band_c_tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c139_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C139"),
+            "C139 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c139_basketmakers_wife_conversion_and_definition() {
+        let mut set = CardSet::default();
+        for def in verified_band_c_cards() {
+            set.insert(def);
+        }
+        let def = set.definition("C139").expect("C139 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        let mut supply = Supply::default();
+        supply.set(Good::Reed, 3);
+        let gained =
+            crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
+                .unwrap();
+        assert_eq!(gained, 4);
+        assert_eq!(supply.get(Good::Reed), 1);
+        assert_eq!(supply.get(Good::Food), 4);
+        assert!(
+            crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
+                .is_err()
+        );
     }
 }

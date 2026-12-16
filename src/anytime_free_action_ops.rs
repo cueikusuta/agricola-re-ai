@@ -342,3 +342,15 @@ pub fn apply_whisky_distiller_action(
         })
     }
 }
+
+/// Applies C139 Basketmaker's Wife (籠造りの妻) anytime unlimited conversion:
+/// `units` Reed -> `2 * units` Food.
+pub fn apply_basketmakers_wife_conversion(supply: &mut Supply, units: u32) -> Result<u32, String> {
+    if units == 0 {
+        return Ok(0);
+    }
+    supply.pay(Good::Reed, units)?;
+    let food = units.saturating_mul(2);
+    supply.set(Good::Food, supply.get(Good::Food).saturating_add(food));
+    Ok(food)
+}
