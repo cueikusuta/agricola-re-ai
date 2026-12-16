@@ -109,6 +109,10 @@ fn turn(g: &mut Game, a: Action) {
 }
 
 fn start(players: usize, reservations: bool) -> Game {
+    start_with_minor(players, reservations, None)
+}
+
+fn start_with_minor(players: usize, reservations: bool, extra_minor: Option<&str>) -> Game {
     let mut set = card_set_for_game(players, true);
     assert!(set.definition(E).is_some());
     if reservations {
@@ -146,6 +150,8 @@ fn start(players: usize, reservations: bool) -> Game {
         let mut minors = vec![E, "D002", "D003", "A002", "B003", "D066"];
         if reservations {
             minors.push(GR);
+        } else if let Some(id) = extra_minor {
+            minors.push(id);
         }
         (
             deal(
@@ -182,7 +188,11 @@ fn start(players: usize, reservations: bool) -> Game {
 }
 
 fn setup(reservations: bool) -> Game {
-    let mut g = start(4, reservations);
+    setup_with_minor(reservations, None)
+}
+
+fn setup_with_minor(reservations: bool, extra_minor: Option<&str>) -> Game {
+    let mut g = start_with_minor(4, reservations, extra_minor);
     for a in [
         occ("D152"),
         take(ReedBank),
@@ -679,4 +689,116 @@ fn growth(n: usize) {
 fn two_and_three_seat_family_growth() {
     growth(2);
     growth(3);
+}
+
+#[test]
+fn a020_round_five_is_a_single_minor_then_e018_uses_the_updated_farm() {
+    let mut g = setup_with_minor(false, Some("A020"));
+    assert_eq!(g.public.round, 5);
+    assert!(g.cards.hands[0].iter().any(|card| card == "A020"));
+    assert!(g.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == E));
+    turn(&mut g, take(GrainSeeds));
+    let before = &g.public.players[0];
+    assert!(before.supply.food >= 2);
+    assert_eq!(before.farm_fields(), 1);
+    let snapshot = g.save_json().unwrap();
+    for cells in [vec![], vec![9], vec![9, 8]] {
+        let mut t = Game::load_json(&snapshot).unwrap();
+        let a = Action {
+            space: MeetingPlace,
+            detail: Detail::PlayMinorWithPlow {
+                card_id: "A020".into(),
+                cells: cells.clone(),
+            },
+        };
+        let transition = t.apply_with_decisions(a).unwrap();
+        assert_eq!(t.public.players[0].farm_fields(), 1 + cells.len());
+        assert_eq!(t.public.players[0].supply.grain + 1, before.supply.grain);
+        assert_eq!(t.public.players[0].supply.food + 1, before.supply.food);
+        assert_eq!(
+            t.public.players[1].supply.food,
+            g.public.players[1].supply.food + cells.len() as u32
+        );
+        verify_choice(&t, &transition, MeetingPlace, "A020");
+    }
+}
+
+fn a020_at_final_round_four_worker() -> Game {
+    let mut g = start_with_minor(4, false, Some("A020"));
+    act(&mut g, occ("D152"));
+    advance(&mut g);
+    turn(&mut g, take(ReedBank));
+
+    turn(&mut g, occ("D143"));
+    let mut extra = occ("E107");
+    extra.space = ExtraLessons;
+    turn(&mut g, extra);
+
+    act(&mut g, occ("D164"));
+    act(&mut g, take(MeetingPlace));
+    act(&mut g, take(Grove));
+    act(&mut g, take(Hollow));
+    let mut almanac = minor(E);
+    almanac.space = MajorImprovement;
+    act(&mut g, almanac);
+    for space in [Forest, ClayPit, Fishing] {
+        act(&mut g, take(space));
+    }
+    assert_eq!((g.public.round, g.public.active_player), (4, 1));
+    for space in [
+        Grove,
+        Hollow,
+        TravelingPlayers,
+        GrainSeeds,
+        Forest,
+        ClayPit,
+        Fishing,
+    ] {
+        act(&mut g, take(space));
+    }
+    assert_eq!((g.public.round, g.public.active_player), (4, 0));
+    assert!(g.will_harvest_after_work());
+    assert!(g.public.players[0].supply.food >= 2);
+    g
+}
+
+#[test]
+fn a020_and_e018_before_the_first_harvest_replay_without_double_plowing() {
+    let g = a020_at_final_round_four_worker();
+    let before = g.save_json().unwrap();
+    for accept in [false, true] {
+        let mut h = Game::load_json(&before).unwrap();
+        let action = Action {
+            space: MajorImprovement,
+            detail: Detail::PlayMinorWithPlow {
+                card_id: "A020".into(),
+                cells: vec![14, 13],
+            },
+        };
+        let preview = h.preview_harvest(&action, None).unwrap();
+        assert_eq!(h.save_json().unwrap(), before);
+        assert_eq!(preview.players[0].farm_fields(), 3);
+        let t = h.apply_with_decisions(action).unwrap();
+        let number = expect_offer(&h, &t, MajorImprovement, "A020");
+        assert_eq!(h.public.players[0].farm_fields(), 2);
+        assert_eq!(
+            h.public.players[0].supply.grain + 1,
+            g.public.players[0].supply.grain
+        );
+        replay(&h);
+        let resolution = PendingResolution::PlowFields {
+            site_indices: if accept { vec![number - 1] } else { vec![] },
+        };
+        h.resolve_pending_and_resume(resolution).unwrap();
+        assert_eq!(h.public.round, 5);
+        assert_eq!(h.public.players[0].farm_fields(), 2 + usize::from(accept));
+        assert_eq!(
+            h.public.players[1].supply.food,
+            preview.players[1].supply.food - 4 - u32::from(!accept)
+        );
+        replay(&h);
+    }
 }
