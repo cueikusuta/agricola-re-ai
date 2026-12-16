@@ -139,6 +139,7 @@ pub mod web;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub mod worker_placement_ops;
+pub mod worker_placement_t3_ops;
 pub mod worker_relocation;
 
 #[cfg(feature = "perf-count-alloc")]
@@ -222,8 +223,12 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
+pub mod c_harvest_and_round_ops;
+pub mod d_round_and_cooking_ops;
+pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;
 pub mod future_round_place_ops;
+pub mod multiplayer_and_pass_ops;
 pub mod special_rule_cards_ops;
 pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;
