@@ -247,7 +247,8 @@ pub(super) fn effect_condition_holds(
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
-        CardEffect::OnPlayGainChoice { .. } => false,
+        CardEffect::OnPlayGainChoice { .. } | CardEffect::AdditionalPlayCostInRounds { .. } => false,
+        CardEffect::OnPlayPlowUpTo { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -592,6 +593,26 @@ pub(super) fn effect_condition_holds(
                     .as_ref()
                     .is_none_or(|sow| sow.is_unconditional)
         }
+        // E079 土起こしシャベル: fires from the after-sow dispatch when at
+        // least `min_fields` fields were sown (printed: 1). Unlike B054 it
+        // does not require an unconditional sow; the payload-less legacy
+        // dispatch keeps B054's fallback so direct probes still fire.
+        CardEffect::AfterSowGainIfSownAtLeast { min_fields, .. } => {
+            trigger.site == EventKind::AfterSow
+                && player.last_sow_payload.as_ref().is_none_or(|sow| {
+                    sow.sown_field_count >= *min_fields as usize
+                })
+        }
+        // E071 牛糞: fires from the after-sow dispatch only when the rich
+        // payload records at least one pasture-adjacent sown field; the
+        // handler then pays per such field.
+        CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_some_and(|sow| sow.sown_adjacent_to_pasture)
+        }
         // B117 情報屋: end of each work phase, strictly more `good` than
         // `than` in supply. The strict inequality is judged here so the
         // handler stays an unconditional gain.
@@ -711,7 +732,10 @@ pub(super) fn effect_condition_holds(
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.all_accumulated_animals_accommodated
                 }
-                crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
+                // The post-play chain owns this choice after the minor's
+                // immediate effects have fully resolved.
+                crate::cards::PlowFieldTrigger::AfterMinorFromHand
+                | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
@@ -732,6 +756,81 @@ pub(super) fn effect_condition_holds(
                 return false;
             }
             (0..crate::model::FARM_CELLS).any(|i| crate::engine::stable_site_available(player, i))
+        }
+        CardEffect::AfterFencePlaceSheepOnLargePasture { min_spaces, amount } => {
+            trigger.site == EventKind::WorkerPlaced
+                && *amount > 0
+                && built_fences_in_action(trigger, player)
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    let prev_cells: std::collections::BTreeSet<usize> = prev
+                        .pastures
+                        .iter()
+                        .flat_map(|p| p.cells.iter().copied())
+                        .collect();
+                    player.pastures.iter().any(|p| {
+                        p.cells.len() >= *min_spaces as usize
+                            && p.cells.iter().any(|c| !prev_cells.contains(c))
+                    })
+                })
+        }
+        CardEffect::AfterFenceNewPastureGain { amount, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && *amount > 0
+                && built_fences_in_action(trigger, player)
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id) && {
+                        let prev_cells: std::collections::BTreeSet<usize> = prev
+                            .pastures
+                            .iter()
+                            .flat_map(|p| p.cells.iter().copied())
+                            .collect();
+                        player
+                            .pastures
+                            .iter()
+                            .any(|p| p.cells.iter().any(|c| !prev_cells.contains(c)))
+                    }
+                })
+        }
+        CardEffect::AfterStableBuiltGainFood { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && player.stables_committed() > prev.stables_committed()
+                })
+        }
+        CardEffect::AfterTurnMultipleStablesGainAnimal {
+            min_stables,
+            amount,
+            ..
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && *amount > 0
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && (player
+                            .stables_committed()
+                            .saturating_sub(prev.stables_committed())
+                            as u32)
+                            >= *min_stables
+                })
+        }
+        CardEffect::AfterStableOrdinalGain {
+            good_rewards,
+            animal_rewards,
+        } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    if !prev.played_cards.iter().any(|id| id == card_id) {
+                        return false;
+                    }
+                    let prev_s = prev.stables_committed() as u32;
+                    let post_s = player.stables_committed() as u32;
+                    post_s > prev_s
+                        && ((prev_s + 1)..=post_s).any(|ord| {
+                            good_rewards.iter().any(|(o, _, _)| *o == ord)
+                                || animal_rewards.iter().any(|(o, _, _)| *o == ord)
+                        })
+                })
         }
         // D070 is executed plan-driven by `Game::harvest` before `harvest_fields`.
         CardEffect::HarvestFieldOptionalAddCrop { .. }
