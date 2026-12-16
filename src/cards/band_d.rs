@@ -847,6 +847,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D027 再教育 (Retraining): minor improvement costing 1 food, 1 printed
+        // point, prerequisite 1 occupation. At the end of a turn in which you
+        // renovate, you may exchange your Joinery for Pottery, or your Pottery
+        // for Basketry (via `anytime_free_action_ops::apply_retraining_major_swap`).
+        CardDefinition {
+            use_limit: None,
+            id: "D027".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
         // Immediately before renovating from Clay to Stone, gain 2 clay and 1 reed and may take a
         // Build Rooms action (modeled atomically in
@@ -2920,6 +2935,15 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d027_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D027"),
+            "D027 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
     fn d033_summer_house_stone_house_adjacent_unused_bonus() {
         let set = set();
         let mut p = Player::new(0, 0);
@@ -2940,6 +2964,33 @@ mod verified_band_d_tests {
             remaining: 0,
         };
         assert_eq!(end_game_bonus(&set, &p), 2);
+    }
+
+    #[test]
+    fn d027_retraining_major_swap_roundtrip() {
+        use crate::anytime_free_action_ops::{apply_retraining_major_swap, RetrainingSwap};
+        use crate::model::Improvement;
+
+        let mut owned = vec![Improvement::Joinery];
+        let mut market = vec![Improvement::Pottery, Improvement::Basketry];
+        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::JoineryToPottery)
+            .unwrap();
+        assert_eq!(owned, vec![Improvement::Pottery]);
+        assert!(market.contains(&Improvement::Joinery));
+        assert!(!market.contains(&Improvement::Pottery));
+
+        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::PotteryToBasketry)
+            .unwrap();
+        assert_eq!(owned, vec![Improvement::Basketry]);
+        assert!(market.contains(&Improvement::Pottery));
+
+        // Fails if source improvement is not owned.
+        assert!(apply_retraining_major_swap(
+            &mut owned,
+            &mut market,
+            RetrainingSwap::JoineryToPottery
+        )
+        .is_err());
     }
 
     #[test]
