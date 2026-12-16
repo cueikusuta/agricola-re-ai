@@ -198,6 +198,10 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainIfRound { good, amount, .. } => {
             handle_on_play_gain(ctx, player, good, *amount)?
         }
+        CardEffect::OnPlayGainAmountEqualRound { good } => {
+            handle_on_play_gain(ctx, player, good, u32::from(ctx.round))?
+        }
+        CardEffect::OnPlayGainEachOtherPlayer { .. } => EffectResult::Resolved,
         // A001/C002/E001: free stable builds (A001: one-cell pasture
         // only); sites picked deterministically inside the handler.
         CardEffect::OnPlayBuildStable {
