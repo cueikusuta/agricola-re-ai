@@ -545,7 +545,8 @@ fn payable_major_cost_with_cards(
     let base: BTreeMap<Good, u32> = major_cost_with_cards(defs, p, i, via_minor)?
         .into_iter()
         .collect();
-    Ok(p.resolve_cost_with_substitutions(
+    let payer = crate::cards::payer_before_improvement_cost(defs, p)?;
+    Ok(payer.resolve_cost_with_substitutions(
         crate::model::CostSubstitutionScope::ImprovementCost,
         &base,
     ))
@@ -5548,6 +5549,23 @@ fn buy_improvement(
             Some(old)
         }
     };
+    let paid_supply = {
+        let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
+        let mut supply = credit.supply.clone();
+        if exchange.is_none() {
+            let costs = payable_major_cost_with_plan(
+                card_defs,
+                &credit,
+                item,
+                via_minor,
+                substitution_plan,
+            )?;
+            for (good, n) in costs {
+                supply.pay(good, n)?;
+            }
+        }
+        supply
+    };
     if let Some(old) = exchange {
         if substitution_plan.is_some_and(|plan| !plan.is_empty()) {
             return Err(
@@ -5562,12 +5580,8 @@ fn buy_improvement(
             .expect("validated exchange");
         p.improvements.remove(index);
         market.push(old);
-    } else {
-        let costs = payable_major_cost_with_plan(card_defs, p, item, via_minor, substitution_plan)?;
-        for (good, n) in costs {
-            p.supply.pay(good, n)?;
-        }
     }
+    p.supply = paid_supply;
     market.remove(pos);
     p.improvements.push(item);
     if item == Improvement::Well {

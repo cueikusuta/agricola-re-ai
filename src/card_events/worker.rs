@@ -1479,14 +1479,14 @@ pub(super) fn handle_after_worker_space_improvement_action(
     // candidate there is no meaningful decision, so the effect simply resolves
     // (this also keeps the headless default well-defined: every offered
     // candidate is payable).
-    let player = &*ctx.player;
+    let payer = crate::cards::payer_before_improvement_cost(&ctx.card_set.definitions, ctx.player)?;
     let must = must_spend_stone;
     let available: Vec<crate::pending::ImprovementOption> = ctx
         .improvement_market
         .iter()
         .enumerate()
         .filter_map(|(i, imp)| {
-            let mut cost = crate::engine::payable_major_cost(player, *imp)?;
+            let mut cost = crate::engine::payable_major_cost(&payer, *imp)?;
             cost.retain(|_, amt| *amt > 0);
             let stone_cost = cost.get(&Good::Stone).copied().unwrap_or(0);
             if must && stone_cost == 0 {
