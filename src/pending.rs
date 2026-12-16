@@ -56,6 +56,7 @@ pub enum ChainStep {
     AfterWorker,
     AfterCardPlay,
     AfterMinorFromHand,
+    AfterBakingSheet,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -974,6 +975,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::AfterBakeBreadOptionalExchange { source_card, .. },
+                PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) if source_card == "A030" => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

@@ -156,6 +156,10 @@ enum PendingHarvest {
         offer_id: Option<u64>,
         offer: Box<ConstructionOffer>,
     },
+    BakingSheet {
+        prior: Box<HarvestWork>,
+        id: u64,
+    },
     CubeCutter(CubeCutterHarvest),
     Feeding(HarvestWork),
     Breeding(HarvestWork, Vec<FeedingPlan>),
@@ -163,6 +167,10 @@ enum PendingHarvest {
 
 #[derive(Clone)]
 enum HarvestWork {
+    BakingSheet {
+        prior: Box<HarvestWork>,
+        confirmed: bool,
+    },
     PaidPlow {
         prior: Box<HarvestWork>,
         source: OwnerPlowSource,
@@ -416,7 +424,7 @@ impl PendingHarvest {
 impl HarvestWork {
     fn action(&self) -> &Action {
         match self {
-            Self::PaidPlow { prior, .. } => prior.action(),
+            Self::BakingSheet { prior, .. } | Self::PaidPlow { prior, .. } => prior.action(),
             Self::Ordinary(action)
             | Self::Furrows { action, .. }
             | Self::Construction { action, .. } => action,
@@ -424,39 +432,40 @@ impl HarvestWork {
     }
 
     fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
-        match self {
-            Self::Ordinary(action) => game.preview_harvest(action, feeding),
+        let (baking_sheet, work) = match self {
+            Self::BakingSheet { prior, confirmed } => (Some(*confirmed), prior.as_ref()),
+            _ => (None, self),
+        };
+        let (plow, work) = match work {
             Self::PaidPlow {
                 prior,
                 source,
                 position,
                 ..
-            } => {
-                let (planting, construction) = match prior.as_ref() {
-                    Self::Ordinary(_) => (None, None),
-                    Self::Furrows { planting, .. } => (planting.as_ref(), None),
-                    Self::Construction { choice, .. } => (None, Some(choice.as_ref())),
-                    Self::PaidPlow { .. } => {
-                        return Err("種子図鑑は1回の小進歩につき1回です。".into())
-                    }
-                };
-                game.preview_harvest_with_card_details(
-                    prior.action(),
-                    feeding,
-                    planting,
-                    construction,
-                    Some((*source, position.as_slice())),
-                )
-            }
-
-            Self::Furrows { action, planting } => {
-                game.preview_harvest_with_furrows(action, feeding, planting.as_ref())
-            }
-            Self::Construction { action, choice, .. } => {
-                game.preview_harvest_with_construction(action, feeding, choice)
-            }
-        }
+            } => (Some((*source, position.as_slice())), prior.as_ref()),
+            _ => (None, work),
+        };
+        let (planting, construction) = match work {
+            Self::Ordinary(_) => (None, None),
+            Self::Furrows { planting, .. } => (planting.as_ref(), None),
+            Self::Construction { choice, .. } => (None, Some(choice.as_ref())),
+            _ => return Err("同じ追加選択を繰り返すことはできません。".into()),
+        };
+        game.preview_harvest_with_baking_sheet(
+            work.action(),
+            feeding,
+            planting,
+            construction,
+            plow,
+            baking_sheet,
+        )
     }
+}
+
+fn is_baking_sheet_offer(pending: &crate::pending::PendingDecision) -> bool {
+    pending.player == 0
+        && matches!(&pending.kind,
+        PendingKind::AfterBakeBreadOptionalExchange { source_card, .. } if source_card == "A030")
 }
 
 fn web_dwelling_plan_decision(decision_id: u64) -> Value {
@@ -647,7 +656,7 @@ impl Session {
                     }
                 }
             }
-            HarvestWork::PaidPlow { .. } => {
+            HarvestWork::PaidPlow { .. } | HarvestWork::BakingSheet { .. } => {
                 work.answer_cards(&mut staged, step)?;
             }
             HarvestWork::Furrows { planting, .. } => {
@@ -673,6 +682,28 @@ impl Session {
             }
         }
         Ok(CubeCutterHarvest::is_offer(&staged).then_some(staged))
+    }
+
+    fn owns_baking_sheet(&self) -> bool {
+        self.game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A030")
+            && self.game.card_set.definition("A030").is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. }
+                    )
+                })
+            })
+    }
+
+    fn queue_baking_sheet(&mut self, prior: HarvestWork) {
+        self.pending = Some(PendingHarvest::BakingSheet {
+            prior: Box::new(prior),
+            id: Self::next_stage_id(),
+        });
     }
 
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
@@ -833,6 +864,9 @@ impl Session {
         let human_turn = self.human_turn();
         let decision = match &self.pending {
             Some(PendingHarvest::PaidPlow(offer))=>offer.view(),
+            Some(PendingHarvest::BakingSheet { id, .. }) => Some(json!({
+                "type": "baking_sheet", "player": 0, "source_card": "A030", "decision_id": id,
+            })),
             Some(PendingHarvest::CubeCutter(stage)) if CubeCutterHarvest::is_offer(&stage.staged) =>
                 stage.id.map(|id| json!({"type":"cube_cutter","player":0,"source_card":"C098","decision_id":id})),
             Some(PendingHarvest::Furrows {
@@ -877,6 +911,7 @@ impl Session {
             None
             | Some(
                 PendingHarvest::PaidPlow(_)
+                | PendingHarvest::BakingSheet { .. }
                 | PendingHarvest::Furrows { .. }
                 | PendingHarvest::Construction { .. },
             ) => Value::Null,
@@ -1202,6 +1237,9 @@ impl Session {
         {
             return Some("種子図鑑の選択と必要な収穫を確定してから保存してください。");
         }
+        if matches!(self.pending, Some(PendingHarvest::BakingSheet { .. })) {
+            return Some("パン焼き天板の選択を確定してから保存してください。");
+        }
         if matches!(self.pending, Some(PendingHarvest::CubeCutter(_))) {
             return Some("サイコロ彫りの選択と給餌・繁殖を確定してから保存してください。");
         }
@@ -1399,6 +1437,10 @@ impl Session {
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
         if let Transition::Paused(pending) = probe {
+            if is_baking_sheet_offer(&pending) {
+                self.queue_baking_sheet(HarvestWork::Ordinary(action));
+                return Ok(());
+            }
             if plow_sites(&pending).is_some() && pending.player == 0 {
                 self.pending =
                     PaidPlowOffer::from_pending(&pending, Some(HarvestWork::Ordinary(action)))
@@ -1560,6 +1602,9 @@ impl Session {
             return Err("現在の収穫の選択ではありません。画面を再表示してください。".into());
         }
         match pending {
+            PendingHarvest::BakingSheet { .. } => {
+                return Err("先にパン焼き天板の選択を確定してください。".into())
+            }
             PendingHarvest::CubeCutter(mut stage) => {
                 stage.check_id(input)?;
                 match stage.phase() {
@@ -1659,7 +1704,9 @@ impl Session {
                     breeding: breeding.clone(),
                 };
                 let transition = match action {
-                    work @ (HarvestWork::PaidPlow { .. } | HarvestWork::Construction { .. }) => {
+                    work @ (HarvestWork::PaidPlow { .. }
+                    | HarvestWork::Construction { .. }
+                    | HarvestWork::BakingSheet { .. }) => {
                         let first = next.game.apply_with_plans(
                             work.action().clone(),
                             Some(feeding),
@@ -1780,6 +1827,25 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(PendingHarvest::BakingSheet { prior, id }) = &self.pending {
+            if input.get("decision_id").and_then(Value::as_u64) != Some(*id)
+                || !input.as_object().is_some_and(|o| o.len() == 2)
+            {
+                return Err("現在のパン焼き天板の選択ではありません。".into());
+            }
+            if input.get("cancel").and_then(Value::as_bool) == Some(true) {
+                self.pending = None;
+                return Ok(());
+            }
+            let confirmed = input
+                .get("confirmed")
+                .and_then(Value::as_bool)
+                .ok_or("支払うか、辞退するかを指定してください。")?;
+            return self.after_card_answer(HarvestWork::BakingSheet {
+                prior: prior.clone(),
+                confirmed,
+            });
+        }
         if matches!(self.pending, Some(PendingHarvest::PaidPlow(_)))
             || input.get("paid_plow").is_some()
         {

@@ -3652,6 +3652,9 @@ impl Game {
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
+                    crate::pending::ChainStep::AfterBakingSheet => {
+                        crate::registry::EventKind::AfterBakeBread
+                    }
                     crate::pending::ChainStep::AfterClayConstruction => {
                         crate::registry::EventKind::ClayConstruction
                     }
@@ -3964,6 +3967,7 @@ impl Game {
         let steps = [
             crate::pending::ChainStep::AfterCardPlay,
             crate::pending::ChainStep::AfterMinorFromHand,
+            crate::pending::ChainStep::AfterBakingSheet,
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
@@ -4068,6 +4072,38 @@ impl Game {
                         next.next_decision_id =
                             dec.id.checked_add(1).ok_or("decision ID overflow")?;
                         return self.commit_second_pause(next, &dec, player, step, &completion);
+                    }
+                }
+                crate::pending::ChainStep::AfterBakingSheet => {
+                    // A recovered worker may just have completed an offered
+                    // bake (e.g. Site Manager); a recovered A030 payment itself
+                    // must not offer the same exchange again.
+                    if !is_paused_step
+                        && (completion.site_manager_baked
+                            || is_bake_bread_detail(&completion.action.detail))
+                    {
+                        if let Some(mut decision) =
+                            crate::engine::baking_sheet_offer(&card_set, player, &players[player])
+                        {
+                            decision.id = next.next_decision_id;
+                            next.next_decision_id =
+                                decision.id.checked_add(1).ok_or("decision ID overflow")?;
+                            next.public.players = players;
+                            next.cards = cards;
+                            next.public.improvement_market = improvement_market;
+                            next.delayed_well = delayed_well;
+                            next.public.well_food_schedule = well_food_schedule;
+                            next.event_budget = event_budget;
+                            next.public.card_uses = card_uses;
+                            next.public.card_uses_game = card_uses_game;
+                            return self.commit_second_pause(
+                                next,
+                                &decision,
+                                player,
+                                step,
+                                &completion,
+                            );
+                        }
                     }
                 }
                 crate::pending::ChainStep::AfterHarvestBake => {
@@ -4656,7 +4692,7 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
-    fn apply_bake_bread_optional_exchange(
+    pub(crate) fn apply_bake_bread_optional_exchange(
         player: &mut Player,
         give: Good,
         give_amount: u32,

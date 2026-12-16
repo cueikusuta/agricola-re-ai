@@ -84,6 +84,15 @@ impl HarvestWork {
     ) -> Result<Transition, String> {
         match self {
             Self::Ordinary(_) => Ok(step),
+            Self::BakingSheet { prior, confirmed } => {
+                let step = prior.answer_cards(game, step)?;
+                if !matches!(&step, Transition::Paused(p) if super::is_baking_sheet_offer(p)) {
+                    return Err("パン焼き天板の選択を再現できません。".into());
+                }
+                game.resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                    confirmed: *confirmed,
+                })
+            }
             Self::Construction {
                 decision_id,
                 choice,
@@ -140,11 +149,15 @@ impl Session {
     /// not by the one-shot method that defaults later optional payments.
     pub(super) fn after_card_answer(&mut self, work: HarvestWork) -> Result<(), String> {
         let harvest = self.game.will_harvest_after_work();
-        if !harvest || self.owns_almanac() {
+        if !harvest || self.owns_almanac() || self.owns_baking_sheet() {
             let mut trial = self.game.clone();
             let first = trial.apply_with_decisions(work.action().clone())?;
             let step = work.answer_cards(&mut trial, first)?;
             if let Transition::Paused(p) = &step {
+                if super::is_baking_sheet_offer(p) {
+                    self.queue_baking_sheet(work);
+                    return Ok(());
+                }
                 if let Some(offer) = PaidPlowOffer::from_pending(p, Some(work.clone())) {
                     self.pending = Some(PendingHarvest::PaidPlow(offer));
                     self.bind_stage_id();

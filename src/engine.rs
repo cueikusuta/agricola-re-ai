@@ -413,6 +413,53 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     }
 }
 
+/// A030 currently owns this worker continuation. Other definitions of the
+/// dispatcher-only exchange (e.g. C061) keep their historical behavior.
+pub(crate) fn baking_sheet_offer(
+    cards: &crate::cards::CardSet,
+    player: usize,
+    state: &Player,
+) -> Option<crate::pending::PendingDecision> {
+    let id = "A030";
+    let card_index = state.played_cards.iter().position(|card| card == id)?;
+    cards.definition(id)?.effects.iter().enumerate().find_map(|(effect_index, effect)| {
+        let crate::cards::CardEffect::AfterBakeBreadOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        } = effect
+        else {
+            return None;
+        };
+        if state.supply.get(*give) < *give_amount
+            || state
+                .supply
+                .get(*receive)
+                .checked_add(*receive_amount)
+                .is_none()
+            || state.bonus_points.checked_add(*bonus_points).is_none()
+        {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::AfterBakeBreadOptionalExchange {
+                source_card: id.to_owned(),
+                give: *give,
+                give_amount: *give_amount,
+                receive: *receive,
+                receive_amount: *receive_amount,
+                bonus_points: *bonus_points,
+            },
+            String::new(),
+            serde_json::json!({"card": id, "card_index": card_index, "effect_index": effect_index}),
+        ))
+    })
+}
+
 fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
     used.iter().any(|s| s.additional_for(players))
 }
@@ -602,6 +649,7 @@ enum PostWorkMode<'a> {
         fireplace_choice: Option<usize>,
         site_manager_choice: Option<(usize, &'a [BakeAllocation])>,
         paid_plow: Option<&'a [usize]>,
+        baking_sheet: Option<bool>,
     },
 }
 
@@ -975,14 +1023,26 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
-        let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
-        {
-            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
+        let (
+            allow_pause,
+            fireplace_choice,
+            mut site_manager_choice,
+            mut selected_plow,
+            baking_sheet,
+        ) = match mode {
+            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None, None),
             PostWorkMode::HarvestPreview {
                 fireplace_choice,
                 site_manager_choice,
                 paid_plow,
-            } => (false, fireplace_choice, site_manager_choice, paid_plow),
+                baking_sheet,
+            } => (
+                false,
+                fireplace_choice,
+                site_manager_choice,
+                paid_plow,
+                baking_sheet,
+            ),
         };
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
@@ -1178,6 +1238,45 @@ impl Game {
         }
         if selected_plow.is_some() {
             return Err("this work did not grant the paid plow".into());
+        }
+        let real_bake = preview_site_manager_baked || is_bake_bread_detail(&action.detail);
+        if real_bake {
+            if let Some(decision) =
+                baking_sheet_offer(&self.card_set, player, &self.public.players[player])
+            {
+                if matches!(mode, PostWorkMode::Commit(_)) {
+                    return Ok((
+                        Transition::Paused(Box::new(decision)),
+                        Some(crate::pending::ChainStep::AfterBakingSheet),
+                    ));
+                }
+                if let Some(confirmed) = baking_sheet {
+                    let crate::pending::PendingKind::AfterBakeBreadOptionalExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        bonus_points,
+                        ..
+                    } = decision.kind
+                    else {
+                        unreachable!()
+                    };
+                    Self::apply_bake_bread_optional_exchange(
+                        &mut self.public.players[player],
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        bonus_points,
+                        confirmed,
+                    )?;
+                }
+            } else if baking_sheet.is_some() {
+                return Err("the Baking Sheet exchange was not offered".into());
+            }
+        } else if baking_sheet.is_some() {
+            return Err("the Baking Sheet exchange requires a real bake".into());
         }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
@@ -2758,8 +2857,20 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
+        construction: Option<&crate::pending::PendingResolution>,
+        plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
+    ) -> Result<PublicState> {
+        self.preview_harvest_with_baking_sheet(action, feeding, planting, construction, plow, None)
+    }
+
+    pub(crate) fn preview_harvest_with_baking_sheet(
+        &self,
+        action: &Action,
+        feeding: Option<&[FeedingPlan]>,
+        planting: Option<&Plant>,
         mut construction: Option<&crate::pending::PendingResolution>,
         plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
+        baking_sheet: Option<bool>,
     ) -> Result<PublicState> {
         use crate::pending::OwnerPlowSource;
         let paid_plow = plow
@@ -2855,6 +2966,7 @@ impl Game {
                 fireplace_choice,
                 site_manager_choice,
                 paid_plow,
+                baking_sheet,
             },
             &self.public.accumulations,
             &self.public.animal_accumulations,

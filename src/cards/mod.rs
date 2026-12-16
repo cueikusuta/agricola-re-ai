@@ -2930,6 +2930,12 @@ pub enum CardRequirement {
     MinimumFields(u8),
     /// Unused farm spaces: neither a tile nor a stable.
     MinimumUnusedFarmSpaces(u8),
+    /// Maximum planted fields of the named crop; empty or stone-only fields
+    /// are not fields of that crop.
+    MaximumCropFields {
+        crop: Crop,
+        number: u8,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -4367,6 +4373,14 @@ fn accommodate_one_animal(player: &mut Player, card_id: &str, animal: Animal, se
     }
 }
 
+pub(crate) fn crop_fields_for_upper_bound(player: &Player, crop: Crop) -> usize {
+    player
+        .farm
+        .iter()
+        .filter(|cell| matches!(cell.tile, Tile::Field { crop: Some(found), .. } if found == crop))
+        .count()
+}
+
 pub fn can_play(
     set: &CardSet,
     card: &CardDefinition,
@@ -4400,6 +4414,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                     })
                     .count()
                     >= usize::from(*number)
+            }
+            CardRequirement::MaximumCropFields { crop, number } => {
+                crop_fields_for_upper_bound(player, *crop) <= usize::from(*number)
             }
             CardRequirement::AnimalCountLess { animal, number } => {
                 player.animal_count(*animal) < *number
