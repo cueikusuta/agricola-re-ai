@@ -2611,6 +2611,9 @@ pub enum PassiveRule {
     ConstructionReedForWood,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
+    /// E017: two fields may replace the single Farmland/Cultivation plow,
+    /// and each field sown receives one fewer good.
+    SkimmerPlow,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4883,6 +4886,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
+                PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
