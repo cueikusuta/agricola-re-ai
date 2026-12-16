@@ -128,7 +128,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
-        CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfRound { .. }
+        | CardEffect::OnPlayGainAmountEqualRound { .. }
+        | CardEffect::OnPlayGainEachOtherPlayer { .. } => TriggerPhase::Before,
         // On-play plow fields are instantaneous play-time effects — Before
         // phase. Placement is derived from the board via auto_plow_fields and
         // never needs a player decision at play time.
@@ -1343,6 +1345,9 @@ fn handle_prerequisite(
         }
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
+        crate::cards::CardRequirement::PastureCountAtLeastCompletedRounds => {
+            crate::cards::pasture_spaces_cover_completed_rounds(p, ctx.round)
+        }
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
         // and no C006 stone (a stone field counts as sown, not empty).
         crate::cards::CardRequirement::MinimumEmptyFields(min) => {
