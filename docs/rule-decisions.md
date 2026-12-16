@@ -2613,3 +2613,40 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
   - BGA Bug `#122767`（開発者確認・修正済み）: https://br.boardgamearena.com/bug?id=122767
   - BGA Bug `#190929`（未確認報告）: https://en.boardgamearena.com/bug?id=190929
   - BGA Bug `#102573`（自動クローズ・弱傍証）: https://br.boardgamearena.com/bug?id=102573
+
+## 2026-12-13 Lane-C Batch C1-3 `needs_resolution` 精査記録（B140 / C003 / C020 / C025 / C039）
+
+未解決カード5枚（`B140`・`C003`・`C020`・`C025`・`C039`）について、2016年改訂版 Lookout 公式ルール／付録、Unofficial Compendium v4.1、PlayAgricola カードDB、BGA wiki、BGA バグ報告を照合した。`AGENTS.md` §6 に従いカード原文の転載は行わず、確定した意味論・残存ブロッカー・典拠URLを記録する。
+
+> **置換PR（現行 `main` 基準）の注記**：以下の記述は元 PR #1168 の調査時点の記録として履歴保持する。現行 `main`（`1157fe8`）では `C020` は既に `bga_checked`（`unresolved_fields: []`）であり、本差分は `decision_owner` の誤記修正・出典追記・テストケース追加による `bga_checked` の維持であって、新規の昇格ではない。
+
+### `bga_checked` へ昇格（1枚）
+
+- **C020 もぐら鋤（Mole Plow、小進歩）**：
+  - **確定した解釈**：コストは木材3・食料1、印刷点0、前提は「ラウンド9以降にプレイ可能」。アクションスペース「農地（`farmland`）」または「耕作（`cultivation`）」を使用するたびに、任意（`optional: true`, `decision_owner: "owner"`）で畑1を追加で耕せる。
+  - **仕様JSONの扱い**：前提条件は `docs/bga-card-effect-vocabulary.md` に登録済みの `round_in`（`values: [9, 10, 11, 12, 13, 14]`、共通基盤 `CardRequirement::RoundIn`）で近似なく表現でき、効果側も `after_worker_space` + `worker_space_used` + `plow_field` で完結するため、`decision_owner` の誤記（`"none"` → `"owner"`）を修正したうえで `bga_checked`（`unresolved_fields: []`）へ昇格した。`data/bga-card-tests/C020.json` に R8 拒否・R9 許可・任意辞退のテストケースを追加。
+  - **出典**：Compendium v4.1（C020 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 / BGA wiki（`?p=3069`）: https://agricola.cloudfree.jp/?p=3069
+
+### 解釈整理済み・語彙／基盤不足またはBGA実機未確認のため `needs_resolution` 維持（4枚）
+
+- **B140 農場労働者（Farmyard Worker、職業、3〜4人用）**：
+  - **確定した解釈**：各労働フェイズ終了時（`after_work_phase`）、その労働フェイズ中に自分の農場スペース15マスのいずれかへ、個人ストックまたは農場外から新たな「品物（資源・作物・家畜・食料）」を1つ以上配置していれば食料2を得る。公式付録・Compendium v4.1 の用語定義および PlayAgricola `id=8093` の文言改定履歴（対象を農場全体から農場スペース15マスへ限定）により、既存家畜の移動・タイル／厩／柵の設置・カード上ゾーンへの配置はいずれも対象外と確定。
+  - **残存ブロッカー（`needs_resolution` 維持）**：労働フェイズ中の農場15マスへの新規品物配置を追跡する述語 `farmyard_goods_placed_this_phase` は V02 提案段階であり、確定語彙およびエンジン基盤（B1）に未登録。
+  - **出典**：Lookout 公式付録: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf / Compendium v4.1（B140 項・Goods 定義）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 / PlayAgricola (`id=8093`): http://playagricola.com/Agricola/Cards/index.php?id=8093 / BGA wiki（`?p=3117`）: https://agricola.cloudfree.jp/?p=3117
+
+- **C003 馬車旅行（Carriage Trip、小進歩、BGA強BAN）**：
+  - **確定した解釈**：コスト無料、印刷点0、前提は「未配置の人物が1人以上いること」。労働フェイズ中にプレイした場合に限り、即座に未配置の他の人物1人を配置する（Compendium v4.1 の手番定義どおり連続する別手番となる）。労働フェイズ外にプレイした場合は追加配置は起きない。使用後は左隣の手札へ移る（`left_neighbor_hand`）。
+  - **残存ブロッカー（`needs_resolution` 維持）**：
+    1. 語彙・基盤不足：前提の `has_unplaced_person`（V02 提案）、労働フェイズ限定条件、連続手番の人物配置フック（B5）が確定語彙・エンジンに未整備。
+    2. 未確認の任意／強制差：改訂版英語テキスト（PlayAgricola `id=1182`・Compendium）は任意表現（配置できる）、日本語 BGA wiki（`?p=3086`）は強制表現（配置する）となっている。BGA 優先方針（2026-12-04）の下、BGA 実機で配置辞退が可能かどうかの一次ログが未取得のため、任意／強制の確定も保留（選択肢1：BGA実機が任意なら `optional: true`、選択肢2：強制なら現行 `optional: false`）。
+  - **出典**：Compendium v4.1（C003 項・Person's action 定義）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 / PlayAgricola (`id=1182`): http://playagricola.com/Agricola/Cards/index.php?id=1182 / BGA wiki（`?p=3086`）: https://agricola.cloudfree.jp/?p=3086
+
+- **C025 蒸気機械（Steam Machine、小進歩）**：
+  - **確定した解釈**：コスト木材2、印刷点1、前提なし。各労働フェイズで自分が最後に使用したアクションスペースが累積スペースであれば、その直後に任意（`optional: true`, `decision_owner: "owner"`, `frequency: "once_per_round"`）で「パンを焼く」アクションを実行できる。Compendium v4.1 の任意表現および BGA バグ報告 `#87102`（開発者 Tisaac 回答：通常のパン焼きアクションと同様にパン焼き設備が必要）により、従来の任意／強制の揺れは解消。
+  - **残存ブロッカー（`needs_resolution` 維持）**：当該労働フェイズにおける自分の最終配置を判定する V02 述語 `worker_placement_ordinal(n="last", scope="owner")` および V03 セレクタ `any_accumulation_space` が確定語彙・エンジンに未登録。
+  - **出典**：Compendium v4.1（C025 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 / BGA Bug `#87102`（開発者回答）: https://br.boardgamearena.com/bug?id=87102 / BGA wiki（`?p=3064`）: https://agricola.cloudfree.jp/?p=3064
+
+- **C039 アトリエボート（Studio Boat、小進歩）**：
+  - **確定した解釈**：コスト木材1、印刷点0、前提は職業1（仕様JSONの非標準 `occupations_played_count` を `occupation_count(n=1)` へ正規化）。所有者が累積スペース「小劇場（`small_theater`）」を使用するたびにボーナス1点を得る（トリガーも `after_worker_space` + `worker_space_used` + `every_use` へ正規化）。1〜3人戦では、PlayAgricola `id=9380` の Lookout 確認および Compendium v4.1 注釈（fn. 23）により、このカード自体が**全プレイヤーが使用できる公開の「小劇場」（毎ラウンド食料+1累積、漁と同効果）アクションスペース**となることが確定。
+  - **残存ブロッカー（`needs_resolution` 維持）**：(1) エンジン `Space` 列挙型への `small_theater` 未登録（G-06）、(2) 1〜3人戦限定でカード自体を公開の累積アクションスペースとする V13/B3 語彙および人数条件述語の未整備。
+  - **出典**：Compendium v4.1（C039 項・fn. 23）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 / PlayAgricola (`id=9380`, Lookout 確認引用): http://playagricola.com/Agricola/Cards/index.php?id=9380 / BGA wiki（`?p=3050`）: https://agricola.cloudfree.jp/?p=3050
