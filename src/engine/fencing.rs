@@ -18,8 +18,13 @@ fn edge_touches_field(p: &Player, edge: (u8, u8)) -> bool {
 /// (the caller validated two adjacent empty cells), paying `wood` flat for the
 /// fences as the card text demands (not per fence segment).
 pub(crate) fn build_specified_pasture(p: &mut Player, region: &[usize], wood: u32) -> Result<()> {
+    let edges = crate::model::pasture_border(region);
+    let built_count = p.fences.union(&edges).count();
+    if !p.fence_layout_fits(built_count) {
+        return Err("fence limit 15".into());
+    }
     p.supply.pay(Good::Wood, wood)?;
-    p.fences.extend(crate::model::pasture_border(region));
+    p.fences.extend(edges);
     let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
     for &i in region {
         p.farm[i].tile = Tile::Pasture { id };
@@ -304,7 +309,7 @@ pub(crate) fn build_pastures_with_plan(
     if new_edges.is_empty() {
         return Err("fencing must place at least one new fence".into());
     }
-    if edges.len() > 15 {
+    if !p.fence_layout_fits(edges.len()) {
         return Err("fence limit 15".into());
     }
     // Fence cost depends on edge attributes:

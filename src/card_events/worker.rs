@@ -1015,41 +1015,34 @@ pub fn apply_after_worker_optional_decision(
             let fence_amount = payload
                 .get("fence_amount")
                 .and_then(|v| v.as_u64())
-                .ok_or("after-worker optional decision missing fence_amount")?
-                as u32;
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or("invalid after-worker optional fence_amount")?;
             let food_amount = payload
                 .get("food_amount")
                 .and_then(|v| v.as_u64())
-                .ok_or("after-worker optional decision missing food_amount")?
-                as u32;
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or("invalid after-worker optional food_amount")?;
             let points = payload
                 .get("points")
                 .and_then(|v| v.as_i64())
-                .ok_or("after-worker optional decision missing points")?
-                as i32;
-            if player.supply.get(cost_good) < cost_amount {
-                return Err("insufficient wood for after-fence-build exchange".into());
+                .and_then(|v| i32::try_from(v).ok())
+                .ok_or("invalid after-worker optional points")?;
+            if cost_good != Good::Wood {
+                return Err("after-fence-build exchange requires wood".into());
             }
-            if player.fence_materials_remaining() < fence_amount {
-                return Err("insufficient fence materials for after-fence-build exchange".into());
-            }
-            player.supply.pay(cost_good, cost_amount)?;
-            if fence_amount > 0 {
-                player.pay_fence_materials(fence_amount)?;
-            }
-            if food_amount > 0 {
-                player.supply.food = player
-                    .supply
-                    .food
-                    .checked_add(food_amount)
-                    .ok_or("food overflow")?;
-            }
-            if points != 0 {
-                player.bonus_points = player
-                    .bonus_points
-                    .checked_add(points)
-                    .ok_or("bonus_points overflow")?;
-            }
+            let mut supply = player.supply.clone();
+            supply.pay(Good::Wood, cost_amount)?;
+            supply.food = supply
+                .food
+                .checked_add(food_amount)
+                .ok_or("food overflow")?;
+            let bonus = player
+                .bonus_points
+                .checked_add(points)
+                .ok_or("bonus_points overflow")?;
+            player.pay_fence_materials(fence_amount)?;
+            player.supply = supply;
+            player.bonus_points = bonus;
             Ok(())
         }
         _ => Err(format!(
@@ -1718,19 +1711,18 @@ pub(super) fn handle_after_fence_build_exchange(
     points: i32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::WorkerPlaced {
-        return Ok(EffectResult::Resolved);
-    }
-    if !super::built_fences_in_action(trigger, ctx.player) {
-        return Ok(EffectResult::Resolved);
-    }
-    if ctx.player.supply.wood < wood_amount || ctx.player.fence_materials_remaining() < fence_amount
-    {
-        return Ok(EffectResult::Resolved);
-    }
     let Some(trigger_space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
+    if !super::can_offer_fence_build_exchange(
+        trigger,
+        ctx.player,
+        card_id,
+        wood_amount,
+        fence_amount,
+    ) {
+        return Ok(EffectResult::Resolved);
+    }
     let decision = PendingDecision::new(
         0,
         ctx.card_owner,
@@ -1765,7 +1757,7 @@ mod tests {
         let effect = CardEffect::AfterFenceBuildExchange {
             wood_amount: 1,
             fence_amount: 1,
-            food_amount: 1,
+            food_amount: 2,
             points: 1,
         };
         assert_eq!(effect_phase(&effect), TriggerPhase::After);

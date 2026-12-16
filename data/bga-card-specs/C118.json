@@ -96,10 +96,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: V09 schedule (next 5 rounds, rounds past 14 discarded) is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C118-normal",
       "C118-edge",
@@ -107,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Place 1 wood on each of the next 5 round spaces (rounds past 14 discarded). At the start of these rounds, you get the wood."
   }
 }

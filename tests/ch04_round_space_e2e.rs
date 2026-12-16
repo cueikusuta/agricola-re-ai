@@ -1012,3 +1012,160 @@ fn c_deck_delivery_targets_stop_at_round_fourteen_in_the_experimental_pool() {
         }
     }
 }
+
+/// The first game puts two owners' resources on R6 (also C118's final
+/// wood) through R14. Playing C078 in R6 instead leaves just R11 and R13.
+#[test]
+fn c078_and_c079_pay_their_own_schedules_through_the_last_harvest() {
+    use agricola_re_ai::cards::card_set_for_game;
+
+    for (toad_round, reed_rounds) in [(1, vec![6, 8, 10, 12, 14]), (6, vec![11, 13])] {
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![
+            vec!["C078".to_owned()],
+            vec!["C118".to_owned(), "C111".to_owned(), "C079".to_owned()],
+        ];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut filler = set.definitions.iter().filter(|card| {
+                card.kind == kind && !matches!(card.id.as_str(), "C078" | "C079" | "C111" | "C118")
+            });
+            for hand in &mut hands {
+                let held = hand
+                    .iter()
+                    .filter(|id| set.definition(id).unwrap().kind == kind)
+                    .count();
+                hand.extend(filler.by_ref().take(7 - held).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let occupation = |id: &str| Detail::PlayOccupation {
+            card_id: id.to_owned(),
+        };
+        let toad = || (Space::MeetingPlace, play_minor("C078"));
+        run_round(
+            &mut game,
+            [
+                if toad_round == 1 {
+                    toad()
+                } else {
+                    (Space::DayLaborer, none())
+                },
+                (Space::Lessons, occupation("C118")),
+                (Space::Fishing, none()),
+                (Space::Forest, none()),
+            ],
+        );
+        // Seat 1 now has the wood. Take a second occupation and pay for
+        // the cart on an even round; it must not pay a stone on R2 itself.
+        run_round(
+            &mut game,
+            [
+                (Space::DayLaborer, none()),
+                (Space::Lessons, occupation("C111")),
+                (Space::Fishing, none()),
+                (Space::MeetingPlace, play_minor("C079")),
+            ],
+        );
+        for round in 3..=14 {
+            assert_eq!(game.public.round, round);
+            let [first, second] = &game.public.players[..] else {
+                unreachable!()
+            };
+            let reed_due = if round > toad_round {
+                &reed_rounds[..]
+            } else {
+                &[]
+            };
+            assert_eq!(
+                scheduled_rounds(first, "C078"),
+                reed_due
+                    .iter()
+                    .copied()
+                    .filter(|&r| r > round)
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(
+                scheduled_rounds(second, "C079"),
+                ((round + 1)..=14)
+                    .filter(|r| r % 2 == 0)
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(
+                first.supply.reed,
+                reed_due.iter().filter(|&&r| r <= round).count() as u32
+            );
+            assert_eq!(second.supply.stone, u32::from(round / 2 - 1));
+            assert_eq!((first.supply.stone, second.supply.reed), (0, 0));
+            assert_eq!(second.supply.wood, u32::from(round.min(6)));
+            // Reopen immediately before the first reed, then continue from
+            // the real save. No worker below takes reed, stone or wood.
+            if round + 1 == reed_rounds[0] {
+                // The v5 position hash intentionally predates this ledger.
+                // Even a consistent snapshot must match the logged owner.
+                let mut misplaced = game.clone();
+                let next = reed_rounds[0];
+                let delivery = misplaced.public.players[0]
+                    .round_space_deliveries
+                    .remove(&next)
+                    .unwrap();
+                assert_eq!(delivery.len(), 1);
+                assert_eq!(delivery[0].card_id, "C078");
+                misplaced.public.players[1]
+                    .round_space_deliveries
+                    .entry(next)
+                    .or_default()
+                    .extend(delivery);
+                assert_eq!(misplaced.state_hash(), game.state_hash());
+                assert_ne!(misplaced.integrity_hash(), game.integrity_hash());
+                assert!(Game::load_json(&misplaced.save_json().unwrap())
+                    .unwrap_err()
+                    .contains("material deliveries"));
+
+                let saved = game.save_json().unwrap();
+                game = Game::load_json(&saved).unwrap();
+                assert_eq!(game.save_json().unwrap(), saved);
+            }
+            run_round(
+                &mut game,
+                [
+                    (Space::DayLaborer, none()),
+                    (Space::Fishing, none()),
+                    (Space::GrainSeeds, none()),
+                    if round == toad_round {
+                        toad()
+                    } else {
+                        (Space::ClayPit, none())
+                    },
+                ],
+            );
+        }
+        assert!(game.public.finished);
+        assert!(game
+            .public
+            .players
+            .iter()
+            .all(|p| p.round_space_deliveries.is_empty()));
+        let replay = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+        assert_eq!(replay.state_hash(), game.state_hash());
+        assert_eq!(replay.integrity_hash(), game.integrity_hash());
+        assert_eq!(replay.save_json().unwrap(), game.save_json().unwrap());
+    }
+}

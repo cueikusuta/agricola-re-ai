@@ -224,6 +224,15 @@ pub enum Detail {
         card_id: String,
         cells: Vec<usize>,
     },
+    /// E017 replaces the single field with these two ordered placements.
+    PlowTwo {
+        cells: [usize; 2],
+    },
+    /// E017 replaces Cultivation's single field before sowing as usual.
+    CultivateTwo {
+        cells: [usize; 2],
+        plantings: Vec<Plant>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -236,13 +245,14 @@ pub enum ConstructionPayment {
 }
 impl Detail {
     /// Preserve the explicit placement order for both work and reservations.
-    pub(crate) fn chosen_minor_plow_cells(&self) -> Option<&[usize]> {
+    pub(crate) fn chosen_field_order(&self) -> Option<&[usize]> {
         let detail = match self {
             Self::WithCostSubstitution { detail, .. } => detail.as_ref(),
             detail => detail,
         };
         match detail {
             Self::PlayMinorWithPlow { cells, .. } => Some(cells),
+            Self::PlowTwo { cells } | Self::CultivateTwo { cells, .. } => Some(cells),
             _ => None,
         }
     }
@@ -290,6 +300,8 @@ impl Action {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DetailHints {
     pub plow_cells: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skimmer_plow_pairs: Vec<[usize; 2]>,
     pub room_cells: Vec<usize>,
     pub stable_cells: Vec<usize>,
     pub sow_fields: Vec<usize>,
@@ -1853,6 +1865,9 @@ impl Game {
         };
         if matches!(space, Space::Farmland | Space::Cultivation) {
             hints.plow_cells = (0..FARM_CELLS).filter(|&i| plow_legal(i)).collect();
+            if may_plow_two(me, &self.card_set.definitions) {
+                hints.skimmer_plow_pairs = skimmer_plow_pairs(me).collect();
+            }
         }
         if matches!(space, Space::FarmExpansion) {
             hints.room_cells = (0..FARM_CELLS).filter(|&i| room_legal(i)).collect();
@@ -2090,6 +2105,13 @@ impl Game {
             && !self.passive_shared_space_allowed(player, action.space)
         {
             return Err(format!("illegal space {:?}", action.space));
+        }
+        // A before-work effect can suspend before the regular detail guard.
+        // Never expose such a decision for an unowned two-field action.
+        if matches!(action.detail, Detail::CultivateTwo { .. })
+            && !may_plow_two(&self.public.players[player], &self.card_set.definitions)
+        {
+            return Err("cultivation details required".into());
         }
         let mut next = self.clone();
         let record = self.record_events;
@@ -3564,6 +3586,7 @@ impl Game {
                     matches!(
                         effect,
                         crate::cards::CardEffect::AfterSowGainPerDistinctCrop { .. }
+                        | crate::cards::CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
                     )
                 }
             });
@@ -3650,7 +3673,7 @@ impl Game {
             Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
             _ => FieldGainSource::CardPlow,
         };
-        let chosen = action.detail.chosen_minor_plow_cells().unwrap_or_default();
+        let chosen = action.detail.chosen_field_order().unwrap_or_default();
         settle_field_gains(
             &self.card_set,
             &mut self.public.players,
@@ -4272,13 +4295,15 @@ impl Game {
                 }
                 p.supply.food += 1;
             }
-            Space::Farmland => {
-                if let Detail::Plow { cell } = detail {
-                    plow(p, *cell)?
-                } else {
-                    return Err("plow details required".into());
+            Space::Farmland => match detail {
+                Detail::Plow { cell } => plow(p, *cell)?,
+                Detail::PlowTwo { cells } if may_plow_two(p, &self.card_set.definitions) => {
+                    for &cell in cells {
+                        plow(p, cell)?;
+                    }
                 }
-            }
+                _ => return Err("plow details required".into()),
+            },
             Space::FarmExpansion => {
                 if let Detail::Build { rooms, stables } = detail {
                     if rooms.is_empty() && stables.is_empty() {
@@ -4452,18 +4477,24 @@ impl Game {
                 _ => return Err("sow/bake details required".into()),
             },
             Space::Cultivation => {
-                if let Detail::Cultivate {
-                    plow: cell,
-                    plantings,
-                } = detail
-                {
-                    if cell.is_none() && plantings.is_empty() {
-                        return Err("must cultivate".into());
+                let (newly_plowed, plantings) = match detail {
+                    Detail::Cultivate {
+                        plow: cell,
+                        plantings,
+                    } => (cell.as_slice(), plantings),
+                    Detail::CultivateTwo { cells, plantings }
+                        if may_plow_two(p, &self.card_set.definitions) =>
+                    {
+                        (cells.as_slice(), plantings)
                     }
-                    let mut newly_plowed = Vec::new();
-                    if let Some(i) = cell {
-                        plow(p, *i)?;
-                        newly_plowed.push(*i);
+                    _ => return Err("cultivation details required".into()),
+                };
+                if newly_plowed.is_empty() && plantings.is_empty() {
+                    return Err("must cultivate".into());
+                }
+                {
+                    for &cell in newly_plowed {
+                        plow(p, cell)?;
                     }
                     let sowed = !plantings.is_empty();
                     sow(p, plantings)?;
@@ -4473,7 +4504,7 @@ impl Game {
                             Some(Space::Cultivation),
                             true,
                             plantings,
-                            &newly_plowed,
+                            newly_plowed,
                         )
                     });
                     // Cultivation's plow half is not a sow; the trigger needs
@@ -4481,8 +4512,6 @@ impl Game {
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
-                } else {
-                    return Err("cultivation details required".into());
                 }
             }
             Space::MajorImprovement => match detail {
@@ -5101,6 +5130,36 @@ fn require_none(d: &Detail) -> Result<()> {
         Ok(())
     }
 }
+pub(crate) fn may_plow_two(p: &Player, defs: &[crate::cards::CardDefinition]) -> bool {
+    p.played_cards.iter().any(|id| id == "E017")
+        && defs.iter().any(|d| {
+            d.id == "E017"
+                && d.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::SkimmerPlow
+                        }
+                    )
+                })
+        })
+}
+
+pub(crate) fn skimmer_plow_pairs(p: &Player) -> impl Iterator<Item = [usize; 2]> + '_ {
+    (0..FARM_CELLS)
+        .filter_map(|first| {
+            let mut after = p.clone();
+            plow(&mut after, first).ok().map(|()| (first, after))
+        })
+        .flat_map(|(first, after)| {
+            (0..FARM_CELLS).filter_map(move |second| {
+                plow(&mut after.clone(), second)
+                    .ok()
+                    .map(|()| [first, second])
+            })
+        })
+}
+
 fn plow(p: &mut Player, i: usize) -> Result<()> {
     plow_at(p, i, true)
 }
