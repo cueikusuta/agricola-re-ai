@@ -222,6 +222,7 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
+pub mod special_rule_cards_ops;
 pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;
 pub mod card_action_space_ops;
