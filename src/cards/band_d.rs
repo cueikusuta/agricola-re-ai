@@ -793,21 +793,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // immediately; each use of the Grain Seeds action space grants 1
         // additional grain (agricola.cloudfree.jp ?p=2780; ledger card_text:
         // …アクションスペース「小麦の種」を使用するたび、追加で小麦1). The
-        // spec JSON's sow_and_or_bake_bread condition contradicts the original
-        // text; the ledger and the wiki page both print the Grain Seeds space
-        // (寸評: 小麦の種に2回行けば小麦の入庫判定が2回ある), so the
-        // definition follows the original (spec audit PR to follow separately).
-        // NOTE (merge resolution): main (#1482) independently implemented
-        // D141 behind a MinimumPlayers(3) guard in the separate
-        // three_plus pool. A single definition must serve both this
-        // PR's band-pool tests (which drive D141 through a two-player
-        // game built from verified_band_d_cards, where any guard makes
-        // the card ineligible/empty) and the duplicate-definition hard
-        // finding in scripts/card_impl_diff.py (which a second copy in
-        // three_plus triggers). The guard is therefore dropped here and
-        // the three_plus pool emptied; D141 is eligible at all player
-        // counts until a follow-up re-homes it to three_plus together
-        // with its tests.
+        // Both printed gains are unchanged. The trailing player-count
+        // prerequisite restricts the whole card instead of hiding either gain.
         card(
             "D141",
             CardKind::Occupation,
@@ -818,6 +805,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 gain(Space::GrainSeeds, Good::Grain, 1),
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
             ],
         ),
         // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
@@ -2678,16 +2668,12 @@ mod verified_band_d_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        // PR #630 merge resolution: the MinimumPlayers(3) guard from
-        // #1482's three_plus copy is dropped (see the D141 note in
-        // verified_band_d_cards); assert its absence so re-adding it
-        // here is a deliberate, reviewed change.
-        assert!(!card.effects.iter().any(|e| matches!(
-            e,
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(_)
-            }
-        )));
+        assert!(matches!(
+            card.effects.last(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
         assert!(card.effects.iter().any(|e| matches!(
             e,
             CardEffect::OnPlayGain {
