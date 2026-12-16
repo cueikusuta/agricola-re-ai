@@ -381,6 +381,18 @@ pub fn apply_retraining_major_swap(
     Ok(())
 }
 
+/// Applies C139 Basketmaker's Wife (籠造りの妻) anytime unlimited conversion:
+/// `units` Reed -> `2 * units` Food.
+pub fn apply_basketmakers_wife_conversion(supply: &mut Supply, units: u32) -> Result<u32, String> {
+    if units == 0 {
+        return Ok(0);
+    }
+    supply.pay(Good::Reed, units)?;
+    let food = units.saturating_mul(2);
+    supply.set(Good::Food, supply.get(Good::Food).saturating_add(food));
+    Ok(food)
+}
+
 /// Validation and payment errors for D127 Hardworking Man (稼ぎ頭) personal action space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HardworkingManError {
