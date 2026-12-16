@@ -2683,6 +2683,19 @@ mod verified_b_afterworker_simple_tests {
                 .filter(|c| c.id == "B133"),
         );
 
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "B133")
+            .map(|c| c.id.clone())
+            .collect();
+
         let mut p = Player::new(0, 2);
         p.played_cards.push("B133".into());
         // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
@@ -2690,14 +2703,14 @@ mod verified_b_afterworker_simple_tests {
 
         // 1 major, 1 minor, 1 occupation (B133) => 1 set => +1 vegetable (+1 pt)
         p.improvements.push(Improvement::Fireplace2);
-        p.played_cards.push("A001".into());
+        p.played_cards.push(minors[0].clone());
         let s1 = score_with_cards(&p, &set);
         assert_eq!(s1.categories["vegetables"], 1);
 
         // 2 majors, 2 minors, 2 occupations => 2 sets => +2 vegetables (+2 pts)
         p.improvements.push(Improvement::Well);
-        p.played_cards.push("A002".into());
-        p.played_cards.push("A085".into());
+        p.played_cards.push(minors[1].clone());
+        p.played_cards.push(occs[0].clone());
         let s2 = score_with_cards(&p, &set);
         assert_eq!(s2.categories["vegetables"], 2);
     }
