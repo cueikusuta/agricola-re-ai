@@ -409,3 +409,89 @@ fn drill_harrow_must_leave_the_selected_cultivation_pair_legal() {
     assert_eq!(fields(&game), vec![9, 13, 14]);
     roundtrip(&game);
 }
+
+#[test]
+fn drill_harrow_never_pauses_an_unowned_or_impossible_pair_and_can_enable_sowing() {
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+
+    for owns_skimmer in [false, true] {
+        let mut base = prepare_card(make_with_drill(true));
+        if owns_skimmer {
+            base = play_skimmer(base);
+        }
+        base.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D017".into(),
+            },
+        })
+        .unwrap();
+        drive(&mut base, 13, false);
+        let original = base.save_json().unwrap();
+        let grain = Plant {
+            cell: 14,
+            crop: Crop::Grain,
+            extra: false,
+        };
+        let cultivate = |cells, plantings| Action {
+            space: Space::Cultivation,
+            detail: Detail::CultivateTwo { cells, plantings },
+        };
+        let mut invalid = vec![
+            cultivate([14, 14], vec![grain.clone()]),
+            cultivate([14, 13], vec![grain.clone(), grain.clone()]),
+            cultivate(
+                [14, 13],
+                vec![Plant {
+                    cell: 2,
+                    ..grain.clone()
+                }],
+            ),
+            cultivate(
+                [14, 13],
+                vec![Plant {
+                    crop: Crop::Vegetable,
+                    ..grain.clone()
+                }],
+            ),
+        ];
+        if !owns_skimmer {
+            invalid.push(cultivate([14, 13], vec![grain.clone()]));
+        }
+        for action in invalid {
+            let mut staged = base.clone();
+            assert!(staged.apply_with_decisions(action.clone()).is_err());
+            assert!(staged.pending().is_none());
+            assert_eq!(staged.save_json().unwrap(), original);
+            assert!(staged.apply(action).is_err());
+            assert!(staged.pending().is_none());
+            assert_eq!(staged.save_json().unwrap(), original);
+        }
+        if owns_skimmer {
+            let work = cultivate([14, 13], vec![Plant { cell: 9, ..grain }]);
+            let mut automatic = base.clone();
+            automatic.apply(work.clone()).unwrap();
+            let Transition::Paused(pending) = base.apply_with_decisions(work).unwrap() else {
+                panic!("the extra field should enable this planting");
+            };
+            let PendingKind::PlowFields { valid_sites, .. } = &pending.kind else {
+                panic!("{pending:?}");
+            };
+            assert_eq!(*valid_sites, vec![9]);
+            let staged = base.save_json().unwrap();
+            assert!(base
+                .resolve_pending_and_resume(PendingResolution::PlowFields {
+                    site_indices: vec![]
+                })
+                .is_err());
+            assert_eq!(base.save_json().unwrap(), staged);
+            base.resolve_pending_and_resume(PendingResolution::PlowFields {
+                site_indices: vec![0],
+            })
+            .unwrap();
+            assert_eq!(fields(&base), vec![9, 13, 14]);
+            assert_eq!(base.save_json().unwrap(), automatic.save_json().unwrap());
+            roundtrip(&base);
+        }
+    }
+}

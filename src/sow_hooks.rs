@@ -427,7 +427,7 @@ pub fn evaluate_before_sow_hook(
                     }
                 }
             }
-            if let Detail::CultivateTwo { cells, .. } = &action.detail {
+            if let Detail::CultivateTwo { cells, plantings } = &action.detail {
                 // A before-sow extra field cannot occupy a selected cell or
                 // make the ordered pair illegal. On an empty farm, an
                 // unrelated first field could otherwise disconnect the pair.
@@ -436,10 +436,14 @@ pub fn evaluate_before_sow_hook(
                         return false;
                     }
                     let mut next = player.clone();
-                    crate::engine::plow_at(&mut next, *site, true).is_ok()
+                    // The offered placement must permit the submitted sow as
+                    // well. It may create the field the owner intends to sow.
+                    cost.is_none_or(|(good, amount)| next.supply.pay(good, amount).is_ok())
+                        && crate::engine::plow_at(&mut next, *site, true).is_ok()
                         && cells
                             .iter()
                             .all(|&cell| crate::engine::plow_at(&mut next, cell, true).is_ok())
+                        && crate::engine::sow(&mut next, plantings).is_ok()
                 });
                 if valid_sites.len() < *amount as usize {
                     return Ok(BeforeSowOutcome::NotApplicable);

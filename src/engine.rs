@@ -2106,6 +2106,13 @@ impl Game {
         {
             return Err(format!("illegal space {:?}", action.space));
         }
+        // A before-work effect can suspend before the regular detail guard.
+        // Never expose such a decision for an unowned two-field action.
+        if matches!(action.detail, Detail::CultivateTwo { .. })
+            && !may_plow_two(&self.public.players[player], &self.card_set.definitions)
+        {
+            return Err("cultivation details required".into());
+        }
         let mut next = self.clone();
         let record = self.record_events;
         let before = if record {
