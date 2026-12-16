@@ -803,6 +803,50 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+        // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
+        // Immediately before renovating from Clay to Stone, gain 2 clay and 1 reed and may take a
+        // Build Rooms action (modeled atomically in
+        // `anytime_free_action_ops::apply_hammer_crusher_before_stone_renovation`).
+        CardDefinition {
+            use_limit: None,
+            id: "D014".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D166 厩の乳搾り (Stable Milker): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterTurnMultipleStablesGainAnimal {
+                min_stables: 2,
+                animal: crate::model::Animal::Cattle,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D168 家畜の世話人 (Livestock Attendant): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "D168".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterStableOrdinalGain {
+                good_rewards: vec![],
+                animal_rewards: vec![
+                    (2, crate::model::Animal::Cattle, 1),
+                    (3, crate::model::Animal::Boar, 1),
+                    (4, crate::model::Animal::Sheep, 1),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -849,6 +893,31 @@ mod verified_band_d_tests {
             after_worker(&set, &mut p, space).unwrap();
         }
         p
+    }
+
+    /// D017 ドリル鍬 (Drill Harrow): minor improvement, 1 wood, 0 points,
+    /// no prerequisite; before each unconditional Sow the owner may pay
+    /// 3 food to plow 1 field. The interactive before-sow behaviour
+    /// (accept/decline, repeatable, <3 food, bake-only) is covered by
+    /// `tests/plow_field_foundation.rs`; this pins the printed definition.
+    #[test]
+    fn d017_definition_before_unconditional_sow_plow_for_three_food() {
+        let set = set();
+        let card = set.definition("D017").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        assert!(matches!(
+            &card.effects[0],
+            CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: Some((Good::Food, 3)),
+            }
+        ));
     }
 
     #[test]
@@ -2799,5 +2868,98 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d014_reachable_through_the_default_registry() {
+        let set = CardSet {
+            definitions: verified_band_d_cards(),
+        };
+        let def = set
+            .definition("D014")
+            .expect("D014 must be in verified_band_d_cards");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(def.points, 0);
+    }
+
+    #[test]
+    fn d014_hammer_crusher_pre_stone_renovation_and_optional_room_build() {
+        use crate::anytime_free_action_ops::{
+            apply_hammer_crusher_before_stone_renovation, RenovationError, RenovationHouseMaterial,
+        };
+        use crate::model::Supply;
+
+        // Without extra room build: +2 clay and +1 reed gained before stone renovation pays the 1 reed cost.
+        let mut supply = Supply::default();
+        supply.set(Good::Stone, 2);
+        let out = apply_hammer_crusher_before_stone_renovation(
+            &mut supply,
+            RenovationHouseMaterial::Clay,
+            2,
+            0,
+        )
+        .expect("Clay -> Stone without room build should succeed");
+        assert_eq!(out.rooms_built, 0);
+        assert_eq!(out.final_rooms, 2);
+        assert_eq!(out.house, RenovationHouseMaterial::Stone);
+        assert_eq!(supply.get(Good::Clay), 2);
+        assert_eq!(supply.get(Good::Reed), 0);
+        assert_eq!(supply.get(Good::Stone), 0);
+
+        // With 1 extra clay room built before renovation: +2 clay and +1 reed help pay both room & renovation.
+        let mut supply_with_room = Supply::default();
+        supply_with_room.set(Good::Clay, 3);
+        supply_with_room.set(Good::Reed, 2);
+        supply_with_room.set(Good::Stone, 3);
+        let out = apply_hammer_crusher_before_stone_renovation(
+            &mut supply_with_room,
+            RenovationHouseMaterial::Clay,
+            2,
+            1,
+        )
+        .expect("Clay -> Stone with 1 extra room should succeed");
+        assert_eq!(out.rooms_built, 1);
+        assert_eq!(out.final_rooms, 3);
+        assert_eq!(supply_with_room.get(Good::Clay), 0);
+        assert_eq!(supply_with_room.get(Good::Reed), 0);
+        assert_eq!(supply_with_room.get(Good::Stone), 0);
+
+        // Rejects non-Clay source house and preserves supply atomically on insufficient Stone.
+        let mut wood_supply = Supply::default();
+        wood_supply.set(Good::Stone, 2);
+        assert_eq!(
+            apply_hammer_crusher_before_stone_renovation(
+                &mut wood_supply,
+                RenovationHouseMaterial::Wood,
+                2,
+                0,
+            ),
+            Err(RenovationError::InvalidSourceMaterial(
+                RenovationHouseMaterial::Wood
+            ))
+        );
+        assert_eq!(wood_supply.get(Good::Clay), 0);
+
+        let mut short_stone = Supply::default();
+        short_stone.set(Good::Clay, 3);
+        short_stone.set(Good::Reed, 2);
+        short_stone.set(Good::Stone, 2);
+        assert_eq!(
+            apply_hammer_crusher_before_stone_renovation(
+                &mut short_stone,
+                RenovationHouseMaterial::Clay,
+                2,
+                1,
+            ),
+            Err(RenovationError::InsufficientResource {
+                good: Good::Stone,
+                required: 3,
+                available: 2,
+            })
+        );
+        assert_eq!(short_stone.get(Good::Clay), 3);
+        assert_eq!(short_stone.get(Good::Reed), 2);
+        assert_eq!(short_stone.get(Good::Stone), 2);
     }
 }

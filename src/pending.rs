@@ -9,7 +9,7 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::TriggerPhase;
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
-use crate::model::{Good, Player};
+use crate::model::{Good, Player, Space};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -55,6 +55,7 @@ pub enum ChainStep {
     AfterClayConstruction,
     AfterWorker,
     AfterCardPlay,
+    AfterMinorFromHand,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -465,6 +466,30 @@ pub enum PendingResolution {
     HarvestBreedingPlans {
         plans: Vec<crate::breeding::BreedingPlan>,
     },
+}
+
+impl PendingDecision {
+    pub(crate) fn is_a149_room_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::BuildRooms {
+                source_card,
+                trigger_space: Space::TravelingPlayers,
+                ..
+            } if source_card == "A149"
+        )
+    }
+
+    /// A committed grant belongs to the actor of its real work continuation.
+    pub(crate) fn is_a149_room_grant(&self) -> bool {
+        self.is_a149_room_offer()
+            && matches!(
+                &self.continuation,
+                Continuation::PostWork { player, completion, .. }
+                    if *player == self.player
+                        && completion.action.space == Space::TravelingPlayers
+            )
+    }
 }
 
 impl PendingKind {
