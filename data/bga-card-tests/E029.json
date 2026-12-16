@@ -6,20 +6,22 @@
       "id": "E029-normal",
       "scope": "effect_only",
       "setup": {
+        "own_worker_on_day_laborer": true,
         "points": 0
       },
       "action": {
         "play": "E029"
       },
       "expected": {
-        "points_delta": 2
+        "points_delta": 2,
+        "post_play": "played_area"
       }
     },
     {
       "id": "E029-prereq-fail",
       "scope": "legal_play",
       "setup": {
-        "worker_on_day_laborer": false
+        "own_worker_on_day_laborer": false
       },
       "action": {
         "play": "E029"
@@ -27,7 +29,35 @@
       "expected": {
         "play_legal": false
       },
-      "notes": "Prerequisite requires a worker on Day Laborer."
+      "notes": "The owner must currently occupy Day Laborer."
+    },
+    {
+      "id": "E029-other-owner",
+      "scope": "legal_play",
+      "setup": {
+        "own_worker_on_day_laborer": false,
+        "other_worker_on_day_laborer": true
+      },
+      "action": {
+        "play": "E029"
+      },
+      "expected": {
+        "play_legal": false
+      }
+    },
+    {
+      "id": "E029-past-visit",
+      "scope": "legal_play",
+      "setup": {
+        "own_worker_used_day_laborer_in_previous_round": true,
+        "own_worker_on_day_laborer": false
+      },
+      "action": {
+        "play": "E029"
+      },
+      "expected": {
+        "play_legal": false
+      }
     }
   ]
 }
