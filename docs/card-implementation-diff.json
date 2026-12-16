@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 348,
-    "default_registry_cards": 332,
-    "code_definitions": 354,
+    "code_cards": 349,
+    "default_registry_cards": 333,
+    "code_definitions": 355,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 317,
+    "cards_with_findings": 318,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 298,
+    "cards_with_informational_findings_only": 299,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 297,
+      "preliminary-says-unimplemented": 298,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
@@ -307,6 +307,7 @@
       "E017",
       "E018",
       "E024",
+      "E029",
       "E032",
       "E033",
       "E034",
@@ -18400,6 +18401,54 @@
         "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E029",
+      "name_ja": "家宝",
+      "name_en": "Heirloom",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 2,
+      "points_spec": 2,
+      "hooks_code": [
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [
+        "WorkerOnSpace"
+      ],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
