@@ -2,37 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-<<<<<<< HEAD
-    "code_cards": 330,
-    "default_registry_cards": 314,
-    "code_definitions": 336,
+    "code_cards": 333,
+    "default_registry_cards": 317,
+    "code_definitions": 339,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 299,
+    "cards_with_findings": 302,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 280,
-=======
-    "code_cards": 329,
-    "default_registry_cards": 313,
-    "code_definitions": 335,
-    "ledger_rows": 840,
-    "preliminary_rows": 840,
-    "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 298,
-    "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 279,
->>>>>>> origin/main
+    "cards_with_informational_findings_only": 283,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-<<<<<<< HEAD
-      "effect-hook-differs-from-spec": 97,
-=======
-      "effect-hook-differs-from-spec": 96,
->>>>>>> origin/main
+      "effect-hook-differs-from-spec": 98,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -41,11 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-<<<<<<< HEAD
-      "preliminary-says-unimplemented": 279,
-=======
-      "preliminary-says-unimplemented": 278,
->>>>>>> origin/main
+      "preliminary-says-unimplemented": 282,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
