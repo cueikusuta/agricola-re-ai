@@ -259,7 +259,12 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
     plan
 }
 fn improvement_choice(obs: &Observation) -> Option<Improvement> {
-    let p = &obs.public.players[obs.player_id];
+    let payer = crate::cards::payer_before_improvement_cost(
+        &obs.card_definitions,
+        &obs.public.players[obs.player_id],
+    )
+    .ok()?;
+    let p = payer.as_ref();
     let market = &obs.public.improvement_market;
     market
         .iter()
@@ -1205,6 +1210,7 @@ fn card_priority(
                                     let cost = card_good_value(*give) * i64::from(*give_amount);
                                     (gain - cost) * horizon / 4
                                 }
+                                CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
