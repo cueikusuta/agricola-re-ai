@@ -2308,7 +2308,15 @@ mod verified_band_a_tests {
             .insert(Space::SheepMarket, 1);
         game.apply(Action {
             space: Space::SheepMarket,
-            detail: Detail::None,
+            detail: Detail::Animals(crate::engine::AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![],
+                to_stables: vec![],
+                pet: true,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
         })
         .expect("SheepMarket triggers A046 food schedule");
         assert!(game
