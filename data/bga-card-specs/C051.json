@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3038",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C051 entry: other player must first pay 1 food before using Fishing; then place 2 food on Fishing in that round's returning home phase"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=55062",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA Bug #55062 (developer Tisaac reply): the 2 food placed on Fishing in the returning home phase comes from the general supply, not from any player"
       }
     ]
   },
@@ -44,7 +56,7 @@
   },
   "effects": [
     {
-      "trigger": "after_worker_space",
+      "trigger": "before_worker_space",
       "conditions": [
         {
           "predicate": "worker_space_used",
@@ -64,22 +76,52 @@
           "params": {
             "kind": "tax_space_use",
             "space": "fishing",
+            "payer": "acting_player",
+            "recipient": "owner",
             "payment_good": "food",
             "payment_amount": 1,
-            "taxed_players": "all_other_players",
-            "refill_good": "food",
-            "refill_amount": 2,
-            "refill_phase": "returning_home"
+            "if_cannot_pay": "illegal"
           }
         }
       ],
       "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Other players must pay owner 1 food before using Fishing; if paid, 2 food goes onto Fishing in that round's returning-home phase (refill modeled within the same trigger; see unresolved)."
+      "notes": "Each time another player uses the Fishing accumulation space, they must first pay the owner 1 food (if they cannot pay, they cannot use Fishing). Owner's own use of Fishing is not taxed."
+    },
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "raw_text",
+          "params": {
+            "text": "another player used Fishing and paid the C051 toll in this round"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "board",
+          "params": {
+            "kind": "add_good_to_accumulation",
+            "space": "fishing",
+            "good": "food",
+            "amount": 2,
+            "source": "general_supply"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "In the returning home phase of a round in which another player used Fishing, place 2 food from the general supply onto Fishing (confirmed by BGA Bug #55062 developer reply)."
     }
   ],
   "post_play": {
@@ -88,18 +130,21 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].steps[0].params.kind: 'tax_space_use' operation kind not in vocabulary",
-      "effects[0].notes: returning-home-phase refill (帰宅フェイズ補充) not expressible in established trigger vocabulary"
+      "effects[0].steps[0].params.kind: V12 'tax_space_use' (mandatory toll paid before space use with if_cannot_pay=illegal) is proposal-only and not yet implemented in core vocabulary/engine",
+      "effects[1].conditions[0]: no established round-scoped state predicate to link 'another player used Fishing this round' to the returning_home_phase refill",
+      "effects[1].steps[0].params.kind: V03 'add_good_to_accumulation' (placing 2 food from general supply onto Fishing) is proposal-only and not yet implemented in core vocabulary/engine"
     ],
     "test_case_ids": [
       "C051-normal",
       "C051-refill",
+      "C051-owner-uses-fishing",
+      "C051-cannot-pay-blocked",
       "C051-not-triggered",
       "C051-timing-pending"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 reed. Printed points: 1. Effect: Other players must pay owner 1 food before using Fishing accumulation space; if paid, 2 food is placed on Fishing in that round's returning-home phase. Multiplayer tax mechanic (tax_space_use) and returning-home-phase refill not in established vocabulary; modeled with after_worker_space trigger (wiki_literature). Verified via BGA Wiki. Source: https://agricola.cloudfree.jp/?p=3038 (ja, 2026-11-16). 条件なし。コスト：1葦。勝利点：1。効果：他のプレイヤーは累積スペース「漁」を使用するたび、その前にあなたに食料1を支払わなければならない。支払った場合、そのラウンドの帰宅フェイズに漁に食料2が置かれる。プレイエリアに残る。"
+    "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #55062 developer reply): Cost 1 reed, 1 VP, no prerequisite. When another player uses Fishing, they must first pay owner 1 food (illegal if unable to pay); then in that round's returning home phase, place 2 food from the general supply onto Fishing. Owner's own use triggers neither toll nor refill. Remains needs_resolution strictly due to unimplemented V12 (tax_space_use), V03 (add_good_to_accumulation), and cross-phase state flag vocabulary/engine blockers. Previous note retained: Cost: 1 reed. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3038 (ja, 2026-11-16). 条件なし。コスト：1葦。勝利点：1。効果：他のプレイヤーは累積スペース「漁」を使用するたび、その前にあなたに食料1を支払わなければならない。支払った場合、そのラウンドの帰宅フェイズに漁に食料2が置かれる。プレイエリアに残る。"
   }
 }
