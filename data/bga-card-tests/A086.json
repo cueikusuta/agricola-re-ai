@@ -44,6 +44,56 @@
       "expected": {
         "animal_capacity": 3
       }
+    },
+    {
+      "id": "A086-default-choice-is-wood",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 0,
+        "grain": 0
+      },
+      "action": {
+        "play": "A086"
+      },
+      "expected": {
+        "wood_delta": 1,
+        "grain_delta": 0,
+        "decision": "deterministic_default"
+      },
+      "notes": "The engine resolves the wood/grain choice with the deterministic default (first option = wood). A player-chosen grain via a play-time pending is not implemented yet: dispatch_play rejects play-time interrupts, so A086-alt stays a spec-level contract for now."
+    },
+    {
+      "id": "A086-mixed-species-rooms",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 2
+      },
+      "action": {
+        "place_animals": {
+          "sheep": 1,
+          "boar": 1
+        }
+      },
+      "expected": {
+        "animals_on_card": 2,
+        "mixed_species": true
+      },
+      "notes": "Each room holds 1 animal and different species may share the card."
+    },
+    {
+      "id": "A086-room-growth-raises-capacity",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 2,
+        "rooms_built": 1
+      },
+      "action": {
+        "build_rooms": 1
+      },
+      "expected": {
+        "animal_capacity": 3
+      },
+      "notes": "Capacity is recomputed from the live room count; building a room raises it to 3."
     }
   ]
 }

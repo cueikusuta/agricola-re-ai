@@ -4,6 +4,7 @@
 //! functions correctly: save/load round-trip, integrity_hash inclusion,
 //! state_hash exclusion (v5 compatibility), and validation.
 
+use agricola_re_ai::card_stack::CardStackRegistry;
 use agricola_re_ai::cards::verified_basic_card_set;
 use agricola_re_ai::cards::CardKind;
 use agricola_re_ai::engine::{Action, Detail};
@@ -19,6 +20,10 @@ fn card_accumulations_field_exists_and_serializes() {
         active_player: 0,
         start_player: 0,
         used: std::collections::BTreeSet::new(),
+        used_by_player: vec![
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ],
         revealed: vec![],
         accumulations: std::collections::BTreeMap::new(),
         animal_accumulations: std::collections::BTreeMap::new(),
@@ -37,6 +42,10 @@ fn card_accumulations_field_exists_and_serializes() {
         card_uses_game: std::collections::BTreeMap::new(),
         // New field - will cause compile error until added
         card_accumulations: std::collections::BTreeMap::new(),
+        card_storage: std::collections::BTreeMap::new(),
+        round_placement_history: Default::default(),
+        card_stacks: CardStackRegistry::new(),
+        space_extra_goods: std::collections::BTreeMap::new(),
     };
 
     // Test serde round-trip

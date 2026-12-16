@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E098.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-15",
+        "note": "Printed E098 card face hosted by the BGA wiki: 1+ occupation; one point per already-owned improvement on the first occupation only."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=3",
+        "language": "en",
+        "checked_on": "2026-12-15",
+        "note": "Lookout 2016 Revised Edition appendix, p. 3: traveling improvements do not stay in front of the player and are excluded from the count."
       }
     ]
   },
@@ -42,8 +54,10 @@
       "trigger": "on_play",
       "conditions": [
         {
-          "predicate": "is_first_occupation",
-          "params": {}
+          "predicate": "occupation_count",
+          "params": {
+            "n": 1
+          }
         }
       ],
       "steps": [
@@ -51,8 +65,18 @@
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "per_improvement": 1,
-            "only_existing": true
+            "points": {
+              "op": "per",
+              "args": [
+                {
+                  "op": "count",
+                  "args": [
+                    "improvement"
+                  ]
+                },
+                1
+              ]
+            }
           }
         }
       ],
@@ -62,7 +86,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "If this is first occupation, immediately gain 1 bonus point per improvement already owned. Does not apply to improvements played later."
+      "notes": "Evaluated at snapshot=after_event (after E098 enters played_area, so occupation_count == 1 means no prior occupation in play). Instant one-shot award of 1 bonus point per improvement currently owned (major + minor in played_area); improvements acquired later do not retroactively add points."
     }
   ],
   "post_play": {
@@ -74,11 +98,13 @@
     "test_case_ids": [
       "E098-first-occupation",
       "E098-not-first",
-      "E098-multiple-improvements"
+      "E098-multiple-improvements",
+      "E098-zero-improvements",
+      "E098-later-improvement-ignored"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "If this is first occupation, immediately gain 1 bonus point per improvement already owned. Does not apply to improvements played later. Stays in played area."
+    "checked_on": "2026-12-15",
+    "implementation_status": "tested",
+    "notes": "The first occupation snapshots the owner’s currently retained minor improvements and major improvements. No points for cards still in hand, traveling improvements (including Moonshine when it plays E098), or improvements gained afterward. E098 has no printed points and the award uses the existing bonus_points balance. The printed 1+ icon confirms eligibility for the supported 2–4 seat experimental pool; the standard pool is unchanged."
   }
 }

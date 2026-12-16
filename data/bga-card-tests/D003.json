@@ -6,16 +6,21 @@
       "id": "D003-normal",
       "scope": "effect_only",
       "setup": {
-        "empty_fields": 1,
+        "empty_fields": 2,
         "grain": 1
       },
       "action": {
         "play": "D003",
-        "sow": 1
+        "sow": 1,
+        "field": 1,
+        "crop": "grain"
       },
       "expected": {
         "sown_fields": 1,
-        "grain_delta": -1
+        "grain_delta": -1,
+        "field": 1,
+        "crop_stack": 3,
+        "post_play": "left_neighbor_hand"
       }
     },
     {
@@ -26,12 +31,77 @@
         "grain": 1
       },
       "action": {
-        "play": "D003",
-        "sow": 1
+        "play": "D003"
       },
       "expected": {
         "sown_fields": 0,
-        "grain_delta": 0
+        "grain_delta": 0,
+        "choice_offered": false,
+        "post_play": "left_neighbor_hand"
+      }
+    },
+    {
+      "id": "D003-declined",
+      "scope": "effect_only",
+      "setup": {
+        "empty_fields": 1,
+        "grain": 1
+      },
+      "action": {
+        "play": "D003",
+        "decline": true
+      },
+      "expected": {
+        "sown_fields": 0,
+        "grain_delta": 0,
+        "post_play": "left_neighbor_hand"
+      }
+    },
+    {
+      "id": "D003-save-replay",
+      "scope": "effect_only",
+      "setup": {
+        "empty_fields": 2,
+        "vegetable": 1
+      },
+      "action": {
+        "play": "D003",
+        "restore_pending": true,
+        "sow": 1,
+        "field": 0,
+        "crop": "vegetable"
+      },
+      "expected": {
+        "sown_fields": 1,
+        "field": 0,
+        "vegetable_delta": -1,
+        "crop_stack": 2,
+        "replay_matches": true,
+        "post_play": "left_neighbor_hand"
+      }
+    },
+    {
+      "id": "D003-conditional-sow",
+      "scope": "effect_only",
+      "setup": {
+        "empty_fields": 1,
+        "grain": 1,
+        "stables": 1,
+        "played": [
+          "B054"
+        ]
+      },
+      "action": {
+        "play": "D003",
+        "sow": 1,
+        "field": 0,
+        "crop": "grain"
+      },
+      "expected": {
+        "sown_fields": 1,
+        "unconditional": false,
+        "food_delta": 0,
+        "post_play": "left_neighbor_hand"
       }
     }
   ]

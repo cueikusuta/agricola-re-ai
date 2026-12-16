@@ -34,9 +34,64 @@
   "play": {
     "action": "minor_improvement",
     "cost": null,
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "round_in",
+        "params": {
+          "values": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      }
+    ],
     "printed_points": 0,
-    "alternative_cost_notes": "1 小麦 (+1 飯)"
+    "alternative_cost_notes": "1 小麦 (+1 飯)",
+    "cost_expr": {
+      "type": "by_round",
+      "bands": [
+        {
+          "min_round": 1,
+          "max_round": 3,
+          "cost": {
+            "type": "item",
+            "item": {
+              "kind": "good",
+              "good": "grain",
+              "amount": 1
+            }
+          }
+        },
+        {
+          "min_round": 4,
+          "max_round": 5,
+          "cost": {
+            "type": "all_of",
+            "items": [
+              {
+                "type": "item",
+                "item": {
+                  "kind": "good",
+                  "good": "grain",
+                  "amount": 1
+                }
+              },
+              {
+                "type": "item",
+                "item": {
+                  "kind": "good",
+                  "good": "food",
+                  "amount": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -66,15 +121,21 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: the cost depends on the round played (grain 1 up to round 3, grain 1 + food 1 in rounds 4-5); the cost vocabulary cannot express a round-dependent cost"
+      "play.cost: the base ledger has cost=unknown. Keep the fixed cost null; the round-specific payments are recorded in play.cost_expr (by_round)."
     ],
     "test_case_ids": [
       "A020-normal",
-      "A020-boundary"
+      "A020-boundary",
+      "A020-r1-missing-grain",
+      "A020-r3-grain-only",
+      "A020-r4-missing-food",
+      "A020-r4-surcharge",
+      "A020-r5-last-round",
+      "A020-r6-too-late"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Immediately plow up to 2 fields."
+    "notes": "Playable only in rounds 1-5. Pay 1 grain in rounds 1-3 or 1 grain and 1 food in rounds 4-5. Immediately plow up to 2 fields."
   }
 }

@@ -30,6 +30,12 @@
         "checked_on": "2026-11-24",
         "page_version": null,
         "note": "English list page cross-check"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C047 entry: Place 1 food on each remaining round space, up to 3x planted fields."
       }
     ]
   },
@@ -51,23 +57,24 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "modify_capacity",
+          "operation": "other",
           "target": "board",
           "params": {
-            "rounds_ahead": {
-              "op": "multiply",
+            "kind": "place_on_round_spaces",
+            "good": "food",
+            "amount": 1,
+            "rounds": {
+              "op": "per",
               "args": [
                 {
                   "op": "count",
                   "args": [
-                    "planted_fields"
+                    "sown_field"
                   ]
                 },
                 3
               ]
-            },
-            "resource": "food",
-            "amount": 1
+            }
           }
         }
       ],
@@ -91,7 +98,7 @@
       "C047-legal-play"
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3042"
   }

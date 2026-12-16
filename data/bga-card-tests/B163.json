@@ -13,7 +13,7 @@
       },
       "expected": {
         "wood_delta": 3,
-        "brick_delta": 2,
+        "clay_delta": 2,
         "reed_delta": 1,
         "stone_delta": 1
       },
@@ -30,7 +30,7 @@
       },
       "expected": {
         "wood_delta": 0,
-        "brick_delta": 0,
+        "clay_delta": 0,
         "reed_delta": 0,
         "stone_delta": 0
       },

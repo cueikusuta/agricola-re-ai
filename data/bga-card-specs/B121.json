@@ -18,9 +18,9 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=3207",
+        "url": "https://agricola.cloudfree.jp/?p=3136",
         "language": "ja",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, points and effect"
       },
       {
@@ -60,7 +60,7 @@
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none"
@@ -87,7 +87,7 @@
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none"
@@ -99,6 +99,12 @@
           "predicate": "worker_space_used",
           "params": {
             "space": "clay_pit"
+          }
+        },
+        {
+          "predicate": "player_count_at_least",
+          "params": {
+            "n": 3
           }
         }
       ],
@@ -114,11 +120,11 @@
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 2,
       "decision_owner": "none",
-      "notes": "Only applies at 3+ players per Rust implementation"
+      "notes": "Clay Pit bonus applies only in 3+ player games."
     }
   ],
   "post_play": {
@@ -133,8 +139,8 @@
       "B121-clay-pit-3p"
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-04",
     "implementation_status": "implemented",
-    "notes": "Verified against Rust CardDefinition in verified_minor_worker_cards(): Occupation, cost [], points 0, AfterWorkerGain for Forest/ReedBank/ClayPit -> Clay 1 each. ClayPit effect only at 3+ players. Zero diff."
+    "notes": "Verified against BGA wiki (?p=3136) and Rust CardDefinition: Forest / Reed Bank -> 1 clay; Clay Pit -> 1 clay in 3+ player games."
   }
 }

@@ -11,50 +11,98 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3230", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3230",
+        "language": "ja",
+        "checked_on": "2026-12-09",
+        "note": "BGA wiki JA card page: printed Japanese card text (work phase / after the turn), cost 1 wood and BGA commentary re-checked 2026-12-09"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "BGA English card list row B027: printed English card text and BGA implementation status re-checked 2026-12-09"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "wood", "amount": 1 } ],
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      }
+    ],
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "on_build_room_stable_fence",
-      "conditions": [],
+      "trigger": "after_own_turn",
+      "conditions": [
+        {
+          "predicate": "phase_is",
+          "params": {
+            "phase": "work"
+          }
+        },
+        {
+          "predicate": "built_this_turn",
+          "params": {
+            "kinds": [
+              "room",
+              "stable",
+              "fence"
+            ],
+            "minimum": 1
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
-          "params": { "description": "After building at least 1 room, stable, or fence in a work phase, may build one of Joinery, Pottery, or Basketmaker's Workshop at end of turn." }
+          "params": {
+            "kind": "build_major_improvement",
+            "options": [
+              "joinery",
+              "pottery",
+              "basketmakers_workshop"
+            ],
+            "amount": 1,
+            "pay_normal_cost": true
+          }
         }
       ],
       "optional": true,
-      "frequency": "each_time",
-      "duration": "instant",
+      "frequency": "every_use",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "After building room/stable/fence, may build 1 major improvement (Joinery/Pottery/Basketmaker) at turn end"
+      "notes": "In the work phase, after each turn in which at least 1 room, stable or fence was built, may build one of Joinery / Pottery / Basketmaker's Workshop at normal cost."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in the owner's played area as a persistent end-of-turn option."
+  },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: on_build_room_stable_fence needs formal trigger definition",
-      "effects[0].steps[0].operation: delayed major improvement build at turn end needs formalization"
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B027-major-improvement"
     ],
-    "test_case_ids": ["B027-major-improvement"],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (printed text + BGA)",
+    "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. 0 points. Effect: after building room/stable/fence, may build Joinery/Pottery/Basketmaker at turn end. Trigger and delayed build need formalization."
+    "notes": "Printed text (JA/EN) confirms the work-phase restriction, the 'after each turn' timing, the trigger condition (at least 1 room, stable or fence built) and the closed list of three major improvements. Resolves both unresolved fields. New vocabulary: trigger after_own_turn, predicates phase_is and built_this_turn, operation other/kind build_major_improvement with options/amount/pay_normal_cost. The option is owner-chosen and optional."
   }
 }
