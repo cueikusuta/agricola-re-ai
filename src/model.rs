@@ -3212,6 +3212,46 @@ impl Game {
         Ok(())
     }
 
+    /// A granted minor is a hand play, not a worker placement. If the owner
+    /// has a paid plow, finish that decision before advancing the reservation
+    /// queue. Resolving the plow cannot itself be another hand play.
+    fn finish_reserved_action(
+        &mut self,
+        previous: &Self,
+        pending: &PendingDecision,
+        resolution: &PendingResolution,
+    ) -> Result<Transition, String> {
+        if let (
+            PendingKind::RoundSpace { .. },
+            PendingResolution::RoundSpace {
+                detail: Some(detail),
+                ..
+            },
+        ) = (&pending.kind, resolution)
+        {
+            let player = pending.player;
+            if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
+                &self.card_set,
+                &previous.public.players[player],
+                &self.public.players[player],
+                Space::MajorImprovement,
+                detail,
+                None,
+            ) {
+                if self.pending.is_some() {
+                    return Err("another decision is pending".into());
+                }
+                dec.id = self.next_decision_id;
+                self.next_decision_id = dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                dec.state_hash_before = self.state_hash();
+                dec.continuation = crate::pending::Continuation::RoundSpace;
+                self.pending = Some(dec.clone());
+                return Ok(Transition::Paused(Box::new(dec)));
+            }
+        }
+        self.queue_due_round_space()
+    }
+
     /// Offer the first player's due reservations in starting-player order.
     /// That player chooses their own resolution order. Ordinary work does not
     /// resume until every due reservation has been consumed.
@@ -3587,7 +3627,8 @@ impl Game {
                     crate::pending::ChainStep::AfterWorker => {
                         crate::registry::EventKind::WorkerPlaced
                     }
-                    crate::pending::ChainStep::AfterCardPlay => {
+                    crate::pending::ChainStep::AfterCardPlay
+                    | crate::pending::ChainStep::AfterMinorFromHand => {
                         crate::registry::EventKind::CardPlayed
                     }
                 }
@@ -3737,13 +3778,15 @@ impl Game {
                     Ok(t) => t,
                 }
             }
-            crate::pending::Continuation::RoundSpace => match self.queue_due_round_space() {
-                Ok(t) => t,
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
+            crate::pending::Continuation::RoundSpace => {
+                match self.finish_reserved_action(&state_snapshot, &pending, &resolution) {
+                    Ok(t) => t,
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
                 }
-            },
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -3883,6 +3926,7 @@ impl Game {
         // Determine which steps remain to run based on where we paused.
         let steps = [
             crate::pending::ChainStep::AfterCardPlay,
+            crate::pending::ChainStep::AfterMinorFromHand,
             crate::pending::ChainStep::AfterHarvestBake,
             crate::pending::ChainStep::AfterClayConstruction,
             crate::pending::ChainStep::AfterWorker,
@@ -3970,6 +4014,23 @@ impl Game {
                                 }
                             }
                         }
+                    }
+                }
+                crate::pending::ChainStep::AfterMinorFromHand => {
+                    // No worker dispatcher has run yet. A prior card play
+                    // decision (e.g. renovate then pass left) is now settled.
+                    if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
+                        &card_set,
+                        &completion.previous_player,
+                        &players[player],
+                        completion.action.space,
+                        &completion.action.detail,
+                        after,
+                    ) {
+                        dec.id = next.next_decision_id;
+                        next.next_decision_id =
+                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                        return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
                 }
                 crate::pending::ChainStep::AfterHarvestBake => {
