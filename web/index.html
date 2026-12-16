@@ -862,12 +862,15 @@ const cancelDwellingPlanId=state.cancel_dwelling_plan_id??cancelRoomId;
 const choosingDwellingPlan=cancelDwellingPlanId!==undefined;
 const cancelFireplaceId=state.cancel_fireplace_id;
 const choosingFireplace=typeof cancelFireplaceId==="number";
+const cancelSiteManagerId=state?.cancel_site_manager_id;
+const choosingSiteManager=typeof cancelSiteManagerId==="number";
 const cubeCutterId=state.cube_cutter_id;
 const choosingCubeCutter=typeof cubeCutterId==="number";
-$("saveGame").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingCubeCutter;
-$("quickSave").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingCubeCutter;
+$("saveGame").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingSiteManager||choosingCubeCutter;
+$("quickSave").disabled=$("saveGame").disabled;
 $("saveGame").title=choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
  choosingFireplace?"窪地のみはりの選択を確定してから保存してください":
+ choosingSiteManager?"現場監督の建設を確定してから保存してください":
  choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
 $("turn").textContent=p.finished?"対戦終了":decision?"追加アクションの選択":harvest?"収穫の詳細を決めてください":"ラウンド "+p.round+"/14・"+(p.active_player+1)+"Pの手番";
 $("summary").textContent=p.players.length+"人戦 / 追加タイル "+(p.additional_action_space_enabled?"ON":"OFF")+" / "+(state.card_enabled?"カードあり":"カードなし");
@@ -894,6 +897,11 @@ if(typeof cancelPaidPlowId==="number"){
 if(choosingDwellingPlan){
  const b=document.createElement("button");b.id="cancelDwellingPlan";b.textContent=cancelRoomId===undefined?"住居計画の手を取り消す":"増築の手を取り消す";
  b.onclick=()=>request("/api/decision",{decision_id:cancelDwellingPlanId,cancel:true});$("actions").append(b);
+}
+if(choosingSiteManager){
+ const cancel=document.createElement("button");cancel.type="button";cancel.id="cancelSiteManager";cancel.textContent="現場監督の手を取り消す";
+ cancel.onclick=()=>request("/api/decision",{decision_id:cancelSiteManagerId,cancel:true});
+ $("actions").append(cancel);
 }
 if(choosingFireplace){
  const b=document.createElement("button");b.type="button";b.id="cancelFireplace";b.textContent="窪地のみはりの手を取り消す";
@@ -926,6 +934,9 @@ if(decision){
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);
+ }else if(decision.type==="site_manager_purchase"){
+  $("notice").textContent="現場監督：建てる大きい進歩と支払いを選んでください。";
+  const b=document.createElement("button");b.type="button";b.id="siteManagerDecision";b.textContent="現場監督：進歩と支払いを選ぶ";b.onclick=openSiteManager;$("actions").append(b);
  }else if(decision.type==="hollow_warden_fireplace"){
   $("notice").textContent="窪地のみはり：買うかまどを選んでください。確定までは職業もかまども出していません。";
   const b=document.createElement("button");b.type="button";b.id="fireplaceDecision";b.textContent="窪地のみはり：かまどを選ぶ";b.onclick=openFireplace;$("actions").append(b);
@@ -1092,6 +1103,18 @@ function openFurrows(){
  const choices=decision.options.map((plant,index)=>[String(index),
   "畑 "+plant.cell+"：" +(plant.crop==="grain"?"小麦":"野菜")+(plant.extra?"（追加の種も使用）":"")]);
  select("種まき","furrowsPlant",[["","畑と作物を選ぶ"],...choices,["decline","辞退してカードを渡す"]],"").focus();
+}
+function openSiteManager(){
+ const decision=state?.decision;
+ if(decision?.type!=="site_manager_purchase"||decision.player!==0)return;
+ openEditor("現場監督：大きい進歩を建てる","建てる進歩と支払いを選んでください。窯を建てる場合は続けてパンを焼けます。","site_manager_purchase",null);
+ const names=id=>improvements[id]||id;
+ const options=decision.options.map(({improvement,cost,exchange},i)=>[String(i),names(improvement)+"（"+(exchange?names(exchange)+"を返す":Object.entries(cost).map(([good,n])=>(goods[good]||good)+n).join("・")||"費用なし")+"）"]);
+ const choice=select("大きい進歩と支払い","siteManagerChoice",[["","進歩を選ぶ"],...options],"");
+ bakeFields();
+ const bake=$("baking");
+ const toggle=()=>{bake.disabled=!["clay_oven","stone_oven"].includes(decision.options[Number(choice.value||-1)]?.improvement);if(bake.disabled)bake.value="";};
+ choice.onchange=toggle;toggle();choice.focus();
 }
 function openFireplace(){
  const decision=state?.decision;
@@ -1414,6 +1437,11 @@ function editorPayload(){
     if(decision?.type!=="furrows_sow"||!value||planting===undefined)throw Error("畑と作物を選ぶか、辞退してください。");
     return {decision_id:decision.decision_id,planting};
   }
+  if(mode==="site_manager_purchase"){
+    const decision=state?.decision,value=val("siteManagerChoice");
+    if(decision?.type!=="site_manager_purchase"||!value||!decision.options[Number(value)])throw Error("建てる進歩と支払いを選んでください。");
+    return {decision_id:decision.decision_id,option:Number(value),baking:parseBaking()};
+  }
   if(mode==="hollow_warden_fireplace"){
     const decision=state?.decision,value=val("fireplaceChoice");
     if(decision?.type!=="hollow_warden_fireplace"||!decision.options.some(o=>o.improvement_id===value))throw Error("買うかまどを選んでください。");
@@ -1493,7 +1521,7 @@ $("turnActions").textContent=p.finished?"":decision?"追加アクションの選
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","paid_plow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
