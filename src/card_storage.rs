@@ -416,7 +416,7 @@ impl CardStorageState {
     }
 
     /// Move up to `max_amount` unbuilt fences from the player's remaining 15-fence
-    /// personal reserve (`15 - built_fences - fences_already_on_cards`) onto this
+    /// personal reserve (`15 - built_fences - spent_fences - fences_already_on_cards`) onto this
     /// card as `CardTokenKind::Fence` (E074 / F2 / U10). Never mutates or inspects
     /// built board fences as a source.
     pub fn place_fences_from_personal_reserve(
@@ -425,9 +425,8 @@ impl CardStorageState {
         fences_already_on_cards: usize,
         max_amount: usize,
     ) -> usize {
-        let remaining_reserve = 15usize
-            .saturating_sub(owner.fences.len())
-            .saturating_sub(fences_already_on_cards);
+        let remaining_reserve =
+            (owner.fence_materials_remaining() as usize).saturating_sub(fences_already_on_cards);
         let to_place = remaining_reserve.min(max_amount);
         if to_place > 0 {
             let next = self.token_count(CardTokenKind::Fence) + to_place as u32;
