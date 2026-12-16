@@ -530,7 +530,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             points: 0,
             effects: vec![
                 CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable {
-                    animal: Animal::Sheep,
+                    animal: crate::model::Animal::Sheep,
                     amount: 1,
                 },
             ],
@@ -1694,42 +1694,64 @@ mod verified_band_e_tests {
 
     #[test]
     fn e077_grubbing_hoe_grants_clay_on_reed_and_stone_spaces() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
         let mut set = verified_basic_card_set(2);
         let e077 = verified_band_e_cards()
             .into_iter()
             .find(|c| c.id == "E077")
             .unwrap();
         set.definitions.push(e077);
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("E077".into());
-        let mut used = std::collections::BTreeSet::new();
-        used.insert(Space::ReedBank);
-        crate::card_events::dispatch_after_worker(
-            &set,
-            &mut p,
-            Space::ReedBank,
-            &mut std::collections::BTreeMap::new(),
-            &mut std::collections::BTreeMap::new(),
-            &mut Vec::new(),
-            &mut std::collections::BTreeMap::new(),
-            1,
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "E077")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["E077".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
             0,
-            &used,
-            &mut std::collections::BTreeMap::new(),
-            &mut std::collections::BTreeMap::new(),
-            &mut std::collections::BTreeMap::new(),
-            &mut 64,
-            &mut std::collections::BTreeMap::new(),
-            &mut std::collections::BTreeMap::new(),
-            &std::collections::BTreeMap::new(),
-            &mut None,
         )
         .unwrap();
-        assert_eq!(p.supply.get(Good::Clay), 1);
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "E077".into(),
+            },
+        })
+        .expect("playing E077 succeeds");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .expect("ReedBank triggers E077 clay bonus");
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 1);
     }
 
     #[test]
     fn e083_shepherds_pipe_grants_sheep_for_empty_unfenced_stable_in_breeding() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Animal, Config, Game};
         let mut set = verified_basic_card_set(2);
         let e083 = verified_band_e_cards()
             .into_iter()
@@ -1797,6 +1819,8 @@ mod verified_band_e_tests {
 
     #[test]
     fn e089_stable_architect_builds_free_stable_on_2nd_and_3rd_occupation() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
         let mut set = verified_basic_card_set(2);
         let e089 = verified_band_e_cards()
             .into_iter()
