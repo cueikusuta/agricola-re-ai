@@ -4645,6 +4645,7 @@ impl Game {
                 value
             } else {
                 let mut preview = next.clone();
+                preview.dispatch_owner_work_phase_end()?;
                 preview.harvest_fields()?;
                 (0..preview.public.players.len())
                     .map(|id| policy.plan_feeding(&preview.observation(id).expect("valid player")))
@@ -4663,6 +4664,7 @@ impl Game {
         let breeding_plans = if will_harvest {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
+            preview.dispatch_owner_work_phase_end()?;
             preview.harvest_fields_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
