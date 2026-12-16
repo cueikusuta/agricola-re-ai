@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 310,
-    "default_registry_cards": 294,
-    "code_definitions": 316,
+    "code_cards": 311,
+    "default_registry_cards": 295,
+    "code_definitions": 317,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
-    "cards_with_findings": 283,
+    "cards_with_findings": 284,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 264,
+    "cards_with_informational_findings_only": 265,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 276,
+      "preliminary-says-unimplemented": 277,
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
@@ -238,6 +238,7 @@
       "D017",
       "D020",
       "D026",
+      "D027",
       "D030",
       "D032",
       "D034",
@@ -13806,6 +13807,68 @@
       "implemented": true,
       "files": [
         "src/cards/presets.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D027",
+      "name_ja": "再教育",
+      "name_en": "Retraining",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
