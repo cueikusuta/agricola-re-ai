@@ -850,7 +850,7 @@ pub fn dispatch_play_with_accumulations_and_space(
         new_card_id,
         &all_players,
     )? {
-        *ctx.pending = Some(decision);
+        *ctx.pending = Some(*decision);
     }
 
     // Update card points for the newly played card before post-play destination handling.
