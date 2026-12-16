@@ -1032,6 +1032,12 @@ impl Game {
                 }
             }
         }
+        if let Some(decision) = self.pending.take() {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterCardPlay),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if is_bake_bread_detail(&action.detail) {
