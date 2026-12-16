@@ -371,6 +371,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
                 | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
                 | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                | crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { .. }
                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -787,6 +788,8 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
+                            tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }

@@ -324,6 +324,10 @@ pub(super) fn effect_condition_holds(
         }
         // B161 軟弱者: the unused-accumulation existence check runs in the
         // handler (it needs the whole pre-placement snapshot).
+        CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|space| tiers.iter().any(|tier| tier.trigger_space == space))
+        }
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
         }
