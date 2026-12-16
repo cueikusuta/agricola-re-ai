@@ -142,7 +142,7 @@ pub(super) fn effect_condition_holds(
     effect: &CardEffect,
     trigger: &PhaseTriggerData,
     player: &Player,
-    _actor: usize,
+    previous_accumulations: Option<&BTreeMap<Space, u32>>,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
     card_id: &str,
@@ -342,6 +342,13 @@ pub(super) fn effect_condition_holds(
         // worker-placement site only.
         CardEffect::AfterWorkerAccumulationCountGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
+        }
+        // D110 must enter the trigger list only when its exact (pre-work)
+        // tier matches; a non-event must not spend budget or ask for order.
+        CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.zip(previous_accumulations).is_some_and(|(space, prior)|
+                    tiers.iter().any(|tier| tier.matches(space, prior)))
         }
         // B161 軟弱者: the unused-accumulation existence check runs in the
         // handler (it needs the whole pre-placement snapshot).
@@ -647,6 +654,7 @@ pub(super) fn effect_condition_holds(
         }
         // B160 飲み屋の亭主: end of each work phase, every listed space
         // occupied (present in the round's used set).
+        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
@@ -669,6 +677,17 @@ pub(super) fn effect_condition_holds(
         // before the first worker placement.
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             trigger.site == EventKind::WorkPhaseStart
+        }
+        CardEffect::WorkPhaseStartGain { house, rooms, .. } => {
+            trigger.site == EventKind::WorkPhaseStart
+                && house.is_none_or(|h| player.house == h)
+                && rooms.is_none_or(|r| player.rooms() == usize::from(r))
+        }
+        CardEffect::WorkPhaseStartGainPointsIfResources { required_goods, .. } => {
+            trigger.site == EventKind::WorkPhaseStart
+                && required_goods
+                    .iter()
+                    .all(|(good, min)| player.supply.get(*good) >= *min)
         }
         // Card counter effects — conditions
         CardEffect::OnPlayPlaceOnCard { .. } => true,

@@ -911,6 +911,11 @@ fn card_priority(
                                                                         .unwrap_or(0);
                                                                     best * horizon / 2
                                                                 }
+                                                                CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => {
+                                                                    tiers.iter().map(|tier| card_good_value(tier.reward_good)
+                                                                        * i64::from(tier.reward_amount))
+                                                                        .max().unwrap_or(0) * horizon / 2
+                                                                }
                                                                 CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { gains, .. }
                                                                 | CardEffect::AfterWorkerGainIfStockAtMost { gains, .. } => {
                                                                     gains
@@ -1101,6 +1106,22 @@ fn card_priority(
                     let gain = card_good_value(*receive) * i64::from(*receive_amount);
                     let cost = card_good_value(*give) * i64::from(*give_amount);
                     ((gain - cost) + i64::from(*bonus_points) * 4).max(0) / 2
+                }
+                CardEffect::WorkPhaseStartGain {
+                    good,
+                    amount,
+                    house,
+                    rooms,
+                } => {
+                    let base = card_good_value(*good) * i64::from(*amount) * horizon;
+                    if house.is_some() || rooms.is_some() {
+                        base / 2
+                    } else {
+                        base
+                    }
+                }
+                CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => {
+                    i64::from(*points) * 6 * horizon / 2
                 }
                 CardEffect::Passive { .. } => horizon * 5,
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
@@ -1383,6 +1404,7 @@ fn card_priority(
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 // Round-space placement chapter
                                 // (A019/A044/A047/B020/D043): the scheduled
                                 // goods arrive over the coming rounds, so each

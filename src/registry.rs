@@ -371,6 +371,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
                 | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
                 | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                | crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { .. }
                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -599,6 +600,7 @@ impl CardRegistryBuilder {
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
@@ -643,7 +645,9 @@ impl CardRegistryBuilder {
                                 }
                                 // A076 わら粘土: the work phase opens after the preparation
                                 // phase and before the first worker placement.
-                                crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. } => {
+                                crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. }
+                                | crate::cards::CardEffect::WorkPhaseStartGain { .. }
+                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
                                 crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
@@ -801,6 +805,8 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
+                            tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
@@ -993,6 +999,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         }
+                        | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                             amount, ..
                         } => {
@@ -1156,6 +1163,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => *give_amount,
                         | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => *receive_amount,
+                        | crate::cards::CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
+                        | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
                         crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }
