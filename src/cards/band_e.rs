@@ -762,6 +762,17 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
+        CardDefinition {
+            use_limit: None,
+            id: "E160".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerReactionCard {
+                kind: crate::other_player_reactions::OtherPlayerReactionCardKind::E160KelpGatherer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E083 牧人の笛 (Shepherd's Whistle): cost 1 wood, 0 printed points. At
         // the start of the breeding phase of each harvest, if the owner has at
         // least one unfenced stable without an animal, gain 1 sheep
