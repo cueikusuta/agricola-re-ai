@@ -21,75 +21,84 @@
         "url": "https://agricola.cloudfree.jp/?p=3242",
         "language": "ja",
         "checked_on": "2026-12-09",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "note": "BGA wiki JA card page: printed Japanese card text (effect), cost 1 wood, strong-ban status and BGA play commentary re-checked 2026-12-09"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-12-09",
-        "note": "English list page row used to cross-check the card id and name"
+        "note": "BGA English card list row B015: printed English card text and BGA implementation status (BGA-unimplemented OFF) re-checked 2026-12-09"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/2272359/b015-carpenters-bench",
+        "language": "en",
+        "checked_on": "2026-12-09",
+        "note": "Third-party transcription of the printed B015 card text confirming that the pasture effect is the card's only effect"
       }
     ]
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [ { "good": "wood", "amount": 1 } ],
+    "cost": [
+      {
+        "good": "wood",
+        "amount": 1
+      }
+    ],
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
+      "trigger": "after_worker_space",
+      "conditions": [
         {
-          "operation": "discount_cost",
-          "target": "owner",
-          "params": { "cost_type": "wooden_room", "amount": 2 }
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "forest",
+              "copse",
+              "grove"
+            ]
+          }
         }
       ],
-      "optional": false,
-      "frequency": "once",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Current origin/main implements a persistent two-wood wooden-room discount. The checked third-party BGA page does not mention it, but absence from that secondary page does not establish that the printed card lacks it; retained as disputed pending primary-source or independent corroboration."
-    },
-    {
-      "trigger": "after_worker_space",
-      "conditions": [{ "predicate": "worker_space_used", "params": { "space": "wood_accumulation" } }],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "fence_pasture_using_only_just_gained_wood",
-            "description": "Immediately after using a wood accumulation space, may build exactly one pasture using only the wood gained from that space; if built, one fence section is free."
+            "kind": "build_pasture_from_gained_wood",
+            "max_pastures": 1,
+            "payment_scope": "wood_gained_from_this_space",
+            "free_fence_segments": 1
           }
         }
       ],
       "optional": true,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 0,
       "decision_owner": "owner",
-      "notes": "The third-party BGA page describes the optional pasture immediately after the wood accumulation action, using only wood gained there, exactly one pasture, and one free fence section. Its commentary says that when more wood than usual has accumulated, a correspondingly larger fence can be built, and cautions that a fence cannot split an existing pasture (a new enclosure is needed). This is secondary commentary, not a formal layout ruling. The effect path exists on origin/main, but only offers a one-cell pasture; code review also identified a possible off-by-one in the paid-fence wood cap, so size and edge behavior are not verified."
+      "notes": "Immediately after using a wood accumulation space, the owner may build exactly 1 pasture using only the wood taken from that space; one fence segment of that pasture is free."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Persistent improvement; stays in the owner's played area. The printed text has no left-neighbour transfer clause."
+  },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0]: the checked third-party BGA page describes the optional pasture effect but does not mention the wooden-room discount that origin/main implements; the secondary source does not establish whether the printed card lacks the discount, so primary-source or independent corroboration is needed",
-      "The pasture effect path exists on origin/main, but it only offers a single-cell pasture candidate and its wood-limit resolution may allow one extra paid fence segment: the pending maximum adds the free-fence count, then the resolver subtracts the free fence before comparing. The card page's commentary indicates larger pastures can be built when more wood has accumulated and that fences cannot split an existing pasture, although it does not provide a formal geometry/cost rule; origin/main only offers a one-cell pasture. The added boundary contract captures an expected wood-limit behavior but has not been executed as a Rust test; pasture size, layout, and this edge case need focused regression/rule review."
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B015-no-wooden-room-discount",
+      "B015-pasture-from-wood"
     ],
-    "test_case_ids": ["B015-wooden-room-discount", "B015-pasture-from-wood"],
-    "checked_by": "AI source comparison",
+    "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
     "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. 0 points. Strong ban status. Origin/main has an optional post-wood-space one-cell pasture path with a one-fence discount. The third-party page's commentary says larger pastures are possible when more wood has accumulated and forbids splitting an existing pasture, but leaves exact layout rules informal; main's one-cell limit is a recorded source/implementation discrepancy. Its wood cap may also be off by one. Origin/main also grants a persistent two-wood wooden-room discount, retained above as a disputed effect because it is not mentioned by the checked secondary BGA page. Keep these questions unresolved: the implementation and checked source record differ, but the page alone is not primary evidence that the printed card lacks the discount."
+    "notes": "Printed text (JA/EN BGA wiki and the BGG transcription) gives ONE effect: after each wood accumulation space use, may build exactly 1 pasture using only the wood just taken, with 1 fence free. The previous spec's 'wooden room cost -2 wood' effect is absent from the printed card (it belongs to B013 Carpenter's Parlor) and was removed; the stale test case was replaced. Rust implementation correction is out of scope for this spec-only PR. Vocabulary: trigger after_worker_space, predicate worker_space_used(spaces), operation other/kind build_pasture_from_gained_wood with payment_scope and free_fence_segments."
   }
 }

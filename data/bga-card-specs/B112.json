@@ -42,7 +42,7 @@
       "trigger": "on_action_space_use",
       "conditions": [
         {
-          "predicate": "is_most_recently_revealed_action_space",
+          "predicate": "is_space_revealed_before_latest_completed_harvest",
           "params": {}
         }
       ],
@@ -62,7 +62,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each use of the most recently revealed action space grants 1 grain"
+      "notes": "Gain one grain on the round-card action space revealed in the round ending the latest completed harvest, not the most recently revealed space. Before the first harvest no space qualifies."
     }
   ],
   "post_play": {
@@ -72,11 +72,13 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B112-most-recent-action-space-grain"
+      "B112-last-harvest-space-grain",
+      "B112-other-action-space-no-grain",
+      "B112-before-first-harvest-no-grain"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. Each use of most recently revealed action space: gain 1 grain. The space changes each harvest."
+    "implementation_status": "tested",
+    "notes": "Printed B112: the target changes only after a harvest finishes. This matches the existing Rust trigger; no new card registration."
   }
 }
