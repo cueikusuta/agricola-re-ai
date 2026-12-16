@@ -1737,6 +1737,123 @@ pub(super) fn handle_after_worker_space_bake_bread(
     Ok(EffectResult::Pending(decision))
 }
 
+// A095 釣り師 (Angler): after the owner uses the Fishing space, if that space
+// held AT MOST `max_food` food in its PRE-placement snapshot, grant one
+// "Major or Minor Improvement" action.
+//
+// Two authorities shape this handler:
+// - the spec's `snapshot: before_event` (and `docs/bga-card-effect-vocabulary.md`:
+//   the `accumulation_at_most` predicate is judged on the pile "**使用前**"),
+//   so the count comes from `DispatchContext::previous_accumulations`, never
+//   from the post-action map — the ordinary Fishing action removes the food;
+// - the `grant_action` vocabulary row (`major_or_minor_improvement`): the
+//   granted action offers legal candidates from BOTH sources, the market
+//   majors and the owner's own hand minors, and narrows each to what the owner
+//   can actually pay for right now. With no legal candidate there is nothing
+//   to decide, so the effect resolves without a pause (A023 precedent) — that
+//   also keeps the headless default well defined.
+pub(super) fn handle_after_worker_accumulation_at_most_grant_improvement_action(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    max_food: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Fail closed on a dispatch path that carries no pre-action snapshot: the
+    // printed condition is about the pile BEFORE the action, and guessing a
+    // whole snapshot would fire the effect on every use. Inside a present
+    // snapshot a missing entry means "no goods standing on that space", which
+    // satisfies an "at most" bound (unlike the exact-count tier effects, which
+    // need the amount the action took).
+    // Fishing is a goods accumulation, so the pre-placement snapshot is the
+    // goods map; the animal-market ledger plays no part in this condition.
+    let Some(snapshot) = ctx.previous_accumulations else {
+        return Ok(EffectResult::Resolved);
+    };
+    let pre_count = snapshot.get(&space).copied().unwrap_or(0);
+    if pre_count > max_food {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let player = &*ctx.player;
+    let mut options: Vec<crate::pending::MajorOrMinorOption> = Vec::new();
+    // Majors: market entries the owner can pay for right now (engine
+    // affordability, discounts included). `Improvement::id()` is the stable
+    // identifier the resolution re-resolves against, so a shrinking market
+    // never shifts the choice to another improvement.
+    for improvement in ctx.improvement_market.iter().copied() {
+        if !crate::engine::affordable(player, improvement) {
+            continue;
+        }
+        let cost: BTreeMap<Good, u32> = crate::engine::major_cost(player, improvement)
+            .into_iter()
+            .collect();
+        options.push(crate::pending::MajorOrMinorOption::Major {
+            improvement_id: improvement.id().to_string(),
+            cost,
+        });
+    }
+    // Minors: hand cards whose cost AND prerequisites the owner satisfies at
+    // the moment the action is granted (a granted action is still a normal
+    // action, so it cannot play a card the player could not play).
+    for card_id in &ctx.cards.hands[ctx.card_owner] {
+        let Some(card) = ctx.card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        // A minor whose on-play effect asks for a choice (C007 `OnPlayChoiceGain`)
+        // needs an option index the granted action has no channel for, so it is
+        // not offered: the action would otherwise play it and silently skip the
+        // printed gain.
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+        {
+            continue;
+        }
+        if !crate::cards::can_play(ctx.card_set, card, player, ctx.round, 0) {
+            continue;
+        }
+        // `card_costs` reports `None` only when the aggregated cost overflows;
+        // such a card is not payable and is not offered.
+        let Some(cost) = crate::cards::card_costs(card, player, 0, None) else {
+            continue;
+        };
+        options.push(crate::pending::MajorOrMinorOption::Minor {
+            card_id: card_id.clone(),
+            cost,
+        });
+    }
+    if options.is_empty() {
+        // Nothing legal to play: the mandatory action has no candidate, so the
+        // effect resolves instead of forcing a decision nobody can satisfy.
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::MajorOrMinorImprovementAction {
+        source_card: "A095".to_string(),
+        options,
+        trigger_space: space,
+        // The printed action is mandatory (spec `optional: false`), so the
+        // owner never sees a decline in the decision; the variant carries the
+        // flag because a declined answer must be refused, not silently
+        // accepted.
+        declinable: false,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "A095", "space": space, "max_food": max_food }),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(
