@@ -38,7 +38,8 @@ try {
     } catch [System.Threading.AbandonedMutexException] {
         $acquired = $true
     }
-    cargo build --release --locked --jobs 1 --bin agricola-re-ai
+    # Match the launcher path even when the user shares a global target-dir.
+    cargo build --release --locked --jobs 1 --bin agricola-re-ai --target-dir target
     if ($LASTEXITCODE -ne 0) {
         Fail "ビルドに失敗しました。表示された最初のエラーを確認してください。"
     }
