@@ -134,6 +134,7 @@
 | predicate | params | 意味 |
 |---|---|---|
 | `worker_space_used` | `space` または `spaces` | 対象スペースが使われた |
+| `is_space_revealed_before_latest_completed_harvest` | なし | 使用マスが、直近に完了した収穫のラウンドで公開されたカードかを判定する。最初の収穫前は偽（B112）。 |
 | `any_player` | — | 発動主体を全プレイヤーに広げる |
 | `other_player_only` | — | 所有者以外のプレイヤーに限定 |
 | `house_is` | `house`（`wood` / `clay` / `stone` または配列） | 家の材質 |
