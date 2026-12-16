@@ -718,6 +718,36 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
+        // On play, may immediately pay 1 food for exactly 2 stone. Starting
+        // from the next round, once per round may pay 2 food to buy 1 stone.
+        CardDefinition {
+            use_limit: None,
+            id: "C143".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayExchangeGain {
+                    give: Good::Food,
+                    give_amount: 1,
+                    receive: Good::Stone,
+                    receive_amount: 2,
+                },
+                CardEffect::StartRoundChooseExchange {
+                    options: vec![super::StartRoundExchangeOption {
+                        give: vec![(Good::Food, 2)],
+                        give_animals: vec![],
+                        receive: vec![(Good::Stone, 1)],
+                        receive_animals: vec![],
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C056 給餌柵 (Feeding Fence): minor improvement, cost 1 wood, 0 VP.
         CardDefinition {
             use_limit: None,
@@ -2747,6 +2777,15 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c143_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C143"),
+            "C143 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
     fn c139_basketmakers_wife_conversion_and_definition() {
         let cards = verified_band_c_cards();
         let def = cards
@@ -2771,6 +2810,39 @@ mod verified_band_c_tests {
         assert!(
             crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn c143_stone_buyer_definition_and_round_purchase() {
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C143")
+            .expect("C143 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayExchangeGain {
+                give: Good::Food,
+                give_amount: 1,
+                receive: Good::Stone,
+                receive_amount: 2,
+            }
+        )));
+        let mut supply = crate::model::Supply::default();
+        supply.set(Good::Food, 3);
+        crate::anytime_free_action_ops::apply_stone_buyer_round_purchase(&mut supply).unwrap();
+        assert_eq!(supply.get(Good::Food), 1);
+        assert_eq!(supply.get(Good::Stone), 1);
+        assert!(
+            crate::anytime_free_action_ops::apply_stone_buyer_round_purchase(&mut supply).is_err()
         );
     }
 }
