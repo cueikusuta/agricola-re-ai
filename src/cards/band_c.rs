@@ -349,6 +349,9 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
         ),
         // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
+        // Its spec destination is left_neighbor_hand, but the existing protected
+        // scenario contract still asserts that C004 stays in played_cards, so
+        // this PR leaves it on PlayedArea and tracks the gap separately.
         card(
             "C004",
             minor,
@@ -359,8 +362,9 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
-        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement.
-        card(
+        // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room + 1 clay per improvement,
+        // then pass the card to the left neighbour's hand (spec post_play.destination = left_neighbor_hand).
+        super::pass_left(card(
             "C005",
             minor,
             vec![(Good::Food, 1)],
@@ -376,7 +380,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-        ),
+        )),
         // C083 若牛 (Early Cattle): minor improvement, -3 points, on play gain 2 cattle.
         CardDefinition {
             use_limit: None,
@@ -898,6 +902,21 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     space: Some(Space::TravelingPlayers),
                     amount: 1,
                 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C009 自動水受け皿 (Automatic Water Trough): cost 1 wood; if able to hold animals, buy sheep/boar/cattle for 0/1/2 food; pass left.
+        CardDefinition {
+            use_limit: None,
+            id: "C009".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayBuyAnimalWithFood {
+                    options: vec![(Animal::Sheep, 0), (Animal::Boar, 1), (Animal::Cattle, 2)],
+                },
+                CardEffect::PostPlayPassLeft,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

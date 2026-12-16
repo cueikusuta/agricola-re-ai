@@ -842,6 +842,12 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
         let mut game =
             Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
         let p = 0;
+        // The dealt card already occupies exactly one zone; move it to the
+        // acting player's hand instead of duplicating its ID.
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != case.card);
+        }
+        game.cards.undealt.retain(|id| id != case.card);
         game.cards.hands[p].push(case.card.to_string());
         game.public.players[p].supply.food = 20;
         game.public.players[p].supply.wood = 20;
