@@ -167,7 +167,13 @@
 
 - 保護パス（`.github/workflows/`, `Cargo.toml`, `tests/`）は `origin/main` から変更していない。
 - マージコミットは `origin/main` を第二親に持ち、force-push していない。
-- 実行したチェックと結果: （CI 完了後に追記）
+- コード変更HEAD `c7435b1c605ea99872280d79605b31798b9a0f76` の GitHub Actions:
+  - Rust CI https://github.com/cueikusuta/agricola-re-ai/actions/runs/49874646836 :
+    `Detect changed files` success、`rustfmt` success、`clippy` success、`cargo test` success、
+    `M1/M2/M7 seeded performance` success、`CI required` success。
+  - Pipeline Gates https://github.com/cueikusuta/agricola-re-ai/actions/runs/49874647094 :
+    `Pipeline gates (spec/catalog/blockers)` success。
+- この節を追記した最終ドキュメントコミットのチェック結果は PR #560 本文に記録する。
 
 ## 6. 残課題
 
