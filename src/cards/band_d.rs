@@ -686,6 +686,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // animal at home, gain 1 sheep (BGA wiki D164 p=2757 and the English
         // list). Animals taken at that same market resolve before the
         // after-worker scan, so they count as "at home" for this check.
+        // D165 猪追い (Pig Stalker): 4-player occupation, no cost, 0 points.
+        // Each time the owner uses an animal accumulation space while occupying
+        // an immediately above or below action space on the 2016 Revised board,
+        // additionally gain 1 wild boar (at most 1 even if both are occupied).
+        CardDefinition {
+            use_limit: None,
+            id: "D165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerAnimalMarketAdjacentGain {
+                animal: Animal::Boar,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "D164".to_owned(),
