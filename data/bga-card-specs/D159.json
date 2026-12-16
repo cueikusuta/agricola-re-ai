@@ -18,6 +18,18 @@
     },
     "references": [
       {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms official English name 'Reed Seller' (Dulcinaria Deck D159, 4p occupation, 0 VP) and exact anytime conversion + opponent 2-food buyout prevention semantics"
+      },
+      {
+        "url": "https://lv.boardgamearena.com/forum/viewtopic.php?t=43330",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA Forum thread listing D159 Reed Seller among permanently disabled (non-playable) cards on BGA"
+      },
+      {
         "url": "https://agricola.cloudfree.jp/unimplemented/",
         "language": "ja",
         "checked_on": "2026-11-14",
@@ -28,12 +40,6 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name; D159 not found in cardlist_en as of 2026-11-14"
-      },
-      {
-        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
-        "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
       }
     ]
   },
@@ -50,17 +56,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — いつでも葦1→食料3変換に対し他プレイヤーが食料2支払い（うち所有者が受領）で阻止できる交渉・妨害プロトコルが語彙・エンジンに未定義",
-      "bga.base_2016: BGA未実装・永久無効化カードのため印刷カード確認待ち（公式英名は Compendium v4.1 で Reed Seller）",
-      "play.printed_points: 公式印刷カードでの勝利点確認が必要（職業のため通常0点）"
+      "effects: 語彙・基盤不足（V10+V12） — いつでも葦1→食料3変換に対し、他プレイヤーが食料2を所有者へ支払ってその葦1を買い取ることで変換を阻止できる同期型交渉・割り込みプロトコル（複数名乗り出時の所有者選択を含む）が語彙・エンジンに未定義",
+      "bga.base_2016: 文献上は Dulcinaria Deck（2020年拡張）収録で2016基本セット外だが、data/bga-card-base-ledger.csv の unknown と整合させるため未更新。公式印刷カード確認待ち",
+      "play.printed_points: 文献上は職業カードのため印刷勝利点0だが、data/bga-card-base-ledger.csv の unknown と整合させるため null 維持。公式印刷カード確認待ち"
     ],
     "test_case_ids": [
       "D159-reed-to-food",
-      "D159-other-player-block"
+      "D159-other-player-block",
+      "D159-multiple-bidders-choice"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 公式英名は Reed Seller（BGAでは永久無効化）。葦1を食料3に変換できるが、他プレイヤーが食料2を支払うことで阻止可能。残課題は他プレイヤー介入プロトコルの基盤不足およびBGA未実装枠の印刷確認。"
+    "notes": "Lane-C Batch C0 (2026-12-14): Compendium v4.1 および BGA フォーラム t=43330 により、公式英名は Reed Seller（Dulcinaria Deck 4人用職業、印刷VP 0、BGAでは永久無効化）と確認。効果は「いつでも葦1を食料3に変換できるが、他プレイヤーは食料2を所有者へ支払ってその葦1を買い取ることで変換を阻止できる（複数人が希望する場合は所有者が1人を選ぶ）」。残課題は V10+V12 割り込み購入プロトコルの語彙・エンジン基盤不足、および公式印刷カード（D159）の実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

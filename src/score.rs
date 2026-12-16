@@ -74,21 +74,8 @@ pub fn score(p: &Player) -> Score {
         "cattle".into(),
         at_least(p.animal_count(Animal::Cattle), &[1, 2, 4, 6]),
     );
-    // B038 建設予定地 (Future Building Site): while the card is in play and
-    // every other farm space is used, the unused spaces adjacent to the house
-    // count as used (they do not count against the unused-space penalty).
-    c.insert(
-        "unused".into(),
-        -(p.farm
-            .iter()
-            .enumerate()
-            .filter(|(i, x)| {
-                matches!(x.tile, Tile::Empty)
-                    && !x.stable
-                    && !crate::cards::future_site_score_exempt(p, *i)
-            })
-            .count() as i32),
-    );
+    let unused = crate::cards::unused_scoring_spaces(p) as i32;
+    c.insert("unused".into(), -unused);
     c.insert(
         "fenced_stables".into(),
         p.farm
@@ -363,7 +350,7 @@ pub fn score_with_cards(input: ScoringInput<'_>, cards: &crate::cards::CardSet) 
 }
 
 /// Compute standings with card bonuses using validated read-only scoring inputs.
-/// This includes per-player end-game bonuses and cross-player bonuses (e.g., E135 MostTotalVegetables).
+/// This includes per-player end-game bonuses and cross-player bonuses (e.g., C136, E135).
 pub fn standings_with_cards(
     inputs: &[ScoringInput<'_>],
     cards: &crate::cards::CardSet,
@@ -378,15 +365,27 @@ pub fn standings_with_cards(
         }
     }
 
+    let players: Vec<&Player> = inputs.iter().map(|input| input.player()).collect();
+    let capacity_bonuses =
+        crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, &players);
+
     // First compute base scores for all players (including per-player end-game bonuses)
     let mut scores = inputs
         .iter()
-        .map(|&input| score_with_cards(input, cards))
+        .zip(capacity_bonuses)
+        .map(|(&input, cross_player_bonus)| {
+            let mut result = score_with_cards(input, cards);
+            if cross_player_bonus != 0 {
+                if let Some(card_bonus) = result.categories.get_mut("card_bonus") {
+                    *card_bonus += cross_player_bonus;
+                }
+                result.total += cross_player_bonus;
+            }
+            result
+        })
         .collect::<Vec<_>>();
 
     // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables)
-    // Adapt the cross-player bonus computation to work with ScoringInput
-    let players: Vec<&Player> = inputs.iter().map(|input| input.player()).collect();
     let cross_bonuses =
         crate::cards::compute_cross_player_end_game_bonuses(&players, &cards.definitions);
     for (i, bonus) in cross_bonuses.into_iter().enumerate() {

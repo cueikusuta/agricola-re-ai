@@ -573,6 +573,21 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
                 p.supply.wood = p.supply.wood.saturating_sub(2);
             }
         }
+        // An explicit payment must be priced exactly as submitted. On this
+        // observation-local clone, reuse the engine's edge discounts, payment
+        // checks and animal relocation instead of assuming an automatic split.
+        (Space::Fencing, Detail::WithCostSubstitution { detail, plan }) => {
+            let (pastures, occupancy) = match detail.as_ref() {
+                Detail::Fence { pastures } => (pastures, None),
+                Detail::FenceDetailed {
+                    pastures,
+                    occupancy,
+                } => (pastures, Some(occupancy.as_slice())),
+                _ => return None,
+            };
+            crate::engine::build_pastures_with_plan(&mut p, pastures, occupancy, Some(plan))
+                .ok()?;
+        }
         (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None),
         (
             Space::Fencing,
@@ -1004,6 +1019,81 @@ mod projection_tests {
     }
 
     #[test]
+    fn explicit_fence_projection_respects_the_selected_split_and_edge_discounts() {
+        // A016 substitutes clay per fence. The same edge may be free with
+        // C016/E016 or require an extra wood with B030. Price the plan on
+        // a fresh observation each time; never fall back when it overpays.
+        for (field, outside, palisade, free, due) in [
+            (false, false, false, 0, 6),
+            (false, false, false, 2, 4),
+            (true, false, false, 0, 5),
+            (false, true, false, 0, 3),
+            (false, false, true, 0, 9),
+        ] {
+            let obs = observed(|p| {
+                p.supply.wood = 20;
+                p.supply.clay = 10;
+                p.free_fence_wood = free;
+                p.free_outer_edge_fences = outside;
+                p.palisade_perimeter_fences = palisade;
+                p.free_field_fences_once = field;
+                p.farm[12].tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+                p.cost_substitutions.push(CostSubstitutionRule {
+                    scope: CostSubstitutionScope::FenceBuilding,
+                    material_from: Good::Wood,
+                    material_to: Good::Clay,
+                    max_per_action: None,
+                });
+            });
+            let before = &obs.public.players[obs.player_id];
+            let original = before.clone();
+            for amount in [1, due, due + 1] {
+                let pastures = vec![vec![13, 14]];
+                let detail = if amount == 1 {
+                    Detail::Fence { pastures }
+                } else {
+                    Detail::FenceDetailed {
+                        pastures,
+                        occupancy: vec![PastureOccupancy {
+                            animal: None,
+                            quantity: 0,
+                        }],
+                    }
+                };
+                let action = Action {
+                    space: Space::Fencing,
+                    detail: Detail::WithCostSubstitution {
+                        detail: Box::new(detail),
+                        plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                            material_from: Good::Wood,
+                            material_to: Good::Clay,
+                            amount,
+                        }]),
+                    },
+                };
+                let next = project_action(&obs, &action);
+                assert_eq!(*before, original);
+                if amount > due {
+                    assert!(next.is_none());
+                    continue;
+                }
+                let next = next.unwrap();
+                assert_eq!(next.supply.wood, 20 - (due - amount));
+                assert_eq!(next.supply.clay, 10 - amount);
+                assert_eq!(next.fences.len(), 6);
+                assert!(!next.free_field_fences_once);
+                assert_eq!(
+                    next.perimeter_fence_wood_substitutions,
+                    if palisade { 3 } else { 0 }
+                );
+            }
+        }
+    }
+
+    #[test]
     fn card_end_game_bonus_affects_occupation_action_value() {
         use crate::cards::{CardDefinition, CardEffect, CardKind, ScoreBonusRule};
         let mut obs = observed(|_| {});
@@ -1232,6 +1322,22 @@ impl WeightedEvaluationPolicy {
         details: &dyn DetailPolicy,
         variant: EvaluationVariant,
     ) -> Option<Space> {
+        self.select_with_variant_before(obs, legal, rng, details, variant, None)
+    }
+
+    fn select_with_variant_before(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        details: &dyn DetailPolicy,
+        variant: EvaluationVariant,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        let expired = || deadline.is_some_and(|end| std::time::Instant::now() >= end);
+        if expired() {
+            return None;
+        }
         let mut best = f64::NEG_INFINITY;
         let mut candidates = Vec::new();
         // State-only terms do not depend on the candidate action, so they are
@@ -1241,11 +1347,17 @@ impl WeightedEvaluationPolicy {
         let card_bonus_before =
             crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, input);
         for &space in legal {
+            if expired() {
+                break;
+            }
             let Some(state_delta) =
                 action_value_with_baseline(obs, space, details, before, card_bonus_before, variant)
             else {
                 continue;
             };
+            if expired() {
+                break;
+            }
             let value =
                 self.state_weight * state_delta + self.prior_weight * f64::from(weight(obs, space));
             if value > best + 1e-9 {
@@ -1294,6 +1406,23 @@ impl SpacePolicy for DetailAwareEvaluationPolicy<'_> {
     fn select(&self, obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
         self.weights
             .select_with_details(obs, legal, rng, self.details)
+    }
+
+    fn select_with_deadline(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        deadline: Option<std::time::Instant>,
+    ) -> Option<Space> {
+        self.weights.select_with_variant_before(
+            obs,
+            legal,
+            rng,
+            self.details,
+            EvaluationVariant::Baseline,
+            deadline,
+        )
     }
 }
 

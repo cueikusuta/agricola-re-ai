@@ -130,7 +130,8 @@
     }
   ],
   "post_play": {
-    "destination": "played_area"
+    "destination": "played_area",
+    "notes": "Occupation stays in play area"
   },
   "review": {
     "status": "needs_resolution",
@@ -139,7 +140,9 @@
     ],
     "test_case_ids": [
       "D147-day-laborer-place-resources",
-      "D147-other-action-no-effect"
+      "D147-other-action-no-effect",
+      "D147-overflow-round-14",
+      "D147-stacking-multiple-uses"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
