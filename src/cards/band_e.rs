@@ -1703,6 +1703,36 @@ mod verified_band_e_tests {
         // Seat 1 owns E144; Seat 0 buys Joinery (Wood -> Food).
         game.cards.undealt.retain(|id| id != "E144");
         game.public.players[1].played_cards.push("E144".into());
+        if let Err(e) = game
+            .cards
+            .validate_location_invariant(&game.card_set, &game.public.players)
+        {
+            let mut seen = std::collections::BTreeSet::new();
+            let mut bad = Vec::new();
+            for (zone, id) in game
+                .cards
+                .undealt
+                .iter()
+                .map(|s| ("undealt", s))
+                .chain(game.cards.hands.iter().flatten().map(|s| ("hand", s)))
+                .chain(
+                    game.public
+                        .players
+                        .iter()
+                        .flat_map(|p| p.played_cards.iter().map(|s| ("played", s))),
+                )
+            {
+                if game.card_set.definition(id).is_none() {
+                    bad.push(format!("unknown:{zone}:{id}"));
+                } else if !seen.insert(id.as_str()) {
+                    bad.push(format!("dup:{zone}:{id}"));
+                }
+            }
+            panic!(
+                "pre-apply validate_location_invariant failed: {e}; bad={bad:?}; has_e144={}",
+                game.card_set.definition("E144").is_some()
+            );
+        }
         game.public.players[0].supply.wood = 2;
         game.public.players[0].supply.stone = 2;
         let p1_wood_before = game.public.players[1].supply.wood;
