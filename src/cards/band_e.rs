@@ -3,9 +3,9 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
-use crate::model::{Crop, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
-/// E-deck band 070-120 cards whose printed effects are fully expressible with
+/// E-deck cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
 /// E117 p=2636). Kept out of the A/B two-player preset, same as
 /// [`verified_band_c_cards`] and [`verified_band_d_cards`].
@@ -16,6 +16,26 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E066 穀物小屋 (Barn Shed): cost 2 wood, prereq 3 occupations, 0 VP;
+        // whenever another player (or self in solo) uses Forest, owner gains 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "E066".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterOtherPlayerWorkerGain {
+                    space: Space::Forest,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E061: two grain fields are required only when playing the card.
         CardDefinition {
             use_limit: None,
@@ -226,7 +246,53 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
+            effects: vec![CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount: 1 }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E071 牛糞 (Cow Patty): cost none, 1 printed point, prerequisite
+        // 1 cattle. Each time you sow in a field orthogonally adjacent to a
+        // pasture, you may place 1 additional crop of the planted type on
+        // that field (ledger card_text; spec E071.json `after_sow` +
+        // `field_adjacent_to_pasture`). Expressed with the dedicated
+        // `AfterSowExtraCropOnPastureAdjacent` variant fired from the
+        // after-sow dispatcher, which reads the payload's per-field
+        // pasture adjacency. The printed "may" takes the extra token from
+        // the general supply at no cost and with no downside, so the
+        // pause-less after-sow dispatcher applies it directly.
+        CardDefinition {
+            use_limit: None,
+            id: "E071".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: Animal::Cattle,
+                        number: 1,
+                    },
+                },
+                CardEffect::AfterSowExtraCropOnPastureAdjacent { amount: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E079 土起こしシャベル (Field Spade): cost 1 wood, 0 printed
+        // points, no prerequisite. Each time you sow in at least 1 field,
+        // gain 1 stone (ledger card_text; spec E079.json `after_sow` +
+        // `sown_at_least_one_field`). Expressed with the dedicated
+        // `AfterSowGainIfSownAtLeast` variant fired from the after-sow
+        // dispatcher; it does not require an unconditional sow.
+        CardDefinition {
+            use_limit: None,
+            id: "E079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGainIfSownAtLeast {
+                good: Good::Stone,
+                amount: 1,
+                min_fields: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E055 石の堰 (Stone Weir): cost 1 stone, 1 bonus point, prerequisites
@@ -502,6 +568,63 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Reed, 1),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E114 物置小屋作り (Shed Builder): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "E114".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterStableOrdinalGain {
+                good_rewards: vec![
+                    (1, Good::Grain, 1),
+                    (2, Good::Grain, 1),
+                    (3, Good::Vegetable, 1),
+                    (4, Good::Vegetable, 1),
+                ],
+                animal_rewards: vec![],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E017 Skimmer Plow: choose two consecutive field placements instead
+        // of one on Farmland/Cultivation; sow one fewer good on each field.
+        CardDefinition {
+            id: "E017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SkimmerPlow,
+                },
+            ],
+        },
+        // E018 Seed Almanac: only subsequent minor improvements from hand.
+        CardDefinition {
+            id: "E018".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(4),
+                },
+                CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::AfterMinorFromHand,
+                    amount: 1,
+                    optional: true,
+                    once_per_game: false,
+                    cost: Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT),
+                },
+            ],
         },
     ]
 }
@@ -1018,10 +1141,10 @@ mod verified_band_e_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.effects.len(), 1);
-        matches!(
+        assert!(matches!(
             card.effects[0],
-            CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }
-        );
+            CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount: 1 }
+        ));
     }
 
     /// 境界（単一種）: two plantings of the SAME crop still count one distinct
@@ -1085,6 +1208,278 @@ mod verified_band_e_tests {
         dispatch_sow_action(&set, &mut p, Space::Forest, None);
         after_worker(&set, &mut p, Space::DayLaborer).unwrap();
         assert_eq!(p.supply.food, 0);
+    }
+
+    /// Run one resolved sow through the engine's after-sow dispatcher
+    /// (`EventKind::AfterSow`) with the rich payload built from `plantings`
+    /// against the player's current farm (pasture tiles / planted fields
+    /// must already be set up, exactly as after `engine::sow`).
+    fn dispatch_after_sow(
+        set: &CardSet,
+        p: &mut Player,
+        space: Space,
+        plantings: Vec<crate::engine::Plant>,
+        is_unconditional: bool,
+    ) {
+        use crate::pending::PendingDecision;
+        let payload = crate::sow_hooks::SowPayload::from_plantings(
+            p,
+            Some(space),
+            is_unconditional,
+            &plantings,
+            &[],
+        );
+        let mut cards = crate::cards::CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0] = std::mem::replace(p, Player::new(0, 0));
+        let mut card_accumulations = std::collections::BTreeMap::new();
+        let mut improvement_market = vec![];
+        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut event_budget = 64u32;
+        let mut card_uses = std::collections::BTreeMap::new();
+        let mut card_uses_game = std::collections::BTreeMap::new();
+        let card_use_limits = std::collections::BTreeMap::new();
+        let mut pending: Option<PendingDecision> = None;
+        crate::card_events::dispatch_after_sow_with_payload(
+            set,
+            0,
+            Some(&payload),
+            &mut cards,
+            &mut players,
+            &mut card_accumulations,
+            &mut improvement_market,
+            &mut delayed_well,
+            1,
+            &std::collections::BTreeSet::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert!(pending.is_none(), "after-sow dispatch must not pause");
+        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
+    }
+
+    fn plant(cell: usize, crop: Crop) -> crate::engine::Plant {
+        crate::engine::Plant {
+            cell,
+            crop,
+            extra: false,
+        }
+    }
+
+    fn field_tile(p: &mut Player, cell: usize, crop: Crop, remaining: u8) {
+        p.farm[cell].tile = Tile::Field {
+            crop: Some(crop),
+            remaining,
+        };
+    }
+
+    fn remaining_of(p: &Player, cell: usize) -> u8 {
+        match p.farm[cell].tile {
+            Tile::Field { remaining, .. } => remaining,
+            tile => panic!("cell {cell} is not a field: {tile:?}"),
+        }
+    }
+
+    /// E071 牛糞 (Cow Patty): definition pins cost/points/prerequisite.
+    #[test]
+    fn e071_definition_cost_points_and_cattle_prerequisite() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E071").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 1);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumAnimals {
+                    animal: Animal::Cattle,
+                    number: 1,
+                }
+            }
+        )));
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AfterSowExtraCropOnPastureAdjacent { amount: 1 }
+        )));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E071").is_none());
+    }
+
+    /// E071-adjacent: a pasture-adjacent sown grain field gains 1 extra
+    /// grain token (3 -> 4) from the general supply, not the owner's stock.
+    #[test]
+    fn e071_adjacent_grain_field_gains_one_extra_crop() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E071".into());
+        // Pasture at cell 2 (0,2); field at cell 1 (0,1) is orthogonally
+        // adjacent, field at cell 14 (2,4) is not. Sow through the real
+        // engine sow (pays 1 grain per field from supply, plants 3), then
+        // run the after-sow dispatch exactly as the GrainUtilization /
+        // Cultivation sites do.
+        p.farm[2].tile = Tile::Pasture { id: 0 };
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[14].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.supply.grain = 5;
+        crate::engine::sow(&mut p, &[plant(1, Crop::Grain), plant(14, Crop::Grain)]).unwrap();
+        assert_eq!(remaining_of(&p, 1), 3);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Grain), plant(14, Crop::Grain)],
+            true,
+        );
+        assert_eq!(remaining_of(&p, 1), 4);
+        assert_eq!(remaining_of(&p, 14), 3);
+        assert_eq!(p.supply.grain, 3);
+    }
+
+    /// E071-adjacent (vegetable): the extra token matches the planted type.
+    #[test]
+    fn e071_adjacent_vegetable_field_gains_one_extra_crop() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E071".into());
+        p.farm[2].tile = Tile::Pasture { id: 0 };
+        field_tile(&mut p, 1, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Vegetable)],
+            true,
+        );
+        assert_eq!(remaining_of(&p, 1), 3);
+    }
+
+    /// E071-not-adjacent: with no pasture next to the sown field (and with
+    /// only a diagonal pasture) nothing is placed.
+    #[test]
+    fn e071_not_adjacent_places_nothing() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E071".into());
+        // Pasture at cell 7 (1,2) is diagonal to cell 1 (0,1) and to
+        // cell 13 (2,3); neither sown field is orthogonally adjacent.
+        p.farm[7].tile = Tile::Pasture { id: 0 };
+        field_tile(&mut p, 1, Crop::Grain, 3);
+        field_tile(&mut p, 13, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Grain), plant(13, Crop::Vegetable)],
+            true,
+        );
+        assert_eq!(remaining_of(&p, 1), 3);
+        assert_eq!(remaining_of(&p, 13), 2);
+    }
+
+    /// E079 土起こしシャベル (Field Spade): definition pins cost/points.
+    #[test]
+    fn e079_definition_cost_and_points() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E079").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AfterSowGainIfSownAtLeast {
+                good: Good::Stone,
+                amount: 1,
+                min_fields: 1,
+            }
+        )));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E079").is_none());
+    }
+
+    /// E079-sow-at-least-one: sowing 1 or 2 fields grants exactly 1 stone
+    /// per sow action (once per action, not per field).
+    #[test]
+    fn e079_grants_one_stone_once_per_sow_action() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E079".into());
+        field_tile(&mut p, 1, Crop::Grain, 3);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Grain)],
+            true,
+        );
+        assert_eq!(p.supply.stone, 1);
+        field_tile(&mut p, 2, Crop::Grain, 3);
+        field_tile(&mut p, 3, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(2, Crop::Grain), plant(3, Crop::Vegetable)],
+            true,
+        );
+        assert_eq!(p.supply.stone, 2);
+    }
+
+    /// E079 fires on any sow (the printed trigger has no "unconditional"
+    /// restriction), including a restricted sow payload.
+    #[test]
+    fn e079_fires_on_restricted_sow_payload() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E079".into());
+        field_tile(&mut p, 1, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Vegetable)],
+            false,
+        );
+        assert_eq!(p.supply.stone, 1);
+    }
+
+    /// E079-no-sow: an empty planting list and non-sow worker actions
+    /// never grant the stone.
+    #[test]
+    fn e079_no_sow_no_stone() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E079".into());
+        dispatch_after_sow(&set, &mut p, Space::GrainUtilization, vec![], true);
+        dispatch_sow_action(&set, &mut p, Space::GrainUtilization, None);
+        dispatch_sow_action(&set, &mut p, Space::Forest, None);
+        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
+        assert_eq!(p.supply.stone, 0);
     }
 
     // E135 ピクルス作り (Pickler) tests
@@ -1636,5 +2031,199 @@ mod verified_band_e_tests {
         assert!(!owner.farm[2].stable);
         assert!(owner.farm[10].stable);
         assert_eq!(owner.animal_count(Animal::Sheep), 4);
+    }
+
+    #[test]
+    fn e066_barn_shed_grants_grain_only_when_other_player_uses_forest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let def = verified_band_e_cards()
+            .into_iter()
+            .find(|c| c.id == "E066")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "E066");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+
+        // Seat 0 already has E066 in play.
+        game.cards.hands[0].retain(|id| id != "E066");
+        game.public.players[0].played_cards.push("E066".into());
+
+        // Round 1: seat 0 uses Forest -> own use does NOT trigger E066 in 2p.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+
+        // Seat 1 uses ClayPit -> wrong space, no grain.
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+
+        // Finish Round 1.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 2);
+
+        // Round 2: seat 0 takes DayLaborer, then seat 1 uses Forest -> seat 0 gains +1 grain.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[1].supply.grain, 0);
+    }
+
+    #[test]
+    fn e066_pays_once_across_a_forest_order_pause_and_harvest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let set = card_set_for_game(2, true);
+        // A real deal: three occupations and 2 wood for the owner, two Forest triggers for the actor.
+        let mut hands = vec![Vec::new(), Vec::new()];
+        for (kind, owner, actor) in [
+            (
+                CardKind::Occupation,
+                vec!["D143", "A085", "E098"],
+                vec!["B121"],
+            ),
+            (CardKind::MinorImprovement, vec!["E066"], vec!["A042"]),
+        ] {
+            let mut extra = set
+                .definitions
+                .iter()
+                .filter(|d| {
+                    d.kind == kind
+                        && !owner.contains(&d.id.as_str())
+                        && !actor.contains(&d.id.as_str())
+                })
+                .map(|d| d.id.as_str());
+            for (hand, priority) in hands.iter_mut().zip([&owner, &actor]) {
+                hand.extend(
+                    priority
+                        .iter()
+                        .copied()
+                        .chain(extra.by_ref())
+                        .take(7)
+                        .map(str::to_owned),
+                );
+            }
+        }
+        let mut g = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 1,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let take = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        let lesson = |card: &str| Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: card.into(),
+            },
+        };
+        let minor = |card: &str| Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: card.into(),
+            },
+        };
+        // R2: the actor buys A042. R3: the owner takes starting player back.
+        // R4: the last worker uses Forest with A042 and B121 in play.
+        let sequence = [
+            lesson("D143"),
+            take(Space::ClayPit),
+            take(Space::Forest),
+            take(Space::DayLaborer),
+            lesson("A085"),
+            take(Space::ClayPit),
+            take(Space::DayLaborer),
+            minor("A042"),
+            lesson("B121"),
+            take(Space::MeetingPlace),
+            take(Space::ReedBank),
+            take(Space::Fishing),
+            lesson("E098"),
+            take(Space::DayLaborer),
+            minor("E066"),
+        ];
+        for (step, a) in sequence.into_iter().enumerate() {
+            g.apply(a).unwrap_or_else(|e| panic!("step {step}: {e}"));
+        }
+        assert_eq!(g.public.round, 4);
+        assert_eq!(g.public.active_player, 1);
+        assert_eq!(g.public.players[0].supply.grain, 0);
+        let Transition::Paused(order) = g.apply_with_decisions(take(Space::Forest)).unwrap() else {
+            panic!("no order");
+        };
+        let PendingKind::ChooseTriggerOrder { triggers, .. } = order.kind else {
+            panic!("wrong decision");
+        };
+        assert_eq!(triggers.len(), 2);
+        let saved = g.save_json().unwrap();
+        assert_eq!(g.public.players[0].supply.grain, 1);
+        for chosen_order in [vec![0, 1], vec![1, 0]] {
+            let mut game = Game::load_json(&saved).unwrap();
+            assert_eq!(
+                game.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order
+                })
+                .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(game.public.round, 5);
+            let end = game.save_json().unwrap();
+            assert_eq!(Game::load_json(&end).unwrap().save_json().unwrap(), end);
+            assert_eq!(game.public.players[0].supply.grain, 1);
+            assert_eq!(game.public.players[1].supply.grain, 0);
+        }
     }
 }

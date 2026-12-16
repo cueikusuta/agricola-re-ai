@@ -862,6 +862,35 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::BeforeHarvestGrainFieldsToBoar],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B124 整地人 (Land Leveler): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "B124".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterFenceNewPastureGain {
+                good: Good::Stone,
+                amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B052 成育農場 (Growing Farm): minor improvement, cost 2 clay + 1 reed, 2 points;
+        // playable only when pasture space count >= completed rounds; on play gain food = current round.
+        CardDefinition {
+            use_limit: None,
+            id: "B052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Reed, 1)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCountAtLeastCompletedRounds,
+                },
+                CardEffect::OnPlayGainAmountEqualRound { good: Good::Food },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2985",
         "language": "ja",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; effect rephrased in own words, no verbatim text kept"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "English list row used to cross-check the card id, name and effect summary"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 (p.34, C104 Collector): confirms owner-only action space and 1st/2nd/3rd/4th use granting 1 begging marker and 6/7/8/9 different goods; 5th+ use unstated"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Lookout 2016 Official Appendix (p.3): defines Goods as all 10 types (wood, clay, reed, stone, grain, vegetable, food, sheep, wild boar, cattle)"
+      },
+      {
+        "url": "https://tr.boardgamearena.com/forum/viewtopic.php?t=24008",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA forum t=24008: confirms all 10 Revised Edition goods (including food) are selectable on BGA"
       }
     ]
   },
@@ -92,7 +110,19 @@
               "4": 9
             },
             "distinct_types": true,
-            "notes": "on the 1st/2nd/3rd/4th use of this space the owner gains 6/7/8/9 goods of mutually different types, chosen by the owner; 5th and later uses are not covered by either source"
+            "eligible_goods": [
+              "wood",
+              "clay",
+              "reed",
+              "stone",
+              "grain",
+              "vegetable",
+              "food",
+              "sheep",
+              "boar",
+              "cattle"
+            ],
+            "notes": "on the 1st/2nd/3rd/4th use of this space the owner gains 6/7/8/9 goods of mutually different types chosen from all 10 Revised Edition goods (Official Appendix p.3, BGA forum t=24008); 5th and later uses remain unresolved across primary sources"
           }
         }
       ],
@@ -110,10 +140,10 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].params.kind 'grant_private_action_space': an owner-only card action space has no established encoding (E161 and D023 stay needs_resolution for the same reason; B042 covers a public space only)",
-      "effects[1].steps[0]: gaining a begging marker directly has no encoding precedent (A054 only models begging_marker as the spend_resource otherwise fallback)",
-      "effects[1].steps[1].params: no count source or predicate expresses 'how many times this space has been used this game', so the 6/7/8/9 distinct-goods table keyed by use count is provisional; 'different goods' (別種) is read as mutually different types per the English row 'different good of your choice'",
-      "effects[1]: what happens on the 5th and later uses is stated by neither source; the classification record MQ-13 provisional default (begging marker only, no goods) is not an official ruling"
+      "rule ambiguity (5th+ use): neither Official Rules/Appendix, Compendium v4.1, nor BGA wiki/bug reports state what happens on a 5th or later use; options documented in docs/rule-decisions.md (Option 1: capped at 4 uses / illegal; Option 2: usable with 1 begging marker and 0 goods [MQ-13 provisional default]; Option 3: clamped at 9 distinct goods + 1 begging marker)",
+      "vocabulary/engine blocker (V13): owner-only card action space (grant_card_action_space with visibility='owner_only') is not yet registered/implemented in the active engine (same gap as D023/E161)",
+      "vocabulary/engine blocker (V11): direct begging marker acquisition (gain_begging_marker) is not yet registered/implemented in the active engine",
+      "vocabulary/engine blocker (V02): per-space game-wide use counter (space_use_count_this_game) and N-distinct-goods selection from the 10 Revised Edition goods are not yet registered/implemented in the active engine"
     ],
     "test_case_ids": [
       "C104-first-use-six-goods",
@@ -123,8 +153,8 @@
       "C104-owner-only-space"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: the card becomes an action space usable only by its owner; on the 1st/2nd/3rd/4th use the owner receives 1 begging marker and 6/7/8/9 goods of mutually different types of their choice. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 4, P9 own private space plus use count, TR-SITE / STACK / DEC; MQ-13 (5th-and-later use behavior) is an open question with a provisional default only. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "notes": "Partially resolved via Compendium v4.1 (p.34), Lookout Official Appendix (p.3), BGA wiki (?p=2985), and BGA forum t=24008: owner-only card action space; 1st/2nd/3rd/4th uses grant 1 begging marker and 6/7/8/9 mutually distinct goods chosen from all 10 Revised Edition goods (wood, clay, reed, stone, grain, vegetable, food, sheep, boar, cattle). Cost: none. Prereq: none. Printed points: 0. Ban: none. Remains needs_resolution due to (a) unresolved 5th+ use rule semantics (see docs/rule-decisions.md) and (b) V02/V11/V13 vocabulary/engine blockers."
   }
 }
