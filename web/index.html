@@ -855,7 +855,8 @@ renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
 const cancelPaidPlowId=state.cancel_paid_plow_id;
-const choosingPaidPlow=decision?.type==="paid_plow"||typeof cancelPaidPlowId==="number";
+const freePlow=decision?.type==="additional_plow";
+const choosingPaidPlow=decision?.type==="paid_plow"||freePlow||typeof cancelPaidPlowId==="number";
 const cancelRoomId=state.cancel_room_build_id;
 const cancelDwellingPlanId=state.cancel_dwelling_plan_id??cancelRoomId;
 const choosingDwellingPlan=cancelDwellingPlanId!==undefined;
@@ -865,7 +866,7 @@ const cubeCutterId=state.cube_cutter_id;
 const choosingCubeCutter=typeof cubeCutterId==="number";
 $("saveGame").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingCubeCutter;
 $("quickSave").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingCubeCutter;
-$("saveGame").title=choosingPaidPlow?"種子図鑑の選択と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
+$("saveGame").title=choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
  choosingFireplace?"窪地のみはりの選択を確定してから保存してください":
  choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
 $("turn").textContent=p.finished?"対戦終了":decision?"追加アクションの選択":harvest?"収穫の詳細を決めてください":"ラウンド "+p.round+"/14・"+(p.active_player+1)+"Pの手番";
@@ -917,9 +918,10 @@ if(decision){
  }else if(decision.type==="build_rooms"){
   $("notice").textContent="旅芸人の追加アクション：部屋を建てるか、辞退できます。";
   const b=document.createElement("button");b.textContent="塗装美術家：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
- }else if(decision.type==="paid_plow"){
-  $("notice").textContent="種子図鑑：食料1を払って畑1枚を耕すか、支払わずに辞退してください。";
-  const b=document.createElement("button");b.id="paidPlowDecision";b.textContent="種子図鑑：畑を選ぶ";b.onclick=openPaidPlow;
+ }else if(decision.type==="paid_plow"||freePlow){
+  const name=plowOfferName(decision);
+  $("notice").textContent=freePlow?name+"：無料で畑を1枚耕すか、辞退してください。":"種子図鑑：食料1を払って畑1枚を耕すか、支払わずに辞退してください。";
+  const b=document.createElement("button");b.id="paidPlowDecision";b.textContent=name+"：畑を選ぶ";b.onclick=openPaidPlow;
   $("actions").append(b);
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
@@ -1072,11 +1074,15 @@ let editorRestoreFocus=null;
 function openEditor(title,hint,what,space){editorRestoreFocus=document.activeElement;mode=what;selectedSpace=space;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
+function plowOfferName(decision){
+ return decision.source_card==="A017"?"開墾鋤":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
+}
 function openPaidPlow(){
  const decision=state?.decision;
- if(decision?.type!=="paid_plow"||decision.player!==0)return;
- openEditor("種子図鑑：畑1枚を耕す","農場のマスを選んで食料1を支払うか、辞退してください。閉じるだけでは確定しません。","paid_plow",null);
- const choices=decision.valid_sites.map(n=>[String(n),"マス "+n+" を耕す（食料1）"]);
+ if(!["paid_plow","additional_plow"].includes(decision?.type)||decision.player!==0)return;
+ const free=decision.type==="additional_plow";
+ openEditor(plowOfferName(decision)+"：畑1枚を耕す",free?"無料で追加するマスを選ぶか、辞退してください。閉じるだけでは確定しません。":"農場のマスを選んで食料1を支払うか、辞退してください。閉じるだけでは確定しません。","paid_plow",null);
+ const choices=decision.valid_sites.map(n=>[String(n),"マス "+n+(free?" を耕す（無料）":" を耕す（食料1）")]);
  select("耕す場所","paidPlowCell",[["","マスを選ぶ"],...choices,["decline","辞退する（支払いなし）"]],"").focus();
 }
 function openFurrows(){
@@ -1399,7 +1405,7 @@ function editorPayload(){
   if(mode==="paid_plow"){
     const decision=state?.decision,value=val("paidPlowCell");
     const cell=value==="decline"?null:Number(value);
-    if(decision?.type!=="paid_plow"||!value||(cell!==null&&!decision.valid_sites.includes(cell)))throw Error("畑を選ぶか、辞退してください。");
+    if(!["paid_plow","additional_plow"].includes(decision?.type)||!value||(cell!==null&&!decision.valid_sites.includes(cell)))throw Error("畑を選ぶか、辞退してください。");
     return {paid_plow:true,decision_id:decision.decision_id,cell};
   }
   if(mode==="furrows_sow"){
