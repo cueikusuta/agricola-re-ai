@@ -1572,10 +1572,13 @@ fn handle_passive(
         | crate::cards::PassiveRule::IgnoreOccupationWishForChildren
         | crate::cards::PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9
         | crate::cards::PassiveRule::IgnoreOccupationStoneAndBuildingResource
-        | crate::cards::PassiveRule::ConstructionReedForWood => {}
+        | crate::cards::PassiveRule::ConstructionReedForWood
+        | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
         crate::cards::PassiveRule::StoneRoomDiscount(n) => {
             p.stone_room_cost_discount += n;
         }
+        // D081 屋根梯子: each renovation pays `n` less reed. The engine's
+        // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
