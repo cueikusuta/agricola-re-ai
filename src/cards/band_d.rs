@@ -839,6 +839,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        card(
+            "D029",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UniqueSingleAnimalStables,
+            }],
+        ),
         // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
         // Prerequisite: currently living in a wood house.
         // End-game bonus: if living in a stone house, gain 2 bonus points per
