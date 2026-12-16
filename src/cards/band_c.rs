@@ -2749,11 +2749,12 @@ mod verified_band_c_tests {
             0,
         )
         .unwrap();
-        // Put C043 and C045 into seat 0's played area cleanly.
+        // Put C043 (1 VP) and C045 (0 VP) into seat 0's played area cleanly.
         for cid in ["C043", "C045"] {
             game.cards.hands[0].retain(|id| id != cid);
             game.public.players[0].played_cards.push(cid.into());
         }
+        game.public.players[0].card_points += 1;
         game.public.players[0].supply.clay = 2;
         let food_before = game.public.players[0].supply.food;
 
