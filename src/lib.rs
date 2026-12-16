@@ -66,6 +66,7 @@ pub mod future_round_policy_ops;
 pub mod future_round_reservation_ops;
 pub mod game_clock;
 pub mod game_clock_ops;
+pub mod gumbel_root;
 pub mod gumbel_sequential_halving;
 pub mod harvest;
 pub mod harvest_breeding_and_extra_actions;
@@ -119,6 +120,7 @@ pub mod score;
 pub mod seat_rotation_eval;
 pub mod sow_hooks;
 pub mod sow_lifecycle_hooks;
+pub mod space_accum;
 pub mod space_resource_transfer_ops;
 pub mod space_subaction_triggers;
 pub mod space_transfer_group_a_ops;
@@ -140,6 +142,7 @@ pub mod web;
 pub mod work_phase_end_triggers;
 pub mod worker_movement_ops;
 pub mod worker_placement_ops;
+pub mod worker_placement_t3_ops;
 pub mod worker_relocation;
 
 #[cfg(feature = "perf-count-alloc")]
@@ -224,8 +227,10 @@ pub mod counting {
 }
 
 pub mod c_harvest_and_round_ops;
+pub mod d_round_and_cooking_ops;
 pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;
+pub mod multi_type_card_ops;
 pub mod multiplayer_and_pass_ops;
 pub mod special_rule_cards_ops;
 pub use model::{Config, Game, Observation};

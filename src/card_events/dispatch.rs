@@ -667,6 +667,42 @@ pub fn dispatch_play_with_accumulations_and_space(
                     )?;
                 }
             }
+            // A055 物置 (Junk Room): each MinorImprovement played (including
+            // A055 itself when `include_self == true`) grants `amount` of `good`.
+            let played = ctx.player.played_cards.clone();
+            let owned = played.len().saturating_sub(1);
+            for (idx, id) in played.iter().enumerate() {
+                let Some(card) = card_set.definition(id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    let CardEffect::AfterImprovementGain {
+                        good,
+                        amount,
+                        include_self,
+                    } = effect
+                    else {
+                        continue;
+                    };
+                    if idx >= owned && !*include_self {
+                        continue;
+                    }
+                    consume_budget(ctx.event_budget)?;
+                    let limit = ctx
+                        .card_use_limits
+                        .get(id.as_str())
+                        .copied()
+                        .unwrap_or(u32::MAX);
+                    check_card_use(ctx.card_uses, id, EventKind::CardPlayed, limit)?;
+                    let p = &mut ctx.player;
+                    let next = p
+                        .supply
+                        .get(*good)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    p.supply.set(*good, next);
+                }
+            }
         }
         if new_card.kind == crate::cards::CardKind::Occupation {
             // Food paid as the occupation cost (2016 Lookout appendix: "The
@@ -776,6 +812,40 @@ pub fn dispatch_play_with_accumulations_and_space(
                     }
                 }
             }
+            // E089 厩大工 (Stallwright): after playing the 2nd, 3rd, 5th, or
+            // 7th occupation (including this card itself), build 1 stable for
+            // free. Scans all played cards including the newly placed card.
+            let occ_count = u8::try_from(crate::cards::occupation_count(ctx.card_set, ctx.player))
+                .unwrap_or(u8::MAX);
+            for id in &played {
+                let Some(card) = card_set.definition(id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    if let CardEffect::AfterOccupationBuildStableAtCounts { counts, wood_cost } =
+                        effect
+                    {
+                        if counts.contains(&occ_count) {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            if let Some(cell) = crate::engine::free_stable_site_candidates(
+                                ctx.player,
+                                crate::cards::StablePlacementScope::AnySite,
+                            )
+                            .into_iter()
+                            .next()
+                            {
+                                crate::engine::build_free_stable(ctx.player, cell, *wood_cost)?;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -839,6 +909,37 @@ pub fn dispatch_play_with_accumulations_and_space(
         }
     }
 
+    // C038 キリスト教 (Christianity): grant each other player amount of good.
+    if let Some(card) = card_set.definition(new_card_id) {
+        for effect in &card.effects {
+            if let CardEffect::OnPlayGainEachOtherPlayer { good, amount } = effect {
+                let grants = players
+                    .iter()
+                    .enumerate()
+                    .filter(|(idx, _)| *idx != player)
+                    .map(|(idx, p)| {
+                        p.supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .map(|next| (idx, next))
+                            .ok_or("resource overflow")
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                // The single-player phase scan skips multi-seat grants. Charge
+                // this effect once, regardless of the number of recipients.
+                let limit = card_use_limits
+                    .get(new_card_id)
+                    .copied()
+                    .unwrap_or(u32::MAX);
+                consume_budget(event_budget)?;
+                check_card_use(card_uses, new_card_id, EventKind::CardPlayed, limit)?;
+                for (idx, next) in grants {
+                    players[idx].supply.set(*good, next);
+                }
+            }
+        }
+    }
+
     // Update card points for the newly played card before post-play destination handling.
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
@@ -888,9 +989,9 @@ pub fn dispatch_play_with_accumulations_and_space(
     Ok(())
 }
 
-// Resolve cross-seat WorkerPlaced effects. The Pig Market's immediate
-// gain is a separate pass before the actor can pause; all legacy effects
-// keep their original order in the second pass.
+// Pay immediate Pig Market and woodland rewards before the actor can pause.
+// The resume path only continues that actor's effects, not a second seat scan.
+// All other cross-seat effects keep their original timing.
 #[allow(clippy::too_many_arguments)]
 fn dispatch_after_worker_any_player(
     card_set: &CardSet,
@@ -901,7 +1002,7 @@ fn dispatch_after_worker_any_player(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     trigger: &PhaseTriggerData,
-    immediate_pig_market: bool,
+    immediate_only: bool,
 ) -> Result<(), String> {
     // For each player (as card owner), check their played cards for the new variants
     // Use index-based loop to avoid borrow checker issues with mutable access
@@ -912,8 +1013,16 @@ fn dispatch_after_worker_any_player(
                 continue;
             };
             for effect in &card.effects {
-                let is_immediate = matches!(effect, CardEffect::AfterAnyWorkerPigMarketGain { .. });
-                if immediate_pig_market != is_immediate {
+                let is_immediate = matches!(
+                    effect,
+                    CardEffect::AfterAnyWorkerPigMarketGain { .. }
+                        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+                        | CardEffect::AfterOtherPlayerWorkerGain {
+                            space: Space::Forest,
+                            ..
+                        }
+                );
+                if immediate_only != is_immediate {
                     continue;
                 }
                 let effect_space = match effect {
@@ -921,6 +1030,25 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
+                    CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => {
+                        let other = match space {
+                            Space::Grove => Space::Forest,
+                            Space::Forest => Space::Grove,
+                            _ => continue,
+                        };
+                        if trigger.used_spaces.contains(&space)
+                            || !trigger.used_spaces.contains(&other)
+                        {
+                            continue;
+                        }
+                        space
+                    }
+                    CardEffect::AfterOtherPlayerWorkerGain { space, .. } => {
+                        if card_owner == actor && players.len() > 1 {
+                            continue;
+                        }
+                        *space
+                    }
                     _ => continue,
                 };
 
@@ -939,6 +1067,8 @@ fn dispatch_after_worker_any_player(
                 // Apply effect based on variant
                 match effect {
                     CardEffect::AfterAnyWorkerGain { good, amount, .. }
+                    | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
+                    | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount }
                     | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
                         // Grant to card owner
                         let p = &mut players[card_owner];
@@ -1310,7 +1440,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         all_accumulated_animals_accommodated,
     };
 
-    if space == Space::PigMarket {
+    if matches!(space, Space::PigMarket | Space::Forest | Space::Grove) {
         dispatch_after_worker_any_player(
             card_set,
             player,
