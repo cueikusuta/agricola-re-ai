@@ -560,6 +560,11 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
     affordable_with_cards(&[], p, i, false)
 }
 
+enum PostWorkMode {
+    Commit(bool),
+    HarvestPreview(Option<usize>),
+}
+
 impl Game {
     /// List currently executable alternative-action options for `player_id` when
     /// gaining `trigger` (e.g. C140 Minor Improvement -> Bake Bread).
@@ -920,7 +925,7 @@ impl Game {
         player: usize,
         action: &Action,
         previous: &Player,
-        allow_pause: bool,
+        mode: PostWorkMode,
         // t_128d1f02: PRE-action public accumulation snapshots, taken by
         // the caller on the pre-action `self` clone (this method runs on
         // the post-action `next` copy). Accumulation spaces pay out
@@ -930,9 +935,13 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        let (allow_pause, fireplace_choice) = match mode {
+            PostWorkMode::Commit(allow_pause) => (allow_pause, None),
+            PostWorkMode::HarvestPreview(fireplace_choice) => (false, fireplace_choice),
+        };
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
-        if !self.card_set.enabled() {
+        if !self.card_set.enabled() && fireplace_choice.is_none() {
             return Ok((Transition::Completed, None));
         }
         // Immediate purchases and optional renovations from newly played cards
@@ -942,9 +951,11 @@ impl Game {
         // so confirming the renovation lets `renovation_qualifies` see
         // `previous.house != player.house` and fire all `AfterRenovation*`
         // triggers (D081, B016, B134, A120, etc.).
+        let mut preview_fireplaces = None;
         if previous.played_cards.len() < self.public.players[player].played_cards.len() {
             let played = self.public.players[player].played_cards.clone();
-            for (card_index, card_id) in played.iter().enumerate().skip(previous.played_cards.len())
+            'new_cards: for (card_index, card_id) in
+                played.iter().enumerate().skip(previous.played_cards.len())
             {
                 let Some(card) = self.card_set.definition(card_id) else {
                     continue;
@@ -976,6 +987,10 @@ impl Game {
                     }
                     if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
                         let available_improvements = self.payable_fireplace_options(player)?;
+                        if card_id == "A139" && fireplace_choice.is_some() {
+                            preview_fireplaces = Some(available_improvements);
+                            break 'new_cards;
+                        }
                         if !available_improvements.is_empty() {
                             let decision = crate::pending::PendingDecision::new(
                                 0,
@@ -1031,6 +1046,11 @@ impl Game {
                     }
                 }
             }
+        }
+        if let Some(choice) = fireplace_choice {
+            let options =
+                preview_fireplaces.ok_or("this work did not grant the Hollow Warden purchase")?;
+            self.buy_offered_major_improvement(player, &options, choice, false)?;
         }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
@@ -2034,7 +2054,7 @@ impl Game {
             player,
             &action,
             &self.public.players[player],
-            allow_pause,
+            PostWorkMode::Commit(allow_pause),
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
@@ -2437,7 +2457,7 @@ impl Game {
             player,
             &completion.action,
             &pre_work_player,
-            true,
+            PostWorkMode::Commit(true),
             &pre_work_accum,
             &pre_work_animal_accum,
         )?;
@@ -2663,11 +2683,18 @@ impl Game {
         if grants_furrows {
             crate::on_play_real_actions::finish_furrows(&mut next, id, planting)?;
         }
+        let fireplace_choice = match construction {
+            Some(crate::pending::PendingResolution::ImprovementAction { improvement_index }) => {
+                construction = None;
+                Some(*improvement_index)
+            }
+            _ => None,
+        };
         let (transition, _) = next.apply_post_work_card_effects(
             id,
             action,
             &self.public.players[id],
-            false,
+            PostWorkMode::HarvestPreview(fireplace_choice),
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
@@ -5100,11 +5127,26 @@ impl Game {
         Ok(options)
     }
 
-    pub(crate) fn buy_major_improvement_from_pending(
+    pub(crate) fn buy_offered_major_improvement(
         &mut self,
         player_id: usize,
-        item: Improvement,
+        offered: &[crate::pending::ImprovementOption],
+        choice: usize,
+        must_spend_stone: bool,
     ) -> Result<()> {
+        let option = offered.get(choice).ok_or("invalid improvement index")?;
+        if must_spend_stone && !option.costs_stone {
+            return Err("chosen improvement must cost at least 1 stone".into());
+        }
+        let item = self
+            .public
+            .improvement_market
+            .get(option.index)
+            .copied()
+            .ok_or("improvement unavailable")?;
+        if item.id() != option.improvement_id {
+            return Err("improvement market changed".into());
+        }
         let p = &mut self.public.players[player_id];
         buy_improvement(
             p,
