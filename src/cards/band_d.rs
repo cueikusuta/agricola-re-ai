@@ -2829,7 +2829,7 @@ mod verified_band_d_tests {
     #[test]
     fn d111_has_repeating_renovation_round_space_placement() {
         let set = set();
-        let def = set.get("D111").expect("D111 must exist");
+        let def = set.definition("D111").expect("D111 must exist");
         assert_eq!(def.kind, CardKind::Occupation);
         assert!(def.cost.is_empty());
         assert_eq!(def.points, 0);

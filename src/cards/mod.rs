@@ -3304,9 +3304,12 @@ impl CardSet {
                             .max()
                             .unwrap_or(0)
                             .max(*points),
-                        // A120 レンガ大工: the scheduled clay pays per round,
+                        // A120 レンガ大工 / D111 内装業者: the scheduled payload pays per round,
                         // so the per-round payload amount bounds the check.
-                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                            amount, ..
+                        } => *amount,
                         // Special breed: the grain cost is a payment, not a
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
