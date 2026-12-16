@@ -1414,7 +1414,7 @@ pub(super) fn resolve_effect(
                     String::new(),
                     serde_json::json!({ "card": card_id }),
                 );
-                EffectResult::Pending(decision)
+                EffectResult::Pending(Box::new(decision))
             } else {
                 EffectResult::Resolved
             }

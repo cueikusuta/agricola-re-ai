@@ -290,7 +290,7 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
         payload: payload.clone(),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_animal_market_optional_buy_same_animal(
@@ -321,7 +321,7 @@ pub(super) fn handle_after_animal_market_optional_buy_same_animal(
         payload: payload.clone(),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 pub(super) fn handle_after_build_room_optional_family_growth(
@@ -349,7 +349,7 @@ pub(super) fn handle_after_build_room_optional_family_growth(
         payload: payload.clone(),
     };
     let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // A052 手投げ斧 (Throwing Axe): after the owner uses `space` (Forest /
@@ -1836,7 +1836,7 @@ pub(super) fn handle_after_fence_build_exchange(
         String::new(),
         serde_json::json!({}),
     );
-    Ok(EffectResult::Pending(decision))
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 #[cfg(test)]
