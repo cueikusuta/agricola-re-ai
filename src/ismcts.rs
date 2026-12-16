@@ -13,7 +13,9 @@
 use crate::cards::{CardKind, CardSet, CardState};
 use crate::draft::DraftHistoryEvent;
 use crate::evaluation::{action_value_with_details, evaluate_player, WeightedEvaluationPolicy};
-use crate::mcts::rollout;
+use crate::mcts::{
+    rollout, short_hand_kind_counts, unshortened_hand_kind_counts, INITIAL_HAND_PER_KIND,
+};
 use crate::mcts_puct::LeafMode;
 use crate::model::{
     default_event_budget, validate_search_public, Config, Game, Observation, RngStreams, RoundCard,
@@ -29,13 +31,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-const INITIAL_HAND_PER_KIND: usize = 7;
-
 /// Canonical, privacy-safe identity for a player's information set.
 ///
 /// Two game states that are indistinguishable to `seat` (same public state,
-/// same own hand, same opponent hand counts, and same draft observation
-/// history) produce the exact same [`InformationSetKey`].
+/// same own hand and discard history, same public hand/discard counts, and
+/// same draft observation history) produce the exact same [`InformationSetKey`].
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct InformationSetKey {
     pub seat: usize,
@@ -83,6 +83,14 @@ impl InformationSetKey {
         )) {
             hasher.update(bytes);
         }
+        // Preserve the previous digest exactly when there have been no
+        // discards. Only the observer's ordered IDs may enter this key.
+        if !obs.own_discarded.is_empty() || obs.discard_counts.iter().any(|&n| n != 0) {
+            hasher.update(b"\0hand-discard-v1\0");
+            let discard_material = serde_json::to_vec(&(&obs.own_discarded, &obs.discard_counts))
+                .expect("observation discard serialization");
+            hasher.update(discard_material);
+        }
         let digest = format!("{:x}", hasher.finalize());
 
         Self {
@@ -104,14 +112,51 @@ pub struct HiddenBeliefState {
     pub seat: usize,
     pub player_count: usize,
     pub own_hand: BTreeSet<String>,
+    /// The observer's own ordered discards, never other seats' discard IDs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_discarded: Vec<String>,
     pub public_played_by_seat: Vec<BTreeSet<String>>,
     pub hand_counts: Vec<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discard_counts: Vec<usize>,
     pub remaining_round_cards_by_stage: BTreeMap<u8, Vec<RoundCard>>,
     pub unknown_occupations: Vec<String>,
     pub unknown_minors: Vec<String>,
     pub draft_seen_cards: BTreeSet<String>,
     pub draft_passed_to_seat: BTreeMap<usize, BTreeSet<String>>,
     pub draft_excluded_from_seat: BTreeMap<usize, BTreeSet<String>>,
+}
+
+fn observation_has_hidden_cards(obs: &Observation) -> bool {
+    !obs.hand.is_empty()
+        || !obs.own_discarded.is_empty()
+        || obs.hand_counts.iter().any(|&n| n != 0)
+        || obs.discard_counts.iter().any(|&n| n != 0)
+}
+
+/// Older records omit zero discards. An explicit zero for each seat has the
+/// same meaning, but any other length must not be repaired.
+fn normalize_discard_counts(counts: &[usize], players: usize) -> Option<&[usize]> {
+    if counts.is_empty() {
+        Some(&[])
+    } else if counts.len() != players {
+        None
+    } else if counts.iter().all(|&count| count == 0) {
+        Some(&[])
+    } else {
+        Some(counts)
+    }
+}
+
+fn observed_discard_counts(obs: &Observation) -> Option<&[usize]> {
+    let counts = normalize_discard_counts(&obs.discard_counts, obs.public.players.len())?;
+    let own = counts.get(obs.player_id).copied().unwrap_or(0);
+    (obs.own_discarded.len() == own
+        && counts
+            .iter()
+            .zip(&obs.public.players)
+            .all(|(&count, player)| count == 0 || player.has_discarded_from_hand))
+    .then_some(counts)
 }
 
 impl HiddenBeliefState {
@@ -132,14 +177,13 @@ impl HiddenBeliefState {
             ));
         }
 
+        let discard_counts =
+            observed_discard_counts(obs).ok_or("discard counts do not match the observation")?;
         let set = CardSet {
             definitions: obs.card_definitions.clone(),
         };
-        if !set.enabled() && (!obs.hand.is_empty() || obs.hand_counts.iter().any(|&n| n != 0)) {
-            return Err(
-                "cardless observation cannot contain hand cards or non-zero hand counts"
-                    .to_string(),
-            );
+        if !set.enabled() && observation_has_hidden_cards(obs) {
+            return Err("cardless observation cannot contain hands or discarded cards".into());
         }
 
         let mut known = BTreeSet::new();
@@ -177,6 +221,14 @@ impl HiddenBeliefState {
             ));
         }
 
+        for id in &obs.own_discarded {
+            if set.definition(id).is_none() || !known.insert(id.clone()) {
+                return Err(format!(
+                    "unknown or duplicate card in observer discards: {id}"
+                ));
+            }
+        }
+
         let mut unknown_occupations: Vec<String> = set
             .definitions
             .iter()
@@ -207,8 +259,10 @@ impl HiddenBeliefState {
             seat: obs.player_id,
             player_count,
             own_hand,
+            own_discarded: obs.own_discarded.clone(),
             public_played_by_seat,
             hand_counts: obs.hand_counts.clone(),
+            discard_counts: discard_counts.to_vec(),
             remaining_round_cards_by_stage,
             unknown_occupations,
             unknown_minors,
@@ -229,8 +283,8 @@ impl HiddenBeliefState {
     }
 
     /// Incorporate privacy-preserving draft observation events into the belief
-    /// state. Cards that are already public/played or in the observer's own
-    /// hand are automatically filtered out of opponent pass sets.
+    /// state. Public/played cards and the observer's own hand and discards are
+    /// automatically filtered out of opponent pass sets.
     pub fn record_draft_history(&mut self, history: &[DraftHistoryEvent]) {
         for event in history {
             match event {
@@ -265,7 +319,7 @@ impl HiddenBeliefState {
         }
     }
 
-    /// Record a hard exclusion constraint: `seat` is known not to hold `card_id`.
+    /// Exclude `card_id` from the hidden hand of `seat`, not its discard pile.
     pub fn exclude_card_from_seat(&mut self, seat: usize, card_id: impl Into<String>) {
         if seat < self.player_count && seat != self.seat {
             let id = card_id.into();
@@ -307,7 +361,19 @@ impl HiddenBeliefState {
     pub fn is_consistent_with_observation(&self, obs: &Observation) -> bool {
         if self.seat != obs.player_id
             || self.player_count != obs.public.players.len()
+            || obs.player_id >= self.player_count
+            || obs.hand_counts.len() != self.player_count
+            || obs.hand.len() != obs.hand_counts[obs.player_id]
             || self.hand_counts != obs.hand_counts
+            || self.own_discarded != obs.own_discarded
+        {
+            return false;
+        }
+        let Some(observed_discards) = observed_discard_counts(obs) else {
+            return false;
+        };
+        if normalize_discard_counts(&self.discard_counts, self.player_count)
+            != Some(observed_discards)
         {
             return false;
         }
@@ -359,10 +425,16 @@ impl DeterminizationSampler {
         Self::default()
     }
 
-    /// Verify that a determinized [`Game`] produces the exact same
-    /// [`Observation`] for the observing seat as `obs`.
+    /// Verify the same observation. Omitted and explicit all-seat zero discard
+    /// counts are equivalent; every other field must match exactly.
     pub fn verify_consistency(obs: &Observation, sampled: &Game) -> Result<(), String> {
-        let reconstructed = sampled.observation(obs.player_id)?;
+        let mut reconstructed = sampled.observation(obs.player_id)?;
+        if reconstructed.discard_counts.is_empty()
+            && !obs.discard_counts.is_empty()
+            && observed_discard_counts(obs).is_some_and(<[usize]>::is_empty)
+        {
+            reconstructed.discard_counts.clone_from(&obs.discard_counts);
+        }
         if reconstructed != *obs {
             return Err(format!(
                 "sampled world observation mismatch for seat {}",
@@ -480,18 +552,26 @@ impl DeterminizationSampler {
             definitions: obs.card_definitions.clone(),
         };
         if !set.enabled() {
-            if obs.hand_counts.iter().any(|&n| n != 0) || !obs.hand.is_empty() {
-                return Err("cardless state cannot have non-empty hands".to_string());
+            if observation_has_hidden_cards(obs) {
+                return Err("cardless state cannot have hands or discarded cards".into());
             }
             return Ok((
                 set,
                 CardState {
+                    discarded: Default::default(),
                     hands: vec![Vec::new(); players],
                     undealt: Vec::new(),
                 },
             ));
         }
 
+        if obs.discard_counts.iter().any(|&count| count != 0) {
+            let cards = self.sample_cards_with_discards(obs, belief, &set, rng)?;
+            cards.validate_in_game(&set, &obs.public.players)?;
+            return Ok((set, cards));
+        }
+
+        // Keep the no-discard path, including RNG consumption, unchanged.
         let mut played_per_kind = vec![[0usize; 2]; players];
         for (seat, player) in obs.public.players.iter().enumerate() {
             for id in &player.played_cards {
@@ -517,22 +597,36 @@ impl DeterminizationSampler {
                 continue;
             }
             let total_hand = obs.hand_counts[seat];
-            let played_occ = played_per_kind[seat][0];
-            let played_minor = played_per_kind[seat][1];
-            let (target_occ, target_minor) = compute_target_kind_counts(
-                total_hand,
-                played_occ,
-                played_minor,
-                pool_occ.len(),
-                pool_minor.len(),
-            )?;
-
             let preferred = if self.prefer_draft_passed_cards {
                 belief.draft_passed_to_seat.get(&seat)
             } else {
                 None
             };
             let excluded = belief.draft_excluded_from_seat.get(&seat);
+            let expected = played_per_kind[seat].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n));
+            let stock = [pool_occ.len(), pool_minor.len()];
+            let (target_occ, target_minor) = if total_hand < expected[0] + expected[1] {
+                let eligible_count = |pool: &[String]| {
+                    pool.iter()
+                        .filter(|id| excluded.is_none_or(|excluded| !excluded.contains(*id)))
+                        .count()
+                };
+                let eligible = [eligible_count(&pool_occ), eligible_count(&pool_minor)];
+                let later: Vec<_> = ((seat + 1)..players)
+                    .filter(|&later| later != obs.player_id)
+                    .map(|later| {
+                        (
+                            played_per_kind[later].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n)),
+                            obs.hand_counts[later],
+                        )
+                    })
+                    .collect();
+                short_hand_kind_counts(total_hand, expected, stock, eligible, &later)
+                    .ok_or_else(|| format!("no feasible kind mix for seat {seat}'s shorter hand"))?
+            } else {
+                unshortened_hand_kind_counts(total_hand, expected, stock)
+                    .ok_or_else(|| format!("insufficient unknown pool capacity for seat {seat}"))?
+            };
 
             let occ_cards = draw_constrained_cards(&mut pool_occ, target_occ, preferred, excluded)?;
             let minor_cards =
@@ -556,57 +650,204 @@ impl DeterminizationSampler {
             }
         }
 
-        let cards = CardState { hands, undealt };
+        let cards = CardState {
+            hands,
+            undealt,
+            ..CardState::default()
+        };
         cards.validate_in_game(&set, &obs.public.players)?;
         Ok((set, cards))
     }
+
+    fn sample_cards_with_discards(
+        &self,
+        obs: &Observation,
+        belief: &HiddenBeliefState,
+        set: &CardSet,
+        rng: &mut ChaCha8Rng,
+    ) -> Result<CardState, String> {
+        let mut candidates: Vec<_> = belief
+            .unknown_occupations
+            .iter()
+            .map(|id| (id, true))
+            .chain(belief.unknown_minors.iter().map(|id| (id, false)))
+            .collect();
+        candidates.shuffle(rng);
+        // The caller may supply a belief independently. Check both counts and
+        // aggregate capacity before building slots, including with verification off.
+        let hidden_slots =
+            obs.public
+                .players
+                .iter()
+                .enumerate()
+                .try_fold(0usize, |total, (seat, _)| {
+                    if seat == obs.player_id {
+                        return Some(total);
+                    }
+                    total
+                        .checked_add(obs.hand_counts[seat])?
+                        .checked_add(obs.discard_counts[seat])
+                });
+        let hidden_slots = hidden_slots
+            .filter(|&total| total <= candidates.len())
+            .ok_or("insufficient unknown cards for observed hands and discards")?;
+
+        let mut cards = CardState {
+            hands: vec![Vec::new(); obs.public.players.len()],
+            ..CardState::default()
+        };
+        cards.hands[obs.player_id] = obs.hand.clone();
+        if !obs.own_discarded.is_empty() {
+            cards
+                .discarded
+                .insert(obs.player_id, obs.own_discarded.clone());
+        }
+
+        // Card type and remembered passes rank candidates, but only public
+        // totals and existing hand exclusions constrain the hidden slots. No
+        // opponent IDs are read. Allocate hands and discards together: choosing
+        // separately could consume the only legal card for another seat.
+        let mut slots = Vec::with_capacity(hidden_slots);
+        let mut choices = Vec::new();
+        for (seat, public) in obs.public.players.iter().enumerate() {
+            if seat == obs.player_id {
+                continue;
+            }
+            let hand = obs.hand_counts[seat];
+            let discarded = obs.discard_counts[seat];
+            let total = hand + discarded; // The checked aggregate above bounds this sum.
+            let played_occ = public
+                .played_cards
+                .iter()
+                .filter(|id| {
+                    set.definition(id)
+                        .is_some_and(|def| def.kind == CardKind::Occupation)
+                })
+                .count();
+            let played_minor = public.played_cards.len() - played_occ;
+            let expected_occ = INITIAL_HAND_PER_KIND.saturating_sub(played_occ);
+            let expected_minor = INITIAL_HAND_PER_KIND.saturating_sub(played_minor);
+            let wanted_occ = total
+                .saturating_mul(expected_occ)
+                .checked_div(expected_occ + expected_minor)
+                .unwrap_or(total / 2);
+            let preferred = belief
+                .draft_passed_to_seat
+                .get(&seat)
+                .filter(|_| self.prefer_draft_passed_cards);
+            let excluded = belief.draft_excluded_from_seat.get(&seat);
+            let eligible_hand: Vec<_> = candidates
+                .iter()
+                .enumerate()
+                .filter(|(_, (id, _))| excluded.is_none_or(|excluded| !excluded.contains(*id)))
+                .map(|(index, _)| index)
+                .collect();
+            if eligible_hand.len() < hand {
+                return Err(format!(
+                    "insufficient eligible hidden hand cards for seat {seat}"
+                ));
+            }
+            for index in 0..total {
+                let is_discard = index >= hand;
+                // Spread the preferred kind across both zones, not just the
+                // first slots. The actual kinds of hidden discards are unknown.
+                let prefer_occ = ((index + 1) * wanted_occ / total) != (index * wanted_occ / total);
+                let group = (seat, is_discard, prefer_occ);
+                let options =
+                    if let Some(existing) = choices.iter().position(|(key, _)| *key == group) {
+                        existing
+                    } else {
+                        // A card known not to be in hand can still have been
+                        // discarded. This is the existing hand-only exclusion.
+                        let mut ranked = if is_discard {
+                            (0..candidates.len()).collect()
+                        } else {
+                            eligible_hand.clone()
+                        };
+                        ranked.sort_by_key(|&id| {
+                            let (card, occ) = candidates[id];
+                            let was_passed = preferred.is_some_and(|ids| ids.contains(card));
+                            let pass_rank = if is_discard { was_passed } else { !was_passed };
+                            (pass_rank, occ != prefer_occ)
+                        });
+                        choices.push((group, ranked));
+                        choices.len() - 1
+                    };
+                slots.push(HiddenSlot {
+                    seat,
+                    is_discard,
+                    options,
+                });
+            }
+        }
+
+        let mut owner = vec![None; candidates.len()];
+        let mut visiting = vec![false; candidates.len()];
+        for slot in 0..slots.len() {
+            visiting.fill(false);
+            if !assign_hidden_slot(slot, &slots, &choices, &mut owner, &mut visiting) {
+                return Err("no card allocation satisfies the observed hands and discards".into());
+            }
+        }
+        let mut selected = vec![None; hidden_slots];
+        for (index, who) in owner.into_iter().enumerate() {
+            if let Some(slot) = who {
+                selected[slot] = Some(index);
+            } else {
+                cards.undealt.push(candidates[index].0.clone());
+            }
+        }
+        for (index, slot) in slots.into_iter().enumerate() {
+            let assigned = selected[index].ok_or("matched allocation is missing a slot")?;
+            let id = candidates[assigned].0.clone();
+            if slot.is_discard {
+                cards.discarded.entry(slot.seat).or_default().push(id);
+            } else {
+                cards.hands[slot.seat].push(id);
+            }
+        }
+        Ok(cards)
+    }
 }
 
-fn compute_target_kind_counts(
-    total_hand: usize,
-    played_occ: usize,
-    played_minor: usize,
-    pool_occ_len: usize,
-    pool_minor_len: usize,
-) -> Result<(usize, usize), String> {
-    let expected_occ = INITIAL_HAND_PER_KIND.saturating_sub(played_occ);
-    let expected_minor = INITIAL_HAND_PER_KIND.saturating_sub(played_minor);
-    let expected_total = expected_occ + expected_minor;
+struct HiddenSlot {
+    seat: usize,
+    is_discard: bool,
+    options: usize,
+}
 
-    let (target_occ, target_minor) = if expected_total == total_hand {
-        (expected_occ, expected_minor)
-    } else if expected_total < total_hand {
-        let extra = total_hand - expected_total;
-        let mut occ = expected_occ;
-        let mut minor = expected_minor;
-        let occ_cap = pool_occ_len.saturating_sub(occ);
-        let minor_cap = pool_minor_len.saturating_sub(minor);
-        if occ_cap > 0 && minor_cap > 0 {
-            let total_cap = occ_cap + minor_cap;
-            let add_occ = (extra * occ_cap / total_cap).min(occ_cap);
-            let add_minor = extra - add_occ;
-            occ += add_occ;
-            minor += add_minor.min(minor_cap);
-        } else if occ_cap > 0 {
-            occ += extra.min(occ_cap);
-        } else if minor_cap > 0 {
-            minor += extra.min(minor_cap);
-        } else {
-            return Err("insufficient unknown pool capacity for extra hand cards".to_string());
-        }
-        (occ, minor)
-    } else {
-        return Err(format!(
-            "expected hand total {expected_total} exceeds observed hand count {total_hand}"
-        ));
-    };
+type HiddenSlotChoices = ((usize, bool, bool), Vec<usize>);
 
-    if pool_occ_len < target_occ || pool_minor_len < target_minor {
-        return Err(format!(
-            "insufficient unknown pool cards: need ({target_occ}, {target_minor}), have ({pool_occ_len}, {pool_minor_len})"
-        ));
+/// Augment a partial one-card-per-slot assignment. Reassigning earlier slots
+/// as needed finds an allocation whenever the eligible cards can supply one.
+fn assign_hidden_slot(
+    slot: usize,
+    slots: &[HiddenSlot],
+    choices: &[HiddenSlotChoices],
+    owner: &mut [Option<usize>],
+    visiting: &mut [bool],
+) -> bool {
+    let preferred = &choices[slots[slot].options].1;
+    if let Some(&card) = preferred
+        .iter()
+        .find(|&&card| !visiting[card] && owner[card].is_none())
+    {
+        owner[card] = Some(slot);
+        return true;
     }
-    Ok((target_occ, target_minor))
+    for &card in preferred {
+        if visiting[card] {
+            continue;
+        }
+        visiting[card] = true;
+        if let Some(previous) = owner[card] {
+            if assign_hidden_slot(previous, slots, choices, owner, visiting) {
+                owner[card] = Some(slot);
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn draw_constrained_cards(
