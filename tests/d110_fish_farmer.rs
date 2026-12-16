@@ -21,6 +21,8 @@ fn fish_farmer_uses_the_pre_placement_fishing_tier_only() {
                 players[0].played_cards.push("D110".into());
                 let mut standing = BTreeMap::from([(Space::Fishing, current)]);
                 let pre = old.map(|count| BTreeMap::from([(Space::Fishing, count)]));
+                let mut budget = 64;
+                let mut uses = BTreeMap::new();
                 dispatch_after_worker_with_previous(
                     &set,
                     0,
@@ -35,8 +37,8 @@ fn fish_farmer_uses_the_pre_placement_fishing_tier_only() {
                     &BTreeSet::new(),
                     &mut standing,
                     &BTreeMap::new(),
-                    &mut 64,
-                    &mut BTreeMap::new(),
+                    &mut budget,
+                    &mut uses,
                     &mut BTreeMap::new(),
                     &BTreeMap::new(),
                     &mut None,
@@ -61,6 +63,12 @@ fn fish_farmer_uses_the_pre_placement_fishing_tier_only() {
                     "{old:?} -> {current} on {action:?}"
                 );
                 assert_eq!(players[1].supply.food, 0);
+                assert_eq!(64 - budget, u32::from(entitled));
+                assert_eq!(
+                    uses.get("D110:WorkerPlaced").copied().unwrap_or(0),
+                    u32::from(entitled)
+                );
+
                 assert_eq!(standing[&Space::Fishing], current);
             }
         }
