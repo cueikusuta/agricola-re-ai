@@ -12202,7 +12202,8 @@
       "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
-        "on_play"
+        "on_play",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -12216,7 +12217,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MaximumOccupations"
+      ],
       "registered_pools": [
         "verified_band_c_cards"
       ],
