@@ -2682,7 +2682,7 @@ impl Game {
         self.preview_harvest_with_card_details(action, feeding, None, Some(choice), None)
     }
 
-    /// A present paid-plow selection is explicit: zero positions decline,
+    /// A present owner-plow selection is explicit: zero positions decline,
     /// one position accepts. No selection retains the headless default.
     pub(crate) fn preview_harvest_with_card_details(
         &self,
@@ -2690,8 +2690,15 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
         mut construction: Option<&crate::pending::PendingResolution>,
-        paid_plow: Option<&[usize]>,
+        plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
     ) -> Result<PublicState> {
+        use crate::pending::OwnerPlowSource;
+        let paid_plow = plow
+            .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
+            .map(|(_, sites)| sites);
+        let mut worker_plow = plow
+            .filter(|(source, _)| *source == OwnerPlowSource::MolePlow)
+            .map(|(_, sites)| sites);
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
             || (!self.available_spaces().contains(&action.space)
@@ -2784,7 +2791,16 @@ impl Game {
         // `commit_pause_decision` writes on the committed path.
         let mut transition = transition;
         while let Transition::Paused(ref pending) = transition {
-            let choice = if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
+            let choice = if pending.player == id
+                && OwnerPlowSource::offer(pending)
+                    .is_some_and(|(source, _)| source == OwnerPlowSource::MolePlow)
+            {
+                worker_plow
+                    .take()
+                    .map(|sites| crate::pending::PendingResolution::PlowFields {
+                        site_indices: sites.to_vec(),
+                    })
+            } else if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
                 construction.take().cloned()
             } else {
                 None
@@ -2804,6 +2820,9 @@ impl Game {
         }
         if construction.is_some() {
             return Err("this work action did not offer the requested construction".into());
+        }
+        if worker_plow.is_some() {
+            return Err("this work action did not offer the extra Mole Plow field".into());
         }
         // A025 Bassinet: same shared logic as in apply_with_plans_impl.
         next.consume_bassinet_share(id, action.space);
