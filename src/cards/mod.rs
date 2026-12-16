@@ -2946,6 +2946,12 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes
     /// are unchanged.
     CattlePerTwo,
+    /// D157 パーティー主催者 (Party Organizer): at end-game scoring, 3 bonus
+    /// points if the owner is the only player with 5 family members. Computed
+    /// cross-player in `compute_cross_player_end_game_bonuses`. Appended at the
+    /// enum tail so existing variants' serialized representation and saved-game
+    /// bytes are unchanged.
+    SoleFivePeople,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -5161,6 +5167,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
+                ScoreBonusRule::SoleFivePeople => {
+                    // D157 パーティー主催者 (Party Organizer): cross-player bonus
+                    // handled in `compute_cross_player_end_game_bonuses`.
+                    0
+                }
             },
             _ => 0,
         })
@@ -5195,33 +5206,52 @@ pub fn compute_cross_player_end_game_bonuses(
         })
         .collect();
 
-    // If no player has the card, return all zeros.
-    if !has_card.iter().any(|&x| x) {
-        return bonuses;
+    // If any player has MostTotalVegetables, compute and award its bonus.
+    if has_card.iter().any(|&x| x) {
+        // Compute total vegetables for each player (field vegetables + supply vegetables).
+        let veg_counts: Vec<u32> = players
+            .iter()
+            .map(|p| {
+                p.total_crop(Crop::Vegetable)
+                    .saturating_add(p.supply.vegetable)
+            })
+            .collect();
+
+        // Find the maximum vegetable count only among players who have the card.
+        let max_veg = veg_counts
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| has_card[*i])
+            .map(|(_, &count)| count)
+            .max()
+            .unwrap_or(0);
+
+        // Award 3 points to all players with the card who are tied for maximum.
+        for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
+            if has && count == max_veg {
+                bonuses[i] += 3;
+            }
+        }
     }
 
-    // Compute total vegetables for each player (field vegetables + supply vegetables).
-    let veg_counts: Vec<u32> = players
-        .iter()
-        .map(|p| {
-            p.total_crop(Crop::Vegetable)
-                .saturating_add(p.supply.vegetable)
-        })
-        .collect();
-
-    // Find the maximum vegetable count only among players who have the card.
-    let max_veg = veg_counts
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| has_card[*i])
-        .map(|(_, &count)| count)
-        .max()
-        .unwrap_or(0);
-
-    // Award 3 points to all players with the card who are tied for maximum.
-    for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
-        if has && count == max_veg {
-            bonuses[i] = 3;
+    // D157 パーティー主催者 (Party Organizer): 3 bonus points if the owner is
+    // the sole player with 5 family members at end-game scoring.
+    let five_people_count = players.iter().filter(|p| p.family >= 5).count();
+    if five_people_count == 1 {
+        for (i, p) in players.iter().enumerate() {
+            if p.family >= 5 {
+                let has_sole_five = p.played_cards.iter().any(|card_id| {
+                    definitions.iter().any(|def| {
+                        &def.id == card_id
+                            && def.effects.iter().any(|eff| {
+                                matches!(eff, CardEffect::EndGameBonus { rule } if *rule == ScoreBonusRule::SoleFivePeople)
+                            })
+                    })
+                });
+                if has_sole_five {
+                    bonuses[i] += 3;
+                }
+            }
         }
     }
 
