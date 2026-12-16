@@ -1652,20 +1652,29 @@ mod verified_band_e_tests {
 
     #[test]
     fn e144_wares_salesman_triggers_on_major_improvement_building_resource_converter() {
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         for c in verified_band_e_cards() {
             if c.id == "E144" {
                 set.definitions.push(c);
             }
         }
-        let p0_hand: Vec<String> = vec![
-            "M1", "M2", "M3", "M4", "M5", "M6", "M7", "O1", "O2", "O3", "O4", "O5", "O6", "O7",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        let p1_hand = p0_hand.clone();
-        let mut game = crate::Game::with_cards_and_hands(
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "E144")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(occs[..7].iter().cloned());
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(occs[7..14].iter().cloned());
+        let mut game = crate::Game::with_cards_and_hands_with_start_player(
             crate::model::Config {
                 players: 2,
                 seed: 144,
@@ -1673,10 +1682,20 @@ mod verified_band_e_tests {
             },
             set,
             vec![p0_hand, p1_hand],
+            0,
         )
         .expect("init game");
-        game.public.start_player = 0;
-        game.public.active_player = 0;
+        if !game.public.revealed.contains(&Space::MajorImprovement) {
+            let pos = game
+                .hidden_round_deck
+                .iter()
+                .position(|&s| s == Space::MajorImprovement)
+                .unwrap();
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
+        }
         // Seat 1 owns E144; Seat 0 buys Joinery (Wood -> Food).
         game.public.players[1].played_cards.push("E144".into());
         game.public.players[0].supply.wood = 2;
@@ -1699,7 +1718,7 @@ mod verified_band_e_tests {
 
     #[test]
     fn e144_wares_salesman_triggers_on_card_converting_building_resource_to_food() {
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         for c in verified_band_e_cards() {
             if c.id == "E144" {
                 set.definitions.push(c);
@@ -1709,14 +1728,15 @@ mod verified_band_e_tests {
         set.definitions.push(CardDefinition {
             use_limit: None,
             id: "TEST_CLAY_CONV".into(),
-            kind: CardKind::Minor,
+            kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayExchange {
-                give_good: Good::Clay,
-                give_amount: 1,
-                receive_good: Good::Food,
-                receive_amount: 2,
+                give: vec![crate::cards::ExchangeResource::Good(Good::Clay)],
+                receive: vec![crate::cards::ExchangeResource::Good(Good::Food)],
+                give_is_cost: true,
+                optional: true,
+                cap: Some(1),
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         });

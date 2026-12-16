@@ -36,15 +36,19 @@ pub fn building_resources_converted_to_food_by_card(
     for eff in &card.effects {
         match eff {
             CardEffect::AfterWorkerOptionalExchange {
-                give_good,
-                receive_good: Good::Food,
+                give,
+                receive: Good::Food,
                 ..
-            } => push_unique(*give_good),
-            CardEffect::OnPlayExchange {
-                give_good,
-                receive_good: Good::Food,
-                ..
-            } => push_unique(*give_good),
+            } => push_unique(*give),
+            CardEffect::OnPlayExchange { give, receive, .. } => {
+                if receive.contains(&crate::cards::ExchangeResource::Good(Good::Food)) {
+                    for r in give {
+                        if let crate::cards::ExchangeResource::Good(g) = r {
+                            push_unique(*g);
+                        }
+                    }
+                }
+            }
             CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                 for opt in options {
                     if opt.receive_food > 0 {
