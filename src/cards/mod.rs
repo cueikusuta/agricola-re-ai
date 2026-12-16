@@ -1556,6 +1556,28 @@ pub enum CardEffect {
     ExchangeCardCounterForBoarOnCard {
         good: Good,
     },
+    /// Reusable `trigger: work_phase_start` resource gain (e.g. C123 フリーメイソン):
+    /// at the start of each work phase (after preparation and accumulation
+    /// refill, before the first worker placement), gain `amount` of `good` when
+    /// the optional `house` type and exact `rooms` count conditions hold.
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    WorkPhaseStartGain {
+        good: Good,
+        amount: u32,
+        house: Option<House>,
+        rooms: Option<u8>,
+    },
+    /// Reusable `trigger: work_phase_start` bonus-point gain gated by supply
+    /// thresholds (e.g. E100 博物館の館長): at the start of each work phase, if
+    /// the owner's supply holds at least `min` of every `(good, min)` pair in
+    /// `required_goods`, gain `points` bonus points (`Player::bonus_points`).
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    WorkPhaseStartGainPointsIfResources {
+        required_goods: Vec<(Good, u32)>,
+        points: u32,
+    },
     /// Reusable `operation: plow_field` foundation: plow `amount` farmyard
     /// field(s) when `trigger` fires, using the typed `PendingKind::PlowFields`
     /// decision (or deterministic auto-plow for play-time `OnPlay`).
@@ -1837,6 +1859,11 @@ pub enum CardEffect {
     /// in the given spaces qualify. A space used by a different seat does not.
     EndOfWorkPhaseGainIfOwnerUsedSpaces {
         spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// The next time another seat gains a fifth person, once per game.
+    AfterOtherPlayerFifthPersonGain {
         good: Good,
         amount: u32,
     },
@@ -2189,6 +2216,9 @@ impl CardEffect {
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
             CardEffect::AfterAnyWorkerOthersGain { .. } => "after_any_worker_others_gain",
+            CardEffect::AfterOtherPlayerFifthPersonGain { .. } => {
+                "after_other_player_fifth_person_gain"
+            }
             CardEffect::AfterOtherPlayerWorkerGain { .. } => "after_other_player_worker_gain",
             CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => {
                 "after_any_worker_woodland_pair_gain"
@@ -2385,6 +2415,10 @@ impl CardEffect {
             }
             CardEffect::AfterBakeBreadOptionalExchange { .. } => {
                 "after_bake_bread_optional_exchange"
+            }
+            CardEffect::WorkPhaseStartGain { .. } => "work_phase_start_gain",
+            CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
+                "work_phase_start_gain_points_if_resources"
             }
             CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
                 "after_renovation_place_on_round_spaces"
@@ -2711,6 +2745,11 @@ pub enum PassiveRule {
     /// E017: two fields may replace the single Farmland/Cultivation plow,
     /// and each field sown receives one fewer good.
     SkimmerPlow,
+    /// Mandatory credit for an improvement purchase, only while played.
+    BeforeImprovementCostGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -3187,6 +3226,8 @@ pub enum ScoreBonusRule {
     /// enum tail so existing variants' serialized representation and saved-game
     /// bytes are unchanged.
     StoneRooms,
+    /// D157: the owner is the only seat with five people.
+    SoleFivePeople,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3479,6 +3520,7 @@ impl CardSet {
                         CardEffect::AfterAnyWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
@@ -3626,6 +3668,8 @@ impl CardSet {
                         | CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => {
                             *receive_amount
                         }
+                        CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
+                        CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
                         CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | CardEffect::AfterWorkerGainFromCard { amount, .. }
@@ -4236,6 +4280,30 @@ pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bo
     payable_costs(card, player, extra_food, None).is_some()
 }
 
+/// Project an improvement's mandatory pre-payment income once. Used for
+/// affordability, price choices and committing either kind of improvement.
+pub(crate) fn payer_before_improvement_cost<'a>(
+    definitions: &[CardDefinition],
+    player: &'a Player,
+) -> Result<std::borrow::Cow<'a, Player>, String> {
+    use std::borrow::Cow;
+    let mut payer = Cow::Borrowed(player);
+    for id in &player.played_cards {
+        let Some(card) = definitions.iter().find(|card| card.id == *id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::Passive {
+                rule: PassiveRule::BeforeImprovementCostGain { good, amount },
+            } = effect
+            {
+                safe_gain(payer.to_mut(), *good, *amount)?;
+            }
+        }
+    }
+    Ok(payer)
+}
+
 pub(crate) enum BeforeCardCostError {
     OccupationForbidden,
     GainOverflow,
@@ -4305,7 +4373,10 @@ pub(crate) fn projected_card_supply(
     round: u8,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
-    let payer = payer_before_card_cost(definitions, card, player)?;
+    let payer = match card.kind {
+        CardKind::MinorImprovement => payer_before_improvement_cost(definitions, player)?,
+        CardKind::Occupation => payer_before_card_cost(definitions, card, player)?,
+    };
     let mut supply = payer.supply.clone();
     for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, Some(round), plan)? {
         supply.pay(good, amount)?;
@@ -5028,6 +5099,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
+                | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood => {}
                 PassiveRule::FirstRenovationStoneDiscount {
@@ -5483,14 +5555,8 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // C059: the 5th and 6th vegetable in supply each score 1 point.
                     player.supply.vegetable.saturating_sub(4).min(2) as i32
                 }
-                ScoreBonusRule::MostTotalVegetables => {
-                    // E135 ピクルス作り (Pickler): cross-player bonus for most
-                    // total vegetables. Handled in
-                    // `compute_cross_player_end_game_bonuses`, which compares
-                    // all players; the per-player bonus is 0 here to avoid
-                    // double-counting.
-                    0
-                }
+                // Only standings have all seats available; do not also score locally.
+                ScoreBonusRule::MostTotalVegetables | ScoreBonusRule::SoleFivePeople => 0,
                 ScoreBonusRule::NoNegativePoints => {
                     // C135 村長: at end-game scoring, 3 bonus points to all players
                     // who have never had negative points. This is computed
@@ -5574,34 +5640,31 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
 }
 
 /// Computes cross-player end-game bonuses for all players.
-/// Currently handles `ScoreBonusRule::MostTotalVegetables` (E135 Pickler):
-/// 3 points to every player tied for most total vegetables among players
-/// who have the card. Returns a vector of bonus points, one per player in
-/// the same order as `players`. Players without the card are excluded from
-/// the comparison entirely (their vegetable count cannot deny a holder the
-/// bonus, and they never receive it).
+/// D157 compares all seats, while E135 compares only card holders.
 pub fn compute_cross_player_end_game_bonuses(
     players: &[Player],
     definitions: &[CardDefinition],
 ) -> Vec<i32> {
     let mut bonuses = vec![0; players.len()];
-
-    // Determine which players have MostTotalVegetables in their played cards.
-    let has_card: Vec<bool> = players
-        .iter()
-        .map(|p| {
-            p.played_cards.iter().any(|card_id| {
-                definitions.iter().any(|def| {
-                    &def.id == card_id
-                        && def.effects.iter().any(|eff| {
-                            matches!(eff, CardEffect::EndGameBonus { rule } if *rule == ScoreBonusRule::MostTotalVegetables)
-                        })
-                })
+    let holds = |p: &Player, rule: ScoreBonusRule| {
+        p.played_cards.iter().any(|card_id| {
+            definitions.iter().any(|def| {
+                &def.id == card_id && def.effects.contains(&CardEffect::EndGameBonus { rule })
             })
         })
-        .collect();
+    };
 
-    // If no player has the card, return all zeros.
+    let mut five = players.iter().enumerate().filter(|(_, p)| p.family == 5);
+    if let Some((i, owner)) = five.next() {
+        if five.next().is_none() && holds(owner, ScoreBonusRule::SoleFivePeople) {
+            bonuses[i] += 3;
+        }
+    }
+
+    let has_card: Vec<bool> = players
+        .iter()
+        .map(|p| holds(p, ScoreBonusRule::MostTotalVegetables))
+        .collect();
     if !has_card.iter().any(|&x| x) {
         return bonuses;
     }
@@ -5627,7 +5690,7 @@ pub fn compute_cross_player_end_game_bonuses(
     // Award 3 points to all players with the card who are tied for maximum.
     for (i, (&count, &has)) in veg_counts.iter().zip(has_card.iter()).enumerate() {
         if has && count == max_veg {
-            bonuses[i] = 3;
+            bonuses[i] += 3;
         }
     }
 
