@@ -2809,6 +2809,41 @@ impl Game {
             .collect()
     }
 
+    // One bank-funded building material repeated at every target. Compare
+    // just these automatic schedules, not field tiles, optional actions or
+    // markers from unrelated sources. The lookup uses the saved definitions,
+    // so an old set without the effect keeps its old interpretation.
+    fn recurring_round_materials(&self) -> Vec<(usize, u8, &RoundSpaceDelivery)> {
+        use crate::cards::CardEffect;
+        use crate::on_play_immediate_ops::is_building_resource;
+
+        let recurring = |card_id: &str| {
+            self.card_set.definition(card_id).is_some_and(|card| {
+                card.effects.iter().any(|effect| match effect {
+                    CardEffect::OnPlayPlaceOnRoundSpaces {
+                        action: None,
+                        from_supply: false,
+                        payloads,
+                        ..
+                    } => matches!(payloads.as_slice(),
+                        [RoundSpacePayload::Good { good, .. }] if is_building_resource(*good)),
+                    _ => false,
+                })
+            })
+        };
+        let mut entries = Vec::new();
+        for (seat, player) in self.public.players.iter().enumerate() {
+            for (&round, deliveries) in &player.round_space_deliveries {
+                for entry in deliveries {
+                    if recurring(&entry.card_id) {
+                        entries.push((seat, round, entry));
+                    }
+                }
+            }
+        }
+        entries
+    }
+
     /// Create a lightweight clone for search (MCTS/PUCT).
     /// This avoids cloning the event log and shares the card definitions via Arc.
     /// The returned game has `record_events = false` and an empty event log.
@@ -3109,11 +3144,20 @@ impl Game {
                     .any(|entry| entry.action.is_some())
             })
         };
+        let schedules_differ =
+            result.round_space_delivery_material() != replayed.round_space_delivery_material();
         if (has_reservation_actions(&result) || has_reservation_actions(&replayed))
-            && (result.round_space_delivery_material() != replayed.round_space_delivery_material()
-                || result.pending != replayed.pending)
+            && (schedules_differ || result.pending != replayed.pending)
         {
             return Err("saved reservation state differs from logged action replay".into());
+        }
+        // The integrity stamp describes the supplied snapshot, not who
+        // earned the deliveries. Keep v5 hashes intact and check the
+        // replayed owner, round, placing card, payload and multiplicity.
+        if schedules_differ
+            && result.recurring_round_materials() != replayed.recurring_round_materials()
+        {
+            return Err("saved material deliveries differ from logged action replay".into());
         }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
