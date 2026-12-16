@@ -1,4 +1,4 @@
-//! B159: transactions are exercised through real actions, not by editing the board.
+//! B159 and A105: transactions are exercised through real actions, not by editing the board.
 use agricola_re_ai::cards::{
     card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundSpaceTargets,
 };
@@ -40,6 +40,15 @@ fn field(cell: usize) -> Action {
 }
 const GRANT: &str = "fixture-r2-extra";
 fn game(minors: &[&str], extra: Option<RoundSpaceAction>, second_owner: bool) -> Game {
+    game_with_a105(minors, extra, second_owner, None)
+}
+
+fn game_with_a105(
+    minors: &[&str],
+    extra: Option<RoundSpaceAction>,
+    second_owner: bool,
+    barrow: Option<usize>,
+) -> Game {
     let mut set = card_set_for_game(4, true);
     // One real B159 plus an optional second independent listener for the
     // multiple-owner test. Only the fixture uses a second copy of the rule.
@@ -96,6 +105,10 @@ fn game(minors: &[&str], extra: Option<RoundSpaceAction>, second_owner: bool) ->
     if second_owner {
         let k = o.iter().position(|x| x == "fixture-shadow").unwrap();
         o.swap(14, k);
+    }
+    if let Some(seat) = barrow {
+        let k = o.iter().position(|x| x == "A105").unwrap();
+        o.swap(seat * 7 + 2, k);
     }
     let m = deal(CardKind::MinorImprovement, minors);
     let hands = (0..4)
@@ -604,5 +617,223 @@ fn a020_reserved_plow_keeps_the_chosen_order_with_an_empty_payment_plan() {
         assert_eq!(physical(&g, 0), ordered);
         assert!(g.pending().is_none());
         check_replay(&g, "A020 reservation after choice");
+    }
+}
+
+// A105 and B159 observe the same real placement from opposite sides.
+fn owner_stock(g: &Game, seat: usize) -> (u32, u32) {
+    let stock = &g.public.players[seat].supply;
+    (stock.clay, stock.food)
+}
+
+#[test]
+fn a105_needs_a_played_occupation_and_a_real_tile() {
+    for players in 2..=4 {
+        assert!(card_set_for_game(players, true)
+            .definition("A105")
+            .is_some());
+        assert!(card_set_for_game(players, false)
+            .definition("A105")
+            .is_none());
+    }
+    assert!(agricola_re_ai::cards::verified_basic_card_set(2)
+        .unwrap()
+        .definition("A105")
+        .is_none());
+    let mut g = game_with_a105(&["B068"], None, false, Some(0));
+    let old = owner_stock(&g, 0);
+    act(&mut g, field(14));
+    assert_eq!(owner_stock(&g, 0), old); // still in hand
+    other_seats(&mut g, false);
+    act(&mut g, collect(Forest));
+    other_seats(&mut g, true);
+    play_round(&mut g, occupation("A105"), collect(GrainSeeds));
+    act(&mut g, occupation("D164"));
+    let (c, f) = owner_stock(&g, 0);
+    act(&mut g, field(7)); // another seat
+    assert_eq!(owner_stock(&g, 0), (c, f));
+    act(&mut g, collect(ReedBank));
+    act(&mut g, collect(Fishing));
+    act(&mut g, minor("B068"));
+    assert!(g.public.players[0].vegetable_only_fields.contains(&9));
+    assert_eq!(owner_stock(&g, 0), (c, f - 1));
+    check_replay(&g, "A105 virtual card field");
+
+    // Planting on the owner's existing tile does not gain another tile.
+    other_seats(&mut g, true);
+    let old = owner_stock(&g, 0);
+    act(
+        &mut g,
+        Action {
+            space: GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![agricola_re_ai::engine::Plant {
+                    cell: 14,
+                    crop: agricola_re_ai::model::Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        },
+    );
+    assert_eq!(owner_stock(&g, 0), old);
+    assert_eq!(physical(&g, 0), vec![14]);
+    check_replay(&g, "A105 sow only");
+}
+
+#[test]
+fn a105_and_b159_settle_each_chosen_tile_and_never_a_rejected_one() {
+    let mut g = game_with_a105(&["A018"], None, false, Some(0));
+    play_round(&mut g, occupation("A105"), collect(Forest));
+    play_round(&mut g, occupation("D164"), minor("A018"));
+    let (c, f) = owner_stock(&g, 0);
+    let peer = food(&g, 1);
+    assert!(matches!(
+        g.apply_with_decisions(field(8)).unwrap(),
+        Transition::Paused(_)
+    ));
+    if let PendingKind::ChooseTriggerOrder { triggers, .. } = &g.pending().unwrap().kind {
+        let chosen_order = (0..triggers.len()).collect();
+        g.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder { chosen_order })
+            .unwrap();
+    }
+    assert_eq!(owner_stock(&g, 0), (c + 1, f + 1));
+    assert_eq!(food(&g, 1), peer);
+    let bytes = g.save_json().unwrap();
+    assert!(g.resolve_pending_and_resume(choose(vec![0, 0])).is_err());
+    assert!(g.resolve_pending_and_resume(choose(vec![0])).is_err());
+    assert!(bytes == g.save_json().unwrap());
+    for (sites, n) in [(vec![], 0), (vec![0, 1], 2)] {
+        let mut branch = Game::load_json(&bytes).unwrap();
+        branch.resolve_pending_and_resume(choose(sites)).unwrap();
+        assert_eq!(owner_stock(&branch, 0), (c + 1 + n, f + 1 + n));
+        assert_eq!(food(&branch, 1), peer + n);
+        check_replay(&branch, "A105 wheel branch");
+    }
+}
+
+#[test]
+fn a105_reserved_plow_counts_only_the_accepted_field() {
+    let mut g = game_with_a105(
+        &[GRANT],
+        Some(RoundSpaceAction::Plow { food_cost: 0 }),
+        false,
+        Some(0),
+    );
+    act(&mut g, occupation("A105"));
+    other_seats(&mut g, false);
+    act(&mut g, minor(GRANT));
+    act(&mut g, collect(DayLaborer));
+    act(&mut g, collect(Grove));
+    assert!(matches!(
+        g.apply_with_decisions(collect(Hollow)).unwrap(),
+        Transition::Paused(_)
+    ));
+    let bytes = g.save_json().unwrap();
+    let (c, f) = owner_stock(&g, 0);
+    for (detail, n) in [(None, 0), (Some(field(14).detail), 1)] {
+        let mut branch = Game::load_json(&bytes).unwrap();
+        branch
+            .resolve_pending_and_resume(PendingResolution::RoundSpace { entry: 0, detail })
+            .unwrap();
+        assert_eq!(owner_stock(&branch, 0), (c + n, f + n));
+        check_replay(&branch, "A105 reservation");
+    }
+}
+
+#[test]
+fn a105_simultaneous_deliveries_each_pay_once() {
+    let mut g = game_with_a105(&["A019", "B020"], None, false, Some(0));
+    play_round(&mut g, collect(Forest), minor("B020"));
+    play_round(&mut g, occupation("A105"), collect(Forest));
+    play_round(&mut g, collect(Forest), minor("A019"));
+    for _ in 4..7 {
+        play_round(&mut g, collect(Forest), collect(GrainSeeds));
+    }
+    act(&mut g, collect(Forest));
+    other_seats(&mut g, false);
+    act(&mut g, collect(GrainSeeds));
+    act(&mut g, collect(DayLaborer));
+    act(&mut g, collect(Grove));
+    let (clay, _) = owner_stock(&g, 0);
+    act(&mut g, collect(Hollow));
+    assert_eq!(g.public.round, 8);
+    assert_eq!(physical(&g, 0).len(), 2);
+    // Feeding spent the owner's remaining food before both R8 deliveries.
+    assert_eq!(owner_stock(&g, 0), (clay + 2, 2));
+    check_replay(&g, "A105 delivery");
+}
+
+#[test]
+fn a105_final_harvest_preview_and_commit_agree() {
+    let mut g = game_with_a105(&[], None, false, Some(3));
+    for r in 1..=14 {
+        act(&mut g, collect(Forest));
+        if r == 1 {
+            act(&mut g, occupation("B159"));
+            act(&mut g, collect(ReedBank));
+            act(
+                &mut g,
+                Action {
+                    space: ExtraLessons,
+                    ..occupation("A105")
+                },
+            );
+        } else {
+            other_seats(&mut g, false);
+        }
+        act(&mut g, collect(GrainSeeds));
+        act(&mut g, collect(DayLaborer));
+        act(&mut g, collect(Grove));
+        if r == 1 {
+            act(&mut g, field(14));
+            continue;
+        }
+        if r != 14 {
+            // Build up food for a direct post-feeding comparison.
+            act(
+                &mut g,
+                collect(if r == 13 { TravelingPlayers } else { Hollow }),
+            );
+            continue;
+        }
+        let bytes = g.save_json().unwrap();
+        let (clay, food) = owner_stock(&g, 3);
+        let before_grain = grain(&g, 1);
+        let preview = g.preview_harvest(&field(9), None).unwrap();
+        assert!(bytes == g.save_json().unwrap());
+        assert_eq!(preview.players[3].supply.clay, clay + 1);
+        assert_eq!(preview.players[3].supply.food, food + 1);
+        assert_eq!(preview.players[1].supply.grain, before_grain + 1);
+        act(&mut g, field(9));
+        assert_eq!(owner_stock(&g, 3), (clay + 1, food + 1 - 4));
+        assert_eq!(grain(&g, 1), before_grain + 1);
+        check_replay(&g, "A105 last worker");
+    }
+}
+
+#[test]
+fn a105_counts_a020_tiles_not_the_minor_play() {
+    let mut root = game_with_a105(&["A020"], None, false, Some(0));
+    play_round(&mut root, occupation("A105"), collect(GrainSeeds));
+    let (clay, food_before) = owner_stock(&root, 0);
+    let build = |cells| Action {
+        space: MeetingPlace,
+        detail: Detail::PlayMinorWithPlow {
+            card_id: "A020".into(),
+            cells,
+        },
+    };
+    let old = root.save_json().unwrap();
+    assert!(root.apply(build(vec![14, 14])).is_err());
+    assert!(old == root.save_json().unwrap());
+    for cells in [vec![], vec![14], vec![14, 13]] {
+        let n = cells.len() as u32;
+        let mut g = root.clone();
+        act(&mut g, build(cells));
+        assert_eq!(grain(&g, 0), grain(&root, 0) - 1);
+        assert_eq!(owner_stock(&g, 0), (clay + n, food_before + n));
+        assert_eq!(food(&g, 1), food(&root, 1) + u32::from(n == 2));
+        check_replay(&g, "A105 on A020");
     }
 }
