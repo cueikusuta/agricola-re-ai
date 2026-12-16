@@ -579,6 +579,8 @@ pub(crate) fn affordable(p: &Player, i: Improvement) -> bool {
     affordable_with_cards(&[], p, i, false)
 }
 
+mod site_manager;
+
 /// A preview settles the same optional play on a disposable clone. Committed
 /// work always records the pause, even when the headless caller will choose
 /// the default immediately.
@@ -586,6 +588,7 @@ enum PostWorkMode<'a> {
     Commit(bool),
     HarvestPreview {
         fireplace_choice: Option<usize>,
+        site_manager_choice: Option<(usize, &'a [BakeAllocation])>,
         paid_plow: Option<&'a [usize]>,
     },
 }
@@ -960,16 +963,22 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
-        let (allow_pause, fireplace_choice, mut selected_plow) = match mode {
-            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None),
+        let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
+        {
+            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
             PostWorkMode::HarvestPreview {
                 fireplace_choice,
+                site_manager_choice,
                 paid_plow,
-            } => (false, fireplace_choice, paid_plow),
+            } => (false, fireplace_choice, site_manager_choice, paid_plow),
         };
         // No cards means no card effects; skip the dispatch entirely so the
         // cardless hot path keeps its Step 2 cost.
-        if !self.card_set.enabled() && fireplace_choice.is_none() && selected_plow.is_none() {
+        if !self.card_set.enabled()
+            && fireplace_choice.is_none()
+            && site_manager_choice.is_none()
+            && selected_plow.is_none()
+        {
             return Ok((Transition::Completed, None));
         }
         // Immediate purchases and optional renovations from newly played cards
@@ -980,6 +989,7 @@ impl Game {
         // `previous.house != player.house` and fire all `AfterRenovation*`
         // triggers (D081, B016, B134, A120, etc.).
         let mut preview_fireplaces = None;
+        let mut preview_site_manager_baked = false;
         if previous.played_cards.len() < self.public.players[player].played_cards.len() {
             let played = self.public.players[player].played_cards.clone();
             'new_cards: for (card_index, card_id) in
@@ -1011,6 +1021,38 @@ impl Game {
                                 Transition::Paused(Box::new(decision)),
                                 Some(crate::pending::ChainStep::AfterCardPlay),
                             ));
+                        }
+                    }
+                    if card_id == "D095"
+                        && matches!(effect, crate::cards::CardEffect::OnPlaySiteManagerPurchase)
+                    {
+                        let options = self.site_manager_options(player)?;
+                        if !options.is_empty() {
+                            if matches!(mode, PostWorkMode::HarvestPreview { .. }) {
+                                let (index, baking) =
+                                    site_manager_choice.take().unwrap_or((0, &[]));
+                                self.resolve_site_manager_purchase(
+                                    player, &options, index, baking,
+                                )?;
+                                preview_site_manager_baked = !baking.is_empty();
+                                break 'new_cards;
+                            } else {
+                                let decision = crate::pending::PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::SiteManagerPurchase { options },
+                                    String::new(),
+                                    serde_json::json!({
+                                        "card_index": card_index,
+                                        "effect_index": effect_index,
+                                        "phase": "After",
+                                    }),
+                                );
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
                         }
                     }
                     if matches!(effect, crate::cards::CardEffect::OnPlayBuildFireplace) {
@@ -1075,6 +1117,9 @@ impl Game {
                 }
             }
         }
+        if site_manager_choice.is_some() {
+            return Err("this work did not grant the Site Manager purchase".into());
+        }
         if let Some(choice) = fireplace_choice {
             let options =
                 preview_fireplaces.ok_or("this work did not grant the Hollow Warden purchase")?;
@@ -1124,7 +1169,7 @@ impl Game {
         }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
-        if is_bake_bread_detail(&action.detail) {
+        if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
             let result = crate::card_events::dispatch_after_harvest_bake_with_accumulations(
                 &self.card_set,
                 player,
@@ -2386,6 +2431,7 @@ impl Game {
             placement: Some(placement),
             harvest_plans: forced.clone(),
             breeding_plans: forced_breeding.clone(),
+            site_manager_baked: false,
             logged_before: if record {
                 before.clone()
             } else {
@@ -2452,6 +2498,7 @@ impl Game {
             placement: Some(placement),
             harvest_plans: forced.clone(),
             breeding_plans: forced_breeding.clone(),
+            site_manager_baked: false,
             logged_before: if record {
                 before.clone()
             } else {
@@ -2768,12 +2815,23 @@ impl Game {
             }
             _ => None,
         };
+        let site_manager_choice = match construction {
+            Some(crate::pending::PendingResolution::SiteManagerPurchase {
+                option_index,
+                baking,
+            }) => {
+                construction = None;
+                Some((*option_index, baking.as_slice()))
+            }
+            _ => None,
+        };
         let (transition, _) = next.apply_post_work_card_effects(
             id,
             action,
             &self.public.players[id],
             PostWorkMode::HarvestPreview {
                 fireplace_choice,
+                site_manager_choice,
                 paid_plow,
             },
             &self.public.accumulations,
