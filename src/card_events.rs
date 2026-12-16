@@ -57,7 +57,7 @@ use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Phase in which a card effect triggers. Determines resolution order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -241,6 +241,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+        | CardEffect::AfterWorkerGainByOtherAccumulation { .. }
         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -297,6 +298,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
         // E071/E079 — After phase of the after-sow site (`EventKind::AfterSow`).
         CardEffect::AfterSowGainIfSownAtLeast { .. }
@@ -475,6 +477,49 @@ pub enum EffectResult {
     Replaced,
 }
 
+/// Automatic end-of-work rewards based on completed actions of this owner,
+/// separate from effects that inspect the board globally. The harvest preview
+/// calls the same path on its private copy after the last worker commits.
+pub(crate) fn dispatch_work_phase_owner_usage(
+    set: &CardSet,
+    players: &mut [Player],
+    used_by_player: &[BTreeSet<Space>],
+    budget: &mut u32,
+    uses: &mut BTreeMap<String, u32>,
+    limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    for (player, used) in players.iter_mut().zip(used_by_player) {
+        for id in &player.played_cards {
+            let Some(card) = set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                    spaces,
+                    good,
+                    amount,
+                } = effect
+                else {
+                    continue;
+                };
+                if spaces.is_empty() || !spaces.iter().all(|space| used.contains(space)) {
+                    continue;
+                }
+                let result = player
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                consume_budget(budget)?;
+                let limit = limits.get(id).copied().unwrap_or(u32::MAX);
+                check_card_use(uses, id, EventKind::WorkPhaseEnd, limit)?;
+                player.supply.set(*good, result);
+            }
+        }
+    }
+    Ok(())
+}
+
 // Consume one unit of event budget. Returns Err if exhausted.
 fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
@@ -602,7 +647,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 ctx.player,
-                ctx.actor,
+                ctx.previous_accumulations,
                 ctx.used_spaces,
                 ctx.round,
                 card_id,
@@ -853,7 +898,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 ctx.player,
-                ctx.actor,
+                ctx.previous_accumulations,
                 ctx.used_spaces,
                 ctx.round,
                 card_id,
@@ -1171,7 +1216,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             effect,
             trigger_data,
             ctx.player,
-            ctx.actor,
+            ctx.previous_accumulations,
             ctx.used_spaces,
             ctx.round,
             &trigger.card_id,

@@ -371,6 +371,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
                 | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
                 | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+                | crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { .. }
                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -599,6 +600,7 @@ impl CardRegistryBuilder {
                 // B117 情報屋 / B160 飲み屋の亭主: both fire at the end of
                 // the work phase, for every player.
                 crate::cards::CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+                | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
@@ -804,6 +806,8 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
+                            tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
@@ -999,6 +1003,7 @@ impl CardRegistryBuilder {
                             amount,
                             ..
                         }
+                        | crate::cards::CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                             amount, ..
                         } => {
