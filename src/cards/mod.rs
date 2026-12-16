@@ -7676,9 +7676,10 @@ mod p1_2_repro_tests {
         let preset = verified_basic_card_set(2).unwrap();
         // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
         // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
+        // PR #560: A005 を共通 pass-left 経路へ接続（pass-left 意味付けの変更、59枚のIDと順序は不変）。
         assert_eq!(
             preset.content_hash(),
-            "58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83",
+            "4d283b760533199e98edea532a684506de853eec6c1484e63bb7b81b0c8805c4",
             "2-player preset content hash"
         );
 
