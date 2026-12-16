@@ -46,42 +46,50 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
-          "operation": "modify_capacity",
-          "target": "owner",
+          "operation": "other",
+          "target": "board",
           "params": {
-            "kind": "add_field_like",
-            "name": "Crop Rotation Field",
-            "sowable": [
+            "kind": "card_as_field",
+            "counts_as_fields": 1,
+            "plants_as_fields": 1,
+            "allowed_crops": [
               "grain",
               "vegetable"
             ],
-            "counts_as_fields": 1
+            "sow_harvest_like": "normal",
+            "is_farmyard_tile": false,
+            "notes": "A normal field for grain and vegetables."
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "This card is a field for grain and vegetables."
+      "decision_owner": "none"
     },
     {
       "trigger": "when_last_crop_removed_from_card",
       "conditions": [],
       "steps": [
         {
-          "operation": "sow_on_card_field",
-          "target": "owner",
+          "operation": "other",
+          "target": "card",
           "params": {
-            "card_field_name": "Crop Rotation Field",
-            "crop": "opposite_of_removed_type"
-          }
+            "kind": "resow_opposite_crop_on_card",
+            "removed_goods": [
+              "grain",
+              "vegetable"
+            ],
+            "resow": "opposite_of_removed_good",
+            "source": "supply"
+          },
+          "notes": "Removing the last grain re-sows 1 vegetable; removing the last vegetable re-sows 1 grain. The good comes from the general supply."
         }
       ],
       "optional": true,
@@ -90,27 +98,25 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Whenever the last grain or vegetable is removed from this card, the owner may immediately sow the opposite crop directly on the card field; no crop is granted to hand."
+      "notes": "Removal, not harvest, is the trigger: the owner may immediately re-sow the opposite crop whenever the last grain or the last vegetable leaves this card. A partial removal (goods still left) does not trigger."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "The source trigger is any removal of the last grain or vegetable, not just harvest. Runtime wiring for non-harvest removal events and the optional owner choice remains unimplemented.",
-      "Card-field representation and the corresponding legacy field-rule call sites remain engine design work."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "E070-remove-last-grain-sow-vegetable",
-      "E070-remove-last-vegetable-sow-grain",
-      "E070-no-effect-until-last",
-      "E070-decline-no-gain"
+      "E070-resow-on-empty",
+      "E070-no-resow-partial",
+      "E070-resow-vegetable-side",
+      "E070-decline-resow",
+      "E070-resow-outside-harvest"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-05",
     "implementation_status": "not_started",
-    "notes": "Cost none, prerequisite 1 occupation, 0 points. Source: when the last grain or vegetable is removed from this card, the owner may sow the opposite crop immediately; the trigger is not limited to harvest. This is sowing onto the card, not a separate gain to the player hand."
+    "notes": "Free cost; prerequisite 1 occupation; 0 printed points. Encoded from the BGA wiki: the card is a field (grain or vegetable) and whenever the last grain or the last vegetable is removed from it the owner may immediately sow the opposite crop back onto the card. Removal, not harvest, is the trigger (JA commentary), hence the dedicated when_last_crop_removed_from_card trigger. Trigger and card-field contract are new data; the engine does not implement them. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }
