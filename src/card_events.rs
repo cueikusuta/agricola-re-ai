@@ -316,7 +316,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
         // A076 Cob fires at the work-phase-start dispatch, also in its
         // After phase (the work phase has just opened).
-        | CardEffect::WorkPhaseStartOptionalExchange { .. } => TriggerPhase::After,
+        | CardEffect::WorkPhaseStartOptionalExchange { .. }
+        | CardEffect::WorkPhaseStartGain { .. }
+        | CardEffect::WorkPhaseStartGainPointsIfResources { .. } => TriggerPhase::After,
         // C084 ライ麦飼料 family — After phase of the round-end site
         // (`EventKind::RoundEnd`); the condition scan keeps it to
         // non-harvest rounds only.
