@@ -118,6 +118,24 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B145 柴結び: choose independently after the discounts for each
+        // room or renovation. No automatic payment and no supply mutation on play.
+        CardDefinition {
+            use_limit: None,
+            id: "B145".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ConstructionReedForWood,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B143 粘土守 (Clay Warden): on another player's Hollow use, each
         // non-actor owner gains clay 1; 3p -> +1 clay (clay 2 total), 4p ->
         // +1 food (clay 1 + food 1). Only available at 3+ players.
@@ -237,6 +255,24 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B059 食料箱 (Food Chest): cost 1 wood, 0 VP, no prerequisite; on play
+        // gain 4 food if played via the Major Improvement action space, otherwise
+        // gain 2 food (BGA Agricola card wiki; agricola.cloudfree.jp ?p=3198,
+        // spec data/bga-card-specs/B059.json). Eligible at all player counts.
+        CardDefinition {
+            use_limit: None,
+            id: "B059".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::OnPlayGainBySpace {
+                space: Space::MajorImprovement,
+                good: Good::Food,
+                on_space_amount: 4,
+                other_amount: 2,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B073 贈り物かご (Gift Basket): cost 1 reed, 1 VP; prerequisite: at
@@ -490,6 +526,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B159: the owner reacts to physical field tiles placed by a different
+        // player. Both the award and the round-14 replacement are in the rule.
+        CardDefinition {
+            use_limit: None,
+            id: "B159".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::OtherFieldGain(
+                        crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger::b159_lieutenant_general(),
+                    ),
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B160 飲み屋の亭主 (Pub Owner): occupation, no cost; on play gain
         // 1 grain; at the end of each work phase, if Forest / Clay Pit /
         // Reed Field are all occupied, gain 1 grain
@@ -698,6 +754,100 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B040 醸造所の池 (Brewery Pond): no cost, -1 printed point.
+        // Prerequisite: 2+ occupations played. Each use of the Fishing or
+        // Reed Bank accumulation space grants 1 grain and 1 wood in addition
+        // to the space's own payout (agricola.cloudfree.jp ?p=3217; ledger
+        // card_text: 累積スペース「漁」か「葦原」を使うたびに、追加で小麦1と
+        // 木材1). The gain is the plain owner-only AfterWorkerGain resolved
+        // after the core action; one row per (space, good) pair because the
+        // variant is single-space.
+        CardDefinition {
+            use_limit: None,
+            id: "B040".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: -1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::Fishing,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::Fishing,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::ReedBank,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::ReedBank,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B112 サイロ番 (Silokeeper): no cost, 0 points. Each use of the
+        // round card revealed immediately before the most recent completed
+        // harvest grants 1 additional grain (agricola.cloudfree.jp ?p=3145;
+        // ledger card_text: 一番最近終わった収穫の直前に公開されたアクション
+        // スペースカードを使うたびに、追加で小麦1). Harvests end rounds
+        // 4/7/9/11/13/14, so the trigger card is the one revealed in rounds
+        // 4/7/9/11/13 (round 14's harvest is the last one and has no
+        // successor). Which card occupies the pre-harvest slot depends on
+        // the per-stage shuffle, so the row is the dynamic predicate; the
+        // spec JSON's is_most_recently_revealed_action_space predicate and
+        // note contradict the original text (spec audit PR to follow
+        // separately).
+        CardDefinition {
+            use_limit: None,
+            id: "B112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGainIfPreHarvestRevealedCard {
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B156 倉庫番 (Storehouse Keeper): no cost, 0 points. After using
+        // the 資材市場 (ResourceMarket) space, gain brick (Clay) 1 or grain
+        // 1 (agricola.cloudfree.jp ?p=3101; ledger card_text: 「資材市場」の
+        // アクションスペースを使うたびに、追加でレンガ1または小麦1). Mandatory
+        // owner choice, resolved through the standard ChooseGain pause in
+        // the post-work chain.
+        CardDefinition {
+            use_limit: None,
+            id: "B156".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerChoiceGain {
+                space: Space::ResourceMarket,
+                options: vec![
+                    crate::cards::ChoiceGainOption {
+                        good: Good::Clay,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                    crate::cards::ChoiceGainOption {
+                        good: Good::Grain,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                ],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -1553,6 +1703,118 @@ mod verified_band_b_tests {
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
         assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
+    }
+
+    #[test]
+    fn b059_metadata_and_effect_shape() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B059").expect("B059 must be defined");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(
+            !card
+                .effects
+                .iter()
+                .any(|e| matches!(e, CardEffect::Prerequisite { .. })),
+            "B059 has no prerequisites (spec: prerequisites [])"
+        );
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::OnPlayGainBySpace {
+                space: Space::MajorImprovement,
+                good: Good::Food,
+                on_space_amount: 4,
+                other_amount: 2,
+            }]
+        );
+        assert_eq!(card.effects[0].public_tag(), "on_play_gain_by_space");
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+
+        for players in [2, 3, 4] {
+            let mut p = Player::new(0, 0);
+            p.supply.wood = 1;
+            assert!(
+                can_play(&set, card, &p, 1, 0),
+                "B059 must be playable with 1 wood at {players} players"
+            );
+            p.supply.wood = 0;
+            assert!(
+                !can_play(&set, card, &p, 1, 0),
+                "B059 must not be playable with 0 wood at {players} players"
+            );
+        }
+
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(
+            preset.definition("B059").is_none(),
+            "B059 must stay out of verified_basic_card_set"
+        );
+    }
+
+    #[test]
+    fn b059_dispatch_by_space_grants_expected_food() {
+        use crate::card_events::dispatch_play_with_accumulations_and_space;
+        use crate::model::{Config, Game};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let b059 = verified_band_b_cards()
+            .into_iter()
+            .find(|c| c.id == "B059")
+            .unwrap();
+        set.definitions.push(b059);
+
+        let cases: [(Option<Space>, u32); 5] = [
+            (Some(Space::MajorImprovement), 4),
+            (Some(Space::MeetingPlace), 2),
+            (Some(Space::FamilyGrowthWithRoom), 2),
+            (Some(Space::ModestFamilyGrowth), 2),
+            (None, 2),
+        ];
+
+        for (played_on_space, expected_food) in cases {
+            let mut game = Game::with_cards(Config::default(), set.clone()).unwrap();
+            game.public.players[0].supply.food = 0;
+            game.public.players[0].played_cards.push("B059".to_owned());
+            let mut acc = BTreeMap::new();
+            let mut delayed_well = BTreeMap::new();
+            let used = BTreeSet::new();
+            let mut budget = 100;
+            let mut uses = BTreeMap::new();
+            let limits = BTreeMap::new();
+            let mut pending = None;
+
+            dispatch_play_with_accumulations_and_space(
+                &set,
+                0,
+                "B059",
+                0,
+                &mut game.cards,
+                &mut game.public.players,
+                &mut acc,
+                &mut game.public.improvement_market,
+                &mut delayed_well,
+                1,
+                &used,
+                &mut budget,
+                &mut uses,
+                &limits,
+                &mut pending,
+                played_on_space == Some(Space::MajorImprovement)
+                    || played_on_space == Some(Space::MeetingPlace),
+                played_on_space,
+            )
+            .expect("B059 dispatch must succeed");
+
+            assert_eq!(
+                game.public.players[0].supply.food, expected_food,
+                "played_on_space={played_on_space:?} must grant {expected_food} food"
+            );
+            assert!(pending.is_none());
+        }
     }
 }
 

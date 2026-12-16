@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action."
+    "implementation_status": "in_progress",
+    "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action. Only the Minor-action clause is implemented (PassiveRule::AllowMajorViaMinor); the both-at-once Major-action clause is not implemented yet."
   }
 }

@@ -41,6 +41,39 @@
       "expected": {
         "printed_points": 2
       }
+    },
+    {
+      "id": "E030-prereq-two-adults-with-newborn",
+      "scope": "legal_play",
+      "setup": {
+        "adults": 2,
+        "newborns": 1,
+        "wood": 1
+      },
+      "action": {
+        "play": "E030",
+        "pay": "wood"
+      },
+      "expected": {
+        "play_allowed": true,
+        "wood_delta": -1
+      }
+    },
+    {
+      "id": "E030-prereq-three-adults-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "adults": 3,
+        "newborns": 0,
+        "clay": 1
+      },
+      "action": {
+        "play": "E030",
+        "pay": "clay"
+      },
+      "expected": {
+        "play_rejected": true
+      }
     }
   ]
 }

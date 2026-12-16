@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms 1 building resource of choice each time after owner plays an occupation after this one"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Lookout Official Rules PDF p.2; building resources are wood, clay, reed, stone"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=158035",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug report #158035 (no developer reply; circumstantial only) reporting E163 + E097 Beneficiary playing 2 occupations in one turn"
       }
     ]
   },
@@ -83,7 +101,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each occupation played after this card: gain 1 building resource of the owner's choice."
+      "notes": "Each time after the owner plays an occupation after this card: gain 1 building resource (wood, clay, reed, or stone) of the owner's choice. Does not trigger for E163 itself, earlier occupations, or other players' occupations."
     }
   ],
   "post_play": {
@@ -92,15 +110,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.conditions: predicate 'occupation_played_from_hand' has no precedent (E018's improvement_played_from_hand covers improvements only); the after_this_card parameter is reused from E018"
+      "effects.0.conditions: V02 predicate 'occupation_played_from_hand' (with after_this_card=true, owner_only=true) is proposed in docs/bga-card-effect-vocabulary.md but not yet registered/implemented in the core engine",
+      "effects.0.steps: owner choice among 4 building resources triggered inside after_occupation requires an interactive/pending choice channel in the engine"
     ],
     "test_case_ids": [
       "E163-after",
-      "E163-before"
+      "E163-before",
+      "E163-self-play",
+      "E163-other-player"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Each occupation played after this card: 1 building resource of the owner's choice. Status: needs_resolution due to the occupation-scope predicate. Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Semantics resolved (Compendium v4.1 + Lookout Official Rules PDF + BGA wiki): each time after the owner plays an occupation after E163, gain 1 building resource (wood/clay/reed/stone) of choice; does not trigger on E163 itself, prior occupations, or other players' occupations. (Circumstantial BGA bug #158035 noted for E097 multi-occupation turn; no developer reply.) Remains needs_resolution due to V02 predicate and after_occupation owner-choice engine support."
   }
 }
