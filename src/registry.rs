@@ -727,7 +727,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::FeedingPhaseGainPerCardCounter { .. }
                 | crate::cards::CardEffect::GrowFamilyNoRoom
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
-                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
+                | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay
                     | crate::cards::PlowFieldTrigger::AfterMinorFromHand => EventKind::CardPlayed,
@@ -1323,6 +1324,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::GrowFamilyNoRoom
                         | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                         | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                        | crate::cards::CardEffect::Anytime(_)
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..

@@ -1623,7 +1623,8 @@ fn card_priority(
                                 | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                                 | CardEffect::GrowFamilyNoRoom
                                 | CardEffect::MoveAllCardCounterToSupply { .. }
-                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                                | CardEffect::Anytime(_) => 0,
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }

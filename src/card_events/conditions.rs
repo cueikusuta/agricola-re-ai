@@ -812,7 +812,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
-        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => false,
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        | CardEffect::Anytime(_) => false,
         CardEffect::PlowField {
             trigger: plow_trigger,
             amount,
