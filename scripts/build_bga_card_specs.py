@@ -1812,15 +1812,37 @@ CARDS = {
     "C087": {
         "post": "played_area",
         "effects": None,
-        "notes": "Place 1 stone room on this card; once your stone house has 4 or more rooms, you may build that room at any time without paying materials.",
+        "checked_on": "2026-12-13",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1 (p.33, C087 Mason): confirms stone room on card and free anytime placement once owner has a stone house with at least 4 rooms",
+            },
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Lookout 2016 Official Rules (pp.7-8): standard room placement requires an unused farmyard space orthogonally adjacent to an existing room",
+            },
+            {
+                "url": "https://br.boardgamearena.com/bug?id=111642",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "BGA bug #111642 (marked not a bug by developer): confirms both stone house and at least 4 rooms are required before placing the stored stone room",
+            },
+        ],
+        "notes": "Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki (?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner lives in a stone house with 4 or more rooms, they may add that stone room at any time (once per game, optional) to an orthogonally adjacent unused farmyard space without paying building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room and V10 anytime free-action window blockers.",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].steps: a stone room carried on the card (このカードの上に石の部屋1を置く) has no vocabulary representation",
-            "effects[1].trigger: 'any time' (いつでも) triggers are undefined in the vocabulary and stay needs_resolution (same fail-closed rule as A071/C018/C057)",
+            "vocabulary/engine blocker (V07): storing a stone room tile on the card (add_to_card_storage with item_kind='stone_room') and consuming it into an orthogonally adjacent unused farmyard space is not yet registered/implemented in the active vocabulary",
+            "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo boundary, deterministic replay hash) is not yet defined in the engine (same fail-closed rule as A071/C018/C057)"
         ],
         "tests": [
-            case("C087-normal", {}, {"play": "C087"},
-                 {"review_status": "needs_resolution"}),
+            case("C087-normal", {"stone_room_on_card": 1, "house": "stone", "rooms": 4, "adjacent_unused_space": True, "stone": 0, "reed": 0, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"rooms_delta": 1, "stone_room_on_card": 0, "stone_delta": 0, "reed_delta": 0}, "effect_only", "With a stone house of at least 4 rooms and an orthogonally adjacent unused farmyard space, the owner can add the stored stone room at any time without paying building resources."),
+            case("C087-under-4-rooms-blocked", {"stone_room_on_card": 1, "house": "stone", "rooms": 3, "adjacent_unused_space": True, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"legal": False}, "legal_play", "Having a stone house with fewer than 4 rooms (or a non-stone house with 4+ rooms) does not unlock adding the stored stone room."),
+            case("C087-once-only", {"stone_room_on_card": 0, "house": "stone", "rooms": 5, "adjacent_unused_space": True, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"legal": False}, "legal_play", "Only 1 stone room is placed on the card on play; once built, the card cannot be activated again."),
         ],
     },
     "D002": {
