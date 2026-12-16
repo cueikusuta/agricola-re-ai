@@ -1801,6 +1801,17 @@ pub enum CardEffect {
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
+    /// D111 内装業者 (Interior Decorator): every time the owner renovates,
+    /// place `amount` `good` on each of the next `rounds` round spaces (rounds
+    /// past 14 are dropped). Paired with `StartRoundCollectOwnRoundSpace`.
+    /// The variant sits mid-enum, not appended: serde is externally tagged by
+    /// variant name, so the position leaves existing variants' serialized
+    /// representation and saved-game bytes unchanged.
+    AfterRenovationPlaceOnRoundSpacesRepeating {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
     /// Records the real play round; the final harvest stage offers the exchange.
     HarvestFinalBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
@@ -2493,6 +2504,9 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
+                "after_renovation_place_on_round_spaces_repeating"
+            }
             CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
             CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
                 "after_room_build_place_on_round_spaces"
@@ -3232,6 +3246,8 @@ pub enum ScoreBonusRule {
     StoneRooms,
     /// D157: the owner is the only seat with five people.
     SoleFivePeople,
+    /// D029: one point per species with exactly one single-animal unfenced stable.
+    UniqueSingleAnimalStables,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3630,9 +3646,12 @@ impl CardSet {
                             .max()
                             .unwrap_or(0)
                             .max(*points),
-                        // A120 レンガ大工: the scheduled clay pays per round,
+                        // A120 レンガ大工 / D111 内装業者: the scheduled payload pays per round,
                         // so the per-round payload amount bounds the check.
-                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                            amount, ..
+                        } => *amount,
                         // Special breed: the grain cost is a payment, not a
                         // grant; bound it like any other amount (0 is valid
                         // for D167 純血種の育成者, so map to a neutral 1).
@@ -5434,6 +5453,24 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     .iter()
                     .filter(|cell| cell.stable && !matches!(cell.tile, Tile::Pasture { .. }))
                     .count() as i32,
+                ScoreBonusRule::UniqueSingleAnimalStables => {
+                    [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                        .into_iter()
+                        .filter(|&species| {
+                            player
+                                .farm
+                                .iter()
+                                .filter(|cell| {
+                                    cell.stable
+                                        && matches!(cell.tile, Tile::Empty)
+                                        && cell.stable_animal == Some(species)
+                                        && cell.stable_extra == 0
+                                })
+                                .count()
+                                == 1
+                        })
+                        .count() as i32
+                }
                 ScoreBonusRule::ImprovementCount => {
                     let minor = player
                         .played_cards
