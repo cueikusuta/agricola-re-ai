@@ -134,6 +134,7 @@
 | predicate | params | 意味 |
 |---|---|---|
 | `worker_space_used` | `space` または `spaces` | 対象スペースが使われた |
+| `is_space_revealed_before_latest_completed_harvest` | なし | 使用マスが、直近に完了した収穫のラウンドで公開されたカードかを判定する。最初の収穫前は偽（B112）。 |
 | `any_player` | — | 発動主体を全プレイヤーに広げる |
 | `other_player_only` | — | 所有者以外のプレイヤーに限定 |
 | `house_is` | `house`（`wood` / `clay` / `stone` または配列） | 家の材質 |
@@ -465,7 +466,7 @@
 | `round_lte` / `round_gte` / `round_is` | `n`（整数） | 現在ラウンドが `<= n` / `>= n` / `== n` | `B014` 鷹の塔（R7以前）、`B023` 最終章（R13以前）、`B038` 建設予定地（R4以前）、`C020` もぐら鋤（R9以降）、`C100` 使用人頭（R11以前）、`E119` 土地相続人（R4以前・R9） |
 | `resource_at_most` | `good`, `n`（整数または式） | ストックの `good` が `n` 以下（`0` で未所持を表現） | `C058` 木彫「手元の木材が5以下」、`D076` 生活保護「食料0」、`C125` 夜間労働者 / `E162` 起業家「所持していない建築資材」 |
 | `resource_at_least_expr` | `good`, `expr` | ストックの `good` が数量式 `expr` 以上 | `C111` 小動物飼育員「食料 >= 現在ラウンド番号」 |
-| `family_size_compare` | `op` (`lte`/`eq`/`gte`), `n` | 家族人数が `n` と指定関係 | `B022` 旅行靴（4人以下）、`D024` 兄弟愛（ちょうど4人）、`D157` パーティー主催者（5人目） |
+| `family_size_compare` | `op` (`lte`/`eq`/`gte`), `n`, `scope`（省略時 `owner`） | 家族人数が `n` と指定関係。D157は増員直後の当人を `acting_player`、終了時に所有者以外の各人すべてを `all_other_players` として比較 | `B022` 旅行靴（4人以下）、`D024` 兄弟愛（ちょうど4人）、`D157` パーティー主催者（5人目） |
 | `has_unplaced_person` | `scope` (`owner`/`all_other_players`/`all_players`), `min` | 指定主体に未配置人物が `min` 人以上残っている | `C003` 馬車旅行、`C093` 内地管理者、`E062` 発酵生地「全プレイヤーが未配置人物1人以上」 |
 | `worker_placement_ordinal` | `n`（整数または `"last"`）, `scope` (`owner`/`round`) | 当該ラウンドで自分の `n` 番目（または最後）の人物配置 | `D094` 恐妻家（2人目）、`D150` 信仰深い配偶者（2人目）、`E056` ローマ土器、`E116` もみの木切り、`E131` 市場長 |
 | `minor_improvement_count` | `op` (`eq`/`lte`/`gte`), `n` | 出している**小進歩のみ**の枚数（大進歩を含まない） | `E111` 世捨て人「自分の前に小進歩がない（`eq: 0`）」 |

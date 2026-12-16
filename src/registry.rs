@@ -219,6 +219,8 @@ pub enum EventKind {
     /// A Bake Bread action has finished converting grain (after_bake_bread).
     /// Appended at the enum tail for serde stability (C061 ビールジョッキ).
     AfterBakeBread,
+    /// A new member actually joined the family, regardless of the source.
+    AfterFamilyGrowth,
 }
 
 impl EventKind {
@@ -238,6 +240,7 @@ impl EventKind {
             EventKind::WorkPhaseStart,
             EventKind::BeforeBakeBread,
             EventKind::AfterBakeBread,
+            EventKind::AfterFamilyGrowth,
         ]
     }
 }
@@ -559,6 +562,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalExchange { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
@@ -646,7 +650,9 @@ impl CardRegistryBuilder {
                                 }
                                 // A076 わら粘土: the work phase opens after the preparation
                                 // phase and before the first worker placement.
-                                crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. } => {
+                                crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. }
+                                | crate::cards::CardEffect::WorkPhaseStartGain { .. }
+                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
                                 crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. } => {
@@ -958,6 +964,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
@@ -1163,6 +1170,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => *give_amount,
                         | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { receive_amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => *receive_amount,
+                        | crate::cards::CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
+                        | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
                         crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }

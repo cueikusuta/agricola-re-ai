@@ -831,6 +831,7 @@ pub(super) fn resolve_effect(
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
+        | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -1082,6 +1083,16 @@ pub(super) fn resolve_effect(
             *require_good,
             *require_amount,
         )?,
+        CardEffect::WorkPhaseStartGain {
+            good,
+            amount,
+            house,
+            rooms,
+        } => handle_work_phase_start_gain(ctx, *good, *amount, house, rooms)?,
+        CardEffect::WorkPhaseStartGainPointsIfResources {
+            required_goods,
+            points,
+        } => handle_work_phase_start_gain_points_if_resources(ctx, required_goods, *points)?,
         CardEffect::SpecialBreed {
             grain,
             allow_field_grain,
