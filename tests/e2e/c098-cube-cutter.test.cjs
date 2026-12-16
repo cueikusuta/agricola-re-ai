@@ -179,7 +179,9 @@ test("C098 asks the owner and stages the real harvest", async t => {
       await openWork(page,"day_laborer");
       const original=await submit(page,"/api/play");
       assert.equal(original.public.active_player,1);
-      assert.deepEqual(original.public,JSON.parse(fixture.at_offer).game.public);
+      const expectedPublic=JSON.parse(fixture.at_offer).game.public;
+      for (const player of expectedPublic.players) delete player.hand_size;
+      assert.deepEqual(original.public,expectedPublic);
       const prior=offer(original);
       let feeding=await click(page,accept?"#acceptCubeCutter":"#declineCubeCutter","/api/decision");
       assert.equal(feeding.harvest.preview.players[0].supply.food,accept?3:4);
