@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -28,6 +28,24 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E018.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-16",
+        "note": "Printed card image: orange minor, one reed, four occupations already played. No player-count icon."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=3",
+        "language": "en",
+        "checked_on": "2026-12-16",
+        "note": "Revised rules p. 3: player-count exclusions for occupations, not orange minors. Four occupations are a play prerequisite, not a seat count."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/en/games/agricola_ephipparius.html",
+        "language": "en",
+        "checked_on": "2026-12-16",
+        "note": "The E deck can be mixed with the revised game. Eligibility here is based on the physical game; individual BGA deals have not been observed."
       }
     ]
   },
@@ -99,7 +117,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Each time you play a minor improvement after this one, you can pay 1 food to plow 1 field."
   }
 }
