@@ -1306,6 +1306,43 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterImprovementGain { good, amount, .. } => {
+            if trigger_data.site == EventKind::ClayConstruction
+                && trigger_data.improvement.is_some()
+            {
+                let p = &mut ctx.player;
+                let next = p
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                p.supply.set(*good, next);
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterImprovementChooseGain { options } => {
+            if trigger_data.site == EventKind::ClayConstruction
+                && trigger_data.improvement.is_some()
+            {
+                let kind = crate::pending::PendingKind::ChooseGain {
+                    source_card: card_id.to_string(),
+                    options: options
+                        .iter()
+                        .map(|&(good, amount)| crate::pending::GainOption { good, amount })
+                        .collect(),
+                };
+                let decision = crate::pending::PendingDecision::new(
+                    0,
+                    player,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                );
+                EffectResult::Pending(decision)
+            } else {
+                EffectResult::Resolved
+            }
+        }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
         }
