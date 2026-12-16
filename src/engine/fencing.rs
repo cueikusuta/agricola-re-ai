@@ -94,7 +94,8 @@ fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>>
     for pasture in p.pastures.iter().filter(|q| !affected.contains(&q.id)) {
         edges.extend(boundary(&pasture.cells));
     }
-    if edges.len().saturating_add(p.fences_paid as usize) > 15 || !p.fences.is_subset(&edges) {
+    let cost = edges.difference(&p.fences).count();
+    if p.fence_budget_used() + cost > 15 || !p.fences.is_subset(&edges) {
         return None;
     }
     Some(edges)
