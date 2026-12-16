@@ -2964,9 +2964,6 @@ pub enum ScoreBonusRule {
     /// D034 豪華な宿泊所 (Luxurious Hostel): +4 points if stone rooms exceed
     /// family members.
     StoneRoomsExceedPeople,
-    /// C030 木骨の屋敷 (Half-Timbered House): +1 point per stone room
-    /// (exclusive with other `stone_house_bonus` cards such as D034).
-    StoneRooms,
     /// E034 登記簿 (Land Register): +2 points if every farmyard space is used.
     FarmyardAllUsed,
     /// E035 人間不信 (Misanthropy): 2/3/5 points for exactly 4/3/2 family members.
@@ -3055,6 +3052,12 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing variants' serialized
     /// representation and saved-game bytes are unchanged.
     UnusedAdjacentToStoneHouse,
+    /// C030 木骨の屋敷 (Half-Timbered House): +1 point per stone room
+    /// (exclusive with other `stone_house_bonus` cards such as D034; arbitrated
+    /// via `stone_house_bonus_ops::resolve_stone_house_bonus`). Appended at the
+    /// enum tail so existing variants' serialized representation and saved-game
+    /// bytes are unchanged.
+    StoneRooms,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
