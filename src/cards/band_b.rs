@@ -2729,8 +2729,7 @@ mod verified_b_afterworker_simple_tests {
         .unwrap();
 
         // Seat 0 plays B075 first (cost 1 clay), then with 0 wood plays B067 (cost 1 wood)
-        // and builds Well (cost 1 wood + 3 stone).
-        game.public.players[0].family = 3;
+        // in round 1, and builds Well (cost 1 wood + 3 stone) at the start of round 2.
         game.public.players[0].supply.set(Good::Clay, 1);
         game.public.players[0].supply.set(Good::Wood, 0);
         game.public.players[0].supply.set(Good::Stone, 3);
@@ -2760,14 +2759,9 @@ mod verified_b_afterworker_simple_tests {
             .contains(&"B067".to_owned()));
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
 
-        // Advance to round 2 so MajorImprovement is free again, then buy Well with 0 wood.
+        // Seat 1 finishes round 1; round 2 starts with Seat 0 (start player) and buys Well with 0 wood.
         game.apply(Action {
             space: Space::ClayPit,
-            detail: Detail::None,
-        })
-        .unwrap();
-        game.apply(Action {
-            space: Space::ReedBank,
             detail: Detail::None,
         })
         .unwrap();
@@ -2826,15 +2820,14 @@ mod verified_b_afterworker_simple_tests {
         )
         .unwrap();
 
-        game.public.round = 4;
-        game.public.players[0].family = 4;
+        game.public.revealed_rounds[0] = Space::GrainUtilization;
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0]
             .improvements
             .push(Improvement::Fireplace2);
         game.public.players[0].supply.set(Good::Grain, 0);
 
-        // Play B067 via MeetingPlace first so card state stays consistent.
+        // Round 1: Seat 0 plays B067 via MeetingPlace and advances cleanly to Round 2.
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -2847,16 +2840,8 @@ mod verified_b_afterworker_simple_tests {
             detail: Detail::None,
         })
         .unwrap();
-
-        let food_before = game.public.players[0].supply.get(Good::Food);
-        // Place 2 of Seat 0's workers on accumulation spaces (Forest, ClayPit).
         game.apply(Action {
             space: Space::Forest,
-            detail: Detail::None,
-        })
-        .unwrap();
-        game.apply(Action {
-            space: Space::ReedBank,
             detail: Detail::None,
         })
         .unwrap();
@@ -2866,19 +2851,31 @@ mod verified_b_afterworker_simple_tests {
         })
         .unwrap();
 
-        // Seat 0 takes GrainUtilization and bakes 2 grain gained from B067.
+        // Round 2: Seat 0 (start player) places 1 worker on an accumulation space (Forest),
+        // then takes GrainUtilization and bakes the 1 grain granted by B067.
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
         game.apply(Action {
             space: Space::GrainUtilization,
             detail: Detail::Sow {
                 plantings: vec![],
-                bake: 2,
+                bake: 1,
             },
         })
-        .expect("B067 grants 2 grain before baking bread");
+        .expect("B067 grants 1 grain before baking bread");
         assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
         assert_eq!(
             game.public.players[0].supply.get(Good::Food),
-            food_before + 4
+            food_before + 2
         );
     }
 }
