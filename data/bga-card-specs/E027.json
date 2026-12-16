@@ -128,7 +128,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA bug #150643 開発者修正済み）: 各労働フェイズ終了時に個人ストックから食料1を不可逆でカード上へ移せる。いつでもカード上から厳密に食料6を捨てて（7個以上積まれていれば余剰は残る）大進歩1枚を無料で建設できる。残課題は V07・V10・V05 の語彙・エンジン基盤不足のみ。"
   }
 }

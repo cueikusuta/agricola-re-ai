@@ -127,7 +127,7 @@
     ],
     "checked_by": "AI source comparison（印刷カード画像OCR・BGA Wiki・AgricolaDB）",
     "checked_on": "2026-12-09",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "コストなし・前提なし・印刷点0。新規建設した木の部屋1部屋につきレンガ2、レンガの部屋1部屋につき石材2を獲得。石の部屋建設、改築、他プレイヤーの建設は対象外。印刷カード画像のOCR結果とBGA本文が一致。"
   }
 }

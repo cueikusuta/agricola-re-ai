@@ -79,7 +79,9 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E086-normal",
-      "E086-capacity"
+      "E086-capacity",
+      "E086-two-animals-per-discarded-wood",
+      "E086-mixed-species"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",

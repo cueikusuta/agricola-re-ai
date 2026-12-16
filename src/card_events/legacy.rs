@@ -70,6 +70,33 @@ pub fn apply_on_play_effects_legacy(
                     .ok_or("resource overflow")?;
                 player.supply.set(*good, next);
             }
+            CardEffect::OnPlayGainByAnimalTiers {
+                animal,
+                good,
+                tiers,
+            } => {
+                let amount = crate::cards::animal_threshold_gain(player, *animal, tiers);
+                let next = player
+                    .supply
+                    .get(*good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(*good, next);
+            }
+            CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
+                let amount = crate::cards::resolve_threshold_tier(
+                    crate::cards::empty_field_count(player),
+                    tiers,
+                );
+                if amount > 0 {
+                    let next = player
+                        .supply
+                        .get(*good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    player.supply.set(*good, next);
+                }
+            }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let count = crate::cards::improvement_count_in_front(set, player);
                 let bonus = count
@@ -172,13 +199,23 @@ pub fn apply_on_play_effects_legacy(
                         }),
                     };
                 }
-                crate::cards::PassiveRule::AllowMajorViaMinor { .. } => {}
+                crate::cards::PassiveRule::AllowMajorViaMinor { .. }
+                | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
+                | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
+                | crate::cards::PassiveRule::OtherFieldGain(_)
+                | crate::cards::PassiveRule::OwnFieldGain(_)
+                | crate::cards::PassiveRule::BeforeOccupationCost(_)
+                | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
+                | crate::cards::PassiveRule::ForbidOccupationPlay
+                | crate::cards::PassiveRule::ConstructionReedForWood
+                | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
+                crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
                 crate::cards::PassiveRule::LawnFertilizerSizeOne => {
                     player.lawn_fertilizer_size_one = true
                 }
@@ -188,6 +225,7 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::PastureWithStableBonus(n) => {
                     player.pasture_with_stable_bonus += n
                 }
+                crate::cards::PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
                     player.extra_sow_crop_per_field += n
                 }
@@ -207,6 +245,12 @@ pub fn apply_on_play_effects_legacy(
                         material_to: *material_to,
                         max_per_action: *max_per_action,
                     }),
+                crate::cards::PassiveRule::ForbidRenovation => {
+                    player.renovation_forbidden = true;
+                }
+                crate::cards::PassiveRule::CardHousingLatch => {
+                    player.grant_card_housing(id);
+                }
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             _ => {}
@@ -488,6 +532,14 @@ pub fn harvest_field_rewards_legacy(set: &CardSet, player: &mut Player) -> Resul
                     // accumulation-count rules.
                     crate::cards::HarvestFieldRule::WoodAccumExactlyTwo
                     | crate::cards::HarvestFieldRule::WoodAccumThreeOrMore => 0,
+                    crate::cards::HarvestFieldRule::CattleThresholds => {
+                        match player.animal_count(crate::model::Animal::Cattle) {
+                            0 => 0,
+                            1..=2 => 1,
+                            3..=4 => 2,
+                            _ => 3,
+                        }
+                    }
                 };
                 let gain = multiplier
                     .checked_mul(*amount)
