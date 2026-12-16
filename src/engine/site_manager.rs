@@ -24,7 +24,9 @@ fn payment_projection(player: &Player) -> Player {
 impl Game {
     pub(crate) fn site_manager_options(&self, player_id: usize) -> Result<Vec<SiteManagerOption>> {
         let player = &self.public.players[player_id];
-        let payer = payment_projection(player);
+        let credited =
+            crate::cards::payer_before_improvement_cost(&self.card_set.definitions, player)?;
+        let payer = payment_projection(&credited);
         let mut options = Vec::new();
         for &improvement in &self.public.improvement_market {
             let base =
