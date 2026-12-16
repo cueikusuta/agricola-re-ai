@@ -1579,6 +1579,37 @@ pub enum CardEffect {
         amount: u32,
         wood_cost: u32,
     },
+    /// A083 羊飼いの杖: each newly-fenced own pasture covering at least `min_spaces`
+    /// farmyard spaces immediately receives `amount` sheep.
+    AfterFencePlaceSheepOnLargePasture {
+        min_spaces: u32,
+        amount: u32,
+    },
+    /// B124 整地人: after enclosing >=1 new farmyard space into a pasture,
+    /// gain `amount` of `good`.
+    AfterFenceNewPastureGain {
+        good: Good,
+        amount: u32,
+    },
+    /// C056 給餌柵: after building a stable, gain `amount` food (or
+    /// `last_stable_amount` for the 4th/last stable).
+    AfterStableBuiltGainFood {
+        amount: u32,
+        last_stable_amount: u32,
+    },
+    /// D166 厩の乳搾り: whenever you build >= `min_stables` stables in the same
+    /// turn, gain `amount` of `animal` (once per turn).
+    AfterTurnMultipleStablesGainAnimal {
+        min_stables: u32,
+        animal: crate::model::Animal,
+        amount: u32,
+    },
+    /// D168 / E114: after building your Nth stable (non-retroactive), gain goods
+    /// or animals keyed by stable ordinal (1..=4).
+    AfterStableOrdinalGain {
+        good_rewards: Vec<(u32, Good, u32)>,
+        animal_rewards: Vec<(u32, crate::model::Animal, u32)>,
+    },
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
     /// `good` and `bonus_points` bonus points per remaining round (e.g.,
@@ -1677,6 +1708,34 @@ pub enum CardEffect {
     /// Offer one optional exchange after field effects and before feeding.
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
+    /// E079 土起こしシャベル (Field Spade): after a sow in at least
+    /// `min_fields` fields, gain `amount` of `good` (printed: 1 stone when
+    /// at least 1 field was sown). Fired from the after-sow dispatcher
+    /// (`EventKind::AfterSow`) with the rich `SowPayload`; unlike
+    /// `AfterSowGain` it does not require an unconditional sow, matching
+    /// the printed "1つ以上の畑に種をまくたび" trigger. Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterSowGainIfSownAtLeast {
+        good: Good,
+        amount: u32,
+        min_fields: u32,
+    },
+    /// E071 牛糞 (Cow Patty): after sowing, place `amount` additional crops
+    /// of the planted type on each sown field orthogonally adjacent to a
+    /// pasture (printed: 1 per pasture-adjacent sown field). Fired from the
+    /// after-sow dispatcher (`EventKind::AfterSow`); the per-field records
+    /// in the rich `SowPayload` (`SownFieldRecord::adjacent_to_pasture`)
+    /// carry the adjacency and planted type. The printed text is permissive
+    /// (置ける), but the extra token comes from the general supply at no
+    /// cost and can only increase the field's harvest yield, so there is
+    /// no downside to decline and the (pause-less) after-sow dispatcher
+    /// applies it directly, like the other unconditional after-sow gains.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    AfterSowExtraCropOnPastureAdjacent {
+        amount: u32,
     },
 }
 
@@ -2114,6 +2173,10 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
+            CardEffect::AfterSowGainIfSownAtLeast { .. } => "after_sow_gain_if_sown_at_least",
+            CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
+                "after_sow_extra_crop_on_pasture_adjacent"
+            }
             CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
                 "after_worker_ordinal_accumulation_gain"
             }
@@ -2239,6 +2302,15 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
+            CardEffect::AfterFencePlaceSheepOnLargePasture { .. } => {
+                "after_fence_place_sheep_on_large_pasture"
+            }
+            CardEffect::AfterFenceNewPastureGain { .. } => "after_fence_new_pasture_gain",
+            CardEffect::AfterStableBuiltGainFood { .. } => "after_stable_built_gain_food",
+            CardEffect::AfterTurnMultipleStablesGainAnimal { .. } => {
+                "after_turn_multiple_stables_gain_animal"
+            }
+            CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -2440,6 +2512,12 @@ pub enum PassiveRule {
     ExtraSowCropPerField(u32),
     /// E084: sheep breed from this many animals instead of 2.
     SheepBreedingRequirement(u32),
+    /// C056 給餌柵: once per build action, may pay `amount` of `good` instead of 2 wood for 1 stable.
+    BuildStableAlternateCost {
+        good: Good,
+        amount: u32,
+        once_per_build: bool,
+    },
     /// Cost substitution rule (`other.kind: substitute_cost`): allows paying
     /// `material_from` with `material_to` (1-for-1, optionally capped at
     /// `max_per_action` units per action) within `scope`.
@@ -3189,6 +3267,11 @@ impl CardSet {
                         CardEffect::AfterSowGainPerStable { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        // E071/E079: fixed printed amounts (1) on the
+                        // after-sow variants (E071 places crop tokens, not
+                        // supply goods, but reports the same fixed amount).
+                        CardEffect::AfterSowGainIfSownAtLeast { amount, .. }
+                        | CardEffect::AfterSowExtraCropOnPastureAdjacent { amount } => *amount,
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
@@ -3371,6 +3454,11 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
+                        | CardEffect::AfterFenceNewPastureGain { amount, .. }
+                        | CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
+                        CardEffect::AfterStableOrdinalGain { .. } => 1,
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
@@ -4707,6 +4795,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
+                PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
