@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E029.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-15",
+        "note": "Card face reproduced by the BGA wiki; current Day Laborer prerequisite, no cost and 2 points."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-15",
+        "note": "Publisher rules p. 6: workers remain on action spaces during work and return home at the end of the round."
       }
     ]
   },
@@ -53,11 +65,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E029-normal",
-      "E029-prereq-fail"
+      "E029-prereq-fail",
+      "E029-other-owner",
+      "E029-past-visit"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Printed 2 points and no additional effect (confirmed empty effect list)."
+    "implementation_status": "tested",
+    "notes": "Free to play while the owner has a person on Day Laborer. Worth 2 printed points, with no additional effect."
   }
 }
