@@ -33,6 +33,25 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D157 Party Organizer. The reward is not retroactive: a fifth person
+        // already present when this occupation is played does not qualify.
+        card(
+            "D157",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerFifthPersonGain {
+                    good: Good::Food,
+                    amount: 8,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::SoleFivePeople,
+                },
+            ],
+        ),
         // D099 Earthenware Potter: a real early play gates the final offer.
         card(
             "D099",
