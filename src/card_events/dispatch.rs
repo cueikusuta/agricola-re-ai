@@ -1680,18 +1680,6 @@ pub fn dispatch_start_round_with_accumulations(
             all_accumulated_animals_accommodated: false,
         };
 
-        resolve_phase(
-            &mut ctx,
-            player,
-            TriggerPhase::After,
-            &trigger,
-            &all_players,
-            false, // start-round: not post-work chain
-        )?;
-        // Then the interrupt phase for this player. A pause here returns
-        // immediately (mid-start-round); the round-start path stays typed:
-        // the caller records the error rather than committing a partial
-        // start_round, per Issue #268 scope (post-work chain only).
         if let Transition::Paused(p) = resolve_phase(
             &mut ctx,
             player,
