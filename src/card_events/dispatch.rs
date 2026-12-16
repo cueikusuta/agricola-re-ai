@@ -855,6 +855,14 @@ pub fn dispatch_play_with_accumulations_and_space(
                             .ok_or("resource overflow")
                     })
                     .collect::<Result<Vec<_>, _>>()?;
+                // The single-player phase scan skips multi-seat grants. Charge
+                // this effect once, regardless of the number of recipients.
+                let limit = card_use_limits
+                    .get(new_card_id)
+                    .copied()
+                    .unwrap_or(u32::MAX);
+                consume_budget(event_budget)?;
+                check_card_use(card_uses, new_card_id, EventKind::CardPlayed, limit)?;
                 for (idx, next) in grants {
                     players[idx].supply.set(*good, next);
                 }

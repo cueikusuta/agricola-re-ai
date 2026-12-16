@@ -168,3 +168,58 @@ fn c038_ordinary_sheep_market_then_meeting_place_replays() {
     assert_eq!(replayed.save_json().unwrap(), saved);
     assert_eq!(replayed.log.events, game.log.events);
 }
+
+#[test]
+fn c038_charges_one_effect_use_and_budget_for_all_recipients() {
+    use agricola_re_ai::card_events::dispatch_play;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    for (max, limit, allowed) in [(2, 3, false), (3, 2, false), (3, 3, true)] {
+        let mut s = Scenario::new(4);
+        s.place_played_card(0, CARD)
+            .add_pasture(0, 1, vec![1], Some(Animal::Sheep), 1);
+        let before = s
+            .game
+            .public
+            .players
+            .iter()
+            .map(|p| p.supply.food)
+            .collect::<Vec<_>>();
+        let mut budget = max;
+        let mut uses = BTreeMap::new();
+        let mut pending = None;
+        let mut well = BTreeMap::new();
+        let result = dispatch_play(
+            &s.game.card_set,
+            0,
+            CARD,
+            0,
+            &mut s.game.cards,
+            &mut s.game.public.players,
+            &mut s.game.public.improvement_market,
+            &mut well,
+            1,
+            &BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &BTreeMap::from([(CARD.to_owned(), limit)]),
+            &mut pending,
+            true,
+        );
+        assert_eq!(
+            result.is_ok(),
+            allowed,
+            "{max} budget, {limit} uses: {result:?}"
+        );
+        for (seat, food) in before.into_iter().enumerate() {
+            assert_eq!(
+                s.good(seat, Good::Food),
+                food + u32::from(allowed && seat != 0)
+            );
+        }
+        if allowed {
+            assert_eq!(budget, 0);
+            assert_eq!(uses.values().copied().sum::<u32>(), 3);
+        }
+    }
+}
