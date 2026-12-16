@@ -39,6 +39,30 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A057 搾乳施設 (Milking Parlor): only each species' highest satisfied tier.
+        CardDefinition {
+            use_limit: None,
+            id: "A057".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumUnusedFarmSpaces(4),
+                },
+                CardEffect::OnPlayGainByAnimalTiers {
+                    animal: Animal::Sheep,
+                    good: Good::Food,
+                    tiers: vec![(1, 2), (3, 3), (4, 4)],
+                },
+                CardEffect::OnPlayGainByAnimalTiers {
+                    animal: Animal::Cattle,
+                    good: Good::Food,
+                    tiers: vec![(1, 2), (2, 3), (3, 4)],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A031 担保 (Debt Security), data/bga-card-specs/A031.json.
         CardDefinition {
             use_limit: None,
