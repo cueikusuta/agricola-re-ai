@@ -2486,6 +2486,10 @@ pub enum PassiveRule {
     ForbidOccupationPlay,
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
+    /// D127 稼ぎ頭 (Hardworking Man): owner-only personal action space usable when every other
+    /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
+    /// optional Build Room, and optional Major Improvement.
+    HardworkingManPersonalSpace,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4675,7 +4679,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::ForbidOccupationPlay
-                | PassiveRule::ConstructionReedForWood => {}
+                | PassiveRule::ConstructionReedForWood
+                | PassiveRule::HardworkingManPersonalSpace => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,

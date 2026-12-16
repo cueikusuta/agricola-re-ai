@@ -342,3 +342,105 @@ pub fn apply_whisky_distiller_action(
         })
     }
 }
+
+/// Validation and payment errors for D127 Hardworking Man (稼ぎ頭) personal action space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HardworkingManError {
+    InsufficientPlayerCount,
+    OwnerOnlySpace,
+    RoomCountConditionNotMet,
+    MinorImprovementForbidden,
+    InsufficientResource {
+        good: Good,
+        required: u32,
+        available: u32,
+    },
+}
+
+/// Outcome of using D127 Hardworking Man (稼ぎ頭) personal action space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardworkingManOutcome {
+    pub food_gained: u32,
+    pub triggers_day_laborer_combos: bool,
+    pub rooms_built: u32,
+    pub major_improvement_acquired: bool,
+}
+
+/// Evaluates whether D127 Hardworking Man (稼ぎ頭) room-count condition is satisfied:
+/// every other player must have strictly more rooms than the owner.
+pub fn hardworking_man_condition_met(owner_rooms: u32, other_player_rooms: &[u32]) -> bool {
+    !other_player_rooms.is_empty() && other_player_rooms.iter().all(|&r| r > owner_rooms)
+}
+
+/// Applies D127 Hardworking Man (稼ぎ頭) owner-only personal action space (3+ players):
+/// grants Day Laborer (+2 food, without triggering Day Laborer combos), optional Build Rooms,
+/// and optional Major Improvement (minor improvements are disallowed).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_hardworking_man_action(
+    supply: &mut Supply,
+    player_count: u8,
+    is_owner: bool,
+    owner_rooms: u32,
+    other_player_rooms: &[u32],
+    house: RenovationHouseMaterial,
+    rooms_to_build: u32,
+    major_improvement_cost: Option<&[(Good, u32)]>,
+    requested_minor_improvement: bool,
+) -> Result<HardworkingManOutcome, HardworkingManError> {
+    if player_count < 3 {
+        return Err(HardworkingManError::InsufficientPlayerCount);
+    }
+    if !is_owner {
+        return Err(HardworkingManError::OwnerOnlySpace);
+    }
+    if !hardworking_man_condition_met(owner_rooms, other_player_rooms) {
+        return Err(HardworkingManError::RoomCountConditionNotMet);
+    }
+    if requested_minor_improvement {
+        return Err(HardworkingManError::MinorImprovementForbidden);
+    }
+
+    let mut staged = *supply;
+    staged.set(Good::Food, staged.get(Good::Food).saturating_add(2));
+
+    let mut total_cost: Vec<(Good, u32)> = Vec::new();
+    if rooms_to_build > 0 {
+        let wall_good = match house {
+            RenovationHouseMaterial::Wood => Good::Wood,
+            RenovationHouseMaterial::Clay => Good::Clay,
+            RenovationHouseMaterial::Stone => Good::Stone,
+        };
+        total_cost.push((wall_good, rooms_to_build.saturating_mul(5)));
+        total_cost.push((Good::Reed, rooms_to_build.saturating_mul(2)));
+    }
+    if let Some(major_cost) = major_improvement_cost {
+        for &(good, amount) in major_cost {
+            if let Some((_, existing)) = total_cost.iter_mut().find(|(g, _)| *g == good) {
+                *existing = existing.saturating_add(amount);
+            } else {
+                total_cost.push((good, amount));
+            }
+        }
+    }
+
+    if let Err(RenovationError::InsufficientResource {
+        good,
+        required,
+        available,
+    }) = pay_cost_bundle_atomic(&mut staged, &total_cost)
+    {
+        return Err(HardworkingManError::InsufficientResource {
+            good,
+            required,
+            available,
+        });
+    }
+
+    *supply = staged;
+    Ok(HardworkingManOutcome {
+        food_gained: 2,
+        triggers_day_laborer_combos: false,
+        rooms_built: rooms_to_build,
+        major_improvement_acquired: major_improvement_cost.is_some(),
+    })
+}
