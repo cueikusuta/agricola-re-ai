@@ -2820,7 +2820,6 @@ mod verified_b_afterworker_simple_tests {
         )
         .unwrap();
 
-        game.public.revealed[0] = crate::model::RoundCard::GrainUtilization;
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0]
             .improvements
@@ -2853,6 +2852,15 @@ mod verified_b_afterworker_simple_tests {
 
         // Round 2: Seat 0 (start player) places 1 worker on an accumulation space (Forest),
         // then takes GrainUtilization and bakes the 1 grain granted by B067.
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::GrainUtilization)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::GrainUtilization);
+        }
         let food_before = game.public.players[0].supply.get(Good::Food);
         game.apply(Action {
             space: Space::Forest,
