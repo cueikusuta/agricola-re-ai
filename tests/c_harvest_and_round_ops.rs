@@ -75,6 +75,22 @@ fn c046_mandolin_trades_vegetable_once_per_round_for_bonus_and_two_food_rounds()
     );
     assert_eq!(supply.get(Good::Vegetable), 0);
 
+    // Round 14 has no later round spaces, but the vegetable-for-point
+    // exchange stays available and the food schedule clamps to empty
+    // (same clamping as `chicken_coop_rounds(14)` for `C044`).
+    supply.set(Good::Vegetable, 1);
+    let last = apply_mandolin_round_action(&mut supply, 14, false)
+        .expect("round 14 mandolin use should still grant the bonus point");
+    assert_eq!(
+        last,
+        MandolinOutcome {
+            bonus_points: 1,
+            food_rounds: vec![],
+        }
+    );
+    assert_eq!(supply.get(Good::Vegetable), 0);
+
+    // Without a vegetable the once-per-round exchange is unavailable.
     assert!(apply_mandolin_round_action(&mut supply, 14, false).is_err());
 }
 
