@@ -4,12 +4,11 @@
   "cases": [
     {
       "id": "D033-stone-house",
-      "scope": "legal_play",
+      "scope": "integration",
       "setup": {
         "wood": 3,
         "stone": 1,
-        "house": "wood",
-        "adjacent_empty_spaces": 3
+        "house": "wood"
       },
       "action": {
         "play": "D033",
@@ -20,6 +19,14 @@
         "pay2": {
           "good": "stone",
           "amount": 1
+        },
+        "renovate_to": [
+          "clay",
+          "stone"
+        ],
+        "end_scoring": {
+          "house": "stone",
+          "adjacent_empty_spaces": 3
         }
       },
       "expected": {
@@ -27,7 +34,7 @@
         "end_game_bonus_per_adjacent_empty_space": 2,
         "total_bonus": 6
       },
-      "notes": "D033 costs wood3 stone1, requires currently a wood house; end-game scoring: if living in a stone house, 2 points per adjacent empty board space (adjacency formalization unresolved)"
+      "notes": "木の家で出し、その後2回改築。得点時の石の家で判定する。"
     },
     {
       "id": "D033-not-stone-house",
@@ -44,6 +51,113 @@
         "note": "Stone-house condition not met"
       },
       "notes": "The bonus only applies when living in a stone house"
+    },
+    {
+      "id": "D033-too-late-clay",
+      "scope": "legal_play",
+      "setup": {
+        "house": "clay",
+        "wood": 3,
+        "stone": 1
+      },
+      "action": {
+        "play": "D033"
+      },
+      "expected": {
+        "play_allowed": false,
+        "wood_delta": 0,
+        "stone_delta": 0
+      }
+    },
+    {
+      "id": "D033-too-late-stone",
+      "scope": "legal_play",
+      "setup": {
+        "house": "stone",
+        "wood": 3,
+        "stone": 1
+      },
+      "action": {
+        "play": "D033"
+      },
+      "expected": {
+        "play_allowed": false,
+        "wood_delta": 0,
+        "stone_delta": 0
+      }
+    },
+    {
+      "id": "D033-shared-neighbor",
+      "scope": "effect_only",
+      "setup": {
+        "house": "stone",
+        "rooms": [
+          0,
+          1,
+          5
+        ],
+        "remaining_spaces": "empty"
+      },
+      "action": {
+        "score": true
+      },
+      "expected": {
+        "adjacent_unused": [
+          2,
+          6,
+          10
+        ],
+        "bonus_points": 6
+      },
+      "notes": "横5×縦3、左上を0とする行優先。6は1と5の両方に隣接するが1区画。斜めだけの区画を含めない。"
+    },
+    {
+      "id": "D033-used-cells",
+      "scope": "effect_only",
+      "setup": {
+        "house": "stone",
+        "rooms": [
+          0,
+          1,
+          5
+        ],
+        "stables": [
+          6
+        ],
+        "fields": [
+          2
+        ],
+        "pastures": [
+          [
+            10
+          ]
+        ]
+      },
+      "action": {
+        "score": true
+      },
+      "expected": {
+        "bonus_points": 0
+      }
+    },
+    {
+      "id": "D033-unused-penalty",
+      "scope": "effect_only",
+      "setup": {
+        "house": "stone",
+        "rooms": [
+          0,
+          5
+        ],
+        "remaining_spaces": "empty"
+      },
+      "action": {
+        "score": true
+      },
+      "expected": {
+        "bonus_points": 6,
+        "unused": -13
+      }
     }
   ]
 }
