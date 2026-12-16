@@ -939,6 +939,27 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D157 pays only for a new fifth person after the occupation is played.
+        CardDefinition {
+            use_limit: None,
+            id: "D157".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerFifthPersonGain {
+                    good: Good::Food,
+                    amount: 8,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::SoleFivePeople,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
