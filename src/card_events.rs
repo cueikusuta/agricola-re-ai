@@ -1335,7 +1335,6 @@ fn handle_prerequisite(
         }
         crate::cards::CardRequirement::MaximumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::ExactPastureCount(n) => p.pastures.len() == usize::from(*n),
-        crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
         crate::cards::CardRequirement::MinimumStables(min) => {
             p.occupied_stables() >= usize::from(*min)
         }

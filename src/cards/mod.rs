@@ -2875,8 +2875,6 @@ pub enum CardRequirement {
     NoHandDiscard,
     /// Exactly `n` fenced pastures on the owner's farm (e.g. A046 蹄ナイフ).
     ExactPastureCount(u8),
-    /// At least `n` field tiles on the owner's farm (e.g. E044 飼料ビート).
-    MinimumFields(u8),
     /// At least `n` built stables on the owner's farm (e.g. E043 納屋の猫).
     MinimumStables(u8),
     /// Owns a specific major improvement (e.g. E042 水路: 井戸).
@@ -4338,7 +4336,6 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
                     >= usize::from(*min)
             }
             CardRequirement::ExactPastureCount(n) => player.pastures.len() == usize::from(*n),
-            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::MinimumStables(min) => player.occupied_stables() >= usize::from(*min),
             CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
             CardRequirement::MinimumCardsInFront(min) => {
