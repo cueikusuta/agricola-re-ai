@@ -377,6 +377,59 @@ impl StudioBoatSpaceState {
     }
 }
 
+/// Outcome of D014 Hammer Crusher (ハンマー破砕機) pre-stone-renovation trigger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HammerCrusherOutcome {
+    pub rooms_built: u32,
+    pub final_rooms: u32,
+    pub clay_gained: u32,
+    pub reed_gained: u32,
+    pub house: RenovationHouseMaterial,
+}
+
+/// Applies D014 Hammer Crusher (ハンマー破砕機) immediately before renovating from Clay to Stone:
+/// grants 2 Clay and 1 Reed, optionally builds `rooms_to_build` Clay rooms (5 Clay + 2 Reed each),
+/// and then pays the Stone renovation cost (`(rooms + rooms_to_build)` Stone + 1 Reed) atomically.
+pub fn apply_hammer_crusher_before_stone_renovation(
+    supply: &mut Supply,
+    from: RenovationHouseMaterial,
+    rooms: u32,
+    rooms_to_build: u32,
+) -> Result<HammerCrusherOutcome, RenovationError> {
+    if rooms == 0 {
+        return Err(RenovationError::ZeroRooms);
+    }
+    if from != RenovationHouseMaterial::Clay {
+        return Err(RenovationError::InvalidSourceMaterial(from));
+    }
+
+    let final_rooms = rooms.saturating_add(rooms_to_build);
+    let mut staged = supply.clone();
+    staged.set(Good::Clay, staged.get(Good::Clay).saturating_add(2));
+    staged.set(Good::Reed, staged.get(Good::Reed).saturating_add(1));
+
+    let mut total_cost = Vec::with_capacity(3);
+    if rooms_to_build > 0 {
+        total_cost.push((Good::Clay, rooms_to_build.saturating_mul(5)));
+    }
+    total_cost.push((
+        Good::Reed,
+        rooms_to_build.saturating_mul(2).saturating_add(1),
+    ));
+    total_cost.push((Good::Stone, final_rooms));
+
+    pay_cost_bundle_atomic(&mut staged, &total_cost)?;
+    *supply = staged;
+
+    Ok(HammerCrusherOutcome {
+        rooms_built: rooms_to_build,
+        final_rooms,
+        clay_gained: 2,
+        reed_gained: 1,
+        house: RenovationHouseMaterial::Stone,
+    })
+}
+
 /// Applies C143 Stone Buyer (石買い付け人) once-per-round purchase from the
 /// round after play: pay 2 food to gain 1 stone.
 pub fn apply_stone_buyer_round_purchase(supply: &mut Supply) -> Result<(), String> {
