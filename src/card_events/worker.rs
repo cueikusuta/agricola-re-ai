@@ -294,7 +294,7 @@ pub(super) fn handle_after_worker_optional_buy_building_resource(
         return Ok(EffectResult::Resolved);
     }
     let min_cost = wood_clay_reed_food_cost.min(stone_food_cost);
-    if ctx.players[ctx.card_owner].supply.get(Good::Food) < min_cost {
+    if ctx.player.supply.get(Good::Food) < min_cost {
         return Ok(EffectResult::Resolved);
     }
     let payload = serde_json::json!({

@@ -4998,11 +4998,21 @@ impl Game {
                         self.public.round,
                         confirmed,
                     )
-                } else if let crate::pending::PendingKind::Custom {
-                    payload: pending_payload,
-                    ..
-                } = &pending.kind
-                {
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload: p, .. }
+                        if matches!(
+                            p.get("type").and_then(|v| v.as_str()),
+                            Some("choose_future_round_food" | "buy_building_resource")
+                        )
+                ) {
+                    let crate::pending::PendingKind::Custom {
+                        payload: pending_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
                     if pending_payload.get("type").and_then(|v| v.as_str())
                         == Some("choose_future_round_food")
                     {
@@ -5068,19 +5078,6 @@ impl Game {
                         player.supply.pay(Good::Food, cost)?;
                         player.supply.set(good, player.supply.get(good) + 1);
                         Ok(())
-                    } else if pending.context.get("type").and_then(|v| v.as_str())
-                        == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
-                    {
-                        let offer: crate::round_boundary::RoundBoundaryOffer = pending
-                            .context
-                            .get("offer")
-                            .cloned()
-                            .and_then(|v| serde_json::from_value(v).ok())
-                            .ok_or("missing offer in round_boundary_offer context")?;
-                        let resolution: crate::round_boundary::RoundBoundaryResolution =
-                            serde_json::from_value(payload.clone())
-                                .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
-                        self.apply_round_boundary_offer(pending.player, &offer, &resolution)
                     } else {
                         Ok(())
                     }

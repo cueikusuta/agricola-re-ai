@@ -506,7 +506,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         CardDefinition {
             use_limit: None,
             id: "E139".into(),
-            name: "Bunny Breeder".into(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
@@ -1690,16 +1689,18 @@ mod verified_band_e_tests {
             .take(7)
             .cloned()
             .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(p0_occs);
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(p1_occs);
         let mut game = Game::with_cards_and_hands(
             Config {
                 players: 2,
                 seed: 139,
+                ..Config::default()
             },
             set,
-            vec![
-                (minors[..7].to_vec(), p0_occs),
-                (minors[7..14].to_vec(), p1_occs),
-            ],
+            vec![p0_hand, p1_hand],
         )
         .unwrap();
         // Round 1: play E139 and choose round 5 -> places 5 - 1 = 4 food on round 5.
@@ -1715,13 +1716,10 @@ mod verified_band_e_tests {
             &crate::harvest::SimpleHarvestDetails,
         )
         .expect("playing E139 pauses for future round choice");
-        let pending = game.pending.clone().expect("E139 pending choice");
-        game.resolve_pending_and_resume(
-            pending.id,
-            PendingResolution::Custom {
-                payload: serde_json::json!({ "target_round": 5 }),
-            },
-        )
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "target_round": 5 }),
+        })
         .expect("resolving E139 schedules 4 food on round 5");
         let scheduled = game
             .public

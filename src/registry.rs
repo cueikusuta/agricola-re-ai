@@ -772,6 +772,13 @@ impl CardRegistryBuilder {
                     let amount = match effect {
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
+                        crate::cards::CardEffect::HarvestBreedingOptionalBuy {
+                            gain_amount, ..
+                        } => *gain_amount,
+                        crate::cards::CardEffect::OnPlayChooseFutureRoundFoodByDistance => 1,
+                        crate::cards::CardEffect::AfterWorkerOptionalBuyBuildingResource {
+                            ..
+                        } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }

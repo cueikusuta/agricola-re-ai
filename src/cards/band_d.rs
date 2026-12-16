@@ -806,9 +806,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         card(
             "D125",
             CardKind::Occupation,
-            "Forest Trader",
-            vec![],
-            0,
             vec![],
             vec![CardEffect::AfterWorkerOptionalBuyBuildingResource {
                 spaces: vec![
@@ -2862,16 +2859,18 @@ mod verified_band_d_tests {
             .take(7)
             .cloned()
             .collect();
+        let mut p0_hand = minors[..7].to_vec();
+        p0_hand.extend(p0_occs);
+        let mut p1_hand = minors[7..14].to_vec();
+        p1_hand.extend(p1_occs);
         let mut game = Game::with_cards_and_hands(
             Config {
                 players: 2,
                 seed: 125,
+                ..Config::default()
             },
             set,
-            vec![
-                (minors[..7].to_vec(), p0_occs),
-                (minors[7..14].to_vec(), p1_occs),
-            ],
+            vec![p0_hand, p1_hand],
         )
         .unwrap();
         game.public.players[0].supply.set(Good::Food, 5);
@@ -2899,13 +2898,10 @@ mod verified_band_d_tests {
             &crate::harvest::SimpleHarvestDetails,
         )
         .expect("Forest triggers D125 optional building resource buy");
-        let pending = game.pending.clone().expect("D125 pending choice");
-        game.resolve_pending_and_resume(
-            pending.id,
-            PendingResolution::Custom {
-                payload: serde_json::json!({ "good": "stone" }),
-            },
-        )
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "good": "stone" }),
+        })
         .expect("buying 1 stone for 2 food via D125 succeeds");
         assert_eq!(
             game.public.players[0].supply.get(Good::Food),
