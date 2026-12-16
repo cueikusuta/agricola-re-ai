@@ -1674,10 +1674,11 @@ mod verified_band_e_tests {
         occs.sort();
         let mut p0_hand = Vec::new();
         p0_hand.extend(minors.iter().take(7).cloned());
-        p0_hand.extend(occs.iter().take(7).cloned());
+        p0_hand.push("E147".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
         let mut p1_hand = Vec::new();
         p1_hand.extend(minors.iter().skip(7).take(7).cloned());
-        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
 
         let run_harvest = |fenced_stables: usize, unfenced_stable: bool| -> (u32, u32, u32) {
             let mut game = Game::with_cards_and_hands_with_start_player(
@@ -1688,15 +1689,19 @@ mod verified_band_e_tests {
             )
             .unwrap();
             game.public.round = 4;
+            for _ in 0..3 {
+                let sp = game.hidden_round_deck.remove(0);
+                game.public.revealed.push(sp);
+            }
             for p in &mut game.public.players {
                 p.supply.set(Good::Food, 10);
             }
-            game.public.players[0].played_cards.push("E147".into());
             if fenced_stables > 0 {
                 let cells: Vec<usize> = (1..=fenced_stables).collect();
                 for &c in &cells {
                     game.public.players[0].farm[c].stable = true;
                 }
+                game.public.players[0].fences = crate::model::pasture_border(&cells);
                 game.public.players[0].pastures.push(Pasture {
                     id: 1,
                     cells,
@@ -1707,12 +1712,14 @@ mod verified_band_e_tests {
             if unfenced_stable {
                 game.public.players[0].farm[11].stable = true;
             }
-            for sp in [
-                Space::Forest,
-                Space::ClayPit,
-                Space::ReedBank,
-                Space::Fishing,
-            ] {
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "E147".into(),
+                },
+            })
+            .expect("playing E147 succeeds");
+            for sp in [Space::ClayPit, Space::Forest, Space::Fishing] {
                 game.apply(Action {
                     space: sp,
                     detail: Detail::None,
