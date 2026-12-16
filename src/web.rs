@@ -212,6 +212,7 @@ impl CubeCutterHarvest {
 
 #[derive(Clone)]
 enum ConstructionOffer {
+    Fireplace(Vec<crate::pending::ImprovementOption>),
     Renovation(Option<crate::engine::ConstructionQuote>),
     Rooms {
         valid_sites: Vec<usize>,
@@ -224,6 +225,13 @@ enum ConstructionOffer {
 impl ConstructionOffer {
     fn decision(&self, id: u64) -> Value {
         match self {
+            Self::Fireplace(options) => json!({
+                "type":"hollow_warden_fireplace", "player":0,"source_card":"A139",
+                "decision_id":id,
+                "options": options.iter().map(|o| json!({
+                    "improvement_id":o.improvement_id, "cost":o.cost,
+                })).collect::<Vec<_>>(),
+            }),
             Self::Renovation(quote) => {
                 let mut value = web_dwelling_plan_decision(id);
                 if let Some(quote) = quote {
@@ -246,7 +254,34 @@ impl ConstructionOffer {
     }
     fn resolve(&self, input: &Value, id: u64) -> Result<PendingResolution, String> {
         check_construction_id(input, id)?;
+        if input.get("improvement_id").is_some() && !matches!(self, Self::Fireplace(_)) {
+            return Err("現在の建築・改築選択ではありません。".into());
+        }
         match self {
+            Self::Fireplace(options) => {
+                if [
+                    "confirmed",
+                    "with_wood",
+                    "sites",
+                    "wood_sites",
+                    "planting",
+                    "cancel",
+                ]
+                .iter()
+                .any(|key| input.get(*key).is_some())
+                {
+                    return Err("かまどを一つだけ指定してください。".into());
+                }
+                let id = input
+                    .get("improvement_id")
+                    .and_then(Value::as_str)
+                    .ok_or("提示されたかまどを選んでください。")?;
+                let improvement_index = options
+                    .iter()
+                    .position(|o| o.improvement_id == id)
+                    .ok_or("このかまどは選べません。")?;
+                Ok(PendingResolution::ImprovementAction { improvement_index })
+            }
             Self::Rooms { .. } => {
                 if input.get("confirmed").is_some() || input.get("with_wood").is_some() {
                     return Err("増築の支払いを選び直してください。".into());
@@ -290,6 +325,18 @@ impl PendingHarvest {
             Self::Feeding(HarvestWork::Construction { offer_id, .. })
             | Self::Breeding(HarvestWork::Construction { offer_id, .. }, _) => Some(*offer_id),
             _ => None,
+        }
+    }
+    fn fireplace(&self) -> bool {
+        match self {
+            Self::Construction { offer, .. } => {
+                matches!(offer.as_ref(), ConstructionOffer::Fireplace(_))
+            }
+            Self::Feeding(HarvestWork::Construction { choice, .. })
+            | Self::Breeding(HarvestWork::Construction { choice, .. }, _) => {
+                matches!(choice.as_ref(), PendingResolution::ImprovementAction { .. })
+            }
+            _ => false,
         }
     }
     fn rooms(&self) -> bool {
@@ -357,6 +404,8 @@ fn resolve_web_construction(
         p.id == decision_id && p.player==0 && match &choice {
             PendingResolution::BuildRooms{..}|PendingResolution::BuildRoomsWithWood{..} =>
                 matches!(&p.kind,PendingKind::BuildRooms{source_card,trigger_space:Space::TravelingPlayers,..} if source_card=="A149"),
+            PendingResolution::ImprovementAction { .. } =>
+                crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
             _=>crate::on_play_real_actions::is_dwelling_plan_pending(game, p, 0),
         }
     }) {
@@ -785,7 +834,9 @@ impl Session {
             .as_ref()
             .and_then(PendingHarvest::construction_id)
         {
-            let key = if self.pending.as_ref().is_some_and(PendingHarvest::rooms) {
+            let key = if self.pending.as_ref().is_some_and(PendingHarvest::fireplace) {
+                "cancel_fireplace_id"
+            } else if self.pending.as_ref().is_some_and(PendingHarvest::rooms) {
                 "cancel_room_build_id"
             } else {
                 "cancel_dwelling_plan_id"
@@ -981,6 +1032,9 @@ impl Session {
             .and_then(PendingHarvest::construction_id)
             .is_some()
         {
+            if self.pending.as_ref().is_some_and(PendingHarvest::fireplace) {
+                return Some("窪地のみはりのかまどと必要な収穫を確定してから保存してください。");
+            }
             if self.pending.as_ref().is_some_and(PendingHarvest::rooms) {
                 return Some("増築の選択と必要な収穫を確定してから保存してください。");
             }
@@ -1152,42 +1206,46 @@ impl Session {
         let (probe, projection) = self.game.probe_action(&action)?;
         if let Transition::Paused(pending) = probe {
             let player = &projection.public.players[0];
-            let offer =
-                if crate::on_play_real_actions::is_dwelling_plan_pending(&self.game, &pending, 0) {
-                    Some(ConstructionOffer::Renovation(
-                        crate::engine::renovation_quote(player, &projection.card_set),
-                    ))
-                } else if let PendingKind::BuildRooms {
-                    source_card,
-                    trigger_space: Space::TravelingPlayers,
-                    valid_sites,
-                    default_sites,
-                    reed_discount_per_room,
-                    ..
-                } = &pending.kind
-                {
-                    if source_card == "A149" && pending.player == 0 {
-                        let price = crate::engine::room_quote(
-                            player,
-                            *reed_discount_per_room,
-                            &projection.card_set,
-                        );
-                        let own_c098 = self.has_cube_cutter_rule()
-                            && self.game.will_harvest_after_work()
-                            && player.played_cards.iter().any(|id| id == "C098");
-                        (price.is_some() || own_c098).then(|| ConstructionOffer::Rooms {
-                            valid_sites: valid_sites.clone(),
-                            default_sites: default_sites.clone(),
-                            discount: *reed_discount_per_room,
-                            price,
-                            supply: player.supply.clone(),
-                        })
-                    } else {
-                        None
-                    }
+            let offer = if let Some(options) =
+                crate::on_play_real_actions::hollow_warden_work_options(&projection, 0)
+            {
+                Some(ConstructionOffer::Fireplace(options.to_vec()))
+            } else if crate::on_play_real_actions::is_dwelling_plan_pending(&self.game, &pending, 0)
+            {
+                Some(ConstructionOffer::Renovation(
+                    crate::engine::renovation_quote(player, &projection.card_set),
+                ))
+            } else if let PendingKind::BuildRooms {
+                source_card,
+                trigger_space: Space::TravelingPlayers,
+                valid_sites,
+                default_sites,
+                reed_discount_per_room,
+                ..
+            } = &pending.kind
+            {
+                if source_card == "A149" && pending.player == 0 {
+                    let price = crate::engine::room_quote(
+                        player,
+                        *reed_discount_per_room,
+                        &projection.card_set,
+                    );
+                    let own_c098 = self.has_cube_cutter_rule()
+                        && self.game.will_harvest_after_work()
+                        && player.played_cards.iter().any(|id| id == "C098");
+                    (price.is_some() || own_c098).then(|| ConstructionOffer::Rooms {
+                        valid_sites: valid_sites.clone(),
+                        default_sites: default_sites.clone(),
+                        discount: *reed_discount_per_room,
+                        price,
+                        supply: player.supply.clone(),
+                    })
                 } else {
                     None
-                };
+                }
+            } else {
+                None
+            };
             if let Some(offer) = offer {
                 self.pending = Some(PendingHarvest::Construction {
                     action,
@@ -1514,9 +1572,15 @@ impl Session {
         {
             if input.get("cancel").and_then(Value::as_bool) == Some(true) {
                 check_construction_id(input, id)?;
-                if ["confirmed", "with_wood", "sites", "wood_sites"]
-                    .iter()
-                    .any(|key| input.get(*key).is_some())
+                if [
+                    "confirmed",
+                    "with_wood",
+                    "sites",
+                    "wood_sites",
+                    "improvement_id",
+                ]
+                .iter()
+                .any(|key| input.get(*key).is_some())
                     || self.game.public.active_player != 0
                     || self.game.public.finished
                 {
