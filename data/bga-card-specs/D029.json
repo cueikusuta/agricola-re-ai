@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/D029.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-17",
+        "note": "印刷面。木材1、前提なし、羊・猪・牛をそれぞれ別に判定する終了時得点。"
       }
     ]
   },
@@ -43,7 +49,33 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "end_scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "count",
+              "args": [
+                "species_with_one_unfenced_singleton_stable"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "羊・猪・牛ごとに、その種を1頭だけ飼う柵外厩の数を調べる。その数が1の種につき1点。同種の該当厩が複数なら、その種の分だけ0点。"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent end-game stable bonus"
@@ -51,17 +83,21 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: \"柵で囲われていない厩ちょうど1に羊ちょうど1\" - unfenced-stable and exactly-1-animal conditions need formalization",
-      "effects: applies separately to boar and cattle in other unfenced stables; max 3 points - threshold counting needs definition",
-      "effects[0].steps: gain_points formula needs formalization"
+      "BGAの個別対局で、同種の該当厩の重複と複数頭を飼える柵外厩との併用は未照合。"
     ],
     "test_case_ids": [
       "D029-sheep-stable",
-      "D029-no-stable"
+      "D029-no-stable",
+      "D029-all-species",
+      "D029-duplicate",
+      "D029-not-single",
+      "D029-mixed-capacity",
+      "D029-play",
+      "D029-cannot-pay"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost wood1. Effect: end-game scoring: 1 bonus point per unfenced stable holding exactly 1 sheep; similarly 1 point per unfenced stable holding exactly 1 boar and 1 per unfenced stable holding exactly 1 cattle (max 3 points). Condition formalization needs resolution."
+    "checked_by": "Printed card and third-party BGA wiki cross-check",
+    "checked_on": "2026-12-17",
+    "implementation_status": "tested",
+    "notes": "Cost: 1 wood. Each species scores at most once. Count only its unfenced stables containing exactly one animal; award one point if exactly one such stable exists. BGA interaction cases have not been directly observed."
   }
 }
