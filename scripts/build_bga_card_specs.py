@@ -529,6 +529,7 @@ CARDS = {
                        notes="Each time the owner builds a major or minor improvement, including this card itself, gain 1 food. Owner only; other players' improvements do not trigger."),
             ],
             "status": "bga_checked",
+            "implementation_status": "tested",
             "unresolved": [],
             "checked_by": "AgricolaDB transcription + BGA Wiki + Unofficial Compendium v4.1 cross-check",
             "checked_on": "2026-12-09",
