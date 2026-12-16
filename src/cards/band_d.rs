@@ -803,6 +803,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+        // D111 内装業者 (Interior Decorator): Occupation, no cost, 0 points.
+        // Each time you renovate, place 1 food on each of the next 6 round
+        // spaces and gain it at the start of those rounds.
+        card(
+            "D111",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 6,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
     ]
 }
 
@@ -2799,5 +2815,35 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d111_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D111"),
+            "D111 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
+    fn d111_has_repeating_renovation_round_space_placement() {
+        let set = set();
+        let def = set.get("D111").expect("D111 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                good: Good::Food,
+                amount: 1,
+                rounds: 6,
+            }
+        )));
+        assert!(def
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::StartRoundCollectOwnRoundSpace)));
     }
 }

@@ -275,7 +275,8 @@ pub(super) fn effect_condition_holds(
                 && player.house == crate::model::House::Stone
                 && (*min_round..=*max_round).contains(&round)
         }
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {

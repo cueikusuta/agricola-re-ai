@@ -1678,6 +1678,16 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// D111 内装業者 (Interior Decorator): every time the owner renovates,
+    /// place `amount` `good` on each of the next `rounds` round spaces (rounds
+    /// past 14 are dropped). Paired with `StartRoundCollectOwnRoundSpace`.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    AfterRenovationPlaceOnRoundSpacesRepeating {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2253,6 +2263,9 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
+                "after_renovation_place_on_round_spaces_repeating"
+            }
         }
     }
 }
