@@ -454,6 +454,15 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
         }
+        // A095 釣り師
+        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, max_food } => {
+            handle_after_worker_accumulation_at_most_grant_improvement_action(
+                ctx,
+                *space,
+                *max_food,
+                trigger_data,
+            )?
+        }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,
@@ -1534,7 +1543,9 @@ pub(super) fn resolve_effect(
             amount,
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
+        CardEffect::OtherPlayerReactionCard { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
+        CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::OnPlayGainBySpace {
             space,
             good,
