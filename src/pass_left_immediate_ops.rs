@@ -17,10 +17,9 @@
 //!
 //! Seat direction reuses `post_play_destination::left_neighbor_seat`
 //! (`(seat + 1) % player_count`, clockwise next seat = left neighbor), matching the project's
-//! confirmed pass direction (`docs/rule-decisions.md`: `1P -> 2P -> 3P -> 4P -> 1P`). The engine's
-//! `card_zones::handle_post_play_destination` still uses the opposite
-//! `(player + n - 1) % n`; that discrepancy must be resolved with a regression test before
-//! `passed_to_seat` is wired into the engine. This module provides primitives only;
+//! confirmed pass direction (`docs/rule-decisions.md`: `1P -> 2P -> 3P -> 4P -> 1P`).
+//! `card_zones::handle_post_play_destination` now uses the same canonical helper, so the
+//! field encoding and the legacy effect encoding agree. This module provides primitives only;
 //! card-effect wiring is deferred.
 
 use crate::model::{Animal, Good, Supply};

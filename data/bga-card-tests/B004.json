@@ -12,7 +12,8 @@
         "play": "B004"
       },
       "expected": {
-        "wood_delta": 2
+        "wood_delta": 2,
+        "post_play": "left_neighbor_hand"
       }
     },
     {
@@ -25,7 +26,23 @@
         "play": "B004"
       },
       "expected": {
-        "wood_delta": 0
+        "wood_delta": 0,
+        "post_play": "left_neighbor_hand"
+      }
+    },
+    {
+      "id": "B004-non-accumulation-ignored",
+      "scope": "effect_only",
+      "setup": {
+        "people_on_accumulation_spaces": 1,
+        "people_on_non_accumulation_spaces": 2
+      },
+      "action": {
+        "play": "B004"
+      },
+      "expected": {
+        "wood_delta": 1,
+        "post_play": "left_neighbor_hand"
       }
     }
   ]
