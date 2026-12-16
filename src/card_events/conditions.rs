@@ -367,6 +367,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
         }
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => false,
         // D164 ペット育成人: the no-animals-at-home check runs in the handler.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

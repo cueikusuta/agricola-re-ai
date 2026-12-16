@@ -288,9 +288,9 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::PostPlayPassLeft,
             ],
-            // Destination is expressed by the `PostPlayPassLeft` effect (main's
-            // engine-level `handle_post_play_destination`), not the
-            // `post_play` field, so it stays at the default PlayedArea here.
+            // Destination is expressed by the legacy `PostPlayPassLeft` effect
+            // rather than the `post_play` field; the shared post-play helper
+            // treats both encodings identically and uses the canonical seat.
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E032 身廊 (Nave): cost 2 stone + 1 reed; at scoring, 1 point per
