@@ -6,29 +6,109 @@
       "id": "D159-reed-to-food",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "players": 4,
+        "owner": 0,
+        "card_played": true,
+        "owner_supply": {
+          "reed": 1,
+          "food": 0
+        },
+        "other_players_want_to_buy": []
       },
       "action": {
-        "verify_effect": "D159-reed-to-food"
+        "trigger": "anytime",
+        "convert": {
+          "give": {
+            "good": "reed",
+            "amount": 1
+          },
+          "receive": {
+            "good": "food",
+            "amount": 3
+          }
+        }
       },
       "expected": {
-        "effect_verified": true
+        "owner_supply": {
+          "reed": 0,
+          "food": 3
+        }
       },
-      "notes": "Test case for D159: D159-reed-to-food"
+      "notes": "When no other player intercepts, owner converts 1 reed into 3 food anytime."
     },
     {
       "id": "D159-other-player-block",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "players": 4,
+        "owner": 0,
+        "card_played": true,
+        "owner_supply": {
+          "reed": 1,
+          "food": 0
+        },
+        "player_1_supply": {
+          "reed": 0,
+          "food": 2
+        },
+        "other_players_want_to_buy": [
+          1
+        ]
       },
       "action": {
-        "verify_effect": "D159-other-player-block"
+        "trigger": "anytime",
+        "attempt_convert": {
+          "good": "reed",
+          "amount": 1
+        },
+        "intercept_by": 1
       },
       "expected": {
-        "effect_verified": true
+        "owner_supply": {
+          "reed": 0,
+          "food": 2
+        },
+        "player_1_supply": {
+          "reed": 1,
+          "food": 0
+        }
       },
-      "notes": "Test case for D159: D159-other-player-block"
+      "notes": "Another player prevents the 1 reed -> 3 food conversion by buying that reed from the owner for 2 food."
+    },
+    {
+      "id": "D159-multiple-bidders-choice",
+      "scope": "effect_only",
+      "setup": {
+        "players": 4,
+        "owner": 0,
+        "card_played": true,
+        "owner_supply": {
+          "reed": 1,
+          "food": 0
+        },
+        "other_players_want_to_buy": [
+          1,
+          2
+        ],
+        "owner_chosen_buyer": 2
+      },
+      "action": {
+        "trigger": "anytime",
+        "attempt_convert": {
+          "good": "reed",
+          "amount": 1
+        }
+      },
+      "expected": {
+        "owner_supply": {
+          "reed": 0,
+          "food": 2
+        },
+        "buyer": 2,
+        "buyer_reed_delta": 1,
+        "buyer_food_delta": -2
+      },
+      "notes": "If multiple other players wish to buy the reed for 2 food, the D159 owner chooses one buyer (Compendium v4.1)."
     }
   ]
 }
