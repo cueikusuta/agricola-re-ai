@@ -1685,11 +1685,15 @@ mod verified_band_e_tests {
             0,
         )
         .expect("init game");
-        if !game.public.revealed.contains(&Space::MajorImprovement) {
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::MajorImprovement)
+        {
             let pos = game
                 .hidden_round_deck
                 .iter()
-                .position(|&s| s == Space::MajorImprovement)
+                .position(|&s| s == crate::model::RoundCard::MajorImprovement)
                 .unwrap();
             std::mem::swap(
                 &mut game.public.revealed[0],
