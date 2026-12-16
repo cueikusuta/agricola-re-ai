@@ -297,3 +297,132 @@ fn b134_engine_round14_renovation_grants_nothing() {
     );
     game.validate().expect("state stays valid");
 }
+
+#[test]
+fn dealt_b134_follows_real_renovations_and_replays_each_cutoff() {
+    use Space::*;
+
+    fn renovate(g: &mut Game) {
+        g.apply(Action {
+            space: HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        })
+        .unwrap();
+    }
+
+    fn take(g: &mut Game, space: Space) {
+        g.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+
+    fn next(g: &mut Game) {
+        let legal = g.legal_spaces();
+        let space = [
+            Fishing,
+            DayLaborer,
+            GrainSeeds,
+            Hollow,
+            TravelingPlayers,
+            Grove,
+            Copse,
+            Forest,
+            ClayPit,
+            ReedBank,
+            EasternQuarry,
+            WesternQuarry,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .unwrap();
+        take(g, space);
+    }
+
+    for players in [3, 4] {
+        let set = card_set_for_game(players, true);
+        let mut hands = vec![vec![]; players];
+        hands[0].push("B134".into());
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|c| c.kind == kind && c.id != "B134");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = 7 - usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(cards.by_ref().take(count).map(|c| c.id.clone()));
+            }
+        }
+        let start = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players,
+                seed: 2,
+                ..Default::default()
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+
+        for (target, gain) in [(11, 3), (12, 2), (13, 1), (14, 0)] {
+            let mut g = start.clone();
+            loop {
+                let actor = g.public.active_player;
+                let round = g.public.round;
+                assert!(round <= target, "missed the renovation round");
+                let placed = g.public.workers_placed[actor];
+                if actor != 0 {
+                    next(&mut g);
+                    continue;
+                }
+                match (round, placed) {
+                    (r, 0) if r == target => {
+                        let before = g.public.players[0].clone();
+                        assert_eq!(before.house, House::Clay);
+                        assert!(before.played_cards.iter().any(|id| id == "B134"));
+                        renovate(&mut g);
+                        let p = &g.public.players[0];
+                        assert_eq!(p.house, House::Stone);
+                        assert_eq!(p.supply.food, before.supply.food + gain);
+                        assert_eq!(
+                            p.bonus_points,
+                            before.bonus_points + i32::try_from(gain).unwrap()
+                        );
+                        assert!(g.public.players[1..].iter().all(|p| p.bonus_points == 0));
+                        let saved = g.save_json().unwrap();
+                        let replay = Game::load_json(&saved).unwrap();
+                        assert_eq!(replay.state_hash(), g.state_hash());
+                        assert_eq!(replay.save_json().unwrap(), saved);
+                        break;
+                    }
+                    (1, 0) => g
+                        .apply(Action {
+                            space: Lessons,
+                            detail: Detail::PlayOccupation {
+                                card_id: "B134".into(),
+                            },
+                        })
+                        .unwrap(),
+                    (2 | 3, 0) => take(&mut g, ClayPit),
+                    (4 | 5, 0) => take(&mut g, ReedBank),
+                    (8 | 9 | 10, 0) => take(&mut g, WesternQuarry),
+                    (8, 1) => {
+                        let p = &g.public.players[0];
+                        let before = (p.supply.food, p.bonus_points);
+                        renovate(&mut g);
+                        let p = &g.public.players[0];
+                        assert_eq!(p.house, House::Clay);
+                        assert_eq!((p.supply.food, p.bonus_points), before);
+                    }
+                    _ => next(&mut g),
+                }
+            }
+        }
+    }
+}
