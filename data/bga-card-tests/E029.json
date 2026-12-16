@@ -14,6 +14,20 @@
       "expected": {
         "points_delta": 2
       }
+    },
+    {
+      "id": "E029-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "worker_on_day_laborer": false
+      },
+      "action": {
+        "play": "E029"
+      },
+      "expected": {
+        "play_legal": false
+      },
+      "notes": "Prerequisite requires a worker on Day Laborer."
     }
   ]
 }

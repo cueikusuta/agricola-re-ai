@@ -15,7 +15,7 @@
       },
       "expected": {
         "food_delta": 2,
-        "notes": "Fishing has 1+ food, Reed Bank used -> +2 food"
+        "notes": "Fishing has exactly 1 food, Reed Bank used -> +2 food"
       }
     },
     {
@@ -31,7 +31,7 @@
       },
       "expected": {
         "food_delta": 2,
-        "notes": "Fishing has 2+ food, Clay Pit used -> +2 food"
+        "notes": "Fishing has exactly 2 food, Clay Pit used -> +2 food"
       }
     },
     {
@@ -64,7 +64,58 @@
       "expected": {
         "food_delta": 0,
         "effect_not_triggered": true,
-        "notes": "Fishing has only 1 food, Clay Pit needs 2+ -> no bonus"
+        "notes": "Fishing has 1 food, Clay Pit requires exactly 2 -> no bonus"
+      }
+    },
+    {
+      "id": "D110-reed-not-triggered-when-fishing-2",
+      "scope": "effect_only",
+      "setup": {
+        "accumulation": {"fishing": 2, "reed_bank": 2},
+        "food": 0
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "reed_bank"
+      },
+      "expected": {
+        "food_delta": 0,
+        "effect_not_triggered": true,
+        "notes": "Fishing has 2 food, Reed Bank requires exactly 1 (BGA #91989 / #133717) -> no bonus"
+      }
+    },
+    {
+      "id": "D110-clay-not-triggered-when-fishing-3",
+      "scope": "effect_only",
+      "setup": {
+        "accumulation": {"fishing": 3, "clay_pit": 2},
+        "food": 0
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "clay_pit"
+      },
+      "expected": {
+        "food_delta": 0,
+        "effect_not_triggered": true,
+        "notes": "Fishing has 3 food, Clay Pit requires exactly 2 (BGA #91989) -> no bonus"
+      }
+    },
+    {
+      "id": "D110-fishing-empty-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "accumulation": {"fishing": 0, "forest": 3},
+        "food": 0
+      },
+      "action": {
+        "trigger": "after_worker_space",
+        "space": "forest"
+      },
+      "expected": {
+        "food_delta": 0,
+        "effect_not_triggered": true,
+        "notes": "Fishing already emptied earlier in round (0 food) -> no bonus"
       }
     }
   ]

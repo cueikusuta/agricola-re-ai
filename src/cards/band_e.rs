@@ -1,7 +1,7 @@
 //! E-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, HarvestFieldRule, ScoreBonusRule,
+    CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
 use crate::model::{Crop, Good, Space};
 
@@ -33,6 +33,33 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 CardEffect::HarvestStartGain {
                     good: Good::Food,
                     amount: 4,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E098 Prodigy: printed 1+; one point per already-owned improvement
+        // if played as the owner's first occupation.
+        CardDefinition {
+            use_limit: None,
+            id: "E098".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayFirstOccupationImprovementBonus],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E101 Blighter: printed 1+; unstarted stages score immediately,
+        // and the owner cannot play another occupation for the rest of the game.
+        CardDefinition {
+            use_limit: None,
+            id: "E101".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayUnstartedStageBonus,
+                CardEffect::Passive {
+                    rule: PassiveRule::ForbidOccupationPlay,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -415,6 +442,87 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::MostTotalVegetables,
                 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E076 材木の山 (Lumber Pile): when you play this card, immediately
+        // return up to 3 stables from your farmyard board to your supply to
+        // gain 3 wood for each returned stable (agricola.cloudfree.jp ?p=2677).
+        CardDefinition {
+            use_limit: None,
+            id: "E076".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayReturnStablesForGood {
+                max_stables: 3,
+                good: Good::Wood,
+                amount_per_stable: 3,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E153 石の彫刻家 (Stone Sculptor): occupation, no cost, 0 printed
+        // points. In the feeding phase of every harvest the owner may
+        // exchange exactly 1 stone for 1 food and 1 bonus point
+        // (agricola.cloudfree.jp ?p=2600: 「各収穫時に、ちょうど石材1を
+        // ボーナス1点と食料1に交換できる。」). Expressed entirely with the
+        // existing `HarvestFeedingOptionalExchange` vocabulary: the option's
+        // `give` bundle is the 1 stone price and `receive_food` /
+        // `receive_points` carry the reward, so no new variant is needed.
+        // The exchange is plan-driven (`FeedingPlan::e153_stone_exchange`)
+        // and executed by `harvest::execute_harvest_feeding_exchanges`;
+        // like every feeding-exchange card, the generic phase scan stays
+        // dormant for this effect.
+        CardDefinition {
+            use_limit: None,
+            id: "E153".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![FeedingExchangeOption {
+                    give: vec![(Good::Stone, 1)],
+                    take_field_grain: false,
+                    receive_food: 1,
+                    receive_points: 1,
+                    receive_animal: false,
+                }],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E121 丘の耕作者 (Hill Cultivator): no cost, 0 points. Each use of
+        // the Grain Seeds action space grants 2 clay; each use of the
+        // Vegetable Seeds action space grants 3 clay (agricola.cloudfree.jp
+        // ?p=2632; ledger card_text: 「小麦の種」か「野菜の種」のアクション
+        // スペースを使うたびに、それぞれレンガ2か3を得る - 2 pairs with
+        // grain seeds, 3 with vegetable seeds).
+        CardDefinition {
+            use_limit: None,
+            id: "E121".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                gain(Space::GrainSeeds, Good::Clay, 2),
+                gain(Space::VegetableSeeds, Good::Clay, 3),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E137 亜麻農家 (Flax Farmer): no cost, 0 points. Each use of the
+        // Reed Bank accumulation space grants 1 additional grain; each use of
+        // the Grain Seeds action space grants 1 additional reed
+        // (agricola.cloudfree.jp ?p=2616; ledger card_text: 累積スペース
+        // 「葦原」を使うたびに、追加で小麦1。「小麦の種」のアクションスペースを
+        // 使うたびに、追加で葦1).
+        CardDefinition {
+            use_limit: None,
+            id: "E137".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                gain(Space::ReedBank, Good::Grain, 1),
+                gain(Space::GrainSeeds, Good::Reed, 1),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -1010,6 +1118,7 @@ mod verified_band_e_tests {
     /// entered the played area, matching the production play path.
     fn dispatch_e135_play(set: &CardSet, player: &mut Player, round: u8) {
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["E135".to_owned()], vec![]],
             ..Default::default()
         };
@@ -1337,5 +1446,218 @@ mod verified_band_e_tests {
         ));
         assert_eq!(card.effects.len(), 14);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    }
+
+    fn e076_game() -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("verified basic 2p card set");
+        let e076 = verified_band_e_cards()
+            .into_iter()
+            .find(|c| c.id == "E076")
+            .expect("E076 defined");
+        set.definitions.push(e076);
+
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "E076")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+
+        let mut p0_hand = vec!["E076".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                seed: 7, // round 1 reveals MajorImprovement as well as MeetingPlace
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .expect("valid 2p game with E076")
+    }
+
+    #[test]
+    fn e076_card_definition() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E076").expect("E076 registered");
+        assert_eq!(card.id, "E076");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::OnPlayReturnStablesForGood {
+                max_stables: 3,
+                good: Good::Wood,
+                amount_per_stable: 3,
+            }]
+        );
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    }
+
+    #[test]
+    fn e076_return_zero_to_three_stables_for_wood() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        for return_count in 0..=3usize {
+            let mut game = e076_game();
+            {
+                let p = &mut game.public.players[0];
+                p.farm[2].stable = true;
+                p.farm[3].stable = true;
+                p.farm[4].stable = true;
+            }
+            let wood_before = game.public.players[0].supply.wood;
+            let action = Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "E076".into(),
+                    option: return_count,
+                },
+            };
+            game.apply(action)
+                .expect("E076 play with valid return count");
+
+            let owner = &game.public.players[0];
+            assert_eq!(owner.occupied_stables(), 3 - return_count);
+            assert_eq!(owner.supply.wood, wood_before + (return_count as u32) * 3);
+            assert!(owner.played_cards.iter().any(|c| c == "E076"));
+            assert_eq!(game.public.workers_placed[0], 1);
+        }
+    }
+
+    #[test]
+    fn e076_zero_stables_and_invalid_choices_fail_closed() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        // With 0 stables on board, returning 0 stables is legal and yields 0 wood.
+        let mut game_zero = e076_game();
+        let wood_before = game_zero.public.players[0].supply.wood;
+        game_zero
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "E076".into(),
+                    option: 0,
+                },
+            })
+            .expect("returning 0 stables with 0 on farm is legal");
+        assert_eq!(game_zero.public.players[0].supply.wood, wood_before);
+        assert_eq!(game_zero.public.players[0].occupied_stables(), 0);
+
+        // Plain Detail::PlayMinor fails closed.
+        let mut game_plain = e076_game();
+        game_plain.public.players[0].farm[2].stable = true;
+        assert!(game_plain
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "E076".into(),
+                },
+            })
+            .is_err());
+
+        // Returning more stables than built on farm fails closed.
+        let mut game_too_many = e076_game();
+        game_too_many.public.players[0].farm[2].stable = true;
+        game_too_many.public.players[0].farm[3].stable = true;
+        assert!(game_too_many
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "E076".into(),
+                    option: 3,
+                },
+            })
+            .is_err());
+
+        // Even with 4 stables on board, returning 4 exceeds the card's max of 3.
+        let mut game_four = e076_game();
+        for idx in [1, 2, 3, 4] {
+            game_four.public.players[0].farm[idx].stable = true;
+        }
+        assert!(game_four
+            .apply(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "E076".into(),
+                    option: 4,
+                },
+            })
+            .is_err());
+
+        // Returning 3 of 4 stables via MajorImprovement succeeds and leaves 1 stable.
+        let wood_before_four = game_four.public.players[0].supply.wood;
+        game_four
+            .apply(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::PlayMinorChoice {
+                    card_id: "E076".into(),
+                    option: 3,
+                },
+            })
+            .expect("returning 3 of 4 stables via MajorImprovement succeeds");
+        assert_eq!(game_four.public.players[0].occupied_stables(), 1);
+        assert_eq!(
+            game_four.public.players[0].supply.wood,
+            wood_before_four + 9
+        );
+    }
+
+    #[test]
+    fn e076_prefers_unfenced_empty_stables_before_pasture_stables() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Animal, Pasture, Space};
+
+        let mut game = e076_game();
+        {
+            let p = &mut game.public.players[0];
+            p.farm[2].stable = true;
+            p.farm[10].tile = Tile::Pasture { id: 0 };
+            p.farm[10].stable = true;
+            p.pastures.push(Pasture {
+                id: 0,
+                cells: vec![10],
+                animal: Some(Animal::Sheep),
+                quantity: 4,
+            });
+            p.fences = crate::model::pasture_border(&[10]);
+        }
+        let wood_before = game.public.players[0].supply.wood;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "E076".into(),
+                option: 1,
+            },
+        })
+        .expect("E076 returns unfenced empty stable");
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, wood_before + 3);
+        assert!(!owner.farm[2].stable);
+        assert!(owner.farm[10].stable);
+        assert_eq!(owner.animal_count(Animal::Sheep), 4);
     }
 }

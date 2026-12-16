@@ -47,7 +47,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "brick",
+            "good": "clay",
             "amount": 2
           }
         }
@@ -67,13 +67,11 @@
           "operation": "exchange",
           "target": "owner",
           "params": {
-            "pay": {
-              "good": "food",
-              "amount": 2
+            "give": {
+              "food": 2
             },
-            "gain": {
-              "good": "brick",
-              "amount": 2
+            "receive": {
+              "clay": 2
             }
           }
         }
@@ -84,7 +82,7 @@
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Once per round, at any time, may pay 2 food to gain 2 brick."
+      "notes": "購入は任意。登場時の獲得は購入回数に含めない。"
     }
   ],
   "post_play": {
@@ -94,15 +92,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "V10: 'anytime' trigger and repeatable exchange action (2 food -> 2 brick) once per round need grant_action or other formalization; precise phase/window definition for 'anytime' timing scope unresolved"
+      "effects[1] V10: docs/vocab-design/anytime-free-actions.md の購入窓共通案とD122個別例で給餌時の受付が一致しない。台帳の「いつでも」を狭めず、窓の割当と全窓共通のラウンド別回数管理は実装時に検証する。"
     ],
     "test_case_ids": [
-      "D122-on-play-gain-brick",
-      "D122-exchange-food-for-brick"
+      "D122-on-play-gain-clay",
+      "D122-exchange-food-for-clay",
+      "D122-exchange-once-per-round"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. Immediate gain 2 brick on play. Repeatable once per round: spend 2 food to gain 2 brick. Status: needs_resolution due to repeatable action formalization and 'anytime' timing scope (V10)."
+    "notes": "台帳 card_text・#1317 のBGA Wiki照合結果：2〜4人用。登場時にレンガ2を得る。各ラウンド1回まで、いつでも食料2でレンガ2を購入できる。"
   }
 }
