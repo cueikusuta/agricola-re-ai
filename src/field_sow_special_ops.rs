@@ -702,6 +702,8 @@ pub struct PostMinorPaidPlowRule {
     pub after_this_card: bool,
 }
 
+pub(crate) const SEED_ALMANAC_PAYMENT: (Good, u32) = (Good::Food, 1);
+
 impl PostMinorPaidPlowRule {
     pub fn new(
         card_id: impl Into<String>,
@@ -723,8 +725,106 @@ impl PostMinorPaidPlowRule {
     /// each time you play a minor improvement from hand after this card,
     /// you may pay 1 food to plow 1 field.
     pub fn e018_seed_almanac() -> Self {
-        Self::new("E018", BTreeMap::from([(Good::Food, 1)]), 1, true, true)
+        Self::new(
+            "E018",
+            BTreeMap::from([SEED_ALMANAC_PAYMENT]),
+            1,
+            true,
+            true,
+        )
     }
+}
+
+/// Quote a confirmed hand play, not a tableau count: a traveling minor may
+/// already have passed left, or may have played an occupation as part of its
+/// own effect. Only cards in play before the action can observe it.
+pub(crate) fn after_minor_plow_offer(
+    set: &crate::cards::CardSet,
+    previous: &Player,
+    owner: &Player,
+    space: crate::model::Space,
+    detail: &crate::engine::Detail,
+    after: Option<crate::pending::ChainPosition>,
+) -> Option<(
+    crate::pending::ChainPosition,
+    crate::pending::PendingDecision,
+)> {
+    use crate::cards::{CardEffect, CardKind, PlowFieldTrigger};
+    use crate::engine::Detail;
+    use crate::model::Space;
+    use crate::pending::{ChainPosition, PendingDecision, PendingKind};
+    let detail = match detail {
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
+    let played = match (space, detail) {
+        (
+            Space::MeetingPlace | Space::MajorImprovement,
+            Detail::PlayMinor { card_id }
+            | Detail::PlayMinorChoice { card_id, .. }
+            | Detail::PlayMinorRoundSpaceOrder { card_id, .. }
+            | Detail::PlayMinorWithRoundSpaces { card_id, .. }
+            | Detail::PlayMinorWithPlow { card_id, .. },
+        ) => card_id,
+        (
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
+            Detail::GrowWithMinor { card_id } | Detail::PlayMinorWithPlow { card_id, .. },
+        ) => card_id,
+        _ => return None,
+    };
+    if set.definition(played)?.kind != CardKind::MinorImprovement {
+        return None;
+    }
+    for (card_index, id) in previous.played_cards.iter().enumerate() {
+        if id == played || !owner.played_cards.contains(id) {
+            continue;
+        }
+        let Some(card) = set.definition(id) else {
+            continue;
+        };
+        for (effect_index, effect) in card.effects.iter().enumerate() {
+            let CardEffect::PlowField {
+                trigger: PlowFieldTrigger::AfterMinorFromHand,
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: Some((good, amount)),
+            } = effect
+            else {
+                continue;
+            };
+            let pos = ChainPosition {
+                card_index,
+                effect_index,
+            };
+            if after.is_some_and(|a| pos <= a) || owner.supply.get(*good) < *amount {
+                continue;
+            }
+            let sites = crate::sow_hooks::valid_plow_sites_for_player(owner);
+            if sites.is_empty() {
+                return None;
+            }
+            let kind = PendingKind::PlowFields {
+                source_card: id.clone(),
+                valid_sites: sites,
+                amount: 1,
+                trigger_space: space,
+                once_per_game: false,
+                cost: Some((*good, *amount)),
+            };
+            return Some((
+                pos,
+                PendingDecision::new(
+                    0,
+                    owner.id,
+                    kind,
+                    String::new(),
+                    serde_json::json!({"card":id,"minor":played,"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
+                ),
+            ));
+        }
+    }
+    None
 }
 
 /// Queued optional paid-plow decision waiting for owner resolution.

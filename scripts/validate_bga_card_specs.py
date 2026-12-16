@@ -8,7 +8,7 @@ verification.  It checks that:
 * ``data/bga-card-base-ledger.csv`` keeps all 840 existing card ids and agrees
   with ``docs/card-catalog-ae-preliminary.csv`` on id, name and card type;
 * every per-card spec in ``data/bga-card-specs/`` points at a ledger id and
-  agrees with the base ledger on identity, BGA status, cost and printed points;
+  agrees with the base ledger on identity, play action, BGA status, cost and printed points;
 * every spec's test-case references exist in ``data/bga-card-tests/``;
 * structured ``play.cost_expr`` values match the closed V08 schema and have
   ordered, non-overlapping round bands;
@@ -290,6 +290,8 @@ def run() -> int:
             if bga["base_2016"] != base_row["base_2016"]:
                 raise ValueError("bga.base_2016 differs from the base ledger")
             play = item["play"]
+            if base_row["action"] != "unknown" and play["action"] != base_row["action"]:
+                raise ValueError("play.action differs from the base ledger")
             cost_expr = play.get("cost_expr")
             if cost_expr is not None:
                 validate_cost_expr_rounds(cost_expr, card_id)
