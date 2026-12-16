@@ -89,6 +89,20 @@ pub(super) fn resolve_effect(
         CardEffect::PendingProbe { options } => {
             handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
         }
+        CardEffect::AdditionalPlayCostInRounds { .. } => EffectResult::Resolved,
+        CardEffect::OnPlayPlowUpTo { maximum, sites } => {
+            let sites = sites
+                .as_deref()
+                .ok_or("choose the fields to plow, or decline")?;
+            if sites.len() > usize::from(*maximum) {
+                return Err("too many fields chosen".into());
+            }
+            for &site in sites {
+                crate::engine::plow_at(ctx.player, site, true)?;
+            }
+            EffectResult::Resolved
+        }
+
         CardEffect::Prerequisite { rule } => {
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }

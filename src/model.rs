@@ -4761,6 +4761,18 @@ impl Game {
                     ..
                 },
             ) => FieldGainSource::RoundSpacePlow,
+            (
+                PendingKind::RoundSpace { .. },
+                PendingResolution::RoundSpace {
+                    detail: Some(detail),
+                    ..
+                },
+            ) => {
+                if let Some(cells) = detail.chosen_minor_plow_cells() {
+                    chosen.extend_from_slice(cells);
+                }
+                FieldGainSource::CardPlow
+            }
             (PendingKind::RoundSpace { .. } | PendingKind::Custom { .. }, _) => {
                 FieldGainSource::CardPlow
             }
