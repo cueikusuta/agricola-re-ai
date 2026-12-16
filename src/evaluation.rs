@@ -298,7 +298,11 @@ fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
         p.supply.set(good, p.supply.get(good) - 1);
         p.farm[planting.cell].tile = Tile::Field {
             crop: Some(planting.crop),
-            remaining: if planting.crop == Crop::Grain { 3 } else { 2 },
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                planting.crop,
+                0,
+                p.sow_yield_delta,
+            ),
         };
     }
 }
@@ -329,7 +333,7 @@ fn fence(
     p: &mut Player,
     groups: &[Vec<usize>],
     occupancy: Option<&[crate::engine::PastureOccupancy]>,
-) {
+) -> Option<()> {
     let affected = groups
         .iter()
         .flatten()
@@ -344,6 +348,9 @@ fn fence(
     }
     for group in groups {
         edges.extend(pasture_boundary(group));
+    }
+    if !p.fence_layout_fits(edges.len()) {
+        return None;
     }
     let added = edges.difference(&p.fences).count() as u32;
     let effective_wood = added.saturating_sub(p.free_fence_wood);
@@ -420,6 +427,7 @@ fn fence(
     p.pastures.retain(|old| !affected.contains(&old.id));
     p.pastures.extend(changed);
     p.fences = edges;
+    Some(())
 }
 
 /// Apply a card to the observer's own projected state. The hand and card
@@ -536,6 +544,11 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 0,
             )?;
         }
+        (Space::Farmland, Detail::PlowTwo { cells }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+        }
         (Space::Farmland, Detail::Plow { cell }) => {
             p.farm[*cell].tile = Tile::Field {
                 crop: None,
@@ -580,20 +593,26 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             crate::engine::build_pastures_with_plan(&mut p, pastures, occupancy, Some(plan))
                 .ok()?;
         }
-        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None),
+        (Space::Fencing, Detail::Fence { pastures }) => fence(&mut p, pastures, None)?,
         (
             Space::Fencing,
             Detail::FenceDetailed {
                 pastures,
                 occupancy,
             },
-        ) => fence(&mut p, pastures, Some(occupancy)),
+        ) => fence(&mut p, pastures, Some(occupancy))?,
         (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
             sow(&mut p, plantings);
             for allocation in baking {
                 p.supply.grain = p.supply.grain.saturating_sub(allocation.grain);
                 p.supply.food += allocation.grain * baking_rate(allocation.improvement)?;
             }
+        }
+        (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+            sow(&mut p, plantings);
         }
         (Space::Cultivation, Detail::Cultivate { plow, plantings }) => {
             if let Some(cell) = plow {

@@ -57,7 +57,7 @@ use crate::model::{Animal, Crop, Good, House, Player, Space, Tile};
 use crate::pending::{ChainPosition, PendingDecision, PendingKind, Transition};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Phase in which a card effect triggers. Determines resolution order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -97,6 +97,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterBakeBreadOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Prerequisite blocks play — Replace phase (can prevent the play)
         CardEffect::Prerequisite { .. } => TriggerPhase::Replace,
+        CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::OnPlayPlowUpTo { .. } => TriggerPhase::Before,
         // On-play gains are instantaneous at play time — Before phase
         CardEffect::OnPlayGain { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainChoice { .. } => TriggerPhase::Before,
@@ -109,7 +110,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRoomCount { .. } => TriggerPhase::Before,
         // C161 芋掘り's empty-field threshold table is an instantaneous play-time
         // effect — Before phase, same as the other on-play gains.
-        CardEffect::OnPlayGainByEmptyFields { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainByEmptyFields { .. }
+        | CardEffect::OnPlayGainByAnimalTiers { .. } => TriggerPhase::Before,
         // On-play resource exchange — Before phase (instantaneous at play time)
         CardEffect::OnPlayExchange { .. } => TriggerPhase::Before,
         // A135 家畜官 (Animal Reeve): on-play remaining-rounds table is an
@@ -126,7 +128,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainAnimal { .. } => TriggerPhase::Before,
         // D007 三つ又の矛: instantaneous on-play gain; the exact-round row is
         // selected by effect_condition_holds.
-        CardEffect::OnPlayGainIfRound { .. } => TriggerPhase::Before,
+        CardEffect::OnPlayGainIfRound { .. }
+        | CardEffect::OnPlayGainAmountEqualRound { .. }
+        | CardEffect::OnPlayGainEachOtherPlayer { .. } => TriggerPhase::Before,
         // On-play plow fields are instantaneous play-time effects — Before
         // phase. Placement is derived from the board via auto_plow_fields and
         // never needs a player decision at play time.
@@ -135,7 +139,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // instantaneous at play time — Before phase.
         CardEffect::OnPlayBuildStable { .. } => TriggerPhase::Before,
         // The Fireplace purchase waits for the post-play continuation.
-        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlayFurrows => TriggerPhase::After,
+        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlaySiteManagerPurchase | CardEffect::OnPlayFurrows => TriggerPhase::After,
         CardEffect::OnPlayRenovate { .. } => TriggerPhase::Before,
         // B-deck on-play chapter 1 (B002/B003/B005/B008/B009) — Before phase.
         // The hand-dependent ones (B003/B005) resolve deterministically from
@@ -217,8 +221,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A118 optional exchange — Interrupt phase (requires player decision)
         CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
-        CardEffect::AfterAnyWorkerGain { .. } => TriggerPhase::After,
+        CardEffect::AfterAnyWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
+        CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => TriggerPhase::After,
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpaceBuildRooms { .. } => TriggerPhase::After,
@@ -234,12 +241,14 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+        | CardEffect::AfterWorkerGainByOtherAccumulation { .. }
         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => TriggerPhase::After,
         CardEffect::AfterSowGain { .. } => TriggerPhase::After,
-        CardEffect::AfterSowGainPerDistinctCrop { .. } => TriggerPhase::After,
+        CardEffect::AfterSowGainPerDistinctCrop { .. }
+        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => TriggerPhase::After,
         // End game scoring — After phase
         CardEffect::EndGameBonus { .. } => TriggerPhase::After,
         // B149 屋外飼育人 (on play: stables, wood, two-space pasture).
@@ -289,7 +298,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // their dedicated sites (`EventKind::AfterSow` / `WorkPhaseEnd`).
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
+        // E071/E079 — After phase of the after-sow site (`EventKind::AfterSow`).
+        CardEffect::AfterSowGainIfSownAtLeast { .. }
+        | CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => TriggerPhase::After,
         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
         // C103/E102) fire once per player at the round-start dispatch, which
         // runs in the After phase - same as the chapter-1 round-start cards.
@@ -332,6 +345,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundCardChoice { .. } => TriggerPhase::After,
         CardEffect::AfterCardPlayGainFromCard { .. } => TriggerPhase::After,
         CardEffect::AfterMajorImprovementPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => TriggerPhase::After,
         CardEffect::MajorImprovementFreeFromCard { .. } => TriggerPhase::After,
         CardEffect::AfterRoomBuildPlaceOnCard { .. } => TriggerPhase::After,
@@ -343,13 +359,20 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
         CardEffect::PlowField { trigger, .. } => match trigger {
             crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
-            crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            crate::cards::PlowFieldTrigger::AfterMinorFromHand
+            | crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
             | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
             | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                 TriggerPhase::After
             }
         },
-        CardEffect::AfterFenceBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFenceBuildExchange { .. }
+        | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
+        | CardEffect::AfterFenceNewPastureGain { .. }
+        | CardEffect::AfterStableBuiltGainFood { .. }
+        | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
+        | CardEffect::AfterStableOrdinalGain { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
@@ -357,6 +380,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
+        CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
     }
 }
 
@@ -450,6 +474,49 @@ pub enum EffectResult {
     Pending(PendingDecision),
     // Effect was replaced/cancelled (Replace phase only).
     Replaced,
+}
+
+/// Automatic end-of-work rewards based on completed actions of this owner,
+/// separate from effects that inspect the board globally. The harvest preview
+/// calls the same path on its private copy after the last worker commits.
+pub(crate) fn dispatch_work_phase_owner_usage(
+    set: &CardSet,
+    players: &mut [Player],
+    used_by_player: &[BTreeSet<Space>],
+    budget: &mut u32,
+    uses: &mut BTreeMap<String, u32>,
+    limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    for (player, used) in players.iter_mut().zip(used_by_player) {
+        for id in &player.played_cards {
+            let Some(card) = set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                    spaces,
+                    good,
+                    amount,
+                } = effect
+                else {
+                    continue;
+                };
+                if spaces.is_empty() || !spaces.iter().all(|space| used.contains(space)) {
+                    continue;
+                }
+                let result = player
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                consume_budget(budget)?;
+                let limit = limits.get(id).copied().unwrap_or(u32::MAX);
+                check_card_use(uses, id, EventKind::WorkPhaseEnd, limit)?;
+                player.supply.set(*good, result);
+            }
+        }
+    }
+    Ok(())
 }
 
 // Consume one unit of event budget. Returns Err if exhausted.
@@ -579,7 +646,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 ctx.player,
-                ctx.actor,
+                ctx.previous_accumulations,
                 ctx.used_spaces,
                 ctx.round,
                 card_id,
@@ -830,7 +897,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 ctx.player,
-                ctx.actor,
+                ctx.previous_accumulations,
                 ctx.used_spaces,
                 ctx.round,
                 card_id,
@@ -1148,7 +1215,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             effect,
             trigger_data,
             ctx.player,
-            ctx.actor,
+            ctx.previous_accumulations,
             ctx.used_spaces,
             ctx.round,
             &trigger.card_id,
@@ -1320,8 +1387,14 @@ fn handle_prerequisite(
         crate::cards::CardRequirement::RoundIn(filter) => filter.matches(ctx.round),
         crate::cards::CardRequirement::ExactFieldCount(n) => p.fields() == usize::from(*n),
         crate::cards::CardRequirement::MinimumFields(min) => p.fields() >= usize::from(*min),
+        crate::cards::CardRequirement::MinimumUnusedFarmSpaces(min) => {
+            crate::cards::unused_farm_spaces(p) >= usize::from(*min)
+        }
         crate::cards::CardRequirement::MinimumPlayers(_) => true, // Validated at card set level
         crate::cards::CardRequirement::PastureCount(n) => p.pastures.len() >= usize::from(*n),
+        crate::cards::CardRequirement::PastureCountAtLeastCompletedRounds => {
+            crate::cards::pasture_spaces_cover_completed_rounds(p, ctx.round)
+        }
         // A068 アスパラガスの贈り物: empty fields are plowed fields with no crop
         // and no C006 stone (a stone field counts as sown, not empty).
         crate::cards::CardRequirement::MinimumEmptyFields(min) => {
@@ -1422,6 +1495,7 @@ fn handle_passive(
         | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
         | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
         | crate::cards::PassiveRule::OtherFieldGain(_)
+        | crate::cards::PassiveRule::OwnFieldGain(_)
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
         | crate::cards::PassiveRule::ForbidOccupationPlay
         | crate::cards::PassiveRule::ConstructionReedForWood => {}
@@ -1434,7 +1508,9 @@ fn handle_passive(
         crate::cards::PassiveRule::LawnFertilizerSizeOne => p.lawn_fertilizer_size_one = true,
         crate::cards::PassiveRule::UnfencedStableBonus(n) => p.unfenced_stable_bonus += n,
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
+        crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
+        crate::cards::PassiveRule::SkimmerPlow => p.sow_yield_delta -= 1,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }
@@ -1683,8 +1759,16 @@ fn handle_after_sow_gain_per_distinct_crop(
     amount: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Count distinct crop types from the sow detail.
-    let distinct_crops = count_distinct_sown_crops(trigger.sow_detail.as_ref());
+    let distinct_crops = if trigger.site == EventKind::AfterSow {
+        let sow = ctx
+            .player
+            .last_sow_payload
+            .as_ref()
+            .ok_or("missing sow payload")?;
+        u32::try_from(sow.distinct_crop_types).map_err(|_| "too many sown crop types")?
+    } else {
+        count_distinct_sown_crops(trigger.sow_detail.as_ref())
+    };
     if distinct_crops == 0 {
         return Ok(EffectResult::Resolved);
     }
@@ -1764,7 +1848,7 @@ fn count_distinct_sown_crops(detail: Option<&Detail>) -> u32 {
                 crops.insert(planting.crop);
             }
         }
-        Some(Detail::Cultivate { plantings, .. }) => {
+        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
             for planting in plantings {
                 crops.insert(planting.crop);
             }
@@ -2056,6 +2140,57 @@ fn handle_after_sow_gain_per_stable(
         .checked_add(total)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E079 土起こしシャベル (Field Spade): the after-sow stone gain. The
+// condition scan already gated the site to `EventKind::AfterSow` and (when
+// a rich payload is present) the sown-field count to `>= min_fields`; a
+// legacy payload-less dispatch grants like `AfterSowGainPerStable`'s
+// fallback. Unlike `AfterSowGain` this variant does not require an
+// unconditional sow (printed: each time at least 1 field is sown).
+fn handle_after_sow_gain_if_sown_at_least(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    min_fields: u32,
+) -> Result<EffectResult, String> {
+    if let Some(payload) = ctx.player.last_sow_payload.as_ref() {
+        if (payload.sown_field_count as u32) < min_fields {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    gain_good(ctx, *good, amount)
+}
+
+// E071 牛糞 (Cow Patty): place `amount` additional crops of the planted
+// type on each sown field orthogonally adjacent to a pasture. The rich
+// payload's per-field records carry the adjacency computed at sow time;
+// a record only pays when the field still holds the planted crop, so a
+// stale payload can never invent crops on an unrelated tile. No record
+// (legacy payload-less dispatch) places nothing.
+fn handle_after_sow_extra_crop_on_pasture_adjacent(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(payload) = ctx.player.last_sow_payload.clone() else {
+        return Ok(EffectResult::Resolved);
+    };
+    for record in payload.sown_fields.iter().filter(|r| r.adjacent_to_pasture) {
+        let cell = ctx
+            .player
+            .farm
+            .get_mut(record.cell)
+            .ok_or("after-sow extra crop: cell out of range")?;
+        if let Tile::Field { crop, remaining } = &mut cell.tile {
+            if *crop == Some(record.crop) {
+                let extra = u8::try_from(amount).map_err(|_| "after-sow extra crop overflow")?;
+                *remaining = remaining
+                    .checked_add(extra)
+                    .ok_or("after-sow extra crop overflow")?;
+            }
+        }
+    }
     Ok(EffectResult::Resolved)
 }
 
