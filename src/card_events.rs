@@ -388,6 +388,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
+        CardEffect::SkipNextHarvest => TriggerPhase::Before,
+        CardEffect::ReplantLastCropAfterHarvest => TriggerPhase::After,
+        CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
+        CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
             TriggerPhase::After
@@ -1565,7 +1569,8 @@ fn handle_passive(
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
         | crate::cards::PassiveRule::ForbidOccupationPlay
-        | crate::cards::PassiveRule::ConstructionReedForWood => {}
+        | crate::cards::PassiveRule::ConstructionReedForWood
+        | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
