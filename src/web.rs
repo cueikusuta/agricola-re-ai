@@ -17,6 +17,7 @@ use crate::harvest_window_and_adjacency::{
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
 use crate::model::{Config, Game, Observation, PublicState, Space};
+use crate::pending::OwnerPlowSource;
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::policy::{
     fallback_detail, resolve_decision_with_clock, CardChoiceDetails, DetailPolicy, SimpleDetails,
@@ -164,6 +165,7 @@ enum PendingHarvest {
 enum HarvestWork {
     PaidPlow {
         prior: Box<HarvestWork>,
+        source: OwnerPlowSource,
         position: Option<usize>,
         id: u64,
     },
@@ -221,6 +223,7 @@ impl CubeCutterHarvest {
 #[derive(Clone)]
 enum ConstructionOffer {
     Fireplace(Vec<crate::pending::ImprovementOption>),
+    SiteManager(Vec<crate::pending::SiteManagerOption>),
     Renovation(Option<crate::engine::ConstructionQuote>),
     Rooms {
         valid_sites: Vec<usize>,
@@ -238,6 +241,17 @@ impl ConstructionOffer {
                 "decision_id":id,
                 "options": options.iter().map(|o| json!({
                     "improvement_id":o.improvement_id, "cost":o.cost,
+                })).collect::<Vec<_>>(),
+            }),
+            Self::SiteManager(options) => json!({
+                "type":"site_manager_purchase", "player":0,"source_card":"D095",
+                "decision_id":id,
+                "options":options.iter().map(|o| json!({
+                    "improvement":o.improvement, "cost":o.cost,
+                    "exchange":match o.mode {
+                        crate::engine::PurchaseMode::Exchange(item) => Some(item),
+                        _ => None,
+                    },
                 })).collect::<Vec<_>>(),
             }),
             Self::Renovation(quote) => {
@@ -289,6 +303,28 @@ impl ConstructionOffer {
                     .position(|o| o.improvement_id == id)
                     .ok_or("このかまどは選べません。")?;
                 Ok(PendingResolution::ImprovementAction { improvement_index })
+            }
+            Self::SiteManager(options) => {
+                if input.as_object().is_none_or(|object| object.len() != 3) {
+                    return Err("大きい進歩と支払いを一つ選んでください。".into());
+                }
+                let index = input
+                    .get("option")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .filter(|&n| n < options.len())
+                    .ok_or("提示された支払いを選んでください。")?;
+                let baking = serde_json::from_value(
+                    input
+                        .get("baking")
+                        .cloned()
+                        .ok_or("パン焼きの枚数を指定してください。")?,
+                )
+                .map_err(|_| "パン焼きの枚数を指定してください。")?;
+                Ok(PendingResolution::SiteManagerPurchase {
+                    option_index: index,
+                    baking,
+                })
             }
             Self::Rooms { .. } => {
                 if input.get("confirmed").is_some() || input.get("with_wood").is_some() {
@@ -347,6 +383,21 @@ impl PendingHarvest {
             _ => false,
         }
     }
+    fn site_manager(&self) -> bool {
+        match self {
+            Self::Construction { offer, .. } => {
+                matches!(offer.as_ref(), ConstructionOffer::SiteManager(_))
+            }
+            Self::Feeding(HarvestWork::Construction { choice, .. })
+            | Self::Breeding(HarvestWork::Construction { choice, .. }, _) => {
+                matches!(
+                    choice.as_ref(),
+                    PendingResolution::SiteManagerPurchase { .. }
+                )
+            }
+            _ => false,
+        }
+    }
     fn rooms(&self) -> bool {
         match self {
             Self::Construction { offer, .. } => {
@@ -376,7 +427,10 @@ impl HarvestWork {
         match self {
             Self::Ordinary(action) => game.preview_harvest(action, feeding),
             Self::PaidPlow {
-                prior, position, ..
+                prior,
+                source,
+                position,
+                ..
             } => {
                 let (planting, construction) = match prior.as_ref() {
                     Self::Ordinary(_) => (None, None),
@@ -391,7 +445,7 @@ impl HarvestWork {
                     feeding,
                     planting,
                     construction,
-                    Some(position.as_slice()),
+                    Some((*source, position.as_slice())),
                 )
             }
 
@@ -435,6 +489,8 @@ fn resolve_web_construction(
                 matches!(&p.kind,PendingKind::BuildRooms{source_card,trigger_space:Space::TravelingPlayers,..} if source_card=="A149"),
             PendingResolution::ImprovementAction { .. } =>
                 crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
+            PendingResolution::SiteManagerPurchase { .. } =>
+                matches!(&p.kind, PendingKind::SiteManagerPurchase { .. }),
             _=>crate::on_play_real_actions::is_dwelling_plan_pending(game, p, 0),
         }
     }) {
@@ -894,6 +950,12 @@ impl Session {
         {
             let key = if self.pending.as_ref().is_some_and(PendingHarvest::fireplace) {
                 "cancel_fireplace_id"
+            } else if self
+                .pending
+                .as_ref()
+                .is_some_and(PendingHarvest::site_manager)
+            {
+                "cancel_site_manager_id"
             } else if self.pending.as_ref().is_some_and(PendingHarvest::rooms) {
                 "cancel_room_build_id"
             } else {
@@ -1077,6 +1139,15 @@ impl Session {
     /// in-progress draft holds a separate state machine. Saving there would
     /// silently drop a decision, so the export is refused instead.
     fn save_blocker(&self) -> Option<&'static str> {
+        match self.pending.as_ref().and_then(PendingHarvest::plow_source) {
+            Some(OwnerPlowSource::MolePlow) => {
+                return Some("もぐら鋤の選択と必要な収穫を確定してから保存してください。");
+            }
+            Some(OwnerPlowSource::ReclamationPlow) => {
+                return Some("開墾鋤の選択と必要な収穫を確定してから保存してください。");
+            }
+            _ => {}
+        }
         if matches!(self.pending, Some(PendingHarvest::PaidPlow(_)))
             || self.cancel_plow_id().is_some()
         {
@@ -1100,6 +1171,13 @@ impl Session {
         {
             if self.pending.as_ref().is_some_and(PendingHarvest::fireplace) {
                 return Some("窪地のみはりのかまどと必要な収穫を確定してから保存してください。");
+            }
+            if self
+                .pending
+                .as_ref()
+                .is_some_and(PendingHarvest::site_manager)
+            {
+                return Some("現場監督の建設と必要な収穫を確定してから保存してください。");
             }
             if self.pending.as_ref().is_some_and(PendingHarvest::rooms) {
                 return Some("増築の選択と必要な収穫を確定してから保存してください。");
@@ -1279,7 +1357,9 @@ impl Session {
                 return Ok(());
             }
             let player = &projection.public.players[0];
-            let offer = if let Some(options) =
+            let offer = if let PendingKind::SiteManagerPurchase { options } = &pending.kind {
+                (pending.player == 0).then(|| ConstructionOffer::SiteManager(options.clone()))
+            } else if let Some(options) =
                 crate::on_play_real_actions::hollow_warden_work_options(&projection, 0)
             {
                 Some(ConstructionOffer::Fireplace(options.to_vec()))
@@ -1483,7 +1563,7 @@ impl Session {
                 }
             }
             PendingHarvest::PaidPlow(_) => {
-                return Err("先に種子図鑑の支払いか辞退を確定してください。".into());
+                return Err("先に追加の耕作または辞退を確定してください。".into());
             }
             PendingHarvest::Furrows { .. } => {
                 return Err("先にあぜの溝の選択を確定してください。".into())
@@ -1652,6 +1732,11 @@ impl Session {
                 ]
                 .iter()
                 .any(|key| input.get(*key).is_some())
+                    || (self
+                        .pending
+                        .as_ref()
+                        .is_some_and(PendingHarvest::site_manager)
+                        && (input.get("option").is_some() || input.get("baking").is_some()))
                     || self.game.public.active_player != 0
                     || self.game.public.finished
                 {
