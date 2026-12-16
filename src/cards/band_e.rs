@@ -16,6 +16,51 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E046 睡蓮の池 (Water Lily Pond): place 1 food on each of the next 2 round spaces.
+        CardDefinition {
+            use_limit: None,
+            id: "E046".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E041 泥水 (Muddy Water): alternate 1 food and 1 clay on each remaining
+        // even-numbered round space (starting with food).
+        CardDefinition {
+            use_limit: None,
+            id: "E041".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::RemainingEven,
+                    payloads: (0..7)
+                        .map(|idx| crate::model::RoundSpacePayload::Good {
+                            good: if idx % 2 == 0 { Good::Food } else { Good::Clay },
+                            amount: 1,
+                        })
+                        .collect(),
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E029: no cost and no resolving effect beyond the two printed points.
         CardDefinition {
             use_limit: None,
@@ -2531,6 +2576,99 @@ mod verified_band_e_tests {
             .expect("E157 capped at 7");
         assert_eq!(g_cap.public.players[0].supply.food, cap_food_before + 7);
     }
+    #[test]
+    fn e046_water_lily_pond_and_e041_muddy_water_round_space_deliveries() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        for cid in ["E046", "E041"] {
+            let def = verified_band_e_cards()
+                .into_iter()
+                .find(|c| c.id == cid)
+                .unwrap();
+            set.definitions.push(def);
+        }
+        set.definitions
+            .sort_by_key(|card| !matches!(card.id.as_str(), "E046" | "E041"));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let food_before = game.public.players[0].supply.food;
+
+        // Round 1: seat 0 plays E041 (places food on R2, clay on R4, ...).
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "E041".into(),
+            },
+        })
+        .unwrap();
+        for sp in [Space::Forest, Space::ReedBank, Space::ClayPit] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        // Round 2 start: E041 delivers 1 food on even round 2.
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.food, food_before + 1);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+
+        // Round 2: seat 0 plays E046 (places 1 food on R3 and R4).
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "E046".into(),
+            },
+        })
+        .unwrap();
+        for sp in [Space::Forest, Space::ReedBank, Space::ClayPit] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        // Round 3 start: E046 delivers +1 food (E041 skips odd round 3).
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.players[0].supply.food, food_before + 2);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+
+        // Finish Round 3 -> Round 4 start: E046 delivers +1 food, E041 delivers +1 clay.
+        for sp in [
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+        ] {
+            game.apply(Action {
+                space: sp,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.players[0].supply.food, food_before + 3);
+        assert_eq!(game.public.players[0].supply.clay, 1);
+    }
+
     #[test]
     fn e066_barn_shed_grants_grain_only_when_other_player_uses_forest() {
         use crate::engine::{Action, Detail};
