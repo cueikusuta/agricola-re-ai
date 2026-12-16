@@ -120,7 +120,9 @@
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
-`column_with_room` `wood_on_card`
+`column_with_room` `wood_on_card` `unused_spaces_adjacent_to_house`
+
+- `unused_spaces_adjacent_to_house`（D033）は、縦横いずれかで部屋に接する未使用区画の数。複数の部屋に接する区画も1つとし、斜めのみの隣接、厩、畑、牧場は数えない。通常の未使用区画の減点は別に計算する。
 
 - `major_improvement` は所有し自分の場にある大きい進歩の枚数（交換で市場へ返却済みは除く）、`minor_improvement` は自分の場に出ている小さい進歩のみの枚数（大進歩・未プレイ手札・左隣移動済みは除く、`B133` 等で使用）、`improvement` は両者の合計、`occupation` は場に出ている職業（`B133` 自身も含む）を指す。
 
