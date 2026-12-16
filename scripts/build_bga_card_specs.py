@@ -1240,12 +1240,24 @@ CARDS = {
         ],
         "notes": "Exchange 0/1/3 clay for 1/2/3 grain; the card itself counts as 1 field.",
         "tests": [
-            case("B141-normal", {"clay": 3}, {"play": "B141", "choose": 3},
-                 {"clay_delta": -3, "grain_delta": 3, "field_count_delta": 1}),
-            case("B141-free", {"clay": 0}, {"play": "B141", "choose": 0},
-                 {"clay_delta": 0, "grain_delta": 1}),
-            case("B141-not-triggered", {"clay": 3}, {"play": "B141", "choose": None},
-                 {"clay_delta": 0, "grain_delta": 0}),
+            case("B141-normal",
+                 {"clay": 3, "trigger": "on_play", "frequency": "once_per_play",
+                  "min_players": 3, "owner_scope": "owner"},
+                 {"play": "B141", "choose": 3},
+                 {"clay_delta": -3, "grain_delta": 3, "field_count_delta": 1,
+                  "optional": True, "decision_owner": "owner"}),
+            case("B141-free",
+                 {"clay": 0, "trigger": "on_play", "frequency": "once_per_play",
+                  "min_players": 3, "owner_scope": "owner"},
+                 {"play": "B141", "choose": 0},
+                 {"clay_delta": 0, "grain_delta": 1, "optional": True,
+                  "decision_owner": "owner"}),
+            case("B141-not-triggered",
+                 {"clay": 3, "trigger": "on_play", "frequency": "once_per_play",
+                  "min_players": 3, "owner_scope": "owner"},
+                 {"play": "B141", "choose": None},
+                 {"clay_delta": 0, "grain_delta": 0, "optional": True,
+                  "decision_owner": "owner"}),
         ],
     },
     "B148": {
@@ -5867,6 +5879,76 @@ update_cost_spec(
 
 # C056's committed spec was re-reviewed in Batch C3-1 (2026-12-14); its review
 # block is authored directly in CARDS["C056"] above.
+
+
+# C087 source research and test contracts from PR #1167.
+CARDS["C087"].update({'checked_on': '2026-12-13',
+ 'extra_references': [{'url': 'https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1',
+                       'language': 'en',
+                       'checked_on': '2026-12-13',
+                       'note': 'Unofficial Compendium v4.1 (p.33, C087 Mason): confirms stone room on '
+                               'card and free anytime placement once owner has a stone house with at '
+                               'least 4 rooms'},
+                      {'url': 'https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf',
+                       'language': 'en',
+                       'checked_on': '2026-12-13',
+                       'note': 'Lookout 2016 Official Rules (pp.7-8): standard room placement requires '
+                               'an unused farmyard space orthogonally adjacent to an existing room'},
+                      {'url': 'https://br.boardgamearena.com/bug?id=111642',
+                       'language': 'en',
+                       'checked_on': '2026-12-13',
+                       'note': 'BGA bug #111642 (marked not a bug by developer): confirms both stone '
+                               'house and at least 4 rooms are required before placing the stored stone '
+                               'room'}],
+ 'notes': 'Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki '
+          '(?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner '
+          'lives in a stone house with 4 or more rooms, they may add that stone room at any time (once '
+          'per game, optional) to an orthogonally adjacent unused farmyard space without paying '
+          'building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room '
+          'and V10 anytime free-action window blockers.',
+ 'unresolved': ['vocabulary/engine blocker (V07): storing a stone room tile on the card '
+                "(add_to_card_storage with item_kind='stone_room') and consuming it into an "
+                'orthogonally adjacent unused farmyard space is not yet registered/implemented in the '
+                'active vocabulary',
+                "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo "
+                'boundary, deterministic replay hash) is not yet defined in the engine (same '
+                'fail-closed rule as A071/C018/C057)'],
+ 'tests': [{'id': 'C087-normal',
+            'scope': 'effect_only',
+            'setup': {'occupation_in_play': ['C087'],
+                      'stone_room_on_card': 1,
+                      'house': 'stone',
+                      'rooms': 4,
+                      'adjacent_unused_space': True,
+                      'stone': 0,
+                      'reed': 0},
+            'action': {'use_card_anytime': 'C087'},
+            'expected': {'rooms_delta': 1, 'stone_room_on_card': 0, 'stone_delta': 0, 'reed_delta': 0},
+            'notes': 'With a stone house of at least 4 rooms and an orthogonally adjacent unused '
+                     'farmyard space, the owner can add the stored stone room at any time without '
+                     'paying building resources.'},
+           {'id': 'C087-under-4-rooms-blocked',
+            'scope': 'legal_play',
+            'setup': {'occupation_in_play': ['C087'],
+                      'stone_room_on_card': 1,
+                      'house': 'stone',
+                      'rooms': 3,
+                      'adjacent_unused_space': True},
+            'action': {'use_card_anytime': 'C087'},
+            'expected': {'legal': False},
+            'notes': 'Having a stone house with fewer than 4 rooms (or a non-stone house with 4+ rooms) '
+                     'does not unlock adding the stored stone room.'},
+           {'id': 'C087-once-only',
+            'scope': 'legal_play',
+            'setup': {'occupation_in_play': ['C087'],
+                      'stone_room_on_card': 0,
+                      'house': 'stone',
+                      'rooms': 5,
+                      'adjacent_unused_space': True},
+            'action': {'use_card_anytime': 'C087'},
+            'expected': {'legal': False},
+            'notes': 'Only 1 stone room is placed on the card on play; once built, the card cannot be '
+                     'activated again.'}]})
 
 
 def build_spec(row: dict) -> dict:

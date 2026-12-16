@@ -123,6 +123,7 @@ fn tier_2_extra_good_on_non_accumulating_space_collected_on_next_visit() {
     )
     .unwrap();
 
+    let food_before = game.public.players[p0].supply.food;
     let reed_before = game.public.players[p0].supply.reed;
     game.apply(Action {
         space: Space::DayLaborer,
@@ -130,8 +131,7 @@ fn tier_2_extra_good_on_non_accumulating_space_collected_on_next_visit() {
     })
     .unwrap();
 
-    // p0 left 1 food on GrainUtilization and gained 2 food from DayLaborer.
-    assert_eq!(game.public.players[p0].supply.food, food_before + 1);
+    assert_eq!(game.public.players[p0].supply.food, food_before + 2);
     assert_eq!(game.public.players[p0].supply.reed, reed_before + 1);
     assert!(!has_extra_goods(&game.public, Space::DayLaborer));
 }

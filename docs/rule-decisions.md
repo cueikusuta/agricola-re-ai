@@ -1962,6 +1962,64 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
   - **V01（`on_turn_end` トリガー）** および **V02（当該手番の対象アクションで支払った木材総数カウント式）** が現行語彙・エンジンに未実装。
 - **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2847`)、BGA 公式ヘルプ (`https://en.doc.boardgamearena.com/Gamehelpagricola`)、BGA バグ報告 `#122782` (`https://lv.boardgamearena.com/bug?id=122782`)。
 
+## 2026-12-13 C帯 `needs_resolution` バッチ C1-5 出典調査の移植（C087/C093/C100/C104/C110）
+
+**移植時の注記**：以下の出典照合・確認日・解釈は元 PR #1167 の調査記録を引き継いだもの。この移植環境では外部出典にアクセスできず独立再確認していない。公式ルール・付録は一般ルールの一次出典であり、Compendium・wiki・フォーラムは二次資料、BGAバグ報告は BGA 上の裁定であって印刷カードの一次出典ではない。カード固有の印刷原文の一次照合は別途必要。
+
+Lane-C Batch C1-5 として、未着手の `needs_resolution` 5枚（`C087`・`C093`・`C100`・`C104`・`C110`）について、Lookout 公式ルールブック・公式付録、Unofficial Compendium v4.1、BGA アグリコラカード情報 wiki、BGA フォーラム／バグ報告を照合した。`AGENTS.md` §6 に従い、カード原文や公式PDFの逐語抜粋は収録しない。5枚とも既存語彙・エンジン基盤の不足（および `C104` の5回目以降使用の未確定）があるため、フェイルクローズ方針に従い全5枚 `needs_resolution` を維持した。
+
+### 1. C087 左官屋（Mason、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：プレイ時に石の部屋1つをこのカード上に置く。所有者が**石の家かつ4部屋以上**になった後、いつでも（ゲーム中1回限り・任意）建築資材を支払わずにその石の部屋を農場へ追加できる。配置先は公式ルールブック pp.7–8 の通常の部屋建設規則（既存部屋と辺で直交隣接する未使用の農場マス）に従う。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V07：カード上に石の部屋タイルを保管・消費する操作（`add_to_card_storage` / `item_kind: "stone_room"`）が現行語彙・エンジン未登録。
+  - V10：`anytime` フリーアクション受付窓（手番境界・取消境界・決定論的再演）が未整備（`A071`/`C018`/`C057` と同一のフェイルクローズ条件）。
+- **出典**：
+  - Lookout 公式ルールブック pp.7–8（部屋建設規則）: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.33, C087 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C087）: https://agricola.cloudfree.jp/?p=3002
+  - BGA バグ報告 #111642（開発者 `not a bug` 判定：石の家＋4部屋以上の双方が必要）: https://br.boardgamearena.com/bug?id=111642
+
+### 2. C093 内地管理者（Inner Districts Director、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：所有者が基本累積スペース「森林」または「粘土坑」を使うたび、任意で一般ストックから石材1をもう片方のスペースへ置くことができる。石材を置いた場合に限り、すぐに未配置の人物1人を通常の合法スペースへ追加配置できる（石材を置かない場合は追加配置不可）。Compendium v4.1 の明示裁定により、**同一手番内で2回連鎖使用**できる（例：森林使用→粘土坑へ石1→即座に粘土坑へ2人目を配置して粘土＋石1を取得→森林へ石1→即座に3人目を配置）。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V03：対となる累積スペースへ異種品物（石材）を置く操作（`add_good_to_accumulation` + `other_of_pair(["forest","clay_pit"])`）および累積スペースの異種品物保持が未実装。
+  - V02/V05：未配置人物の即時追加配置窓（`has_unplaced_person` + `place_unplaced_person`、同一手番内連鎖を含む）が未実装（`C003`/`C130` と同一）。
+- **出典**：
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.33, C093 項・同一手番2回使用可の注釈）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C093）: https://agricola.cloudfree.jp/?p=2996
+
+### 3. C100 使用人頭（Butler、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：プレイ前提条件はなく、ラウンド12〜14でも職業としてプレイ可能（ただし得点ボーナスは得られない）。ラウンド11以前にプレイしており、かつ最終得点計算時に**家の部屋数が家族人数を厳密に上回っている**（`rooms > people`、同数は不可）場合にボーナス4点を得る。石の家ボーナス重複制限の対象外。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V02：最終得点計算時（`end_scoring`）に「当該カードをラウンド11以前にプレイしたか（`played_round <= 11`）」を評価する述語およびカードごとのプレイラウンド追跡が現行語彙・エンジン未登録（現行の `round_number` は `n`/`min` のみ、`round_in` は現在ラウンド判定）。
+- **出典**：
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.33, C100 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C100）: https://agricola.cloudfree.jp/?p=2989
+
+### 4. C104 コレクター（Collector、職業）— 10種品物確定・5回目以降使用の未確定および語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：所有者専用のアクションスペースとなる。1/2/3/4回目の使用時に物乞いカード1枚（-3点）と、任意の異なる種類の品物6/7/8/9個を得る。選択可能な「品物（Goods）」は2016年改訂版公式付録 p.3 および BGA フォーラム（`t=24008`）により、**木材・レンガ・葦・石材・小麦・野菜・食料・羊・猪・牛の全10種**と確定（2011年旧版プレイテスト文言と異なり食料を含む）。
+- **未確定事項（5回目以降の使用可否・挙動）**：公式ルール・付録・Compendium v4.1・BGA wiki・BGA バグ報告のいずれにも5回目以降の使用時の挙動が明記されていないため、推測せず保留とする。
+  1. **選択肢1（4回上限・5回目以降は使用不可）**：根拠【中】。カード文面が「1/2/3/4回目」のみを規定し、「4回目以降（`4th+`）」やフォールバックを記していない。
+  2. **選択肢2（5回目以降も使用可能だが物乞い1枚のみ・品物0個、MQ-13 暫定既定）**：根拠【弱】。分類作業時の暫定既定であり、公式・BGA の裏付けがない。
+  3. **選択肢3（5回目以降も物乞い1枚＋異種品物9個で上限固定）**：根拠【弱】。他カードで上限固定を示す `4+` 表記がない。
+- **残るブロッカー（語彙・基盤）**：
+  - V13：所有者専用のカードアクションスペース（`grant_card_action_space`, `visibility: "owner_only"`、`D023`/`E161` と同一）。
+  - V11：物乞いカードの直接獲得（`gain_begging_marker`）。
+  - V02：ゲーム内スペース使用回数カウンタ（`space_use_count_this_game`）および10種品物からの異種N個選択。
+- **出典**：
+  - Lookout 公式付録 p.3（Goods 定義：10種）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.34, C104 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C104）: https://agricola.cloudfree.jp/?p=2985
+  - BGA フォーラム（`t=24008`、食料を含む全10種の選択可否）: https://tr.boardgamearena.com/forum/viewtopic.php?t=24008
+
+### 5. C110 自家醸造師（Home Brewer、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：各収穫の**畑フェイズ終了後**（給餌フェイズ開始前）に、任意で各収穫1回限り、個人ストックの小麦ちょうど1つを**食料3**または**ボーナス1点**のいずれかに変換できる。畑フェイズ直後のため、その収穫で畑から得た小麦を消費でき、得た食料3を直後の給餌フェイズに使用できる。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V01：畑フェイズ後・給餌フェイズ前のトリガー `after_field_phase` が現行語彙・エンジン未登録（`C054` と同一ブロッカー。仕様JSONでは `C054` の先例に従い暫定的に `harvest_feeding` で近似しているため、`after_field_phase` 登録・実装まで `needs_resolution` を維持）。
+- **出典**：
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.34, C110 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C110）: https://agricola.cloudfree.jp/?p=2979
+
 ### 5. D082 狩りの記念品（Hunting Trophy）— `needs_resolution` 維持（大幅誤記修正・V08構造化＋V04待ち）
 - **確定した意味論**：
   - プレイコスト：猪1頭をサプライへ返す、または調理する（調理を選ぶ場合は調理進歩が必要で通常の食料を得る）。印刷点：1、前提条件なし、`played_area`。
@@ -1972,6 +2030,64 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
   - `play.cost_expr` に既存 V08 閉鎖語彙 `return_or_cook_animal(boar, 1)` を記録（台帳 `cost=unknown` のため `play.cost: null` は V08 規則どおり維持）。なお調理コスト支払い時の調理ボーナス系カード連動（BGA フォーラム `t=44908`）はエンジン実装時に検証が必要。
   - **V04（`discount_cost` 拡張）** の「家の建て直し」経由の進歩限定・所有者選択の任意建築資材1軽減、および「農場の再開発」経由の柵限定・木材3軽減が現行語彙・エンジンに未実装。
 - **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2839`)、BGA バグ報告 `#129004` (`https://br.boardgamearena.com/bug?id=129004`)、BGA フォーラム `t=44908` (`https://forum.boardgamearena.com/viewtopic.php?t=44908`)。
+
+## 2026-12-13 C帯 `needs_resolution` バッチ C1-5 出典調査の移植（C087/C093/C100/C104/C110）
+
+**移植時の注記**：以下の出典照合・確認日・解釈は PR #1231（調査の原点は PR #1167、経由は PR #1223）の記録を引き継いだもの。この移植環境では外部出典にアクセスできず独立再確認していない。公式ルール・付録は一般ルールの一次出典であり、Compendium・wiki・フォーラムは二次資料、BGAバグ報告は BGA 上の裁定であって印刷カードの一次出典ではない。カード固有の印刷原文の一次照合は別途必要。
+
+Lane-C Batch C1-5 として、未着手の `needs_resolution` 5枚（`C087`・`C093`・`C100`・`C104`・`C110`）について、Lookout 公式ルールブック・公式付録、Unofficial Compendium v4.1、BGA アグリコラカード情報 wiki、BGA フォーラム／バグ報告を照合した。`AGENTS.md` §6 に従い、カード原文や公式PDFの逐語抜粋は収録しない。5枚とも既存語彙・エンジン基盤の不足（および `C104` の5回目以降使用の未確定）があるため、フェイルクローズ方針に従い全5枚 `needs_resolution` を維持した。
+
+### 1. C087 左官屋（Mason、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：プレイ時に石の部屋1つをこのカード上に置く。所有者が**石の家かつ4部屋以上**になった後、いつでも（ゲーム中1回限り・任意）建築資材を支払わずにその石の部屋を農場へ追加できる。配置先は公式ルールブック pp.7–8 の通常の部屋建設規則（既存部屋と辺で直交隣接する未使用の農場マス）に従う。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V07：カード上に石の部屋タイルを保管・消費する操作（`add_to_card_storage` / `item_kind: "stone_room"`）が現行語彙・エンジン未登録。
+  - V10：`anytime` フリーアクション受付窓（手番境界・取消境界・決定論的再演）が未整備（`A071`/`C018`/`C057` と同一のフェイルクローズ条件）。
+- **出典**：
+  - Lookout 公式ルールブック pp.7–8（部屋建設規則）: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.33, C087 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C087）: https://agricola.cloudfree.jp/?p=3002
+  - BGA バグ報告 #111642（開発者 `not a bug` 判定：石の家＋4部屋以上の双方が必要）: https://br.boardgamearena.com/bug?id=111642
+
+### 2. C093 内地管理者（Inner Districts Director、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：所有者が基本累積スペース「森林」または「粘土坑」を使うたび、任意で一般ストックから石材1をもう片方のスペースへ置くことができる。石材を置いた場合に限り、すぐに未配置の人物1人を通常の合法スペースへ追加配置できる（石材を置かない場合は追加配置不可）。Compendium v4.1 の明示裁定により、**同一手番内で2回連鎖使用**できる（例：森林使用→粘土坑へ石1→即座に粘土坑へ2人目を配置して粘土＋石1を取得→森林へ石1→即座に3人目を配置）。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V03：対となる累積スペースへ異種品物（石材）を置く操作（`add_good_to_accumulation` + `other_of_pair(["forest","clay_pit"])`）および累積スペースの異種品物保持が未実装。
+  - V02/V05：未配置人物の即時追加配置窓（`has_unplaced_person` + `place_unplaced_person`、同一手番内連鎖を含む）が未実装（`C003`/`C130` と同一）。
+- **出典**：
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.33, C093 項・同一手番2回使用可の注釈）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C093）: https://agricola.cloudfree.jp/?p=2996
+
+### 3. C100 使用人頭（Butler、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：プレイ前提条件はなく、ラウンド12〜14でも職業としてプレイ可能（ただし得点ボーナスは得られない）。ラウンド11以前にプレイしており、かつ最終得点計算時に**家の部屋数が家族人数を厳密に上回っている**（`rooms > people`、同数は不可）場合にボーナス4点を得る。石の家ボーナス重複制限の対象外。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V02：最終得点計算時（`end_scoring`）に「当該カードをラウンド11以前にプレイしたか（`played_round <= 11`）」を評価する述語およびカードごとのプレイラウンド追跡が現行語彙・エンジン未登録（現行の `round_number` は `n`/`min` のみ、`round_in` は現在ラウンド判定）。
+- **出典**：
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.33, C100 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C100）: https://agricola.cloudfree.jp/?p=2989
+
+### 4. C104 コレクター（Collector、職業）— 10種品物確定・5回目以降使用の未確定および語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：所有者専用のアクションスペースとなる。1/2/3/4回目の使用時に物乞いカード1枚（-3点）と、任意の異なる種類の品物6/7/8/9個を得る。選択可能な「品物（Goods）」は2016年改訂版公式付録 p.3 および BGA フォーラム（`t=24008`）により、**木材・レンガ・葦・石材・小麦・野菜・食料・羊・猪・牛の全10種**と確定（2011年旧版プレイテスト文言と異なり食料を含む）。
+- **未確定事項（5回目以降の使用可否・挙動）**：公式ルール・付録・Compendium v4.1・BGA wiki・BGA バグ報告のいずれにも5回目以降の使用時の挙動が明記されていないため、推測せず保留とする。
+  1. **選択肢1（4回上限・5回目以降は使用不可）**：根拠【中】。カード文面が「1/2/3/4回目」のみを規定し、「4回目以降（`4th+`）」やフォールバックを記していない。
+  2. **選択肢2（5回目以降も使用可能だが物乞い1枚のみ・品物0個、MQ-13 暫定既定）**：根拠【弱】。分類作業時の暫定既定であり、公式・BGA の裏付けがない。
+  3. **選択肢3（5回目以降も物乞い1枚＋異種品物9個で上限固定）**：根拠【弱】。他カードで上限固定を示す `4+` 表記がない。
+- **残るブロッカー（語彙・基盤）**：
+  - V13：所有者専用のカードアクションスペース（`grant_card_action_space`, `visibility: "owner_only"`、`D023`/`E161` と同一）。
+  - V11：物乞いカードの直接獲得（`gain_begging_marker`）。
+  - V02：ゲーム内スペース使用回数カウンタ（`space_use_count_this_game`）および10種品物からの異種N個選択。
+- **出典**：
+  - Lookout 公式付録 p.3（Goods 定義：10種）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.34, C104 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C104）: https://agricola.cloudfree.jp/?p=2985
+  - BGA フォーラム（`t=24008`、食料を含む全10種の選択可否）: https://tr.boardgamearena.com/forum/viewtopic.php?t=24008
+
+### 5. C110 自家醸造師（Home Brewer、職業）— ルール解釈確定・語彙/基盤不足により `needs_resolution` 維持
+- **確定した解釈**：各収穫の**畑フェイズ終了後**（給餌フェイズ開始前）に、任意で各収穫1回限り、個人ストックの小麦ちょうど1つを**食料3**または**ボーナス1点**のいずれかに変換できる。畑フェイズ直後のため、その収穫で畑から得た小麦を消費でき、得た食料3を直後の給餌フェイズに使用できる。
+- **残るブロッカー（語彙・基盤のみ）**：
+  - V01：畑フェイズ後・給餌フェイズ前のトリガー `after_field_phase` が現行語彙・エンジン未登録（`C054` と同一ブロッカー。仕様JSONでは `C054` の先例に従い暫定的に `harvest_feeding` で近似しているため、`after_field_phase` 登録・実装まで `needs_resolution` を維持）。
+- **出典**：
+  - Agricola Revised Edition Unofficial Compendium v4.1（p.34, C110 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
+  - BGA アグリコラカード情報 wiki（C110）: https://agricola.cloudfree.jp/?p=2979
 
 ## 2026-12-14 Lane-C Batch C3-4：`D162`〜`D166` 一次出典照合・仕様整理
 
@@ -2434,3 +2550,66 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
 
 3. **`D025_existence`：D025 の存在確認（BGA Wiki で欠番）**
    - **文献上の結論**：**実在確定**。D025 は Dulcinaria デッキの `Witches' Dance Floor`（魔女の踊り場）であり欠番ではない。BGA 未実装のため BGA wiki の通常一覧（D001–D084）から欠落しているだけで、`/unimplemented/`・Compendium v4.1・BGG 公式開発者エラッタ（`#2592254`）で確認済み。公式印刷カードの実物目視確認のみが `docs/card-catalog-ae-audit.csv` 昇格の残条件となる。
+
+## 2026-12-13 Lane-C Batch C1-4：`C051`・`C053`・`C058`・`C071`・`C075` の一次出典・BGA 照合記録
+
+未解決（`needs_resolution`）の C 帯小進歩 5 枚について、Lookout 2016 年改訂版公式ルール／付録、Unofficial Compendium v4.1、BGA カード情報 wiki、および BGA バグ報告（開発者回答を含む）を照合した。**全 5 枚ともルール意味論の主要部分は整理・確定したが、確立済み語彙／エンジン基盤（V01・V02・V03・V07・V12）または未確認の BGA 挙動エッジケースが残るため、フェイルクローズ原則に従い全 5 枚を `needs_resolution` 維持**とした。
+
+### 1. C051 漁網（Fishing Net）— 意味論確定・語彙/基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト葦 1、印刷得点 1、前提条件なし、プレイエリアに残る。
+  1. 他プレイヤーが累積スペース「漁（`fishing`）」を使用する直前（`before_worker_space`）、所有者に食料 1 を支払わなければならない。支払えない場合は「漁」を使用不可（`if_cannot_pay: "illegal"`）。所有者自身の「漁」使用では課税も補充も起きない。
+  2. 他プレイヤーが「漁」を使用して食料 1 を支払ったラウンドの帰宅フェイズ（`returning_home_phase`）に、**一般サプライから**食料 2 を「漁」へ置く（BGA Bug `#55062` で開発者 Tisaac が、明示がない限りプレイヤーではなく一般サプライから取る旨を回答済み）。
+- **仕様JSON修正**：旧仕様では課税と帰宅フェイズ補充が単一の `after_worker_space` 効果に混在していたため、`before_worker_space`（課税）と `returning_home_phase`（一般サプライから食料 2 補充）の 2 効果へ分離した。
+- **残るブロッカー**：V12 `tax_space_use`、V03 `add_good_to_accumulation`、および「当該ラウンドで他者が課税を支払った」ことを帰宅フェイズへ引き継ぐラウンド内状態フラグ述語が未実装。
+- **出典**：
+  - BGA wiki (`?p=3038`): https://agricola.cloudfree.jp/?p=3038
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#55062`（開発者 Tisaac 回答）: https://br.boardgamearena.com/bug?id=55062
+
+### 2. C053 三つ足やかん（Gypsy's Crock）— 主要意味論確定・語彙/エッジケース待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト粘土 2、印刷得点 1、前提条件なし、プレイエリアに残る。調理アイコン（鍋マーク）を持つ進歩（かまど・調理場・東洋かまど A060 等の調理小進歩）を使って品物 2 つを同時に食料へ変換するたび、追加で食料 1 を得る。Compendium v4.1（Fireplace / Cooking Hearth / Oriental Fireplace A060 の各注記）により、パン焼きアクション時の小麦変換と他の品物の調理変換を同時に行って C053 を発動させることも認められる。
+- **残る未確認エッジケース（候補整理）**：
+  - **候補 A**：単一の調理進歩上で同時バッチ変換された 2 品単位（`floor(n/2)`）のみを対象とする。
+  - **候補 B**：複数の調理進歩にまたがる同時変換、またはアクションスペースから直獲した家畜とストック品物の同時変換（BGA Bug `#168989` で報告）も 1 バッチとして合算する。
+  - 現状は BGA 開発者の確定回答が未取得のため、仕様JSONの `unresolved_fields` に残す。
+- **残るブロッカー**：V01 `after_cooking_conversion` および同時複数品変換バッチ（パン焼き＋調理の同時バッチ含む）を表す `cooking_conversion_goods` 述語・エンジンイベントが未実装。
+- **出典**：
+  - BGA wiki (`?p=3036`): https://agricola.cloudfree.jp/?p=3036
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#168989`（傍証）: https://lv.boardgamearena.com/bug?id=168989
+
+### 3. C058 木彫（Woodcraft）— 意味論確定・語彙/順序基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コストなし、前提「職業 1」、印刷得点 0、プレイエリアに残る。**すべての木材累積スペース**（`forest`・`copse`・`grove`、C076 木材荷車と同一集合）を使用するたび、木材を取得した直後（`snapshot: "after_event"`）に自分のストックの木材が 5 以下であれば食料 1 を得る。Compendium v4.1 により、「その後すぐ（immediately afterward）」の判定は「〜の後（after）」で発動する他カード（例：C102 森林保護者）より先に評価する。
+- **仕様JSON修正**：旧仕様は対象スペースを `forest` のみに限定していたため、`spaces: ["forest", "copse", "grove"]` に修正し、条件を V02 `resource_at_most(wood, 5)`＋`gain_resource(food, 1)` で整理した。
+- **残るブロッカー**：V02 `resource_at_most` は語彙案段階でありコア語彙／エンジン未実装。また「直後（immediately afterward）」を他の `after_worker_space` カード（C102 等）より先に評価するトリガー優先順位契約も未整備。
+- **出典**：
+  - BGA wiki (`?p=3031`): https://agricola.cloudfree.jp/?p=3031
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+
+### 4. C071 液体肥料（Slurry）— 意味論確定・語彙/基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コストなし、印刷得点 0、前提条件なし、プレイエリアに残る。各収穫の繁殖フェイズに、**2 種類以上の家畜**（羊・猪・牛のうち 2 種以上）の新生家畜を獲得できた場合、**その繁殖フェイズ中に即座に**任意の「種をまく」アクションを得る。
+  - Compendium v4.1 および公式ルールブック（繁殖フェイズ中は家畜の調理・変換不可）に従い、新生家畜は農場に収容できた場合のみ「獲得」と数える（2 種が 2 頭以上いても 1 種しか収容できなければ不発）。
+  - 旧仕様JSONの注記にあった「(usable in the following harvest)」は誤解を招く表現だったため、繁殖フェイズ中に即時実行する任意アクションである旨に訂正した（ラウンド 14 の最終収穫でも合法に種まき可能で、畑上の作物は最終得点計算に含まれる：公式付録 p.11）。
+- **残るブロッカー**：V01 `harvest_breeding_phase`、V02 `animal_types_bred_at_least`（収容済み新生家畜の種類数判定）、および繁殖フェイズ内での対話的 `Sow` アクション実行窓が未実装（運用ルール 5 に従い `effects: null` を維持）。
+- **出典**：
+  - BGA wiki (`?p=3018`): https://agricola.cloudfree.jp/?p=3018
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - Lookout Official Appendix EN (p.11 Scoring): https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+
+### 5. C075 薪（Firewood）— 主要意味論確定・語彙/BGAエッジケース待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト食料 2、印刷得点 0、前提条件なし、プレイエリアに残る。
+  1. 各ラウンドの帰宅フェイズに、一般サプライからこのカード上へ木材 1 を置く。
+  2. かまど・調理場・窯を建設する**直前**（`before_improvement`）に、このカード上から自分のストックへ木材を最大 4 個まで移す。
+  3. **窯（oven）の範囲確定**：BGA Bug `#122767`（開発者 `titanxxh` 確認・`Acerbic` 修正済み）により、大進歩のレンガ窯・石窯だけでなく、名前に「Oven」を含むパン焼き小進歩（例：掘り土窯 `D059`）も対象に含まれる。
+- **残る未確認エッジケース（候補整理）**：
+  - **小進歩のかまど（例：東洋かまど `A060`）の対象可否**：BGA Bug `#190929`（2025-11-02）で `Oriental Fireplace` 建設時に C075 が発動しなかった報告があるが、開発者回答が未確認。
+    - **候補 A（名称一致・広義）**：`Oven` と同様に名前に `Fireplace` / `Cooking Hearth` を含む小進歩も対象とする。
+    - **候補 B（BGA 現行挙動優先）**：大進歩のかまど・調理場＋名前に `Oven` を含む進歩のみを対象とする（BGA 優先方針だが、BGA 側のバグか意図仕様か未確定のため保留）。
+  - なお BGA Bug `#102573`（C096 販売人併用時のタイミング報告）は開発者回答なしの自動クローズのため弱い傍証にとどめる。
+- **残るブロッカー**：V07 `add_to_card_storage`／`take_from_card_storage`（上限 4 の部分移動）、V01 `before_improvement`、V02 `improvement_matches` が未実装（運用ルール 5 に従い `effects: null` を維持）。
+- **出典**：
+  - BGA wiki (`?p=3014`): https://agricola.cloudfree.jp/?p=3014
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#122767`（開発者確認・修正済み）: https://br.boardgamearena.com/bug?id=122767
+  - BGA Bug `#190929`（未確認報告）: https://en.boardgamearena.com/bug?id=190929
+  - BGA Bug `#102573`（自動クローズ・弱傍証）: https://br.boardgamearena.com/bug?id=102573
