@@ -346,7 +346,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => TriggerPhase::After,
         CardEffect::PlowField { trigger, .. } => match trigger {
             crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
-            crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            crate::cards::PlowFieldTrigger::AfterMinorFromHand
+            | crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
             | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
             | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                 TriggerPhase::After
