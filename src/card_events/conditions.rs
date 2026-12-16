@@ -654,10 +654,17 @@ pub(super) fn effect_condition_holds(
         CardEffect::MajorImprovementFreeFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
-        CardEffect::AfterRoomBuildPlaceOnCard { .. } => {
+        CardEffect::AfterRoomBuildPlaceOnCard { .. }
+        | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space == Some(Space::FarmExpansion)
                 && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
+        }
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction
