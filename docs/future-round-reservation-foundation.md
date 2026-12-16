@@ -55,3 +55,28 @@ PR #660 のレビュー指摘（新語彙が語彙正本に未追記）に対し
 `RoundSpaceTargets` 追加 variant と回帰テストは含まない。対象カードの `review.status` は
 実装と実行テストが揃うまで `needs_resolution` のまま維持する。
 上表の対象7枚（A089/B014/B018/B093/B096/D091/E028）の記述は変更しない。
+
+## 2026-12-16: Cデッキの自動資材予約（#687）
+
+### 配置先と受け取り
+
+[Lookout 2016年改訂版ルール p.6](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=6)
+は、ラウンドを公開した時点でそのラウンドに予約した品物を受け取り、その後に累積スペースを補充すると定める。井戸の例も次の5回の開始時に各1食料である。個別の置き先と数量は各印刷面を確認し、第三者のBGA向けWikiと照合した。BGAの実対局を観測したものではない。
+
+| カード（印刷面 / Wiki） | プレイ時に予約するラウンド | 1回の受取 |
+|---|---|---|
+| [C074 私有林](https://agricola.cloudfree.jp/wp-content/uploads/C074.jpg) / [Wiki](https://agricola.cloudfree.jp/?p=3015) | 未プレイの偶数ラウンド | 木材1 |
+| [C077 粘土補給](https://agricola.cloudfree.jp/wp-content/uploads/C077.jpg) / [Wiki](https://agricola.cloudfree.jp/?p=3012) | 次の3ラウンド | レンガ1 |
+| [C078 ヒキガエル](https://agricola.cloudfree.jp/wp-content/uploads/C078.jpg) / [Wiki](https://agricola.cloudfree.jp/?p=3011) | 現在から +5、+7、+9、+11、+13 | 葦1 |
+| [C079 石車](https://agricola.cloudfree.jp/wp-content/uploads/C079.jpg) / [Wiki](https://agricola.cloudfree.jp/?p=3010) | 未プレイの偶数ラウンド | 石材1 |
+| [C118 木材集め](https://agricola.cloudfree.jp/wp-content/uploads/C118.jpg) / [Wiki](https://agricola.cloudfree.jp/?p=2971) | 次の5ラウンド | 木材1 |
+
+現在のラウンドは含めず、14を超える分は置かない。例えばC078をR1に出すとR6からR14までの偶数5回、R6に出すとR11とR13だけになる。C074とC079は `RemainingEven`、C077、C078、C118は `Offsets`。仕様JSONの `schedule.mode=next_n` は +1 から +n までの列として扱う。
+
+### 既存の予約・井戸との関係
+
+#1491 で実装した5枚は、所有者の `round_space_deliveries` にプレイしたカードIDと資材を記録する。相手の観測にも同じ予約が見える。開始時に、その所有者がそのカードで置いた分だけを一度回収する。#321 の別台帳は使わない。
+
+実装上、`Game::start_round` は盤上の補充量を先に更新し、その後に自動回収を処理する。上の5枚は累積量も食料も参照せず、変更するのは所有者の建設資材だけなので、この内部順とルールの順で結果は変わらない。[C111の開始前判定](rule-decisions.md)は井戸の食料を足す前の食料で行う。これを他の割り込みや選択付き予約の一般的な優先順位とはしない。
+
+#1548 と `tests/ch04_round_space_e2e.rs` は、R4のC074・C118と別席のC077、R6のC078・C118・C079の同時回収、R14までの再演、井戸の判定境界を検証する。保存の形式とv5の両ハッシュは変えない。復元時は、銀行から同じ建設資材を繰り返し受け取る自動予約について、保存された所有者・ラウンド・カード・給付内容と件数をプレイ履歴から再現した結果に照合する。
