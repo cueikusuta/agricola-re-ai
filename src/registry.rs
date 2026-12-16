@@ -219,6 +219,8 @@ pub enum EventKind {
     /// A Bake Bread action has finished converting grain (after_bake_bread).
     /// Appended at the enum tail for serde stability (C061 ビールジョッキ).
     AfterBakeBread,
+    /// A new member actually joined the family, regardless of the source.
+    AfterFamilyGrowth,
 }
 
 impl EventKind {
@@ -238,6 +240,7 @@ impl EventKind {
             EventKind::WorkPhaseStart,
             EventKind::BeforeBakeBread,
             EventKind::AfterBakeBread,
+            EventKind::AfterFamilyGrowth,
         ]
     }
 }
@@ -559,6 +562,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalExchange { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
@@ -959,6 +963,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerOthersGain { amount, .. }
+                        | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {

@@ -228,6 +228,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => TriggerPhase::After,
         // AfterWorkerSpace triggers — After phase
         CardEffect::AfterWorkerSpaceBuildStable { .. } => TriggerPhase::After,
@@ -516,6 +517,54 @@ pub(crate) fn dispatch_work_phase_owner_usage(
                 let limit = limits.get(id).copied().unwrap_or(u32::MAX);
                 check_card_use(uses, id, EventKind::WorkPhaseEnd, limit)?;
                 player.supply.set(*good, result);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Observe an actual family change, not the name of the space: an occupation
+/// or an ordered card effect can also add a person. Run on the same working
+/// copy as the growth so a failed payment never commits a partial action.
+pub(crate) fn settle_family_growth(
+    game: &mut crate::model::Game,
+    actor: usize,
+    before: u8,
+) -> Result<(), String> {
+    if before != 4 || game.public.players[actor].family != 5 {
+        return Ok(());
+    }
+    for (seat, owner) in game.public.players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        for id in &owner.played_cards {
+            if game.public.card_uses_game.contains_key(id) {
+                continue;
+            }
+            let Some(card) = game.card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } = effect else {
+                    continue;
+                };
+                let total = owner
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                consume_budget(&mut game.event_budget)?;
+                let limit = game.card_use_limits.get(id).copied().unwrap_or(u32::MAX);
+                check_card_use(
+                    &mut game.public.card_uses,
+                    id,
+                    EventKind::AfterFamilyGrowth,
+                    limit,
+                )?;
+                owner.supply.set(*good, total);
+                game.public.card_uses_game.insert(id.clone(), 1);
+                break;
             }
         }
     }
@@ -1500,6 +1549,7 @@ fn handle_passive(
         | crate::cards::PassiveRule::OtherFieldGain(_)
         | crate::cards::PassiveRule::OwnFieldGain(_)
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
+        | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
         | crate::cards::PassiveRule::ForbidOccupationPlay
         | crate::cards::PassiveRule::ConstructionReedForWood => {}
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
