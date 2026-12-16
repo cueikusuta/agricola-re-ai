@@ -523,7 +523,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterSowGain { good, amount } => {
             handle_after_sow_gain(ctx, player, good, *amount, trigger_data)?
         }
-        CardEffect::AfterSowGainPerDistinctCrop { amount } => {
+        CardEffect::AfterSowGainPerDistinctCrop { amount }
+        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
             handle_after_sow_gain_per_distinct_crop(ctx, player, *amount, trigger_data)?
         }
         // A068 アスパラガスの贈り物: the fence-count condition needs the
@@ -646,6 +647,35 @@ pub(super) fn resolve_effect(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterRoomBuildPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        }
+        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        }
+        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+            ..
+        } => {
+            let current = ctx.round;
+            for offset in 1..=*rounds {
+                ctx.player.schedule_round_space_delivery(
+                    current + offset,
+                    card_id,
+                    crate::model::RoundSpacePayload::Good {
+                        good: *good,
+                        amount: *amount,
+                    },
+                );
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,
