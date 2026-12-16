@@ -72,6 +72,24 @@
 - [BGA カード Wiki](https://agricola.cloudfree.jp/?p=2812) と非公式 Compendium v4.1（D109 Sowing Master）を参照した #669 の調査では、種まきアクションを持つスペースの使用者がカード所有者のときに食料を得る解釈となる。いずれも二次資料であり、公式一次資料の新規照合は行っていない。
 - 現行 `data/bga-card-specs/D109.json` は所有者の使用と記載済み。`src/cards/band_d.rs` の既存ディスパッチテストは、所有者自身の使用で発火し、他プレイヤーの使用では所有者にも他プレイヤーにも食料を与えないことを検証する。#1308 が主張した `tests/card_scenarios/band_d.rs` への追加は行っていない。
 
+## 2026-12-04 シナリオテスト移行（PR #665）に伴うルール確定：C005（改修）・D109（種まきの達人）
+
+### C005 改修（Remodeling）の進歩カウント範囲
+
+- **確定内容**：C005 が数える進歩は**所有する大きい進歩（Major Improvements）のみ**であり、小進歩および C005 自身は含めない（C005 自体は小進歩であり、プレイ後に左隣の手札へ渡されるため自分の前にも残らない）。
+- **出典**：
+  - Agricola: Revised Edition Unofficial Compendium v4.1（C005 Remodeling）：*"You immediately get 1 clay for each clay room and for each major improvement you have."*
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=3084）：「すぐに、レンガの部屋1つにつきレンガ1を得て、所有する大きい進歩1つにつきレンガ1を得る。このカードを出したあと、あなたの前に置かず、左隣のプレイヤーの手札に入れる。」
+- **実装・仕様反映（未実施・語彙拡張を要する後続タスク）**：未実施。現行 `src/cards/band_c.rs` の C005 は `CountKind::Improvements` のまま（プレイ済み小進歩＋所有大進歩＋C005 自身を数えるため、確定ルール「大進歩のみ」と不一致）。`CountKind::MajorImprovements` バリアントは存在せず、`docs/agents/card-worker.md` §3および AGENTS.md §3により既存語彙への新バリアント追加は語彙拡張タスクとして分離するため、本PRでは実施しない。`data/bga-card-specs/C005.json` は `review.status: "partial"`、`unresolved_fields` に `count[improvement]` 語義不一致を残し、`bga_checked` へ昇格していない。`band_c.rs` / `C005.json` / `scripts/build_bga_card_specs.py` の実装・テスト追従および `bga_checked` 昇格は、`CountKind::MajorImprovements` の語彙拡張を含む別Issue/PR に譲る。
+
+### D109 種まきの達人（Sowing Master）の発火主体
+
+- **確定内容**：D109 の「種をまく」アクションを持つアクションスペース使用時の食料2獲得は**所有者本人の使用のみ**で発動し、他のプレイヤーの使用では発動しない。
+- **出典**：
+  - Agricola: Revised Edition Unofficial Compendium v4.1（D109 Sowing Master）：*"When you play this card, you immediately get 1 wood. Each time after you use an action space with the 'Sow' action, you get 2 food."*
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=2812）：「このカードを出したとき、すぐに木材1を得る。「種をまく」アクションを持つアクションスペースを使用するたび、食料2を得る。」（他プレイヤー言及なし）
+- **実装・仕様反映**：Rust 実装はもともと所有者限定で正しいため（`src/cards/band_d.rs` の D109 は `AfterWorkerGain` で所有者のみ発火し、`d109_dispatcher_route_matches_the_helper_boundary` テストで他プレイヤー使用時の不発をピン留め済み）。`data/bga-card-specs/D109.json` の `effects[1].notes` は PR #428 で「any player」誤記から所有者限定へ修正済み。本PR（#1308）はドキュメント記録のみでコード・テスト追加は行わず、`tests/card_scenarios/band_d.rs` への新規追加も行わない。
+
 ## Issue #390: A109 小商人 の発火経路（2026-12-12 決定）
 
 - **状態**: 決定済み（人間の決定を記録。実装は未反映。下記「未反映の実装差分」を参照）
@@ -141,81 +159,6 @@ A109 の判定は `dispatch_play` の `is_improvement_action` 引数（`src/card
 2. カード付与の Minor Improvement アクションが A109 を発火しないよう、付与経路を盤面の `MajorImprovement` と区別してフラグを false にする（B049 は別ゲートで維持）。
 3. 改築併用で手札の小進歩を出せる詳細形（`Detail::Renovate` の `bonus_improvement` 拡張）を追加し、その経路だけ true にする（`docs/vocab-design/improvement-action-remapping.md` の設計と接続）。
 4. `tests/ch04_after_improvement_played.rs` に、集会所・付与アクションの不発、`PlayMinorChoice` の発火、改築併用の発火を追加する。
-
-## Issue #699: B133 村の農婦 得点集計前の野菜付与設計（2026-12-13 設計確定）
-
-- **状態**: 設計確定・テスト契約同期済み（Rust 実装は未着手・本 PR では `src/` / `tests/` を変更しない。下記「後続の作業」を参照）
-- **対象**: `B133` 村の農婦（Village Peasant、職業、コストなし、前提なし、印刷0点、3〜4人用適格 `2: no, 3: yes, 4: yes`）。
-- **関連 Issue**:
-  - `#698`（仕様注記で「汎用 `end_scoring` トリガーは得点計算のはじめ＝カテゴリ集計・カテゴリ依存ボーナスより前の野菜付与」と記録。なお現行 `main` の `data/bga-card-specs/B133.json` の `review.notes` には既に同趣旨の注記が含まれている）
-  - `#622`（`C035` ランタンの家と採点コンテキスト案）
-- **仕様JSON / テスト契約**: `data/bga-card-specs/B133.json`、`data/bga-card-tests/B133.json`（全10ケースに同期済み）
-
-### 1. 問題と既存 `#622`（C035）との境界
-
-1. **`score_with_cards` での固定点置換が誤りである理由**：
-   - 現行 `score_with_cards(player, cards)`（`src/score.rs:151`）は、基本カテゴリ計算 `score(player)`（同 `36` 行）の後に `end_game_bonus(cards, player)`（`src/cards/mod.rs:3948`）の整数ボーナスを `"card_bonus"` として加算するだけである。
-   - 野菜の得点表は非線形（0→-1点、1→1点、2→2点、3→3点、4以上→4点）であり、野菜1個の増加は 0→1 なら **+2点**、1→2/2→3/3→4 なら **+1点**、4→5 なら **0点** と状態依存で変わる。
-   - さらにカテゴリ依存ボーナスへ波及する：`D100 君主`（`ScoreBonusRule::CategoriesAtMaxFour`、`src/cards/mod.rs:4006-4021`）は `crate::score::score(player).categories` の `"vegetables" >= 4` を読むため野菜 3→4 で基本点+1に加えて D100 が+1（計 **+2点**）、`C059 シュナップス蒸留所`（`ScoreBonusRule::VegetablesFifthSixth`、`src/cards/mod.rs:4217-4220`）は `player.supply.vegetable` の5個目・6個目を数えるため 4→5 で基本点0でも **+1点** 増える（将来の `E132`・`E135` 等も同様。一方 `D135 園芸事務長` は畑上の野菜のみ参照するため B133 のストック付与の影響を受けない）。
-2. **`#622`（C035）の現行実装範囲の維持**：
-   - 現行 `main` では `C035` は既に `Player::hand_size: u32`（`src/model.rs:379`、`PlayerHashMaterialV5` 外、`src/card_zones.rs:203,226` で同期）および `ScoreBonusRule::MinusPerHandCard`（`src/cards/mod.rs:2290, 4106`）として実装済みである。
-   - Issue #699 の指示に従い、**既存の `#622` / `C035` の実装範囲（`Player::hand_size`・`MinusPerHandCard`・`card_zones.rs`）には手を加えない**。`score_with_cards(&Player, &CardSet)` と `standings_with_cards(&[Player], &CardSet)` の読み取り専用署名も維持する。
-
-### 2. 設計決定
-
-#### (A) 終局状態への1回限りの永続化 vs 採点用スナップショット
-
-- **決定**: **Round 14 終了時の終局状態への1回限りの永続化**（単一の共通入口 `resolve_pre_scoring` を `Game::next_worker_or_round` の `round == 14 && !finished` 遷移で1回だけ実行し、その後に `finished = true` とする）を採用する。**`score` / `score_with_cards` / `standings_with_cards` は純粋読み取り専用（`&Player` / `&[Player]`）を維持する**。
-- **採点用スナップショット（`score_with_cards` 内部で `Cow<Player>` 上に解決）を採らない理由**：
-  1. `score(player)` と `score_with_cards(player, cards)` で `"vegetables"` カテゴリ値が食い違い、`tests/m6_endgame_score_replay.rs:67-70` の不変条件 `actual.total - score(player).total == card_bonus` が崩れる。
-  2. `WebSession::state_json`（`src/web.rs:255`）が公開表示する `public.players[i].supply.vegetable` と `standings.scores[i].categories["vegetables"]` が矛盾する（ストック野菜0のまま得点表だけ野菜1＝+1点となる）。
-  3. `WebSession::state_json` は対局中（`!finished`）にも毎手 `standings_with_cards` を呼ぶため、`finished` を持たない `score_with_cards` 内でスナップショット付与するとラウンド14終了前から B133 の野菜が仮想計上されてしまう。
-  4. 将来の対話型 `end_scoring` カード（`C099 ガーデンデザイナー` の空き畑への食料配置等）は `PendingDecision` を伴う状態遷移であり、純粋スナップショットには乗らない。
-- **公開表示の反復呼び出しで二重付与しない保証（べき等性）**：
-  - `WebSession::state_json(&self)`（`src/web.rs:255`）および `Episode::result(&self)`（`src/api.rs:216`）は不変参照 `&self` で `standings_with_cards` を呼ぶだけであり、終局後に何度再取得しても状態を変更しない。
-  - 更新側の `resolve_pre_scoring` は `Game::next_worker_or_round` 内の `self.public.round == 14 && !self.public.finished` 分岐でのみ1回実行され、直後に `self.public.finished = true` を立てる（以降の `apply` / `apply_free` / `next_worker_or_round` はすべて拒否される）。
-  - `effect_only` 等の単体テストで `Game` 14ラウンドを通さずに `score_with_cards` を評価する場合も、`score_with_cards` 自体に資源付与を混ぜず、共通入口 `resolve_pre_scoring`（または同一の単一プレイヤーヘルパー）を明示的に1回呼んでから `score_with_cards` を呼ぶ契約とする。
-
-#### (B) 実行順序（最終収穫と保留効果の完了後）
-
-`Game::next_worker_or_round`（`src/engine.rs:2291-2331`）および `resume_post_work`（`src/model.rs:3153`）における終局遷移の厳密な順序を次のとおり固定する。
-
-1. **最終ワーカー配置と `PostWork` 保留効果の完了**：Round 14 最終ワーカーの `execute_work` → `apply_post_work_card_effects` を実行し、`PendingDecision` が発生した場合は `resolve_pending_and_resume` → `resume_post_work` により `AfterHarvestBake` → `AfterClayConstruction` → `AfterWorker`（および `ChooseTriggerOrder`）の連鎖をすべて完了し、`commit_worker_placement` 後に `next_worker_or_round` へ入る。
-2. **労働フェイズ終了フック**：`dispatch_work_phase_end()`（`src/engine.rs:2307`）。
-3. **最終収穫の完了**：`harvest(feeding, breeding)`（`src/engine.rs:2310`）— 畑フェイズ（C063 取り置き・収穫・D032 記録・A118）→ 給餌フェイズ（変換・給餌）→ 繁殖フェイズ（繁殖・`award_animal_acquisition_bonuses`）。**B133 の野菜は得点計算開始時に得るため、Round 14 最終収穫の給餌・調理には使えない。**
-4. **ラウンド終了フック**：`dispatch_round_end()`（`src/engine.rs:2324`）。
-5. **保留決定不在の確認**：`!self.has_pending()` を確認する（将来 Round 14 末尾または得点開始時に `PendingDecision` を生むカードを導入する場合は、すべての保留決定が解決されるまで次段階へ進まない）。
-6. **採点前資源解決（共通入口 `resolve_pre_scoring`）**：`self.public.round == 14 && !self.public.finished` のときに1回だけ実行し、対象プレイヤーの `supply.vegetable` を加算する。
-7. **終局フラグ確定**：`self.public.finished = true`（`src/engine.rs:2327`）。
-8. **読み取り専用採点**：`score` / `score_with_cards` / `standings_with_cards` が確定後の `players` から基本カテゴリ（`total_crop(Crop::Vegetable)`）・`card_bonus`（`D100` / `C059` 等）・順位を計算する。
-
-#### (C) カードごとの対象枚数・付与順・一般供給
-
-- **対象枚数（`min(major_improvement, minor_improvement, occupation)`）**：
-  - `major_improvement`: `player.improvements.len()`（現在所有し自分の場にある大進歩の枚数。かまど→調理場等の交換で市場へ返却済みは除く）。
-  - `minor_improvement`: `player.played_cards` のうち `CardKind::MinorImprovement` の枚数（`src/cards/mod.rs:3983-3989, 5004-5011` と同一定義。手札の未プレイカードや、`left_neighbor_hand` 等で `src/card_zones.rs:212-235` により自分の `played_cards` から移動済みのカードは含めない）。
-  - `occupation`: `player.played_cards` のうち `CardKind::Occupation` の枚数（`crate::cards::occupation_count`、`src/cards/mod.rs:3224` と同一定義。**`B133` 自身も職業なので 1 枚として数える**）。
-- **付与順**：
-  - プレイヤーは席順 `0..players.len()`、各プレイヤー内では `played_cards` のプレイ順 `0..played_cards.len()` の決定論的順序で解決する。
-  - 一般供給は有限化しない（本ファイル「2026-11-04 公式ルールブックp.12：一般供給の有限性」決定）ためプレイヤー間でのトークン奪い合いは起きず、また B133 の野菜付与は `improvements` / `played_cards` 枚数を変化させない。加算はオーバーフロー検査付きの `supply.gain(Good::Vegetable, amount)`（または `checked_add`）で行う。
-
-#### (D) 全呼び出し経路・保存/ロード/リプレイ・探索一致・`state_hash`
-
-- **全8箇所の呼び出し経路の一致**：`src/api.rs:216`（`Episode::result`）、`src/web.rs:255`（`WebSession::state_json`）、`src/episode_data.rs:151, 270`（`from_game` / `verify`）、`src/mcts.rs:668`、`src/mcts_puct.rs:166`、`src/benchmark.rs:118`、`src/bin/paired_eval.rs:741`、`src/bin/eval_harness.rs:1177` はすべて `standings_with_cards(&game.public.players, &game.card_set)` を使用するため、Round 14 終了時の終局状態永続化により、探索終局（MCTS/PUCT）と API / Web / EpisodeRecord の結果が構造的に一致する。
-- **AI 中間評価 (`src/evaluation.rs`)**：`src/evaluation.rs:691, 721, 1212` は対局中の差分評価として `end_game_bonus_for_definitions` のみを呼び、`score_with_cards` を呼ばないため対局中に誤って野菜を増やすことはない（B133 の対局中ヒューリスティック価値付けは別課題）。
-- **保存/ロード/リプレイと `state_hash`**：`Player.supply` は `PlayerHashMaterialV5`（`src/model.rs:1252`）に含まれるため、B133 が1個以上の野菜を付与した終局のみ `state_hash` が付与後の `supply.vegetable` を反映して変化する。B133 を含まない対局（既存の `m6_verified_pool` / `sample_game_distribution_digest` を含む）のハッシュは一切変わらない。`save_json` / `load_json` / `Game::replay_with_cards` / `EpisodeRecord::verify` では Round 14 最終イベントが `next_worker_or_round` を再実行して同じ `resolve_pre_scoring` を通るため、保存後ロードおよびリプレイ後の `state_hash` と `standings` は完全に一致する。
-
-### 3. 典拠・未確認事項（`AGENTS.md` §2・§3）
-
-- **カード固有情報の参照元**：第三者 BGA wiki（https://agricola.cloudfree.jp/?p=3124 および英語一覧 https://agricola.cloudfree.jp/cardlist_en/）。Lookout 公式印刷カード実物との照合は未完了（`docs/card-catalog-ae-audit.csv` の `unverified` 維持）。カード原文・画像は収録しない（`AGENTS.md` §6）。
-- **基礎得点表**：野菜 0→-1 / 1→1 / 2→2 / 3→3 / 4+→4 は 2016 年改訂版公式付録に準拠。
-
-### 4. 後続の Rust 実装 PR への引き継ぎ（本 PR の範囲外）
-
-1. `src/cards/mod.rs` に採点前資源付与効果（例: `CardEffect::PreScoringGainVegetables { .. }` または `PreScoring` 解決入口 `resolve_pre_scoring(cards: &CardSet, players: &mut [Player])`）を追加し、`major_improvement` / `minor_improvement` / `occupation` カウントの単一ヘルパーから `min` 個を `supply.gain(Good::Vegetable, amount)` で付与する。
-2. `src/engine.rs` の `next_worker_or_round`（`self.public.round == 14` 分岐、`harvest` と `dispatch_round_end` の後、`self.public.finished = true` の直前）で `resolve_pre_scoring` を1回呼び出す。
-3. `src/cards/band_b.rs` に B133 を登録する（3〜4人用適格 `CardRequirement::MinimumPlayers(3)` を付与し、2人用 `verified_basic_card_set` には混ぜない）。
-4. `data/bga-card-tests/B133.json` の全10ケース（`min`/`tie`/`zero`、野菜 `0→1`、`3→4`（D100 同時）、`4→5`、負点合算・順位、終局再取得のべき等性、保存/ロード/リプレイ、探索終局と API の結果一致）を Rust テストとして実装し、`data/bga-card-specs/B133.json` と `data/bga-card-base-ledger.csv` の `implementation_status` を同時に更新して `cargo test --locked` および必須 CI を通す。
 
 ## 2026-12-04 プロジェクト方針（人間の決定）：出典間の食い違いは BGA を優先
 
@@ -587,14 +530,14 @@ C帯で `review.status: needs_resolution` となっていたカード（PR #641 
 - **E137 亜麻農家 (Flax Farmer)**: 葦原使用で小麦1、小麦の種使用で葦1（傍証: https://en.boardgamearena.com/bug?id=133097 ）。
 - **E141 野菜販売人 (Vegetable Vendor)**: 大進歩スペース使用で野菜1、野菜の種使用で任意の大進歩／小進歩アクション追加。
 
-### 解釈確定（語彙・基盤不足のため `needs_resolution` 維持、36枚）
-- **E027 / E086 / E109 / E153 / E155 / E162 / E164 / E166 / E168**:
+### 解釈確定（語彙・基盤不足のため `needs_resolution` 維持、35枚）
+- **E027 / E086 / E109 / E153 / E155 / E164 / E166 / E168**:
   - E027は労働フェイズ終了時に個人ストックからカード上へ食料を不可逆移動（6食料破棄で無料大進歩、傍証: https://en.boardgamearena.com/bug?id=150643 ）。
   - E086は木材を破棄せずカード上へ不可逆配置し、配置木材×2頭の任意種混在家畜を収容（傍証: https://en.boardgamearena.com/bug?id=102014 ）。
   - E109は各収穫1回限り1葦→2食料＋小進歩アクションで1葦1石のカゴ製作所。
   - E153は各収穫1回限りちょうど1石→1食料＋1点（傍証: https://br.boardgamearena.com/bug?id=101727 ）。
   - E155はラウンド11以降解禁（R10まで家族成長不可、他全員が成長済みなら解除、傍証: https://br.boardgamearena.com/bug?id=168788 ）。
-  - E162は個人ストックからカード上へ食料移動。E164は耕作（plow）による畑獲得限定。E166は小劇場と漁（使用前に食料1以上必要）。E168は空き部屋の材質に応じて木=羊1／レンガ=猪1／石=牛1。
+  - E164は耕作（plow）による畑獲得限定。E166は小劇場と漁（使用前に食料1以上必要）。E168は空き部屋の材質に応じて木=羊1／レンガ=猪1／石=牛1。
 - **E123–E125 / E127–E136**: E123は下から石・レンガ・石・葦・木・レンガのスタック最上位使用。E124は木・石の任意破棄不可（支払いは可）、終了時個人ストックの木・石1個につき-1点。E125は全プレイヤーの配置終了後にストックから1人配置。E127は柵内厩を独立カテゴリ扱いとして最大4点カテゴリ3つ以上で無料部屋。E128は大進歩建設ごとに任意食料1→畑1耕作。E129は日雇い配置中にR1–9の既占有非累積スペース使用可。E130は家族を増やす使用時に任意資材1軽減で大小進歩。E131は自分の最後の人物で小劇場（3人戦推奨エラッタは資材市場）使用時に食料1で職業。E132は収穫時1小麦+1野菜→6食料＋終了時非累積1/2/3組→2/4/6点（傍証: https://en.boardgamearena.com/bug?id=98497 ）。E133は繁殖フェイズで農場に配置された新生家畜2頭→1点・3頭以上→2点（分数や種類数ではない）。E134は各収穫で作物または新生家畜1個を保管しゲーム中1回限り異種2/3/4/5種で3/5/7/9点。E135/E136は単一段階木材＋終了時最多タイ全員2点（Official Rules p.11）。
 - **E138–E140 / E142–E152**: 全14枚の未構造化職業効果を Compendium v4.1（および E144 傍証: https://en.boardgamearena.com/bug?id=110323 ）に基づき確定。いずれも動的倍増・任意未来ラウンド予約・翌ラウンド限定効果・カード能力タグ参照・スペース上トークン配置・他プレイヤー柵取得等の基盤不足により `needs_resolution` 維持。
 
@@ -698,7 +641,158 @@ B帯の `review.status: bga_checked` 129枚のうち、進行中PRが触って�
 - **B117 情報屋（Informant）**：プレイ時即時「木材1」について一時 `needs_resolution` に戻したが、PR #654（一次出典：PlayAgricola `id=8900` の 2018-11-04 更新および BGA wiki）に基づきプレイ時即時木材1ありで確定し `bga_checked` に戻した（`scripts/build_bga_card_specs.py` 同期済み）。
 - **B168 牧畜の達人（Pasture Master）**：改築時「食料2」について一時 `needs_resolution` に戻したが、PR #654 および 2026-12-04 の人間の決定（出典が食い違う場合は BGA 優先）に基づき改築するたびに食料2を得る形で確定し `bga_checked` に戻した。
 
-## Issue #807: 牧場・厩・家畜収容関連6枚の共通基盤と選択経路（2026-12-13 決定）
+## 2026-12-04 Issue #155：4人戦 10-7 ドラフトの進め方（出典調査・計測条件の確定）
+
+AI の強さの正式計測は「4人戦・10-7ドラフト」を前提としている。Lookout Games 2016年改訂版の公式資料（ルールブック・付録）を一次出典として確認したうえで、BGA（Board Game Arena）の実装・フォーラム・バグ報告・トーナメント／アリーナ設定で裏付けを行った。出典同士が食い違う箇所には 2026-12-04 の人間の決定（**出典が食い違う場合は BGA を優先する**）を適用し、出典のみで一意に定まらない項目については **2026-12-04 の人間の決定**により計測条件を確定（タイムアウト処理のみ仮の扱いとして分離）した。
+
+### 1. 各論点の確定結果
+
+1. **各プレイヤーへの初期配布枚数（確定）**
+   - **確定内容**：各プレイヤーに **職業10枚・小進歩10枚** を重複なくランダム配布する（4人戦で計 職業40枚・小進歩40枚＝合計80枚）。職業カードは4人戦適格（`[1+]`・`[3+]`・`[4]`）のプールから抽出する。
+   - **根拠**：公式基本ルール（Rules p.3）は7枚+7枚の通常配布であり、公式付録（Appendix §7 pp.8–9）のパス式ドラフト例も7枚+7枚または8枚+8枚のみだが、BGA の `Draft 7 out of 10 cards` では各プレイヤーに職業10枚・小進歩10枚（4人計80枚）が配布される。
+
+2. **ピックの進め方（1枚選択＆パス・方向・同時選択）（確定）**
+   - **1枚ずつ選んで隣へ回すか（確定）**：**はい**。各巡目で職業1枚＋小進歩1枚（計2枚）を選び、残りの束を隣へ回す。4人戦では束の枚数が 10 → 9 → 8 → 7 → 6 → 5 → 4 と減り、1巡目に見た束が5巡目に1周して戻る（計7巡）。
+   - **回す方向（確定）**：**手番順の次のプレイヤー（時計回り：`1P → 2P → 3P → 4P → 1P`）**、職業・小進歩とも同方向。
+     - 公式付録 p.8 のドラフト例はいずれも「左隣へ渡す（pass to the left）」と記述しており、物理卓上では左隣＝時計回り＝次の手番のプレイヤーを指す（従来の Issue #155 や `docs/draft-protocol-m11.md` で「左パス」を反時計回りと対比していた箇所は、物理卓上の「左隣渡し＝時計回り（1→2→3→4→1）」と整理すべき）。
+     - BGA フォーラム（`t=46623`）でも、ドラフトの束は「自分の次の手番のプレイヤーへ渡される」と確認できる。
+     - 本プロジェクトの 2026-11-09 人間決定（Issue #155 / #200）で確定済みの「**職業・小進歩とも時計回り（`1P → 2P → 3P → 4P → 1P`）**」と整合する。
+   - **同時に選ぶのか順番か（確定）**：**全プレイヤー同時選択（並列コミット）**。各巡目で4人全員が独立にピックを確定し、全員の確定が揃った時点で一斉に束を隣へ回す（1人ずつ手番順にピックする逐次方式ではない）。公式付録のドラフト手順および BGA のマルチアクティブ挙動（バグ報告 `#45222` 等）とも一致する。
+
+3. **最終手札と残りカードの扱い（確定）**
+   - **最終手札（確定）**：各プレイヤーは **職業7枚・小進歩7枚**（計14枚）を手札として保持し、通常ルールと同じ手札枚数でゲームを開始する。
+   - **残りカードの扱い（確定）**：7巡目のピック完了時点で各束に残る **職業3枚・小進歩3枚（4束合計で職業12枚・小進歩12枚＝24枚）はゲームから除外（破棄）** され、どのプレイヤーの手札にもならずゲーム中も使用されない（公式付録 p.8 の台湾大会8-7方式でも、余剰カードをゲームから除外して 7+7 枚に揃える点が明記されている）。
+   - **除外カードの公開可否（確定・2026-12-04 人間の決定）**：**非公開のまま除外する**（`discarded_private`）。BGA の一次記述は未取得だが、2026-12-04 の人間の決定により計測条件として確定した。
+
+4. **職業と小進歩で進め方が違うか（確定）**
+   - **1種別あたりの手順（確定）**：職業・小進歩ともに「10枚配布 → 1枚選択＆隣へパスを7回 → 7枚保持・残り3枚除外」で**同一**。
+   - **進行順（確定・2026-12-04 人間の決定）**：**職業と小進歩は同時進行（7巡）** とする（各巡目で職業1枚＋小進歩1枚を同時に選択し、計7巡で完了）。
+   - **根拠**：BGA 実装には「同時進行（`Occupations with Minors`、BGA アリーナ Season 16・2024年1月〜の公式ランク戦設定）」と「職業先行（`Occupations then Minors`、`OPTION_DRAFT_10_OCCUPATIONS`、計14巡）」の2オプションが並存している（開発者投稿 `p=91553`・`p=91556`、トーナメント設定 `tournament?id=424894`・`425744`）。このうち **同時進行（7巡）** を 2026-12-04 の人間の決定により採用・確定した。なお「小進歩先行（Minors then Occupations）」は BGA オプションに見当たらない。
+
+5. **BGA 実装と公式ルールのドラフト手順の違い（確定）**
+   - **公式基本ルール（2016 Rules p.3）との違い**：公式基本ルールはドラフトを行わず、職業7枚・小進歩7枚をランダム配布してそのままゲームを開始する。
+   - **公式付録（2016 Appendix §7「Variants」pp.8–9）との違い**：
+     - 公式付録が変則ルール例として紹介しているパス式ドラフトは、**7-7**（play-agricola.com の職業→小進歩・左渡し／Agricola app の職業＋小進歩同時・左渡し）と **8-7**（台湾大会の職業8→7のあと小進歩8→7・残り1枚除外）のみである。
+     - 公式付録 p.9 で「10枚配って7枚選ぶ」として紹介されている変則は **パスを行わない選択方式（非パス／シールド式）** であり、**10枚を配って1枚ずつ回して7枚残す「10-7パス式ドラフト」は公式資料に記載がない**。
+     - 一方 BGA では、公式付録の非パス式に対応する `Keep 7 out of 10`（バグ報告 `#45222`・`#81088`・`#195340` で確認）に加えて、独自に **10-7パス式ドラフト（`Draft 7 out of 10 cards`）** を実装し、BGA アリーナ公式設定にも採用している。
+   - **方針適用**：2026-12-04 の人間決定（出典が食い違う場合は BGA を優先）に従い、本プロジェクトの AI 正式計測における「4人戦 10-7 ドラフト」は公式付録の非パス式（`Keep 7 out of 10`）ではなく、**BGA のパス式 10-7 ドラフト（`Draft 7 out of 10 cards` / `Occupations with Minors`）** を基準とする。
+
+### 2. AI 計測条件として確定した項目一覧（4人戦 10-7 ドラフト）
+
+| 項目 | 状態 | 確定値 | 根拠 |
+|---|---|---|---|
+| ドラフト種別（パス有無） | **確定** | **パス式 10-7 ドラフト**（BGA `Draft 7 out of 10 cards` 相当、`Keep 7 out of 10` 非パス式ではない） | BGA 実装・アリーナ設定＋2026-12-04 人間決定（BGA優先） |
+| 対象人数・必要プール | **確定** | **4人戦**（4人適格 `[1+]`/`[3+]`/`[4]` 職業40枚以上・小進歩40枚以上、重複配布なし） | 公式 Rules p.3、BGA 実装、`docs/draft-protocol-m11.md` |
+| 初期配布枚数 | **確定** | 各プレイヤーに **職業10枚・小進歩10枚**（計80枚配布） | BGA 実装（`Draft 7 out of 10 cards`） |
+| 初回スタートプレイヤー決定 | **確定** | **ドラフト開始前にランダム決定し公開**（固定 seed で再現、1R 手番・初期食料にそのまま引き継ぐ） | 2026-11-09 人間決定（Issue #155）、BGA 実戦挙動とも整合 |
+| 職業と小進歩の進行順 | **確定** | **職業と小進歩の同時進行（計7巡）**（BGA `Occupations with Minors` 相当） | 2026-12-04 人間決定＋BGA アリーナ Season 16〜公式標準 |
+| 1巡のピック枚数・巡数 | **確定** | 各巡目で **職業1枚＋小進歩1枚** を選択して残りをパス、**計7巡**（各束サイズ 10→9→8→7→6→5→4） | BGA 実装・実戦記録＋2026-12-04 人間決定 |
+| プレイヤー間の選択方式 | **確定** | **全員同時選択（並列コミット）**。4人全員の確定後に一斉移送 | 公式付録 p.8、BGA マルチアクティブ挙動（`#45222`） |
+| パス方向 | **確定** | **時計回り（次手番へ：`1P → 2P → 3P → 4P → 1P`）**、職業・小進歩とも同方向 | 2026-11-09 人間決定（Issue #155）、公式付録 p.8（左隣渡し）、BGA フォーラム（`t=46623`） |
+| 最終手札枚数 | **確定** | 各プレイヤー **職業7枚・小進歩7枚**（計14枚） | 公式 Rules p.3、BGA 実装 |
+| 残りカードの扱い | **確定** | 7巡目終了時の各束の残り **職業3枚・小進歩3枚（4束計24枚）はゲームから除外** | 公式付録 p.8（8-7 除外原則）、BGA 実装 |
+| 除外カード（計24枚）の公開可否 | **確定** | **非公開のまま除外**（`discarded_private`） | 2026-12-04 人間決定 |
+
+### 3. 仮の扱い（未確定・AI実装段階で再検討）
+
+以下は上記の確定項目とは分けて管理する**仮の扱い**であり、**確定ではない**。
+
+- **AI 計測でドラフトの制限時間を超えたときの扱い（仮の扱い・未確定）**
+  - **仮の方針（2026-12-04 人間指示）**：制限時間を超過した場合は **合法手から選んで続行し、タイムアウトによる代理選択が発生した事実を記録に残す**。
+  - **再検討時期**：**AI を実装する段階で再検討する**（公式ルールにも BGA ルール文書にも AI 計測向けのタイムアウト規定はなく、待機続行・合法手フォールバックの選定基準・失格／集計除外の扱い等を含めて実装段階であらためて決定する）。
+
+### 4. 出典確認上の補足（一次証拠が未取得の点）
+
+以下の2点は、計測条件としては人間の決定により確定済みだが、BGA 側の直接的な一次記述が未取得であることを記録として残す（新しい一次証拠による確定ではなく、人間決定による確定であることを区別するため）。
+
+1. **BGA 実装における職業・小進歩の同方向パス**：計測条件は 2026-11-09 の人間決定で「両種別とも時計回り（`1P→2P→3P→4P→1P`）」に確定済み。BGA フォーラム（`t=46623`）の単一方向の回答と公式付録 p.8 の app 方式記述は同方向を示唆するが、BGA 実装コード／公式ヘルプでの明言は未取得。
+2. **BGA 実装における除外カード（残り3枚ずつ・計24枚）の非公開性**：計測条件は 2026-12-04 の人間決定で「非公開のまま除外」に確定済み。BGA 公式ヘルプ・フォーラム・バグ報告に公開可否を明記した一次記述は未取得であり、BGA 実機の7巡目終了画面／ログによる直接確認は未完。
+
+### 5. 出典一覧
+
+- **Lookout Games 公式ルールブック（2016年改訂版・英語）**：`https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf`（p.3「Setup / Improvements and Occupations」：通常配布7+7・4人戦適格カード）
+- **Lookout Games 公式付録（2016年改訂版・英語）**：`https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`（pp.8–9 §7「Variants」：Drafting〔play-agricola.com 7-7 左渡し・Agricola app 7+7同時左渡し・台湾大会 8-7 残り1枚除外〕、Quick Drafting〔10枚から7枚選ぶ非パス変則〕）
+- **BGA ヘルプ（Agricola）**：`https://en.doc.boardgamearena.com/Gamehelpagricola` / `https://ja.boardgamearena.com/gamepanel?game=agricola`
+- **BGA フォーラム（開発者によるドラフトオプション定義投稿）**：`https://lv.boardgamearena.com/forum/viewtopic.php?p=91553` / `https://lv.boardgamearena.com/forum/viewtopic.php?p=91556`（`Keep 7 out of 10`、`Draft 7 out of 10 cards, Occupations with Minors`、`OPTION_DRAFT_10_OCCUPATIONS`＝`Draft 7 out of 10 cards, Occupations then Minors`）
+- **BGA アリーナ Season 16 公式告知**：`https://pt.boardgamearena.com/forum/viewtopic.php?f=10&t=34262`（Agricola アリーナ公式設定：`Draft 7 out of 10 cards, Occupations with Minors`）
+- **BGA トーナメント設定ページ（現行オプション表記）**：`https://gl.boardgamearena.com/tournament?id=424894` / `https://br.boardgamearena.com/tournament?id=425744`（`Draft mode: Draft 7 out of 10 cards`、`Draft order: Occupations with Minors`）
+- **BGA フォーラム（ドラフトのパス方向）**：`https://forum.boardgamearena.com/viewtopic.php?t=46623`（次手番のプレイヤーへ渡される旨の回答）
+- **BGA バグ報告（Keep 7 out of 10 と 10-7 ドラフトの区別・同時選択挙動）**：
+  - `#45222`: `https://br.boardgamearena.com/bug?id=45222`（他3名が独立に確定できる同時選択挙動、10-7ドラフトで2枚選択して確定する報告）
+  - `#81088`: `https://en.boardgamearena.com/bug?id=81088`（開発者 Tisaac による `keep 7 out of 10` の挙動説明）
+  - `#195340`: `https://en.boardgamearena.com/bug?id=195340`（開発者 Acerbic による `keep 7 out of 10` の位置づけ説明）
+- **BGA 4人戦 10-7 ドラフト実戦記録（補助資料）**：
+  - `https://note.com/maki_agricola/n/ne007bbe5a30e`（4人戦・10-7ドラフト同時、開始時に1R手番順を確認し各巡目で職業＋小進歩をピック）
+  - `https://note.com/luck_higucho/n/n7b5cb142b2c6` / `https://note.com/luck_higucho/n/n83565427ade8`（4人戦・10-7ドラフトで各巡目1+1枚ピックし1周する進行の記録）
+
+### 台帳との突合（2026-12-12 追記）
+
+`main` の #1122 で `scripts/check_bga_card_status_consistency.py` が入り、`data/bga-card-base-ledger.csv` の `implementation_status` と仕様JSONの `review.implementation_status` の一致が `validate_bga_card_specs.py` のゲートになった。A109 は台帳が `not_started` のままだったため、本 PR で台帳側も `implemented` に揃えた（台帳の変更は A109 の当該セル1つだけ）。ゲートの `target` 判定も `implemented`（Rust 定義あり・所有テスト10件ありだが、`implemented` を保持する扱い）。
+
+以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
+
+## 2026-12-13 Lane-C Batch C1-4：`C051`・`C053`・`C058`・`C071`・`C075` の一次出典・BGA 照合記録
+
+未解決（`needs_resolution`）の C 帯小進歩 5 枚について、Lookout 2016 年改訂版公式ルール／付録、Unofficial Compendium v4.1、BGA カード情報 wiki、および BGA バグ報告（開発者回答を含む）を照合した。**全 5 枚ともルール意味論の主要部分は整理・確定したが、確立済み語彙／エンジン基盤（V01・V02・V03・V07・V12）または未確認の BGA 挙動エッジケースが残るため、フェイルクローズ原則に従い全 5 枚を `needs_resolution` 維持**とした。
+
+### 1. C051 漁網（Fishing Net）— 意味論確定・語彙/基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト葦 1、印刷得点 1、前提条件なし、プレイエリアに残る。
+  1. 他プレイヤーが累積スペース「漁（`fishing`）」を使用する直前（`before_worker_space`）、所有者に食料 1 を支払わなければならない。支払えない場合は「漁」を使用不可（`if_cannot_pay: "illegal"`）。所有者自身の「漁」使用では課税も補充も起きない。
+  2. 他プレイヤーが「漁」を使用して食料 1 を支払ったラウンドの帰宅フェイズ（`returning_home_phase`）に、**一般サプライから**食料 2 を「漁」へ置く（BGA Bug `#55062` で開発者 Tisaac が、明示がない限りプレイヤーではなく一般サプライから取る旨を回答済み）。
+- **仕様JSON修正**：旧仕様では課税と帰宅フェイズ補充が単一の `after_worker_space` 効果に混在していたため、`before_worker_space`（課税）と `returning_home_phase`（一般サプライから食料 2 補充）の 2 効果へ分離した。
+- **残るブロッカー**：V12 `tax_space_use`、V03 `add_good_to_accumulation`、および「当該ラウンドで他者が課税を支払った」ことを帰宅フェイズへ引き継ぐラウンド内状態フラグ述語が未実装。
+- **出典**：
+  - BGA wiki (`?p=3038`): https://agricola.cloudfree.jp/?p=3038
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#55062`（開発者 Tisaac 回答）: https://br.boardgamearena.com/bug?id=55062
+
+### 2. C053 三つ足やかん（Gypsy's Crock）— 主要意味論確定・語彙/エッジケース待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト粘土 2、印刷得点 1、前提条件なし、プレイエリアに残る。調理アイコン（鍋マーク）を持つ進歩（かまど・調理場・東洋かまど A060 等の調理小進歩）を使って品物 2 つを同時に食料へ変換するたび、追加で食料 1 を得る。Compendium v4.1（Fireplace / Cooking Hearth / Oriental Fireplace A060 の各注記）により、パン焼きアクション時の小麦変換と他の品物の調理変換を同時に行って C053 を発動させることも認められる。
+- **残る未確認エッジケース（候補整理）**：
+  - **候補 A**：単一の調理進歩上で同時バッチ変換された 2 品単位（`floor(n/2)`）のみを対象とする。
+  - **候補 B**：複数の調理進歩にまたがる同時変換、またはアクションスペースから直獲した家畜とストック品物の同時変換（BGA Bug `#168989` で報告）も 1 バッチとして合算する。
+  - 現状は BGA 開発者の確定回答が未取得のため、仕様JSONの `unresolved_fields` に残す。
+- **残るブロッカー**：V01 `after_cooking_conversion` および同時複数品変換バッチ（パン焼き＋調理の同時バッチ含む）を表す `cooking_conversion_goods` 述語・エンジンイベントが未実装。
+- **出典**：
+  - BGA wiki (`?p=3036`): https://agricola.cloudfree.jp/?p=3036
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#168989`（傍証）: https://lv.boardgamearena.com/bug?id=168989
+
+### 3. C058 木彫（Woodcraft）— 意味論確定・語彙/順序基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コストなし、前提「職業 1」、印刷得点 0、プレイエリアに残る。**すべての木材累積スペース**（`forest`・`copse`・`grove`、C076 木材荷車と同一集合）を使用するたび、木材を取得した直後（`snapshot: "after_event"`）に自分のストックの木材が 5 以下であれば食料 1 を得る。Compendium v4.1 により、「その後すぐ（immediately afterward）」の判定は「〜の後（after）」で発動する他カード（例：C102 森林保護者）より先に評価する。
+- **仕様JSON修正**：旧仕様は対象スペースを `forest` のみに限定していたため、`spaces: ["forest", "copse", "grove"]` に修正し、条件を V02 `resource_at_most(wood, 5)`＋`gain_resource(food, 1)` で整理した。
+- **残るブロッカー**：V02 `resource_at_most` は語彙案段階でありコア語彙／エンジン未実装。また「直後（immediately afterward）」を他の `after_worker_space` カード（C102 等）より先に評価するトリガー優先順位契約も未整備。
+- **出典**：
+  - BGA wiki (`?p=3031`): https://agricola.cloudfree.jp/?p=3031
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+
+### 4. C071 液体肥料（Slurry）— 意味論確定・語彙/基盤待ち（`needs_resolution` 維持）
+- **確定した意味論**：コストなし、印刷得点 0、前提条件なし、プレイエリアに残る。各収穫の繁殖フェイズに、**2 種類以上の家畜**（羊・猪・牛のうち 2 種以上）の新生家畜を獲得できた場合、**その繁殖フェイズ中に即座に**任意の「種をまく」アクションを得る。
+  - Compendium v4.1 および公式ルールブック（繁殖フェイズ中は家畜の調理・変換不可）に従い、新生家畜は農場に収容できた場合のみ「獲得」と数える（2 種が 2 頭以上いても 1 種しか収容できなければ不発）。
+  - 旧仕様JSONの注記にあった「(usable in the following harvest)」は誤解を招く表現だったため、繁殖フェイズ中に即時実行する任意アクションである旨に訂正した（ラウンド 14 の最終収穫でも合法に種まき可能で、畑上の作物は最終得点計算に含まれる：公式付録 p.11）。
+- **残るブロッカー**：V01 `harvest_breeding_phase`、V02 `animal_types_bred_at_least`（収容済み新生家畜の種類数判定）、および繁殖フェイズ内での対話的 `Sow` アクション実行窓が未実装（運用ルール 5 に従い `effects: null` を維持）。
+- **出典**：
+  - BGA wiki (`?p=3018`): https://agricola.cloudfree.jp/?p=3018
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - Lookout Official Appendix EN (p.11 Scoring): https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+
+### 5. C075 薪（Firewood）— 主要意味論確定・語彙/BGAエッジケース待ち（`needs_resolution` 維持）
+- **確定した意味論**：コスト食料 2、印刷得点 0、前提条件なし、プレイエリアに残る。
+  1. 各ラウンドの帰宅フェイズに、一般サプライからこのカード上へ木材 1 を置く。
+  2. かまど・調理場・窯を建設する**直前**（`before_improvement`）に、このカード上から自分のストックへ木材を最大 4 個まで移す。
+  3. **窯（oven）の範囲確定**：BGA Bug `#122767`（開発者 `titanxxh` 確認・`Acerbic` 修正済み）により、大進歩のレンガ窯・石窯だけでなく、名前に「Oven」を含むパン焼き小進歩（例：掘り土窯 `D059`）も対象に含まれる。
+- **残る未確認エッジケース（候補整理）**：
+  - **小進歩のかまど（例：東洋かまど `A060`）の対象可否**：BGA Bug `#190929`（2025-11-02）で `Oriental Fireplace` 建設時に C075 が発動しなかった報告があるが、開発者回答が未確認。
+    - **候補 A（名称一致・広義）**：`Oven` と同様に名前に `Fireplace` / `Cooking Hearth` を含む小進歩も対象とする。
+    - **候補 B（BGA 現行挙動優先）**：大進歩のかまど・調理場＋名前に `Oven` を含む進歩のみを対象とする（BGA 優先方針だが、BGA 側のバグか意図仕様か未確定のため保留）。
+  - なお BGA Bug `#102573`（C096 販売人併用時のタイミング報告）は開発者回答なしの自動クローズのため弱い傍証にとどめる。
+- **残るブロッカー**：V07 `add_to_card_storage`／`take_from_card_storage`（上限 4 の部分移動）、V01 `before_improvement`、V02 `improvement_matches` が未実装（運用ルール 5 に従い `effects: null` を維持）。
+- **出典**：
+  - BGA wiki (`?p=3014`): https://agricola.cloudfree.jp/?p=3014
+  - Unofficial Compendium v4.1: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA Bug `#122767`（開発者確認・修正済み）: https://br.boardgamearena.com/bug?id=122767
+  - BGA Bug `#190929`（未確認報告）: https://en.boardgamearena.com/bug?id=190929
+  - BGA Bug `#102573`（自動クローズ・弱傍証）: https://br.boardgamearena.com/bug?id=102573
 
 - **状態**: 決定済み（人間の決定を記録。実装は未反映。下記「未反映の実装差分」を参照）
 - **対象**: `A083` 羊飼いの杖、`A167` 種畜買い付け人、`B149` 屋外飼育人、`C085` ねぐら作り、`E076` 材木の山、`E090` 肥料収集家。本節が決めるのは**共通基盤の判定方式と選択経路**であり、各カードの未確定論点（U-1〜U-8）は設計書側に残す。
@@ -1310,6 +1404,62 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
   - BGA バグ報告 `#72146`: https://br.boardgamearena.com/bug?id=72146
   - BGA アグリコラカード情報 wiki（B137）: https://agricola.cloudfree.jp/?p=3120
 
+## Lane-C Batch C2-4（D110 / D114 / D115 / D121 / D124）仕様調査・裁定記録（2026-12-14）
+
+対象5枚（いずれも D デッキ職業・コストなし・前提なし・0点・2/3/4人適格）について、2016年改訂版 Lookout 公式ルール、Unofficial Compendium v4.1、BGA カード情報 Wiki、および BGA バグ報告を照合し、確定したルール意味論と未解決の語彙・エンジン制約／ルール論点を分離した。
+
+### サマリー
+
+| ID | カード名 | `review.status` | ルール意味論 | 残存ブロッカー |
+|---|---|---|---|---|
+| `D110` | 養魚家 / Fish Farmer | **`bga_checked`** | **確定**（漁の累積食料 `==1` → 葦原、`==2` → 粘土坑、`>=3` → 森林の排他3分岐。印刷版「Grove」は「Forest」の誤植） | なし（既登録語彙 `after_worker_space` / `worker_space_used` / `accumulation_at_least` / `accumulation_at_most` / `gain_resource` の3要素分割で正確に表現可能） |
+| `D114` | 種商人 / Seed Trader | `needs_resolution` | **確定**（プレイ時に小麦2＋野菜2をカード上へ配置。いつでも小麦1＝食料2、野菜1＝食料3で購入可。未購入品は最終得点に含めない） | V10（`anytime` フリーアクション受付窓・最終収穫後の得点前窓含む）＋ V07（カード上在庫の非スタック購入） |
+| `D115` | 飼い葉の栽培人 / Fodder Planter | `needs_resolution` | **確定**（各収穫の繁殖フェイズで、収容して実際に得た家畜の子1頭につき任意で空畑1に通常種まき。収容不可で廃棄された子は対象外） | V01（`harvest_breeding_phase` トリガー）＋ V02（`baby_animals_gained` 収容済み新生児数）＋ 畑数上限付き `grant_action(sow)` |
+| `D121` | 左官 / Clay Plasterer | `needs_resolution` | **確定**（レンガ家改築の基本コストを部屋数によらずレンガ1＋葦1に固定上書き、レンガ部屋建設を1部屋レンガ3＋葦2に固定上書き。他の基本コスト上書きとは併用不可、相対割引・置換とは併用可） | V04（`discount_cost` の `cost_override`・基本コスト上書き間の `non_stacking_with`・相対割引／置換との適用順序） |
+| `D124` | 密使 / Emissary | `needs_resolution` | **一部未確定**（いつでも品物1をカード上へ返却不可で置き石材1を得る。同種品物の重複配置は不可。食料は品物に含む。**家畜・石材の可否は未確定**） | ルール未確定（対象品物集合：案A vs 案B）＋ V10（`anytime` 受付窓）＋ V07（`add_to_card_storage` の `unique_types: true` / `irretrievable: true`） |
+
+### カード別の根拠・論点
+
+1. **`D110` 養魚家 / Fish Farmer（`bga_checked` へ昇格）**
+   - **誤植修正（Errata）**：Compendium v4.1 は英語印刷版の `"Grove"` を `"Forest"` の誤植として明記しており、BGA 実装および日本語 Wiki（`森林`）と一致する。
+   - **排他分岐の確定**：従来の仕様JSONは「葦原1+ / 粘土坑2+ / 森林3+」と累積解釈していたが、BGA バグ報告 `#91989`（開発者 Tisaac が `Not a bug` 判定）・`#133717` および BGA Wiki（`?p=2811`）により、**漁がちょうど1飯のときのみ葦原、ちょうど2飯のときのみ粘土坑、3飯以上のときのみ森林**が `+2食料` となる排他分岐と確定した（漁が先に取られて0飯の場合はいずれも不発）。
+   - **語彙適合**：`effects[]` を `order: 0, 1, 2` の3要素に分け、既登録の `accumulation_at_least` と `accumulation_at_most`（`snapshot: "before_event"`）で `== 1` / `== 2` / `>= 3` を近似なしで記述できるため `bga_checked` とした。
+
+2. **`D114` 種商人 / Seed Trader（`needs_resolution` 維持）**
+   - **確定事項**：Compendium v4.1・BGA Wiki（`?p=2807`）により、プレイ時に一般ストックから小麦2・野菜2をカード上に置き、いつでも小麦1を食料2・野菜1を食料3で自分のストックへ購入できる。公式ルール（2016）の一般原則どおり、畑カードではないカード上に残った農作物は最終得点に含めない。
+   - **残存ブロッカー**：V10 `anytime` フリーアクション受付窓（BGA `#55375` で指摘された最終収穫後の得点前タイミングを含む）および V07 非スタック型カード上在庫の購入語彙が未確定のため `effects: null`・`needs_resolution` を維持する。
+
+3. **`D115` 飼い葉の栽培人 / Fodder Planter（`needs_resolution` 維持）**
+   - **確定事項**：公式ルール（2016 Rules p.9 繁殖フェイズ）・Compendium v4.1・BGA バグ報告 `#56462`（Tisaac 確認・Acerbic 2023-09-26 修正済み）により、**収容できず廃棄された家畜の子は「得た」に含まれず、種まき回数を増やさない**。また旧仕様JSONの `harvest_start` / `once_per_game` / `must_pay_cost: false` は誤りであり、正しくは**各収穫の繁殖フェイズ（`once_per_harvest`）**に、収容できた新生児1頭につき任意で空畑1に通常ルール（手元ストックから種1消費）で種まきできる。
+   - **残存ブロッカー**：V01 `harvest_breeding_phase`・V02 `baby_animals_gained`・上限畑数付き `grant_action(sow)` が未確定のため `effects: null`・`needs_resolution` を維持する。
+
+4. **`D121` 左官 / Clay Plasterer（`needs_resolution` 維持）**
+   - **確定事項**：Compendium v4.1・BGA Wiki（`?p=2800`）により、レンガ家への改築コストは部屋数によらず固定で `レンガ1＋葦1`、レンガ部屋の建設コストは1部屋あたり `レンガ3＋葦2` に上書きされる。
+   - **他カードとの併用規則**：
+     - **基本コスト上書き同士は併用不可**：`D015` レンガの柱（`Clay Supports`：レンガ2＋木1＋葦1）等の基本コスト置換カードとは同じ部屋に対して併用できず、複数部屋建設時は部屋ごとにいずれかを選ぶ（Play-Agricola / Compendium 裁定）。
+     - **相対割引・置換とは併用可**：BGA バグ報告 `#51354`（Tisaac / vincentt 修正済み）で `C122` レンガ貼り（`Bricklayer`：改築-1レンガ、部屋-2レンガ）との併用（改築 `葦1`、部屋 `レンガ1＋葦2`）、BGA `#53451`（Tisaac 修正済み）で `B145` 柴集め（`Brushwood Collector`：必要葦1〜2を木1で代用）との併用（部屋 `レンガ3＋木1`）が確定している。
+   - **残存ブロッカー**：V04 `discount_cost` の `cost_override` / `non_stacking_with` / 相対割引・置換との適用順がコア語彙・エンジン未確定のため `effects: null`・`needs_resolution` を維持する（旧JSONの `brick` 表記は Issue #423 に従い `clay` へ正規化）。
+
+5. **`D124` 密使 / Emissary（`needs_resolution` 維持）**
+   - **確定事項**：Compendium v4.1・BGA Wiki（`?p=2797`）・BGA バグ報告 `#165015`（alexwjb 2026-03-04 修正済み）により、いつでもストックから品物1をこのカード上へ置き石材1を得られる。カード上の品物は回収不可かつ得点外で、**同種品物の重複配置は不可**、**食料も品物として扱う**。
+   - **未確定論点（対象品物集合）**：
+     - **案A（公式付録の「ストック（personal supply）」厳密解釈）**：個人ストックに置かれる7種（`wood` / `clay` / `reed` / `stone` / `grain` / `vegetable` / `food`）のみを対象とし、農場上の家畜（`sheep` / `boar` / `cattle`）は除外する（根拠：Compendium の `"a good from your supply"` および 2016 公式ルールにおける personal supply vs farmyard の区別）。
+     - **案B（家畜含む10種解釈）**：BGA Wiki（`?p=2797`）解説欄の「羊や小麦も大量に手に入れやすくGood」との記述どおり、BGA 実機が家畜も対象に含めている可能性。BGA 実機画面または開発者言及の直接一次確認が未取得のため、案A・案Bの両案を保持し fail-closed とする。
+   - **残存ブロッカー**：上記ルール未確定に加え、V10 `anytime` 受付窓および V07 `add_to_card_storage(unique_types: true, irretrievable: true)` が未確定のため `effects: null`・`needs_resolution` を維持する。
+
+### 参照出典（Lane-C Batch C2-4）
+
+- **Lookout Games 公式ルールブック（2016年改訂版・英語）**：`https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf`（p.9 繁殖フェイズの収容条件、得点計算におけるカード上農作物の扱い）
+- **Agricola Revised Edition Unofficial Compendium v4.1**：`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`（`D110` / `D114` / `D115` / `D121` / `D124`）
+- **BGA アグリコラカード情報 Wiki**：`https://agricola.cloudfree.jp/?p=2811`（D110）、`https://agricola.cloudfree.jp/?p=2807`（D114）、`https://agricola.cloudfree.jp/?p=2806`（D115）、`https://agricola.cloudfree.jp/?p=2800`（D121）、`https://agricola.cloudfree.jp/?p=2797`（D124）
+- **BGA バグ報告**：
+  - `#91989`（D110・Not a bug・Tisaac）：`https://en.boardgamearena.com/bug?id=91989`
+  - `#133717`（D110・排他分岐）：`https://et.boardgamearena.com/bug?id=133717`
+  - `#55375`（D114・最終収穫後 `anytime` 窓）：`https://br.boardgamearena.com/bug?id=55375`
+  - `#56462`（D115・未収容新生児除外・Fixed・Acerbic）：`https://en.boardgamearena.com/bug?id=56462`
+  - `#51354`（D121 + C122 併用・Fixed・Tisaac/vincentt）：`https://fr.boardgamearena.com/bug?id=51354`
+  - `#53451`（D121 + B145 併用・Fixed・Tisaac）：`https://en.boardgamearena.com/bug?id=53451`
+  - `#165015`（D124 重複品物禁止・Fixed・alexwjb）：`https://zh.boardgamearena.com/bug?id=165015`
 ## 2026-12-14 Lane-C Batch C3-5：`needs_resolution` 5枚（D168 / E027 / E060 / E109 / E123）の一次出典再照合
 
 対象5枚について、Lookout 2016年改訂版公式ルール・付録、Agricola Revised Edition Unofficial Compendium v4.1、BGA向け第三者Wiki（台帳URL）、および BGA バグ報告・フォーラム開発者投稿を照合した。5枚すべて**規則意味論は確定**したが、いずれも現行 `docs/bga-card-effect-vocabulary.md` の未実装語彙案（V01 / V02 / V04 / V05 / V07 / V10）に依存するため、フェイルクローズ方針に従い全5枚とも `review.status: "needs_resolution"` を維持し、確定済み意味論と残存語彙・基盤ブロッカーを分離記録した。
@@ -1723,7 +1873,7 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
 
 ## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）一次出典照合と語彙・基盤ブロッカー整理
 
-E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。**4枚とも語彙・エンジン基盤が未実装のため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 0 枚）**。
+E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。`E162` 起業家は `src/cards/counter_cards.rs` の `StartRoundCardChoice` 効果と `src/card_events/counter_card_tests.rs` のテストにより実装・検証済みのため `review.status: "bga_checked"` へ昇格（1枚）。`E152` / `E164` / `E166` は語彙・エンジン基盤が未実装のためフェイルクローズ原則で `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 1枚、未昇格 3枚）。
 
 ### 確定済み出典
 - Agricola (Revised Edition) Unofficial Compendium v4.1（p.44 ほか）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
@@ -1744,13 +1894,10 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
      - (C) `round_start` で任意支払いと手札選択を受ける `PendingDecision` チャネルが未実装。
    - **契約更新**: `E152.json` は `effects: null` を維持しつつ `bga.references` に BGA `#177741` を追加、`data/bga-card-tests/E152.json` に使用・食料不足・非アクション置換の3ケースを追加。
 
-2. **E162 起業家（Entrepreneur）— `needs_resolution` 維持**
-   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
-   - **残存ブロッカーと選択肢**:
-     - (A) `V07` カード付属保管（`add_to_card_storage` / `take_from_card_storage`）が提案段階・未実装。
-     - (B) `V02` 未所持建築資材フィルタ（`resource_at_most: 0`）が提案段階・未実装。
-     - (C) `round_start` 決定チャネル（`PendingDecision`）が未実装。
-   - **契約更新**: `E162.json` の `unresolved_fields` を V07/V02/round_start に整理し、`data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
+2. **E162 起業家（Entrepreneur）— `bga_checked` へ昇格（実装・テスト済み）**
+  - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
+  - **実装**: `src/cards/counter_cards.rs` の `StartRoundCardChoice { food_move_amount: 1, food_discard_amount: 1 }` により `round_start` の選択、カード上食料の移動/破棄、および所持していない建築資材1種の獲得を表現。`src/card_events/counter_card_tests.rs` に `e162_moves_food_then_grants_a_missing_building_resource` 等のテストがあり、`review.status: "bga_checked"`、`implementation_status: "tested"`、`unresolved_fields: []` と一致。従来の `V07`/`V02`/`round_start` の語彙・基盤はこのカウンターカード機構で実現済み。
+  - **契約更新**: `data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
 
 3. **E164 山の耕作者（Mountain Plowman）— `needs_resolution` 維持**
    - **確定したルール意味論**: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤系カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）では発動しない。
@@ -1847,6 +1994,47 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
 - BGA ヘルプ（4+ weak banlist）：`https://en.doc.boardgamearena.com/Gamehelpagricola`
 - BGA バグ報告（補助参考）：`https://en.boardgamearena.com/bug?id=115259`（D162）、`https://es.boardgamearena.com/bug?id=122453`（D164・自動クローズ）
 
+## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）一次出典照合と語彙・基盤ブロッカー整理
+
+E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。`E162` 起業家は `src/cards/counter_cards.rs` の `StartRoundCardChoice` 効果と `src/card_events/counter_card_tests.rs` のテストにより実装・検証済みのため `review.status: "bga_checked"` へ昇格（1枚）。`E152` / `E164` / `E166` は語彙・エンジン基盤が未実装のためフェイルクローズ原則で `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 1枚、未昇格 3枚）。
+
+### 確定済み出典
+- Agricola (Revised Edition) Unofficial Compendium v4.1（p.44 ほか）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+- BGA 向け日本語 Wiki（台帳 URL）:
+  - `E152` バーゲンハンター: `https://agricola.cloudfree.jp/?p=2601`
+  - `E162` 起業家: `https://agricola.cloudfree.jp/?p=2591`
+  - `E164` 山の耕作者: `https://agricola.cloudfree.jp/?p=2589`
+  - `E166` 肉焼き名人: `https://agricola.cloudfree.jp/?p=2587`
+- BGA バグ報告（`E152` 傍証）: `https://et.boardgamearena.com/bug?id=177741`（2025-07-27）
+
+### カード別整理
+
+1. **E152 バーゲンハンター（Bargain Hunter）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、所有者の個人ストックから食料1を4人戦累積スペース「小劇場（Traveling Players）」上へ置くことで、手札の小進歩1枚を通常コスト（および前提条件）を支払ってプレイできる。BGA バグ報告 `#177741` により、本効果は文字通りの `"Minor Improvement"` アクション付与ではなく直接プレイであり、小進歩アクション置換系カード（例：`C140` Packaging Artist）とは連動しない。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V03 add_good_to_accumulation`（`source: "owner"` で累積スペースへ食料1を移す操作）と `G-06`（`small_theater` / `traveling_players` の `src/model.rs` 登録統一）が未実装。
+     - (B) 文字通りの小進歩アクション（`grant_action: minor_improvement`）と直接プレイ（`play_minor_improvement_direct`）を区別する語彙が未定義。
+     - (C) `round_start` で任意支払いと手札選択を受ける `PendingDecision` チャネルが未実装。
+   - **契約更新**: `E152.json` は `effects: null` を維持しつつ `bga.references` に BGA `#177741` を追加、`data/bga-card-tests/E152.json` に使用・食料不足・非アクション置換の3ケースを追加。
+
+2. **E162 起業家（Entrepreneur）— `bga_checked` へ昇格（実装・テスト済み）**
+  - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
+  - **実装**: `src/cards/counter_cards.rs` の `StartRoundCardChoice { food_move_amount: 1, food_discard_amount: 1 }` により `round_start` の選択、カード上食料の移動/破棄、および所持していない建築資材1種の獲得を表現。`src/card_events/counter_card_tests.rs` に `e162_moves_food_then_grants_a_missing_building_resource` 等のテストがあり、`review.status: "bga_checked"`、`implementation_status: "tested"`、`unresolved_fields: []` と一致。従来の `V07`/`V02`/`round_start` の語彙・基盤はこのカウンターカード機構で実現済み。
+  - **契約更新**: `data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
+
+3. **E164 山の耕作者（Mountain Plowman）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤系カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）では発動しない。
+   - **残存ブロッカーと選択肢**:
+     - `V01` 提案トリガー `after_field_plowed`（非耕作の畑獲得を除外）が語彙提案段階・エンジン未実装。既存の `after_field_gained` で昇格すると非耕作の畑獲得を誤って拾う近似となるため `needs_resolution` を維持。
+   - **契約更新**: `E164.json` の `unresolved_fields` を V01 `after_field_plowed` に統一し、`data/bga-card-tests/E164.json` に `E164-non-plow-field-excluded` を追加。
+
+4. **E166 肉焼き名人（Roastmaster）— `needs_resolution` 維持**
+   - **確定したルール意味論**: 対象は4人戦累積スペース「小劇場（Traveling Players）」と「漁（Fishing）」。`E152`・`E166` の日英本文対照および BGA `#177741` により、日本語 BGA wiki の「小劇場」が英語 `"Traveling Players"` と同一スペースであることを確認した。使用前の当該スペース上に食料が1以上あるとき、任意でちょうど1食料をもう一方のスペースへ移し（所有者が受け取る通常食料は `N` から `N-1` へ減少）、牛1を得る（使用前0個では不可）。
+   - **残存ブロッカーと選択肢**:
+     - (A) `V03` 累積スペース間移動（`move_good_between_accumulations` / `other_of_pair`）および使用前累積数判定（`before_event` の `accumulation_at_least: 1` と `N -> N-1` 獲得差し引き）が提案段階・未実装。
+     - (B) `G-06` 4人戦スペースID（`small_theater` vs `traveling_players`）の `src/model.rs` 登録統一が未完（仕様JSON側は `docs/bga-card-effect-vocabulary.md` 方針どおり `small_theater` を保持）。
+   - **契約更新**: `E166.json` の `effects[0].snapshot` を `after_event` → `before_event` に修正し、`data/bga-card-tests/E166.json` に `N -> N-1` 差分と `E166-declined` を追加。
+
 ## 2026-12-14 Lane-C Batch C4-2：`D018` / `D088` / `D089` / `D122` / `D147` の一次出典照合・仕様確定記録（Issue #1238）
 
 対象5枚（`D018` 蒸気鋤、`D088` 石臼職人、`D089` 厩番、`D122` 粘土運搬人、`D147` 罠づくり）について、2016年改訂版 Lookout 公式ルールブック／付録、Agricola Revised Edition Unofficial Compendium v4.1、BGA アグリコラカード情報 wiki（台帳記載 URL）、および BGA バグ報告・フォーラム裁定を照合した。旧 PR #1205 の内容を現在の main へ移植し、判断確定済み項目から仕様 JSON・テスト契約・ルール判断記録を再作成した。`D089` はルール意味論・語彙ともに確定し `bga_checked` へ昇格、残り4枚は意味確定のうえ語彙・基盤待ち（V01/V05・V04・V10・V09）で `needs_resolution` を維持する。
@@ -1921,9 +2109,29 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
   - Compendium v4.1: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
   - BGA wiki 英語一覧: `https://agricola.cloudfree.jp/cardlist_en/`
 
+## 2026-12-14 Lane-C Batch C3-4：`D162`〜`D166` 一次出典照合・仕様整理
+
+対象5枚（`D162` レンガ焼き・`D163` 旅する壁職人・`D164` ペット育成人・`D165` 猪追い・`D166` 厩の乳搾り、いずれも 4人戦専用職業 `2: no, 3: no, 4: yes`、コストなし、前提なし、印刷0点）について、2016年改訂版 Lookout 公式付録・Unofficial Compendium v4.1・BGA wiki・BGA ヘルプ/バグ報告を照合した。出典間の食い違いは0件。フェイルクローズ方針に従い、既存語彙で近似なく表現できる `D164` のみ `bga_checked` へ昇格し、残り4枚は `needs_resolution` を維持して確定済みルール解釈と未整備の語彙・エンジン基盤／細部論点を分離記録した。
+
+| ID | カード名 | 判定 | 確定したルール解釈（要点） | 残ブロッカー / 未確定論点 |
+|---|---|---|---|---|
+| `D162` | レンガ焼き（Clay Firer） | `needs_resolution` 維持 | プレイ時即時レンガ2。以後いつでもレンガ2→石1またはレンガ3→石2に変換可（回数制限なし・連続適用可）。 | **V10**（`anytime` フリーアクション受付窓・取消境界・再演ハッシュ）＋ **V04**（`multi_rate_exchange`）未実装。 |
+| `D163` | 旅する壁職人（Journeyman Bricklayer） | `needs_resolution` 維持 | プレイ時即時石2。他プレイヤーが石の家に改築するか石の部屋を建設するたび石1（自分の改築・建設やレンガ改築では不発）。 | **V01/V02**（他プレイヤーの `after_renovation`＋`renovation_target_is: stone` / `after_room_construction`＋`house_is: stone`）未実装。**細部論点**: 他者が1アクションで石の部屋を2部屋以上建設した場合の付与単位（案A: 部屋ごと＝改訂版標準文言 "builds a stone room" 準拠・有力 / 案B: アクションごと＝1回のみ、BGA実機挙動未確認）。 |
+| `D164` | ペット育成人（Pet Grower） | **`bga_checked` 昇格** | 家畜累積スペース（`sheep_market` / `pig_market` / `cattle_market`）使用・収容解決後（`after_event`）に自宅内家畜が0頭（`no_animals_in_home`）なら羊1を得る（空の累積スペース使用も有効）。 | なし（語彙 `after_worker_space` + `worker_space_used` + `no_animals_in_home` + `gain_resource` で完全表現可能。なお `src/cards/band_d.rs` に実装ありだが、`data/bga-card-base-ledger.csv` の `implementation_status` 同期は別PRで実施）。参考：BGA Bug `#122453`（Animal Tamer 併用時の挙動報告）は開発者回答なしの自動クローズにつき弱い傍証とし、公式文言どおり自宅内（全室含む）に家畜がいれば不発とする。 |
+| `D165` | 猪追い（Pig Stalker） | `needs_resolution` 維持 | 家畜累積スペース使用時、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（`boar`）を追加獲得（上下両方占有でも最大1頭・他者占有は無効）。BGA 4+ weak banlist 掲載を確認。 | **V03**（`adjacent_vertical_spaces`）および2次元アクションボード隣接トポロジ未実装。**盤面配置論点**: 物理2016ボードとBGA盤面でラウンドスペースの上下隣接関係が異なる可能性（`B120` 掃除屋と同構造）があり、2026-12-04 の BGA 優先方針に基づき BGA 4人戦盤面の上下隣接テーブルを正式定義する必要がある。 |
+| `D166` | 厩の乳搾り（Stable Milker） | `needs_resolution` 維持 | 同一自分の手番中に厩を2棟以上建設するたび牛1（`cattle`）を追加獲得（3〜4棟建てても1頭のみ、別手番に1棟ずつは不発、通常アクション＋カード効果の合算を含む）。 | **V01**（`on_turn_end` / 1手番1回上限）＋ **V02**（`stables_built_this_turn` 手番累積カウンタ）未実装。既存の `after_stable_built` + `stables_built_on_own_turn` のみでは同一手番内の複数イベント合算と2棟目・3棟目の二重発火防止を近似なしに表現できないため `needs_resolution` 維持。 |
+
+### 参照出典（`D162`〜`D166`）
+
+- Lookout Games 2016年改訂版 公式ルールブック／付録：`https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf` / `https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`
+- Consul Dirigens デッキ人数適格規則：`https://shop.asmodee.ca/img/product/description/EN-AGRICOLA-CONSUL_DIRIGENS-RULES.pdf`
+- Agricola Revised Edition Unofficial Compendium v4.1：`https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
+- BGA アグリコラカード情報 wiki：`https://agricola.cloudfree.jp/?p=2759`（D162）、`?p=2758`（D163）、`?p=2757`（D164）、`?p=2756`（D165）、`?p=2755`（D166）
+- BGA ヘルプ（4+ weak banlist）：`https://en.doc.boardgamearena.com/Gamehelpagricola`
+- BGA バグ報告（補助参考）：`https://en.boardgamearena.com/bug?id=115259`（D162）、`https://es.boardgamearena.com/bug?id=122453`（D164・自動クローズ）
 ## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）一次出典照合と語彙・基盤ブロッカー整理
 
-E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。**4枚とも語彙・エンジン基盤が未実装のため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 0 枚）**。
+E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。`E162` 起業家は `src/cards/counter_cards.rs` の `StartRoundCardChoice` 効果と `src/card_events/counter_card_tests.rs` のテストにより実装・検証済みのため `review.status: "bga_checked"` へ昇格（1枚）。`E152` / `E164` / `E166` は語彙・エンジン基盤が未実装のためフェイルクローズ原則で `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 1枚、未昇格 3枚）。
 
 ### 確定済み出典
 - Agricola (Revised Edition) Unofficial Compendium v4.1（p.44 ほか）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
@@ -1944,13 +2152,10 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
      - (C) `round_start` で任意支払いと手札選択を受ける `PendingDecision` チャネルが未実装。
    - **契約更新**: `E152.json` は `effects: null` を維持しつつ `bga.references` に BGA `#177741` を追加、`data/bga-card-tests/E152.json` に使用・食料不足・非アクション置換の3ケースを追加。
 
-2. **E162 起業家（Entrepreneur）— `needs_resolution` 維持**
-   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
-   - **残存ブロッカーと選択肢**:
-     - (A) `V07` カード付属保管（`add_to_card_storage` / `take_from_card_storage`）が提案段階・未実装。
-     - (B) `V02` 未所持建築資材フィルタ（`resource_at_most: 0`）が提案段階・未実装。
-     - (C) `round_start` 決定チャネル（`PendingDecision`）が未実装。
-   - **契約更新**: `E162.json` の `unresolved_fields` を V07/V02/round_start に整理し、`data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
+2. **E162 起業家（Entrepreneur）— `bga_checked` へ昇格（実装・テスト済み）**
+  - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
+  - **実装**: `src/cards/counter_cards.rs` の `StartRoundCardChoice { food_move_amount: 1, food_discard_amount: 1 }` により `round_start` の選択、カード上食料の移動/破棄、および所持していない建築資材1種の獲得を表現。`src/card_events/counter_card_tests.rs` に `e162_moves_food_then_grants_a_missing_building_resource` 等のテストがあり、`review.status: "bga_checked"`、`implementation_status: "tested"`、`unresolved_fields: []` と一致。従来の `V07`/`V02`/`round_start` の語彙・基盤はこのカウンターカード機構で実現済み。
+  - **契約更新**: `data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
 
 3. **E164 山の耕作者（Mountain Plowman）— `needs_resolution` 維持**
    - **確定したルール意味論**: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤系カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）では発動しない。
@@ -2024,7 +2229,7 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
 
 ## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）一次出典照合と語彙・基盤ブロッカー整理
 
-E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。**4枚とも語彙・エンジン基盤が未実装のため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 0 枚）**。
+E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。`E162` 起業家は `src/cards/counter_cards.rs` の `StartRoundCardChoice` 効果と `src/card_events/counter_card_tests.rs` のテストにより実装・検証済みのため `review.status: "bga_checked"` へ昇格（1枚）。`E152` / `E164` / `E166` は語彙・エンジン基盤が未実装のためフェイルクローズ原則で `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 1枚、未昇格 3枚）。
 
 ### 確定済み出典
 - Agricola (Revised Edition) Unofficial Compendium v4.1（p.44 ほか）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
@@ -2045,13 +2250,10 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
      - (C) `round_start` で任意支払いと手札選択を受ける `PendingDecision` チャネルが未実装。
    - **契約更新**: `E152.json` は `effects: null` を維持しつつ `bga.references` に BGA `#177741` を追加、`data/bga-card-tests/E152.json` に使用・食料不足・非アクション置換の3ケースを追加。
 
-2. **E162 起業家（Entrepreneur）— `needs_resolution` 維持**
-   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
-   - **残存ブロッカーと選択肢**:
-     - (A) `V07` カード付属保管（`add_to_card_storage` / `take_from_card_storage`）が提案段階・未実装。
-     - (B) `V02` 未所持建築資材フィルタ（`resource_at_most: 0`）が提案段階・未実装。
-     - (C) `round_start` 決定チャネル（`PendingDecision`）が未実装。
-   - **契約更新**: `E162.json` の `unresolved_fields` を V07/V02/round_start に整理し、`data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
+2. **E162 起業家（Entrepreneur）— `bga_checked` へ昇格（実装・テスト済み）**
+  - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
+  - **実装**: `src/cards/counter_cards.rs` の `StartRoundCardChoice { food_move_amount: 1, food_discard_amount: 1 }` により `round_start` の選択、カード上食料の移動/破棄、および所持していない建築資材1種の獲得を表現。`src/card_events/counter_card_tests.rs` に `e162_moves_food_then_grants_a_missing_building_resource` 等のテストがあり、`review.status: "bga_checked"`、`implementation_status: "tested"`、`unresolved_fields: []` と一致。従来の `V07`/`V02`/`round_start` の語彙・基盤はこのカウンターカード機構で実現済み。
+  - **契約更新**: `data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
 
 3. **E164 山の耕作者（Mountain Plowman）— `needs_resolution` 維持**
    - **確定したルール意味論**: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤系カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）では発動しない。
@@ -2117,7 +2319,7 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
 
 ## 2026-12-14 Lane-C バッチ C3-7（E152 / E162 / E164 / E166）二次資料・BGA報告の照合と語彙・基盤ブロッカー整理
 
-E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。**4枚とも語彙・エンジン基盤が未実装のため、フェイルクローズ原則に従い `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 0 枚）**。
+E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficial Compendium v4.1・BGA wiki（`data/bga-card-base-ledger.csv` 収録URL）・BGA バグ報告を照合し、確定済みルール意味論と残存する語彙・エンジン基盤ブロッカーを分離記録した。`E162` 起業家は `src/cards/counter_cards.rs` の `StartRoundCardChoice` 効果と `src/card_events/counter_card_tests.rs` のテストにより実装・検証済みのため `review.status: "bga_checked"` へ昇格（1枚）。`E152` / `E164` / `E166` は語彙・エンジン基盤が未実装のためフェイルクローズ原則で `review.status: "needs_resolution"` を維持（`bga_checked` 昇格は 1枚、未昇格 3枚）。
 
 ### 確定済み出典
 - Agricola (Revised Edition) Unofficial Compendium v4.1（p.44 ほか）: `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1`
@@ -2138,13 +2340,10 @@ E帯の未解決職業4枚（`E152` / `E162` / `E164` / `E166`）について、
      - (C) `round_start` で任意支払いと手札選択を受ける `PendingDecision` チャネルが未実装。
    - **契約更新**: `E152.json` は `effects: null` を維持しつつ `bga.references` に BGA `#177741` を追加、`data/bga-card-tests/E152.json` に使用・食料不足・非アクション置換の3ケースを追加。
 
-2. **E162 起業家（Entrepreneur）— `needs_resolution` 維持**
-   - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
-   - **残存ブロッカーと選択肢**:
-     - (A) `V07` カード付属保管（`add_to_card_storage` / `take_from_card_storage`）が提案段階・未実装。
-     - (B) `V02` 未所持建築資材フィルタ（`resource_at_most: 0`）が提案段階・未実装。
-     - (C) `round_start` 決定チャネル（`PendingDecision`）が未実装。
-   - **契約更新**: `E162.json` の `unresolved_fields` を V07/V02/round_start に整理し、`data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
+2. **E162 起業家（Entrepreneur）— `bga_checked` へ昇格（実装・テスト済み）**
+  - **確定したルール意味論**: 各ラウンド開始時（`round_start`・任意・1回）、個人ストックから食料1をこのカード上へ移動するか、このカード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数が0の建築資材（`wood` / `clay` / `reed` / `stone`）から1種を選んで1個得る。4種すべてを1個以上所持している場合でも、将来の破棄に備えた移動・破棄自体は実行可能で建築資材の獲得は0。カード上の食料は個人ストック外であり給餌等に流用できない。
+  - **実装**: `src/cards/counter_cards.rs` の `StartRoundCardChoice { food_move_amount: 1, food_discard_amount: 1 }` により `round_start` の選択、カード上食料の移動/破棄、および所持していない建築資材1種の獲得を表現。`src/card_events/counter_card_tests.rs` に `e162_moves_food_then_grants_a_missing_building_resource` 等のテストがあり、`review.status: "bga_checked"`、`implementation_status: "tested"`、`unresolved_fields: []` と一致。従来の `V07`/`V02`/`round_start` の語彙・基盤はこのカウンターカード機構で実現済み。
+  - **契約更新**: `data/bga-card-tests/E162.json` に `E162-no-food-anywhere` を追加・`E162-all-types` の食料差分を明記。
 
 3. **E164 山の耕作者（Mountain Plowman）— `needs_resolution` 維持**
    - **確定したルール意味論**: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤系カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）では発動しない。
