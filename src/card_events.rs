@@ -203,6 +203,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // Fired only by the play dispatcher's dedicated after-play scan.
         CardEffect::AfterOccupationGainPerFoodCost { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::AfterOccupationGain { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => TriggerPhase::After, // fired by dispatch_play occupation scan
         // Improvement played from hand — After phase (fired by dispatch_play's after-play scan)
         CardEffect::AfterImprovementPlayedGain { .. } => TriggerPhase::After,
         // B049 天秤 — After phase (fired by dispatch_play's two dedicated
