@@ -92,6 +92,7 @@ fn play_card(set: &CardSet, players: &mut [Player], card_id: &str, round: u8) {
     players[0].played_cards.push(card_id.to_owned());
 
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![card_id.to_owned()], vec![]],
         ..Default::default()
     };

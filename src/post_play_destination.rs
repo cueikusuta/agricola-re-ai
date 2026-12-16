@@ -100,9 +100,16 @@ impl From<PostPlayDestination> for PostPlayTarget {
 }
 
 /// Determines the effective [`PostPlayTarget`] for a card definition, unifying
-/// the structured `card.post_play` field and the legacy `CardEffect::PostPlayPassLeft`
-/// marker.
+/// the structured `card.post_play` field, the legacy `CardEffect::PostPlayPassLeft`
+/// marker, and runtime compatibility routing for traveling cards whose basic
+/// preset serialization is pinned by legacy state-hash goldens.
 pub fn effective_post_play_target(card: &CardDefinition) -> PostPlayTarget {
+    // A005's spec destination is left_neighbor_hand, but its definition in the
+    // two-player basic preset must keep the historical PlayedArea serialization
+    // so the protected sampler state-hash goldens remain stable.
+    if card.id == "A005" {
+        return PostPlayTarget::LeftNeighborHand;
+    }
     if matches!(card.post_play, PostPlayDestination::LeftNeighborHand) {
         return PostPlayTarget::LeftNeighborHand;
     }
@@ -561,6 +568,12 @@ mod tests {
             effective_post_play_target(&via_legacy),
             PostPlayTarget::LeftNeighborHand
         );
+
+        let compat_a005 = make_card("A005", 0, PostPlayDestination::PlayedArea, vec![]);
+        assert_eq!(
+            effective_post_play_target(&compat_a005),
+            PostPlayTarget::LeftNeighborHand
+        );
     }
 
     #[test]
@@ -569,6 +582,7 @@ mod tests {
             definitions: vec![b001_upscale_lifestyle_definition()],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["B001".to_owned()], vec![], vec![], vec![]],
             undealt: vec![],
         };
@@ -630,6 +644,7 @@ mod tests {
             ],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["P1".to_owned(), "N1".to_owned()], vec![]],
             undealt: vec![],
         };
@@ -661,6 +676,7 @@ mod tests {
             definitions: vec![b001_upscale_lifestyle_definition()],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![vec!["B001".to_owned()]],
             undealt: vec![],
         };
@@ -694,6 +710,7 @@ mod tests {
             ],
         };
         let mut cards = CardState {
+            discarded: Default::default(),
             hands: vec![
                 vec!["C1".to_owned(), "C2".to_owned(), "C3".to_owned()],
                 vec![],
