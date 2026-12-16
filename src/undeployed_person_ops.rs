@@ -196,7 +196,7 @@ mod tests {
 
         // Deploy a person to FarmExpansion with Build detail (build 1 room)
         let detail = Detail::Build {
-            rooms: vec![0], // Build room at cell 0
+            rooms: vec![1], // Build room at cell 1 (adjacent to starting room at cell 0)
             stables: vec![],
         };
         let result = deploy_undeployed_person(&mut game, 0, Space::FarmExpansion, detail);
@@ -213,7 +213,7 @@ mod tests {
 
         // Verify room was built
         assert!(matches!(
-            game.public.players[0].farm[0].tile,
+            game.public.players[0].farm[1].tile,
             crate::model::Tile::Room
         ));
 
