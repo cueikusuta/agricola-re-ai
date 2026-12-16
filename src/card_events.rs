@@ -219,7 +219,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         // A118 optional exchange — Interrupt phase (requires player decision)
         CardEffect::HarvestFieldOptionalExchange { .. } => TriggerPhase::Interrupt,
         // Any-player worker triggers — After phase (fired by dispatch_after_worker_any_player)
-        CardEffect::AfterAnyWorkerGain { .. } => TriggerPhase::After,
+        CardEffect::AfterAnyWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGain { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. } => TriggerPhase::After,
         // AfterWorkerSpace triggers — After phase

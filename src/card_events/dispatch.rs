@@ -888,27 +888,20 @@ pub fn dispatch_play_with_accumulations_and_space(
     Ok(())
 }
 
-// Dispatch AfterAnyWorkerGain / AfterAnyWorkerOthersGain effects for ALL players.
-// These effects trigger when ANY player uses a space, so we scan all players'
-// cards (not just the actor's). This is called from `dispatch_after_worker`
-// after the actor's own effects have resolved.
+// Resolve cross-seat WorkerPlaced effects. The Pig Market's immediate
+// gain is a separate pass before the actor can pause; all legacy effects
+// keep their original order in the second pass.
 #[allow(clippy::too_many_arguments)]
 fn dispatch_after_worker_any_player(
     card_set: &CardSet,
     actor: usize,
     space: Space,
-    _cards: &mut crate::cards::CardState,
     players: &mut [Player],
-    _improvement_market: &mut Vec<crate::model::Improvement>,
-    _delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    _round: u8,
-    _used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
-    _pending: &mut Option<PendingDecision>,
     trigger: &PhaseTriggerData,
-    _all_players: &[Player],
+    immediate_pig_market: bool,
 ) -> Result<(), String> {
     // For each player (as card owner), check their played cards for the new variants
     // Use index-based loop to avoid borrow checker issues with mutable access
@@ -919,7 +912,12 @@ fn dispatch_after_worker_any_player(
                 continue;
             };
             for effect in &card.effects {
+                let is_immediate = matches!(effect, CardEffect::AfterAnyWorkerPigMarketGain { .. });
+                if immediate_pig_market != is_immediate {
+                    continue;
+                }
                 let effect_space = match effect {
+                    CardEffect::AfterAnyWorkerPigMarketGain { .. } => Space::PigMarket,
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
@@ -947,7 +945,8 @@ fn dispatch_after_worker_any_player(
                 // Apply effect based on variant
                 match effect {
                     CardEffect::AfterAnyWorkerGain { good, amount, .. }
-                    | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. } => {
+                    | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
+                    | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
                         // Grant to card owner
                         let p = &mut players[card_owner];
                         let next = p
@@ -1318,6 +1317,20 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         all_accumulated_animals_accommodated,
     };
 
+    if space == Space::PigMarket {
+        dispatch_after_worker_any_player(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            &trigger,
+            true,
+        )?;
+    }
+
     // AfterWorkerGain and AfterWorkerGainIfUsed are After phase.
     // (ChooseTriggerOrder, Issue #270) must reach the engine so it can build
     // the PostWork continuation — propagate instead of discarding.
@@ -1366,18 +1379,12 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         card_set,
         player,
         space,
-        cards,
         players,
-        improvement_market,
-        delayed_well,
-        round,
-        used_spaces,
         event_budget,
         card_uses,
         card_use_limits,
-        pending,
         &trigger,
-        &all_players,
+        false,
     )?;
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
