@@ -324,6 +324,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
         ),
         // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
+        // Its spec destination is left_neighbor_hand, but the existing protected
+        // scenario contract still asserts that D005 stays in played_cards, so
+        // this PR leaves it on PlayedArea and tracks the gap separately.
         card(
             "D005",
             CardKind::MinorImprovement,
@@ -586,9 +589,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // D007 三つ又の矛 (Trident): cost 1 wood, printed points 0. On play in
         // round 3/6/9/12, gain 3/4/5/6 food (four exact-round table entries;
         // only the current round's row resolves). The card then passes to the
-        // left neighbour's hand via CardEffect::PostPlayPassLeft. The
-        // `post_play` field remains PlayedArea so dispatch_play's separate
-        // field-driven move cannot run before the canonical engine helper.
+        // left neighbour's hand via CardEffect::PostPlayPassLeft; the shared
+        // post-play helper treats the effect marker and the `post_play` field
+        // as equivalent and moves the card once after the on-play effects.
         card(
             "D007",
             CardKind::MinorImprovement,
@@ -990,6 +993,50 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
+            ],
+        ),
+        // D006 珪化木 (Petrified Wood): cost 0, prereq 2 occupations; exchange up to 3 wood 1-for-1 for stone; pass left.
+        card(
+            "D006",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayExchangeUpTo {
+                    give: Good::Wood,
+                    receive: Good::Stone,
+                    max_amount: 3,
+                },
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
+        // D008 シダの胞子 (Fern Seeds): cost 0, prereq 1 empty field + 2 planted fields; gain 2 food + 1 grain, sow 1 grain immediately; pass left.
+        card(
+            "D008",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumEmptyFields(1),
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(2),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::OnPlaySowCrop {
+                    crop: crate::model::Crop::Grain,
+                    max_fields: 1,
+                },
+                CardEffect::PostPlayPassLeft,
             ],
         ),
         card(
@@ -2169,7 +2216,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2181,7 +2228,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2193,7 +2240,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2205,7 +2252,7 @@ mod verified_band_d_tests {
         let (mut game, _set) = d007_engine_game(3, players, owner);
         game.public.active_player = owner;
         play_d007_via_meeting_place(&mut game);
-        let left = (owner + players - 1) % players;
+        let left = (owner + 1) % players;
         assert_d007_moved_once_to(&game, owner, left, players);
         assert_eq!(game.public.players[owner].supply.food, 3);
     }
@@ -2220,7 +2267,7 @@ mod verified_band_d_tests {
         assert_eq!(
             count_in(left),
             1,
-            "D007 must move to left neighbour (p+n-1)%n = {left} exactly once"
+            "D007 must move to left neighbour (p+1)%n = {left} exactly once"
         );
         assert!(
             !game.cards.hands[owner].iter().any(|id| id == "D007"),
