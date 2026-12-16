@@ -141,6 +141,18 @@ pub(super) fn resolve_effect(
         } => {
             handle_on_play_gain_if_remaining_rounds(ctx, player, *remaining_rounds, good, *amount)?
         }
+        CardEffect::OnPlayFirstOccupationImprovementBonus => {
+            crate::cards::award_first_occupation_improvement_bonus(
+                ctx.card_set,
+                ctx.player,
+                card_id,
+            )?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayUnstartedStageBonus => {
+            crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
             handle_on_play_gain_per_improvement_played(ctx, player, good, *amount)?
         }
@@ -174,6 +186,7 @@ pub(super) fn resolve_effect(
             wood_cost,
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        CardEffect::OnPlayBuildFireplace | CardEffect::OnPlayFurrows => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
             cost,
             optional,
@@ -220,6 +233,42 @@ pub(super) fn resolve_effect(
         } => handle_on_play_gain_each_with_at_least(ctx, player, goods, *threshold, *amount)?,
         CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
             handle_on_play_gain_per_matching_improvement(ctx, player, pairs)?
+        }
+        CardEffect::BeforeWorkerGainIfRevealedInRounds {
+            rounds,
+            good,
+            amount,
+        } => handle_before_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good, amount } => {
+            handle_before_worker_gain_if_most_recent(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+            options,
+            bonus_good,
+            bonus_amount,
+        } => handle_before_worker_choice_and_gain_if_most_recent(
+            ctx,
+            options,
+            bonus_good,
+            *bonus_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerGainIfRevealedInRounds {
+            rounds,
+            good,
+            amount,
+        } => handle_after_worker_gain_if_reveal(ctx, good, *amount, rounds, trigger_data)?,
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { good, amount } => {
+            handle_after_worker_gain_if_pre_harvest_revealed(ctx, good, *amount, trigger_data)?
+        }
+        CardEffect::AfterWorkerRoundGatedGain { rule } => {
+            let grant = rule
+                .selected_gain(rule.trigger_space, round_now, trigger_data.worker_gain)
+                .ok_or("no matching worker gain for this round")?;
+            gain_good(ctx, grant.good, grant.amount)?
+        }
+        CardEffect::AfterWorkerChoiceGain { space, options } => {
+            handle_after_worker_choice_gain(ctx, space, options, trigger_data)?
         }
         CardEffect::AfterWorkerGain {
             space,
@@ -1145,6 +1194,96 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+            handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
+        }
+        CardEffect::AfterFencePlaceSheepOnLargePasture { min_spaces, amount } => {
+            if let Some(prev) = trigger_data.previous_player.as_ref() {
+                let prev_cells: std::collections::BTreeSet<usize> = prev
+                    .pastures
+                    .iter()
+                    .flat_map(|p| p.cells.iter().copied())
+                    .collect();
+                for idx in 0..ctx.player.pastures.len() {
+                    let matches = ctx.player.pastures[idx].cells.len() >= *min_spaces as usize
+                        && ctx.player.pastures[idx]
+                            .cells
+                            .iter()
+                            .any(|c| !prev_cells.contains(c));
+                    if matches
+                        && (ctx.player.pastures[idx].animal.is_none()
+                            || ctx.player.pastures[idx].animal == Some(Animal::Sheep))
+                    {
+                        let cap = ctx.player.pasture_capacity(&ctx.player.pastures[idx]);
+                        let cur = ctx.player.pastures[idx].quantity;
+                        let add = (*amount).min(cap.saturating_sub(cur));
+                        if add > 0 {
+                            ctx.player.pastures[idx].animal = Some(Animal::Sheep);
+                            ctx.player.pastures[idx].quantity = cur + add;
+                        }
+                    }
+                }
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterFenceNewPastureGain { good, amount } => {
+            grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+            EffectResult::Resolved
+        }
+        CardEffect::AfterStableBuiltGainFood {
+            amount,
+            last_stable_amount,
+        } => {
+            if let Some(prev) = trigger_data.previous_player.as_ref() {
+                let prev_s = prev.stables_committed() as u32;
+                let post_s = ctx.player.stables_committed() as u32;
+                let mut food = 0u32;
+                for ord in (prev_s + 1)..=post_s {
+                    food += if ord == 4 {
+                        *last_stable_amount
+                    } else {
+                        *amount
+                    };
+                }
+                if food > 0 {
+                    grant_goods_and_points(ctx.player, &[(Good::Food, food)], 0)?;
+                }
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterTurnMultipleStablesGainAnimal { animal, amount, .. } => {
+            let plan = auto_animal_plan(ctx.player, *animal, *amount);
+            crate::engine::place_animals(ctx.player, &plan, *amount, &ctx.card_set.definitions)?;
+            EffectResult::Resolved
+        }
+        CardEffect::AfterStableOrdinalGain {
+            good_rewards,
+            animal_rewards,
+        } => {
+            if let Some(prev) = trigger_data.previous_player.as_ref() {
+                let prev_s = prev.stables_committed() as u32;
+                let post_s = ctx.player.stables_committed() as u32;
+                for ord in (prev_s + 1)..=post_s {
+                    for &(o, good, amt) in good_rewards {
+                        if o == ord && amt > 0 {
+                            grant_goods_and_points(ctx.player, &[(good, amt)], 0)?;
+                        }
+                    }
+                    for &(o, animal, amt) in animal_rewards {
+                        if o == ord && amt > 0 {
+                            let plan = auto_animal_plan(ctx.player, animal, amt);
+                            crate::engine::place_animals(
+                                ctx.player,
+                                &plan,
+                                amt,
+                                &ctx.card_set.definitions,
+                            )?;
+                        }
+                    }
+                }
+            }
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayGainPerRemainingRound {
             good,
             amount,
@@ -1164,6 +1303,8 @@ pub(super) fn resolve_effect(
             };
             handle_on_play_gain(ctx, player, good, amount)?
         }
+        CardEffect::HarvestFieldOptionalAddCrop { .. }
+        | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {

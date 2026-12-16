@@ -118,6 +118,24 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B145 柴結び: choose independently after the discounts for each
+        // room or renovation. No automatic payment and no supply mutation on play.
+        CardDefinition {
+            use_limit: None,
+            id: "B145".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ConstructionReedForWood,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B143 粘土守 (Clay Warden): on another player's Hollow use, each
         // non-actor owner gains clay 1; 3p -> +1 clay (clay 2 total), 4p ->
         // +1 food (clay 1 + food 1). Only available at 3+ players.
@@ -508,6 +526,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B159: the owner reacts to physical field tiles placed by a different
+        // player. Both the award and the round-14 replacement are in the rule.
+        CardDefinition {
+            use_limit: None,
+            id: "B159".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::OtherFieldGain(
+                        crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger::b159_lieutenant_general(),
+                    ),
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B160 飲み屋の亭主 (Pub Owner): occupation, no cost; on play gain
         // 1 grain; at the end of each work phase, if Forest / Clay Pit /
         // Reed Field are all occupied, gain 1 grain
@@ -716,6 +754,113 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B040 醸造所の池 (Brewery Pond): no cost, -1 printed point.
+        // Prerequisite: 2+ occupations played. Each use of the Fishing or
+        // Reed Bank accumulation space grants 1 grain and 1 wood in addition
+        // to the space's own payout (agricola.cloudfree.jp ?p=3217; ledger
+        // card_text: 累積スペース「漁」か「葦原」を使うたびに、追加で小麦1と
+        // 木材1). The gain is the plain owner-only AfterWorkerGain resolved
+        // after the core action; one row per (space, good) pair because the
+        // variant is single-space.
+        CardDefinition {
+            use_limit: None,
+            id: "B040".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: -1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::Fishing,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::Fishing,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::ReedBank,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::ReedBank,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B112 サイロ番 (Silokeeper): no cost, 0 points. Each use of the
+        // round card revealed immediately before the most recent completed
+        // harvest grants 1 additional grain (agricola.cloudfree.jp ?p=3145;
+        // ledger card_text: 一番最近終わった収穫の直前に公開されたアクション
+        // スペースカードを使うたびに、追加で小麦1). Harvests end rounds
+        // 4/7/9/11/13/14, so the trigger card is the one revealed in rounds
+        // 4/7/9/11/13 (round 14's harvest is the last one and has no
+        // successor). Which card occupies the pre-harvest slot depends on
+        // the per-stage shuffle, so the row is the dynamic predicate; the
+        // spec JSON's is_most_recently_revealed_action_space predicate and
+        // note contradict the original text (spec audit PR to follow
+        // separately).
+        CardDefinition {
+            use_limit: None,
+            id: "B112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGainIfPreHarvestRevealedCard {
+                good: Good::Grain,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B156 倉庫番 (Storehouse Keeper): no cost, 0 points. After using
+        // the 資材市場 (ResourceMarket) space, gain brick (Clay) 1 or grain
+        // 1 (agricola.cloudfree.jp ?p=3101; ledger card_text: 「資材市場」の
+        // アクションスペースを使うたびに、追加でレンガ1または小麦1). Mandatory
+        // owner choice, resolved through the standard ChooseGain pause in
+        // the post-work chain.
+        CardDefinition {
+            use_limit: None,
+            id: "B156".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerChoiceGain {
+                space: Space::ResourceMarket,
+                options: vec![
+                    crate::cards::ChoiceGainOption {
+                        good: Good::Clay,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                    crate::cards::ChoiceGainOption {
+                        good: Good::Grain,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B124 整地人 (Land Leveler): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "B124".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterFenceNewPastureGain {
+                good: Good::Stone,
+                amount: 2,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
