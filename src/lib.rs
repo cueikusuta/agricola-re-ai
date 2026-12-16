@@ -222,6 +222,7 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
+pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;
 pub mod multiplayer_and_pass_ops;
 pub mod special_rule_cards_ops;
