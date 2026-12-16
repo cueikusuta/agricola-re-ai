@@ -34,6 +34,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C109 シュナップス蒸留者 (Schnapps Distiller): once per harvest feeding
+        // phase, may convert 1 vegetable into 5 food (same phase as C059).
+        card(
+            "C109",
+            occupation,
+            vec![],
+            vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![FeedingExchangeOption {
+                    give: vec![(Good::Vegetable, 1)],
+                    take_field_grain: false,
+                    receive_food: 5,
+                    receive_points: 0,
+                    receive_animal: false,
+                }],
+            }],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -2680,5 +2696,21 @@ mod verified_band_c_tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c109_schnapps_distiller_definition_and_feeding_exchange() {
+        let set = set();
+        let def = set.definition("C109").expect("C109 missing from band_c");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::HarvestFeedingOptionalExchange { options }
+                if options.len() == 1
+                    && options[0].give == vec![(Good::Vegetable, 1)]
+                    && options[0].receive_food == 5
+        )));
     }
 }
