@@ -1579,6 +1579,37 @@ pub enum CardEffect {
         amount: u32,
         wood_cost: u32,
     },
+    /// A083 羊飼いの杖: each newly-fenced own pasture covering at least `min_spaces`
+    /// farmyard spaces immediately receives `amount` sheep.
+    AfterFencePlaceSheepOnLargePasture {
+        min_spaces: u32,
+        amount: u32,
+    },
+    /// B124 整地人: after enclosing >=1 new farmyard space into a pasture,
+    /// gain `amount` of `good`.
+    AfterFenceNewPastureGain {
+        good: Good,
+        amount: u32,
+    },
+    /// C056 給餌柵: after building a stable, gain `amount` food (or
+    /// `last_stable_amount` for the 4th/last stable).
+    AfterStableBuiltGainFood {
+        amount: u32,
+        last_stable_amount: u32,
+    },
+    /// D166 厩の乳搾り: whenever you build >= `min_stables` stables in the same
+    /// turn, gain `amount` of `animal` (once per turn).
+    AfterTurnMultipleStablesGainAnimal {
+        min_stables: u32,
+        animal: crate::model::Animal,
+        amount: u32,
+    },
+    /// D168 / E114: after building your Nth stable (non-retroactive), gain goods
+    /// or animals keyed by stable ordinal (1..=4).
+    AfterStableOrdinalGain {
+        good_rewards: Vec<(u32, Good, u32)>,
+        animal_rewards: Vec<(u32, crate::model::Animal, u32)>,
+    },
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
     /// `good` and `bonus_points` bonus points per remaining round (e.g.,
@@ -1678,6 +1709,48 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// E079 土起こしシャベル (Field Spade): after a sow in at least
+    /// `min_fields` fields, gain `amount` of `good` (printed: 1 stone when
+    /// at least 1 field was sown). Fired from the after-sow dispatcher
+    /// (`EventKind::AfterSow`) with the rich `SowPayload`; unlike
+    /// `AfterSowGain` it does not require an unconditional sow, matching
+    /// the printed "1つ以上の畑に種をまくたび" trigger. Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterSowGainIfSownAtLeast {
+        good: Good,
+        amount: u32,
+        min_fields: u32,
+    },
+    /// E071 牛糞 (Cow Patty): after sowing, place `amount` additional crops
+    /// of the planted type on each sown field orthogonally adjacent to a
+    /// pasture (printed: 1 per pasture-adjacent sown field). Fired from the
+    /// after-sow dispatcher (`EventKind::AfterSow`); the per-field records
+    /// in the rich `SowPayload` (`SownFieldRecord::adjacent_to_pasture`)
+    /// carry the adjacency and planted type. The printed text is permissive
+    /// (置ける), but the extra token comes from the general supply at no
+    /// cost and can only increase the field's harvest yield, so there is
+    /// no downside to decline and the (pause-less) after-sow dispatcher
+    /// applies it directly, like the other unconditional after-sow gains.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    AfterSowExtraCropOnPastureAdjacent {
+        amount: u32,
+    },
+    /// Additional printed play cost, applied only in the specified rounds.
+    AdditionalPlayCostInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+    },
+    /// Maximum permitted fields. Only a transient action projection has sites.
+    OnPlayPlowUpTo {
+        maximum: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sites: Option<Vec<usize>>,
+    },
+    /// D095: mandatory immediate major purchase when payable, with each
+    /// building material replaceable by one food once for this purchase.
+    OnPlaySiteManagerPurchase,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -1708,6 +1781,9 @@ pub enum PlowFieldTrigger {
     /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
     /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
     AfterAccumulatedAnimalsAccommodated,
+    /// A subsequent minor improvement from this owner's hand, including a
+    /// traveling card that has already left the player's tableau.
+    AfterMinorFromHand,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -1948,6 +2024,8 @@ impl CardEffect {
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
+            CardEffect::AdditionalPlayCostInRounds { .. } => "additional_play_cost_in_rounds",
+            CardEffect::OnPlayPlowUpTo { .. } => "on_play_plow_up_to",
             CardEffect::OnPlayGainPerStored { .. } => "on_play_gain_per_stored",
             CardEffect::OnPlayGainIfHouse { .. } => "on_play_gain_if_house",
             CardEffect::StartRoundGain { .. } => "start_round_gain",
@@ -2081,6 +2159,7 @@ impl CardEffect {
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
+            CardEffect::OnPlaySiteManagerPurchase => "on_play_site_manager_purchase",
             CardEffect::OnPlayFurrows => "on_play_furrows",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
@@ -2114,6 +2193,10 @@ impl CardEffect {
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
+            CardEffect::AfterSowGainIfSownAtLeast { .. } => "after_sow_gain_if_sown_at_least",
+            CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
+                "after_sow_extra_crop_on_pasture_adjacent"
+            }
             CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => {
                 "after_worker_ordinal_accumulation_gain"
             }
@@ -2239,6 +2322,15 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
+            CardEffect::AfterFencePlaceSheepOnLargePasture { .. } => {
+                "after_fence_place_sheep_on_large_pasture"
+            }
+            CardEffect::AfterFenceNewPastureGain { .. } => "after_fence_new_pasture_gain",
+            CardEffect::AfterStableBuiltGainFood { .. } => "after_stable_built_gain_food",
+            CardEffect::AfterTurnMultipleStablesGainAnimal { .. } => {
+                "after_turn_multiple_stables_gain_animal"
+            }
+            CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -2440,6 +2532,12 @@ pub enum PassiveRule {
     ExtraSowCropPerField(u32),
     /// E084: sheep breed from this many animals instead of 2.
     SheepBreedingRequirement(u32),
+    /// C056 給餌柵: once per build action, may pay `amount` of `good` instead of 2 wood for 1 stable.
+    BuildStableAlternateCost {
+        good: Good,
+        amount: u32,
+        once_per_build: bool,
+    },
     /// Cost substitution rule (`other.kind: substitute_cost`): allows paying
     /// `material_from` with `material_to` (1-for-1, optionally capped at
     /// `max_per_action` units per action) within `scope`.
@@ -2486,6 +2584,8 @@ pub enum PassiveRule {
     ForbidOccupationPlay,
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
+    /// A physical field tile gained by the player who already owns this card.
+    OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -2946,6 +3046,12 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes
     /// are unchanged.
     CattlePerTwo,
+    /// D033 避暑地の別荘 (Summer House): at end-game scoring, if living in a
+    /// stone house (`House::Stone`), gain 2 bonus points per unused farm space
+    /// (`Tile::Empty && !stable`) orthogonally adjacent to a room (`Tile::Room`).
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation and saved-game bytes are unchanged.
+    UnusedAdjacentToStoneHouse,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3065,6 +3171,22 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::AdditionalPlayCostInRounds { rounds, goods } => {
+                            if rounds.rounds.is_empty()
+                                || rounds.rounds.iter().any(|r| !(1..=14).contains(r))
+                                || goods.is_empty()
+                                || goods.iter().any(|(_, n)| *n == 0 || *n > 30)
+                            {
+                                return true;
+                            }
+                            1
+                        }
+                        CardEffect::OnPlayPlowUpTo { maximum, sites } => {
+                            if !(1..=2).contains(maximum) || sites.is_some() {
+                                return true;
+                            }
+                            u32::from(*maximum)
+                        }
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
@@ -3164,6 +3286,7 @@ impl CardSet {
                         }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayBuildFireplace
+                        | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
@@ -3189,6 +3312,11 @@ impl CardSet {
                         CardEffect::AfterSowGainPerStable { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
+                        // E071/E079: fixed printed amounts (1) on the
+                        // after-sow variants (E071 places crop tokens, not
+                        // supply goods, but reports the same fixed amount).
+                        CardEffect::AfterSowGainIfSownAtLeast { amount, .. }
+                        | CardEffect::AfterSowExtraCropOnPastureAdjacent { amount } => *amount,
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
@@ -3371,6 +3499,11 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
+                        | CardEffect::AfterFenceNewPastureGain { amount, .. }
+                        | CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
+                        CardEffect::AfterStableOrdinalGain { .. } => 1,
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
@@ -3876,12 +4009,23 @@ pub(crate) fn card_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: Option<u8>,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
     // Discounts apply to the total, which can exceed u32 before discounting.
     let mut amounts = std::collections::BTreeMap::<Good, u64>::new();
     for &(good, amount) in &card.cost {
         let total = amounts.entry(good).or_default();
         *total = total.checked_add(u64::from(amount))?;
+    }
+    for effect in &card.effects {
+        if let CardEffect::AdditionalPlayCostInRounds { rounds, goods } = effect {
+            if rounds.matches(round?) {
+                for &(good, amount) in goods {
+                    let total = amounts.entry(good).or_default();
+                    *total = total.checked_add(u64::from(amount))?;
+                }
+            }
+        }
     }
     if card.kind == CardKind::MinorImprovement {
         for (good, discount) in [
@@ -3905,14 +4049,15 @@ pub(crate) fn payable_costs_with_plan(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: Option<u8>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<std::collections::BTreeMap<Good, u32>, String> {
     let scope = match card.kind {
         CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
     };
-    let costs =
-        card_costs(card, player, extra_food).ok_or_else(|| "cannot pay card costs".to_string())?;
+    let costs = card_costs(card, player, extra_food, round)
+        .ok_or_else(|| "cannot pay card costs".to_string())?;
     player.resolve_cost_with_substitution_plan(scope, &costs, plan)
 }
 
@@ -3920,14 +4065,15 @@ pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: Option<u8>,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    payable_costs_with_plan(card, player, extra_food, None).ok()
+    payable_costs_with_plan(card, player, extra_food, round, None).ok()
 }
 
 /// Raw affordability without a card set. Use `can_play` for an actual play,
 /// including effects from cards already in front of the owner.
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
-    payable_costs(card, player, extra_food).is_some()
+    payable_costs(card, player, extra_food, None).is_some()
 }
 
 pub(crate) enum BeforeCardCostError {
@@ -3996,11 +4142,12 @@ pub(crate) fn projected_card_supply(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: u8,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
     let payer = payer_before_card_cost(definitions, card, player)?;
     let mut supply = payer.supply.clone();
-    for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, plan)? {
+    for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, Some(round), plan)? {
         supply.pay(good, amount)?;
     }
     Ok(supply)
@@ -4184,7 +4331,7 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    projected_card_supply(&set.definitions, card, player, extra_food, None).is_ok()
+    projected_card_supply(&set.definitions, card, player, extra_food, round, None).is_ok()
         && prerequisites_met(set, card, player, round)
 }
 
@@ -4353,6 +4500,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         card,
         player,
         extra_food,
+        round,
         substitution_plan,
     )?;
     Ok(())
@@ -4673,6 +4821,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
+                | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood => {}
@@ -4707,6 +4856,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
+                PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
@@ -5161,6 +5311,25 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
+                ScoreBonusRule::UnusedAdjacentToStoneHouse => {
+                    if matches!(player.house, House::Stone) {
+                        let adjacent_unused = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter(|(idx, cell)| {
+                                matches!(cell.tile, Tile::Empty)
+                                    && !cell.stable
+                                    && crate::model::neighbors(*idx)
+                                        .into_iter()
+                                        .any(|n| matches!(player.farm[n].tile, Tile::Room))
+                            })
+                            .count();
+                        (adjacent_unused as i32) * 2
+                    } else {
+                        0
+                    }
+                }
             },
             _ => 0,
         })
