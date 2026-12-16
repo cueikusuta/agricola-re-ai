@@ -3073,6 +3073,12 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing variants' serialized
     /// representation and saved-game bytes are unchanged.
     UnusedAdjacentToStoneHouse,
+    /// C030 木骨の屋敷 (Half-Timbered House): +1 point per stone room
+    /// (exclusive with other `stone_house_bonus` cards such as D034; arbitrated
+    /// via `stone_house_bonus_ops::resolve_stone_house_bonus`). Appended at the
+    /// enum tail so existing variants' serialized representation and saved-game
+    /// bytes are unchanged.
+    StoneRooms,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -5055,7 +5061,7 @@ pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
 /// scale with the size of the card pool.
 pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
-    player
+    let base: i32 = player
         .played_cards
         .iter()
         .filter_map(definition)
@@ -5214,17 +5220,9 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         0
                     }
                 }
-                ScoreBonusRule::StoneRoomsExceedPeople => {
-                    let stone_rooms = if matches!(player.house, House::Stone) {
-                        player.rooms()
-                    } else {
-                        0
-                    };
-                    if stone_rooms > player.family as usize {
-                        4
-                    } else {
-                        0
-                    }
+                ScoreBonusRule::StoneRoomsExceedPeople | ScoreBonusRule::StoneRooms => {
+                    // Arbitrated exclusively after the per-card sum via `stone_house_bonus_ops`.
+                    0
                 }
                 ScoreBonusRule::FarmyardAllUsed => {
                     if farmyard_all_used(player) {
@@ -5369,7 +5367,46 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
             },
             _ => 0,
         })
-        .sum()
+        .sum();
+
+    let mut owned_stone_cards = Vec::new();
+    for card in player.played_cards.iter().filter_map(definition) {
+        for effect in &card.effects {
+            if let CardEffect::EndGameBonus { rule } = effect {
+                match rule {
+                    ScoreBonusRule::StoneRooms => {
+                        owned_stone_cards.push(
+                            crate::stone_house_bonus_ops::StoneHouseBonusCard::C030HalfTimberedHouse,
+                        );
+                    }
+                    ScoreBonusRule::StoneRoomsExceedPeople => {
+                        owned_stone_cards.push(
+                            crate::stone_house_bonus_ops::StoneHouseBonusCard::D034LuxuriousHostel,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let stone_house_bonus = if owned_stone_cards.is_empty() {
+        0
+    } else {
+        let ctx = crate::stone_house_bonus_ops::StoneHouseScoringContext {
+            is_stone_house: matches!(player.house, House::Stone),
+            room_count: player.rooms() as u32,
+            family_members: u32::from(player.family),
+        };
+        crate::stone_house_bonus_ops::resolve_stone_house_bonus(
+            &owned_stone_cards,
+            ctx,
+            crate::stone_house_bonus_ops::StoneHouseBonusPolicy::MaxScore,
+        )
+        .map(|res| res.bonus_points)
+        .unwrap_or(0)
+    };
+
+    base + stone_house_bonus
 }
 
 /// Computes cross-player end-game bonuses for all players.
