@@ -2829,9 +2829,8 @@ mod verified_band_d_tests {
 
     #[test]
     fn d033_summer_house_stone_house_adjacent_unused_bonus() {
-        let mut set = CardSet::default();
-        set.extend(verified_band_d_cards());
-        let mut p = Player::new(0);
+        let set = set();
+        let mut p = Player::new(0, 0);
         p.played_cards.push("D033".into());
         // Default rooms at 0 (0,0) and 5 (0,1): orthogonal unused neighbors are 1, 6, 10 (3 cells).
         p.house = crate::model::House::Wood;
@@ -2844,7 +2843,10 @@ mod verified_band_d_tests {
         // Stables and fields are not unused spaces.
         p.farm[1].stable = true;
         assert_eq!(end_game_bonus(&set, &p), 4);
-        p.farm[6].tile = Tile::Field;
+        p.farm[6].tile = Tile::Field {
+            crop: None,
+            count: 0,
+        };
         assert_eq!(end_game_bonus(&set, &p), 2);
     }
 }
