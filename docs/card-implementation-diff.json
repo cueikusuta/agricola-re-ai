@@ -7192,10 +7192,10 @@
         "PastureCountAtLeastCompletedRounds"
       ],
       "registered_pools": [
-        "verified_b_onplay_simple_cards"
+        "verified_band_b_cards"
       ],
       "enclosing_functions": [
-        "verified_b_onplay_simple_cards"
+        "verified_band_b_cards"
       ],
       "implemented": true,
       "files": [
