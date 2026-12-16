@@ -28,6 +28,100 @@
         "play_allowed": false,
         "error": "prerequisite_not_met"
       }
+    },
+    {
+      "id": "B056-forest-gain",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B056"
+        ],
+        "round_1_space": "grain_utilization"
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "forest",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "goods_delta": {
+            "food": 1
+          }
+        }
+      },
+      "notes": "Forest is one of the 4 spaces above Fishing -> gain 1 additional food"
+    },
+    {
+      "id": "B056-round1-card-gain",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B056"
+        ],
+        "round_1_space": "fencing"
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "fencing",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "goods_delta": {
+            "food": 1
+          }
+        }
+      },
+      "notes": "Round 1 action space card (whichever Stage 1 card is dealt to slot 1) is above Fishing -> gain 1 additional food (pending V03 round_slot_space engine support)"
+    },
+    {
+      "id": "B056-fishing-no-gain",
+      "scope": "effect_only",
+      "setup": {
+        "player": "p1",
+        "cards_in_play": [
+          "B056"
+        ],
+        "round_1_space": "grain_utilization"
+      },
+      "action": {
+        "sequence": [
+          {
+            "action": "use_space",
+            "space": "fishing",
+            "player": "p1"
+          },
+          {
+            "action": "resolve_effects",
+            "player": "p1"
+          }
+        ]
+      },
+      "expected": {
+        "p1": {
+          "goods_delta": {}
+        }
+      },
+      "notes": "Fishing itself is not above Fishing -> no bonus food from B056"
     }
   ]
 }

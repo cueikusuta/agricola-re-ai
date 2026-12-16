@@ -34,7 +34,7 @@
         "stables_built": 3,
         "wood_paid": 0
       },
-      "notes": "Build 3 fences -> may build 3 stables for free (per fence)"
+      "notes": "Build 3 fences in one action -> may build 3 stables for free (per fence in the action)"
     },
     {
       "id": "D089-decline-stable",

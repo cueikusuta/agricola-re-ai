@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2639",
         "language": "ja",
-        "checked_on": "2026-11-24",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-24",
+        "checked_on": "2026-12-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 cross-check: 1st/2nd stable -> 1 grain, 3rd/4th stable -> 1 vegetable; does not apply to stables already built"
       }
     ]
   },
@@ -39,12 +45,14 @@
   },
   "effects": [
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
-            "n": 1
+            "values": [
+              1
+            ]
           }
         }
       ],
@@ -59,20 +67,22 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
+      "frequency": "once_per_game",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "When building your 1st stable, gain 1 grain."
+      "notes": "When building your 1st stable (after this card is in play), gain 1 grain."
     },
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
-            "n": 2
+            "values": [
+              2
+            ]
           }
         }
       ],
@@ -87,20 +97,22 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
+      "frequency": "once_per_game",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "When building your 2nd stable, gain 1 grain."
+      "notes": "When building your 2nd stable (after this card is in play), gain 1 grain."
     },
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
-            "n": 3
+            "values": [
+              3
+            ]
           }
         }
       ],
@@ -115,20 +127,22 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
+      "frequency": "once_per_game",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 2,
       "decision_owner": "none",
-      "notes": "When building your 3rd stable, gain 1 vegetable."
+      "notes": "When building your 3rd stable (after this card is in play), gain 1 vegetable."
     },
     {
-      "trigger": "after_stable_construction",
+      "trigger": "after_stable_built",
       "conditions": [
         {
-          "predicate": "stable_number_built",
+          "predicate": "stable_ordinal_built",
           "params": {
-            "n": 4
+            "values": [
+              4
+            ]
           }
         }
       ],
@@ -143,12 +157,12 @@
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
+      "frequency": "once_per_game",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 3,
       "decision_owner": "none",
-      "notes": "When building your 4th stable, gain 1 vegetable."
+      "notes": "When building your 4th stable (after this card is in play), gain 1 vegetable."
     }
   ],
   "post_play": {
@@ -157,20 +171,20 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0-3].conditions: predicate 'stable_number_built' is custom; engine must track ordinal stable count per player",
-      "effects[0-3].frequency: 'once_per_play' means each ordinal (1st/2nd/3rd/4th) triggers only once; already-built stables at play time do not count (per wiki note)",
-      "effects[0-3].trigger: 'after_stable_construction' used provisionally; exact vocabulary name TBD"
+      "effects[0-3].conditions[0]: predicate 'stable_ordinal_built' is only a V02 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and per-stable ordinal tracking in engine (trigger 'after_stable_built' is now canonical)",
+      "effects[0-3] rule edge case (see docs/rule-decisions.md): interaction if a stable is returned to supply (e.g. E076 Lumber Pile / C054 Market Stall) and later rebuilt (once-per-ordinal-per-game vs live farm stable count)"
     ],
     "test_case_ids": [
       "E114-first-stable-grain",
       "E114-second-stable-grain",
       "E114-third-stable-vegetable",
       "E114-fourth-stable-vegetable",
-      "E114-preexisting-stables-ignored"
+      "E114-preexisting-stables-ignored",
+      "E114-multi-stable-same-turn"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_by": "Lane-C Batch C2-8 primary source check",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "1st and 2nd stable built grant 1 grain each; 3rd and 4th grant 1 vegetable each. Stables already built before this card is played do not trigger the effect. Maximum 2 grain + 2 vegetable."
+    "notes": "Core semantics confirmed against BGA wiki (?p=2639) and Compendium v4.1: building 1st/2nd stable grants 1 grain each; 3rd/4th grants 1 vegetable each; stables already built before E114 is played do not trigger retroactively (and count toward the ordinal, so building a 3rd stable after 2 preexisting ones grants 1 vegetable). Fixed duration/frequency to permanent/once_per_game and aligned predicate to V02 stable_ordinal_built. Kept needs_resolution fail-closed due to V02 predicate/engine blocker and returned-stable edge case."
   }
 }

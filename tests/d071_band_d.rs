@@ -156,7 +156,7 @@ fn d071_needs_no_cost_and_no_prerequisite() {
     let set = band_d_set();
     let card = set.definition("D071").unwrap();
     let p = Player::new(0, 0);
-    assert!(can_play(&set, card, &p, 0), "D071 is free to play");
+    assert!(can_play(&set, card, &p, 0, 0), "D071 is free to play");
 }
 
 // =========================================================================

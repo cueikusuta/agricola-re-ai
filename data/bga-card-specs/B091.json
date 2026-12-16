@@ -65,11 +65,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B091-normal"
+      "B091-normal",
+      "B091-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Each time you use the Day Laborer action space, you may additionally plow 1 field."
   }
 }

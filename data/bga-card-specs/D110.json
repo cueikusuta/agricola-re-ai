@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2811",
         "language": "ja",
-        "checked_on": "2026-11-20",
-        "note": "BGA wiki card page; effect: when Fishing has 1/2/3+ food, get +2 food at Reed/Clay/Forest accumulation spaces"
+        "checked_on": "2026-12-14",
+        "note": "BGA wiki card page; confirms mutually exclusive thresholds: Fishing == 1 -> Reed Bank +2 food, Fishing == 2 -> Clay Pit +2 food, Fishing >= 3 -> Forest +2 food"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 D110 entry; confirms printed 'Grove' errata -> 'Forest' and 1/2/3+ food on Fishing -> Reed Bank/Clay Pit/Forest"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=91989",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #91989 (Not a bug, dev Tisaac): confirms exclusive mapping (Fishing == 1 -> Reed Bank only, == 2 -> Clay Pit only, >= 3 -> Forest only)"
+      },
+      {
+        "url": "https://et.boardgamearena.com/bug?id=133717",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #133717: confirms Reed Bank does not trigger when Fishing has 2+ food"
       }
     ]
   },
@@ -44,11 +62,18 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "spaces": ["reed_bank", "clay_pit", "forest"]
+            "space": "reed_bank"
           }
         },
         {
           "predicate": "accumulation_at_least",
+          "params": {
+            "space": "fishing",
+            "n": 1
+          }
+        },
+        {
+          "predicate": "accumulation_at_most",
           "params": {
             "space": "fishing",
             "n": 1
@@ -71,26 +96,104 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "When using Reed Bank/Clay Pit/Forest, if Fishing accumulation has 1+ food, gain +2 food. Wiki: Reed=1+, Clay=2+, Forest=3+ food in Fishing"
+      "notes": "When using Reed Bank while Fishing has exactly 1 food, gain 2 additional food."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "clay_pit"
+          }
+        },
+        {
+          "predicate": "accumulation_at_least",
+          "params": {
+            "space": "fishing",
+            "n": 2
+          }
+        },
+        {
+          "predicate": "accumulation_at_most",
+          "params": {
+            "space": "fishing",
+            "n": 2
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "instant",
+      "snapshot": "before_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "When using Clay Pit while Fishing has exactly 2 food, gain 2 additional food."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "forest"
+          }
+        },
+        {
+          "predicate": "accumulation_at_least",
+          "params": {
+            "space": "fishing",
+            "n": 3
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 2
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "instant",
+      "snapshot": "before_event",
+      "order": 2,
+      "decision_owner": "none",
+      "notes": "When using Forest (errata from printed 'Grove') while Fishing has 3 or more food, gain 2 additional food."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: conditional thresholds per target space (Reed 1+, Clay 2+, Forest 3+) not fully expressible with single accumulation_at_least predicate; wiki describes three different thresholds"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D110-reed-1-food",
       "D110-clay-2-food",
       "D110-forest-3-food",
-      "D110-threshold-not-met"
+      "D110-threshold-not-met",
+      "D110-reed-not-triggered-when-fishing-2",
+      "D110-clay-not-triggered-when-fishing-3",
+      "D110-fishing-empty-no-trigger"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Classification: stage外 (single site: space use / gain with other space accumulation condition). Wiki: Fishing 1+ -> Reed bonus, Fishing 2+ -> Clay bonus, Fishing 3+ -> Forest bonus. If Fishing taken first in round, accumulation resets to 0 and bonus lost."
+    "notes": "Confirmed via Compendium v4.1 (Grove -> Forest errata), BGA wiki (?p=2811), and BGA bugs #91989 / #133717: the three branches are mutually exclusive (Fishing == 1 -> Reed Bank, Fishing == 2 -> Clay Pit, Fishing >= 3 -> Forest; Fishing == 0 triggers none). Fully expressible with registered vocabulary (after_worker_space, worker_space_used, accumulation_at_least, accumulation_at_most, gain_resource). See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }

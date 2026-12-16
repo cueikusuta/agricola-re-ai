@@ -6,10 +6,11 @@
       "id": "E054-pay-wood",
       "scope": "effect_only",
       "setup": {
-        "wood": 1
+        "wood": 2
       },
       "action": {
         "play_improvement": {
+          "kind": "minor",
           "cost": [
             {
               "good": "wood",
@@ -17,7 +18,7 @@
             }
           ]
         },
-        "pay_extra": true
+        "pay_extra": "wood"
       },
       "expected": {
         "food_delta": 3,
@@ -27,9 +28,12 @@
     {
       "id": "E054-decline",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "wood": 1
+      },
       "action": {
         "play_improvement": {
+          "kind": "minor",
           "cost": [
             {
               "good": "wood",
@@ -41,6 +45,60 @@
       },
       "expected": {
         "food_delta": 0
+      }
+    },
+    {
+      "id": "E054-major-improvement-choice",
+      "scope": "effect_only",
+      "setup": {
+        "clay": 3,
+        "stone": 2
+      },
+      "action": {
+        "play_improvement": {
+          "kind": "major",
+          "cost": [
+            {
+              "good": "clay",
+              "amount": 3
+            },
+            {
+              "good": "stone",
+              "amount": 1
+            }
+          ]
+        },
+        "pay_extra": "stone"
+      },
+      "expected": {
+        "food_delta": 3,
+        "clay_delta": -3,
+        "stone_delta": -2
+      }
+    },
+    {
+      "id": "E054-no-building-resource-cost",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2,
+        "wood": 1
+      },
+      "action": {
+        "play_improvement": {
+          "kind": "minor",
+          "cost": [
+            {
+              "good": "food",
+              "amount": 2
+            }
+          ]
+        },
+        "pay_extra": true
+      },
+      "expected": {
+        "effect_unavailable": true,
+        "food_delta": -2,
+        "wood_delta": 0
       }
     }
   ]

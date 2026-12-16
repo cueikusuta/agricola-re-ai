@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "card_id": "C094",
+  "cases": [
+    {
+      "id": "C094-anytime-build-one-stable",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C094"
+        ],
+        "wood": 1,
+        "food": 1,
+        "empty_farmyard_spaces": 2
+      },
+      "action": {
+        "free_action": "card_effect",
+        "card_id": "C094",
+        "build_stables": 1
+      },
+      "expected": {
+        "stables_built": 1,
+        "wood_delta": -1,
+        "food_delta": -1,
+        "persons_placed": 0
+      },
+      "notes": "One stable through the card: 1 wood + 1 food, no person consumed."
+    },
+    {
+      "id": "C094-two-stables-cost",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C094"
+        ],
+        "wood": 2,
+        "food": 2,
+        "empty_farmyard_spaces": 2
+      },
+      "action": {
+        "free_action": "card_effect",
+        "card_id": "C094",
+        "build_stables": 2
+      },
+      "expected": {
+        "stables_built": 2,
+        "wood_delta": -2,
+        "food_delta": -2,
+        "persons_placed": 0
+      },
+      "notes": "The wood 1 + food 1 price applies per stable."
+    },
+    {
+      "id": "C094-no-person-placed",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C094"
+        ],
+        "persons_available": 0,
+        "wood": 1,
+        "food": 1,
+        "empty_farmyard_spaces": 1
+      },
+      "action": {
+        "free_action": "card_effect",
+        "card_id": "C094",
+        "build_stables": 1
+      },
+      "expected": {
+        "stables_built": 1,
+        "persons_placed": 0,
+        "workers_on_board_delta": 0
+      },
+      "notes": "No person is placed, so the ability stays available after every person has been placed."
+    },
+    {
+      "id": "C094-insufficient-resources",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C094"
+        ],
+        "wood": 1,
+        "food": 0,
+        "empty_farmyard_spaces": 2
+      },
+      "action": {
+        "free_action": "card_effect",
+        "card_id": "C094",
+        "build_stables": 1
+      },
+      "expected": {
+        "stables_built": 0,
+        "wood_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "Both goods are required for each stable; missing one blocks the build (keeping the original one-good-short boundary instead of the both-zero case from PR #681, review P2-8)."
+    }
+  ]
+}

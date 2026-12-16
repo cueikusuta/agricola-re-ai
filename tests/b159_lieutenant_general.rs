@@ -1,0 +1,547 @@
+//! B159: transactions are exercised through real actions, not by editing the board.
+use agricola_re_ai::cards::{
+    card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundSpaceTargets,
+};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{
+    RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload, Space, Tile,
+};
+use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+use agricola_re_ai::score::score_with_cards;
+use agricola_re_ai::{Config, Game};
+use Space::*;
+
+fn minor(id: &str) -> Action {
+    Action {
+        space: MeetingPlace,
+        detail: Detail::PlayMinor { card_id: id.into() },
+    }
+}
+
+fn occupation(id: &str) -> Action {
+    Action {
+        space: Lessons,
+        detail: Detail::PlayOccupation { card_id: id.into() },
+    }
+}
+
+fn collect(space: Space) -> Action {
+    Action {
+        space,
+        detail: Detail::None,
+    }
+}
+
+fn field(cell: usize) -> Action {
+    Action {
+        space: Farmland,
+        detail: Detail::Plow { cell },
+    }
+}
+const GRANT: &str = "fixture-r2-extra";
+fn game(minors: &[&str], extra: Option<RoundSpaceAction>, second_owner: bool) -> Game {
+    let mut set = card_set_for_game(4, true);
+    // One real B159 plus an optional second independent listener for the
+    // multiple-owner test. Only the fixture uses a second copy of the rule.
+    if second_owner {
+        let mut copy = set.definition("B159").unwrap().clone();
+        copy.id = "fixture-shadow".into();
+        for eff in &mut copy.effects {
+            if let CardEffect::Passive {
+                rule: agricola_re_ai::cards::PassiveRule::OtherFieldGain(t),
+            } = eff
+            {
+                t.source_card = copy.id.clone();
+            }
+        }
+        set.definitions.push(copy);
+    }
+    if let Some(kind) = extra {
+        let payload = if matches!(kind, RoundSpaceAction::Plow { .. }) {
+            RoundSpacePayload::FieldTile
+        } else {
+            RoundSpacePayload::Marker
+        };
+        set.definitions.push(CardDefinition {
+            id: GRANT.into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: RoundSpaceTargets::Offsets(vec![1]),
+                payloads: vec![payload],
+                action: Some(kind),
+                from_supply: false,
+            }],
+        });
+    }
+    let deal = |kind, preferred: &[&str]| {
+        let mut ids = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind)
+            .map(|c| c.id.clone())
+            .collect::<Vec<_>>();
+        for (i, &id) in preferred.iter().enumerate() {
+            let j = ids.iter().position(|x| x == id).expect(id);
+            ids.swap(i, j);
+        }
+        ids
+    };
+    let mut o = deal(CardKind::Occupation, &["D143", "D164"]);
+    let k = o.iter().position(|x| x == "B159").unwrap();
+    o.swap(7, k);
+    if second_owner {
+        let k = o.iter().position(|x| x == "fixture-shadow").unwrap();
+        o.swap(14, k);
+    }
+    let m = deal(CardKind::MinorImprovement, minors);
+    let hands = (0..4)
+        .map(|seat| {
+            let i = seat * 7;
+            o[i..i + 7].iter().chain(&m[i..i + 7]).cloned().collect()
+        })
+        .collect();
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 2,
+            ..Default::default()
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap()
+}
+
+fn physical(g: &Game, p: usize) -> Vec<usize> {
+    let player = &g.public.players[p];
+    player
+        .farm
+        .iter()
+        .enumerate()
+        .filter(|(i, c)| {
+            matches!(c.tile, Tile::Field { .. }) && !player.vegetable_only_fields.contains(i)
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+fn check_replay(g: &Game, label: &str) {
+    let bytes = g.save_json().unwrap();
+    let restored = Game::load_json(&bytes).unwrap_or_else(|e| panic!("{label} restore: {e}"));
+    assert!(
+        bytes == restored.save_json().unwrap(),
+        "{label}: restore bytes"
+    );
+    assert_eq!(g.state_hash(), restored.state_hash());
+    assert_eq!(g.pending(), restored.pending());
+    assert_eq!(g.log.events, restored.log.events);
+    for (p, r) in g.public.players.iter().zip(&restored.public.players) {
+        assert_eq!(
+            score_with_cards(p, &g.card_set),
+            score_with_cards(r, &restored.card_set)
+        );
+    }
+}
+
+fn act(g: &mut Game, x: Action) {
+    let h = format!("r{} p{} {:?}", g.public.round, g.public.active_player, x);
+    g.apply(x).unwrap_or_else(|e| panic!("{h}: {e}"));
+}
+
+fn food(g: &Game, p: usize) -> u32 {
+    g.public.players[p].supply.food
+}
+
+fn grain(g: &Game, p: usize) -> u32 {
+    g.public.players[p].supply.grain
+}
+// Our hand and choices use seat zero. Seat one plays the real B159 in
+// round one. Seat two only learns the extra rule in the multi-owner fixture.
+fn other_seats(g: &mut Game, second: bool) {
+    if second {
+        for space in [DayLaborer, Grove, Hollow] {
+            act(g, collect(space));
+        }
+        return;
+    }
+    let lesson = |g: &Game, id: &str| {
+        let mut action = occupation(id);
+        if g.public.used.contains(&Lessons) {
+            action.space = ExtraLessons;
+        }
+        action
+    };
+    let one = if g.public.round == 1 {
+        lesson(g, "B159")
+    } else {
+        collect(ClayPit)
+    };
+    act(g, one);
+    let two = if g.public.round == 2 && g.cards.hands[2].iter().any(|id| id == "fixture-shadow") {
+        lesson(g, "fixture-shadow")
+    } else {
+        collect(ReedBank)
+    };
+    act(g, two);
+    act(g, collect(Fishing));
+}
+
+fn play_round(g: &mut Game, x: Action, y: Action) {
+    act(g, x);
+    other_seats(g, false);
+    act(g, y);
+    other_seats(g, true)
+}
+
+fn expect_food(g: &mut Game, delta: u32, f: impl FnOnce(&mut Game)) {
+    let before = food(g, 1);
+    let old = grain(g, 1);
+    f(g);
+    assert_eq!(food(g, 1), before + delta);
+    assert_eq!(grain(g, 1), old);
+}
+
+fn choose(site_indices: Vec<usize>) -> PendingResolution {
+    PendingResolution::PlowFields { site_indices }
+}
+
+#[test]
+fn simultaneous_automatic_delivery_uses_placement_order() {
+    let mut g = game(&["A019", "B020"], None, false);
+    play_round(&mut g, collect(Forest), minor("B020"));
+    expect_food(&mut g, 0, |g| act(g, field(14)));
+    other_seats(&mut g, false);
+    act(&mut g, collect(Forest));
+    other_seats(&mut g, true);
+    play_round(&mut g, collect(Forest), minor("A019"));
+    for _ in 4..7 {
+        play_round(&mut g, collect(Forest), collect(GrainSeeds))
+    }
+    act(&mut g, collect(Forest));
+    other_seats(&mut g, false);
+    act(&mut g, collect(GrainSeeds));
+    act(&mut g, collect(DayLaborer));
+    act(&mut g, collect(Grove));
+    check_replay(&g, "before-delivery");
+    assert_eq!(physical(&g, 0), vec![14]);
+    let pre = food(&g, 1);
+    act(&mut g, collect(Hollow));
+    assert_eq!(g.public.round, 8);
+    assert_eq!(physical(&g, 0), vec![4, 9, 14]);
+    // R7 feeds two adults. R8 must place 9 then 4: the reverse would pay once.
+    assert_eq!(food(&g, 1), pre - 4 + 2);
+    check_replay(&g, "delivery");
+}
+
+#[test]
+fn wheel_order_decline_and_invalid_input_are_atomic() {
+    let mut g = game(&["A018"], None, false);
+    play_round(&mut g, occupation("D143"), collect(Forest));
+    play_round(&mut g, occupation("D164"), minor("A018"));
+    expect_food(&mut g, 0, |g| {
+        assert!(matches!(
+            g.apply_with_decisions(field(8)).unwrap(),
+            Transition::Paused(_)
+        ))
+    });
+    if let PendingKind::ChooseTriggerOrder { triggers, .. } = &g.pending().unwrap().kind {
+        let chosen_order = (0..triggers.len()).collect();
+        assert!(matches!(
+            g.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder { chosen_order })
+                .unwrap(),
+            Transition::Paused(_)
+        ))
+    }
+    check_replay(&g, "wheel-pending");
+    let sites = match &g.pending().unwrap().kind {
+        PendingKind::PlowFields { valid_sites, .. } => valid_sites.clone(),
+        x => panic!("{x:?}"),
+    };
+    let b = sites.len() - 1;
+    let bytes = g.save_json().unwrap();
+    assert!(g.resolve_pending_and_resume(choose(vec![b, b])).is_err());
+    assert!(bytes == g.save_json().unwrap());
+    let mut other = Game::load_json(&bytes).unwrap();
+    expect_food(&mut other, 0, |g| {
+        g.resolve_pending_and_resume(choose(vec![])).unwrap();
+    });
+    check_replay(&other, "wheel-decline");
+    expect_food(&mut g, 2, |g| {
+        g.resolve_pending_and_resume(choose(vec![b, 0])).unwrap();
+    });
+    assert_eq!(physical(&g, 0), vec![3, 8, 13]);
+    check_replay(&g, "wheel-2");
+}
+
+#[test]
+fn granted_plow_and_nested_minor_pay_once() {
+    for nested in [false, true] {
+        let kind = if nested {
+            RoundSpaceAction::ChooseAction {
+                options: vec![RoundSpaceGrantedAction::MinorImprovement],
+            }
+        } else {
+            RoundSpaceAction::Plow { food_cost: 0 }
+        };
+        let mut g = game(&[GRANT, "A002"], Some(kind), false);
+        act(&mut g, field(14));
+        other_seats(&mut g, false);
+        act(&mut g, minor(GRANT));
+        act(&mut g, collect(DayLaborer));
+        act(&mut g, collect(Grove));
+        assert!(matches!(
+            g.apply_with_decisions(collect(Hollow)).unwrap(),
+            Transition::Paused(_)
+        ));
+        check_replay(&g, &format!("grant-{nested}-pending"));
+        let before = g.save_json().unwrap();
+        let choice = |detail| PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(detail),
+        };
+        assert!(g
+            .resolve_pending_and_resume(choice(Detail::Plow { cell: 14 }))
+            .is_err());
+        assert!(before == g.save_json().unwrap());
+        let detail = if nested {
+            minor("A002").detail
+        } else {
+            field(9).detail
+        };
+        expect_food(&mut g, 1, |g| {
+            g.resolve_pending_and_resume(choice(detail)).unwrap();
+        });
+        assert_eq!(physical(&g, 0), vec![9, 14]);
+        check_replay(&g, &format!("grant-{nested}-final"));
+    }
+}
+
+#[test]
+fn a_card_field_neither_triggers_nor_provides_adjacency() {
+    for earlier in [false, true] {
+        let mut g = game(&["B068"], None, false);
+        play_round(
+            &mut g,
+            occupation("D143"),
+            if earlier { field(14) } else { collect(Forest) },
+        );
+        act(&mut g, occupation("D164"));
+        other_seats(&mut g, false);
+        expect_food(&mut g, 0, |g| act(g, minor("B068")));
+        check_replay(&g, "virtual placement");
+        if earlier {
+            assert!(g.public.players[0].vegetable_only_fields.contains(&9));
+            continue;
+        }
+        assert!(physical(&g, 0).is_empty());
+        assert!(g.public.players[0].vegetable_only_fields.contains(&1));
+        other_seats(&mut g, true);
+        expect_food(&mut g, 0, |g| act(g, field(2)));
+        other_seats(&mut g, false);
+        act(&mut g, collect(Forest));
+        other_seats(&mut g, true);
+        expect_food(&mut g, 1, |g| act(g, field(3)));
+        check_replay(&g, "virtual neighbor");
+    }
+}
+
+#[test]
+fn each_active_owner_receives_one_reward() {
+    let mut g = game(&[], None, true);
+    play_round(&mut g, collect(Forest), collect(GrainSeeds));
+    act(&mut g, field(14));
+    other_seats(&mut g, false);
+    act(&mut g, collect(Forest));
+    other_seats(&mut g, true);
+    assert!(g.public.players[2]
+        .played_cards
+        .iter()
+        .any(|id| id == "fixture-shadow"));
+    let elem = |g: &Game| [food(g, 0), food(g, 1), food(g, 2), food(g, 3)];
+    let initial = elem(&g);
+    let bytes = g.save_json().unwrap();
+    g.validate_action(&field(9)).unwrap();
+    assert!(bytes == g.save_json().unwrap());
+    act(&mut g, field(9));
+    let mut expected = initial;
+    expected[1] += 1;
+    expected[2] += 1;
+    assert_eq!(elem(&g), expected);
+    check_replay(&g, "multiple owners");
+}
+
+#[test]
+fn ordinary_food_and_final_grain_match_preview_and_score() {
+    let mut g = game(&[], None, false);
+    for r in 1..=14 {
+        assert_eq!(g.public.round, r);
+        act(&mut g, collect(Forest));
+        other_seats(&mut g, false);
+        act(&mut g, collect(GrainSeeds));
+        act(&mut g, collect(DayLaborer));
+        act(&mut g, collect(Grove));
+        if r == 1 {
+            expect_food(&mut g, 0, |g| act(g, field(14)));
+            continue;
+        }
+        // B159-normal: an ordinary round-five receipt.
+        if r == 5 {
+            expect_food(&mut g, 1, |g| act(g, field(8)));
+            continue;
+        }
+        if r != 4 && r != 14 {
+            act(&mut g, collect(Hollow));
+            continue;
+        }
+        // Compare otherwise identical final workers with and without plowing.
+        // B159-round14 replaces food with grain; the first grain is worth 2 VP.
+        let i = if r == 4 { 9 } else { 4 };
+        let mut alt = g.clone();
+        let json = g.save_json().unwrap();
+        let before = (food(&g, 1), grain(&g, 1));
+        let projected = g.preview_harvest(&field(i), None).unwrap();
+        let predicted = &projected.players[1].supply;
+        let df = if r == 4 { 1 } else { 0 };
+        let dg = if r == 14 { 1 } else { 0 };
+        assert_eq!(
+            (predicted.food, predicted.grain),
+            (before.0 + df, before.1 + dg)
+        );
+        assert!(json == g.save_json().unwrap());
+        act(&mut alt, collect(Hollow));
+        act(&mut g, field(i));
+        assert_eq!(
+            (food(&g, 1), grain(&g, 1)),
+            (food(&alt, 1) + df, grain(&alt, 1) + dg)
+        );
+        assert_eq!(
+            score_with_cards(&g.public.players[1], &g.card_set),
+            score_with_cards(&projected.players[1], &g.card_set)
+        );
+        let pts = |game: &Game| score_with_cards(&game.public.players[1], &game.card_set).total;
+        assert_eq!(pts(&g) - pts(&alt), if r == 14 { 2 } else { 0 });
+        check_replay(&g, &format!("r{r}"));
+    }
+}
+
+#[test]
+fn no_reward_for_owners_own_tile() {
+    let mut g = game(&[], None, false);
+    act(&mut g, collect(Forest));
+    other_seats(&mut g, false);
+    act(&mut g, collect(GrainSeeds));
+    act(&mut g, field(8));
+    act(&mut g, collect(Grove));
+    act(&mut g, collect(Hollow));
+    act(&mut g, collect(Forest));
+    expect_food(&mut g, 0, |g| act(g, field(9)));
+    check_replay(&g, "self");
+}
+
+#[test]
+fn forest_plow_pays_only_for_confirmed_pending() {
+    let mut g = game(&["B017"], None, false);
+    play_round(&mut g, collect(Forest), minor("B017"));
+    act(&mut g, field(14));
+    other_seats(&mut g, false);
+    expect_food(&mut g, 0, |g| {
+        assert!(matches!(
+            g.apply_with_decisions(collect(Forest)).unwrap(),
+            Transition::Paused(_)
+        ))
+    });
+    check_replay(&g, "B017-pending");
+    let mut d = Game::load_json(&g.save_json().unwrap()).unwrap();
+    let response = |b: bool| PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed":b}),
+    };
+    expect_food(&mut d, 0, |g| {
+        g.resolve_pending_and_resume(response(false)).unwrap();
+    });
+    assert_eq!(physical(&d, 0), vec![14]);
+    check_replay(&d, "B017-declined");
+    expect_food(&mut g, 1, |g| {
+        g.resolve_pending_and_resume(response(true)).unwrap();
+    });
+    assert_eq!(physical(&g, 0), vec![9, 14]);
+    check_replay(&g, "B017-accepted");
+}
+
+#[test]
+fn before_sow_pays_once_and_resumes_planting() {
+    use agricola_re_ai::{engine::Plant, model::Crop};
+    let mut g = game(&["D017"], None, false);
+    play_round(&mut g, collect(Forest), minor("D017"));
+    play_round(&mut g, field(14), collect(GrainSeeds));
+    act(&mut g, collect(DayLaborer));
+    other_seats(&mut g, false);
+    act(&mut g, collect(Forest));
+    for s in [GrainSeeds, Grove, Hollow] {
+        act(&mut g, collect(s));
+    }
+    let sow = Action {
+        space: GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![Plant {
+                cell: 14,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+            bake: 0,
+        },
+    };
+    expect_food(&mut g, 0, |g| {
+        assert!(matches!(
+            g.apply_with_decisions(sow).unwrap(),
+            Transition::Paused(_)
+        ));
+    });
+    check_replay(&g, "D017-pending");
+    let mut d = Game::load_json(&g.save_json().unwrap()).unwrap();
+    expect_food(&mut d, 0, |g| {
+        g.resolve_pending_and_resume(choose(vec![])).unwrap();
+    });
+    assert_eq!(physical(&d, 0), vec![14]);
+    check_replay(&d, "D017-declined");
+    expect_food(&mut g, 1, |g| {
+        g.resolve_pending_and_resume(choose(vec![0])).unwrap();
+    });
+    assert_eq!(physical(&g, 0), vec![9, 14]);
+    check_replay(&g, "D017-accepted");
+    for p in [&g, &d] {
+        assert!(matches!(
+            p.public.players[0].farm[14].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn only_the_four_player_experimental_pool_contains_b159() {
+    for players in 2..=4 {
+        assert_eq!(
+            card_set_for_game(players, true)
+                .definition("B159")
+                .is_some(),
+            players == 4
+        );
+        assert!(card_set_for_game(players, false)
+            .definition("B159")
+            .is_none());
+    }
+    assert_eq!(
+        agricola_re_ai::cards::verified_basic_card_set(2)
+            .unwrap()
+            .definitions
+            .len(),
+        59
+    );
+}

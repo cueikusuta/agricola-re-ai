@@ -74,7 +74,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Draw 1 random occupation; play it for 2 food or pass it left; the card also passes left."
   }
 }
