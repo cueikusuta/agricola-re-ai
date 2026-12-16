@@ -365,6 +365,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
         }
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => false,
         // D164 ペット育成人: the no-animals-at-home check runs in the handler.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -613,7 +614,15 @@ pub(super) fn effect_condition_holds(
         // A006 納屋: whether any pair matches needs the owner's built majors,
         // which this scan does not carry; the handler performs the owned-pair
         // check (E111/A140 pattern), so the scan holds trivially.
-        CardEffect::OnPlayGainPerMatchingImprovement { .. } => true,
+        CardEffect::OnPlayGainPerMatchingImprovement { .. }
+        | CardEffect::OnPlayPayAlternativeCost { .. }
+        | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+        | CardEffect::OnPlayExchangeAnimal { .. }
+        | CardEffect::OnPlayGainWoodPerAccumulationSpace
+        | CardEffect::OnPlayBuyAnimalWithFood { .. }
+        | CardEffect::OnPlayExchangeUpTo { .. }
+        | CardEffect::OnPlaySowCrop { .. }
+        | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => true,
         // PostPlayPassLeft is pure zone-move metadata: hold trivially.
         CardEffect::PostPlayPassLeft => true,
         // Chapter 1 round-start cards (A090/A151/A152/B097/B106/B135/C064).

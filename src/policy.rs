@@ -962,7 +962,8 @@ fn card_priority(
                                                                 }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
-                                                                CardEffect::AfterWorkerGainAnimalIfHomeEmpty { animal, .. } => {
+                                                                CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
+                                                                | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { animal, .. } => {
                                                                     card_animal_value(*animal) * horizon / 4
                                                                 }
                                                                 // Rarely fires at the cap: value a quarter of the
@@ -1392,7 +1393,15 @@ fn card_priority(
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
-                                CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
+                                CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | CardEffect::OnPlayPayAlternativeCost { .. }
+                                | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+                                | CardEffect::OnPlayExchangeAnimal { .. }
+                                | CardEffect::OnPlayGainWoodPerAccumulationSpace
+                                | CardEffect::OnPlayBuyAnimalWithFood { .. }
+                                | CardEffect::OnPlayExchangeUpTo { .. }
+                                | CardEffect::OnPlaySowCrop { .. }
+                                | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {

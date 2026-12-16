@@ -517,6 +517,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { min, gains } => {
             handle_after_worker_unused_accumulation_at_least_gain(ctx, *min, gains, trigger_data)?
         }
+        // D165 猪追い: resolved in engine.rs using BoardLayout::revised_2016 + used_by_player.
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
@@ -1101,10 +1103,46 @@ pub(super) fn resolve_effect(
         }
         CardEffect::OnPlayChoiceGain { .. }
         | CardEffect::OnPlayReturnStablesForGood { .. }
+        | CardEffect::OnPlayPayAlternativeCost { .. }
+        | CardEffect::OnPlayBuyAnimalWithFood { .. }
+        | CardEffect::OnPlayExchangeUpTo { .. }
+        | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. } => {
             // Resolved by the engine's PlayMinorChoice arm (choice index /
             // stable return count is action data): keep the scan a no-op so
             // plain PlayMinor cannot double-resolve it.
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
+            let rooms = ctx.player.rooms() as u32;
+            let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));
+            handle_on_play_gain(ctx, player, &Good::Wood, rooms + extra)?
+        }
+        CardEffect::OnPlayExchangeAnimal {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+        } => {
+            crate::cards::remove_animals_any(ctx.player, *give, *give_amount)?;
+            crate::cards::auto_place_animals_with_capacity(
+                ctx.player,
+                *receive,
+                *receive_amount,
+                &ctx.card_set.definitions,
+            )?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayGainWoodPerAccumulationSpace => {
+            let count = ctx
+                .used_spaces
+                .iter()
+                .filter(|&&space| crate::bonus_scoring_ops::is_accumulation_space(space))
+                .count() as u32;
+            handle_on_play_gain(ctx, player, &Good::Wood, count)?
+        }
+        CardEffect::OnPlaySowCrop { crop, max_fields } => {
+            crate::cards::sow_first_empty_field(ctx.player, *crop, *max_fields)?;
             EffectResult::Resolved
         }
         CardEffect::PostPlayPassLeft => {
