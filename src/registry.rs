@@ -652,6 +652,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::CardEmptyTrigger { .. }
                 | crate::cards::CardEffect::CardThresholdTrigger { .. }
                 | crate::cards::CardEffect::EndGameScoreFromCard { .. }
+                | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                 | crate::cards::CardEffect::OnPlayOccupationGainAllFromCard { .. }
                 | crate::cards::CardEffect::StartRoundGainFromCard { .. }
                 | crate::cards::CardEffect::FeedingPhaseGainFromCard { .. }
@@ -787,7 +788,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
-                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
+                        | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }

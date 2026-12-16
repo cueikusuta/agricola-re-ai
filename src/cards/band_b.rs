@@ -1149,6 +1149,15 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B133".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::EndScoringGainVegetablesByCardSets],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -2654,11 +2663,42 @@ mod verified_b_afterworker_simple_tests {
     #[test]
     fn afterworker_simple_cards_absent_from_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
-        for id in ["B017", "B047", "B051", "B060", "B063"] {
+        for id in ["B017", "B047", "B051", "B060", "B063", "B133"] {
             assert!(
                 preset.definition(id).is_none(),
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn b133_village_peasant_woman_grants_end_scoring_vegetables_by_card_sets() {
+        use crate::model::{Improvement, Player};
+        use crate::score::score_with_cards;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|c| c.id == "B133"),
+        );
+
+        let mut p = Player::new(0);
+        p.played_cards.push("B133".into());
+        // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
+        assert_eq!(score_with_cards(&p, &set).categories["vegetables"], -1);
+
+        // 1 major, 1 minor, 1 occupation (B133) => 1 set => +1 vegetable (+1 pt)
+        p.improvements.push(Improvement::Fireplace2);
+        p.played_cards.push("A001".into());
+        let s1 = score_with_cards(&p, &set);
+        assert_eq!(s1.categories["vegetables"], 1);
+
+        // 2 majors, 2 minors, 2 occupations => 2 sets => +2 vegetables (+2 pts)
+        p.improvements.push(Improvement::Well);
+        p.played_cards.push("A002".into());
+        p.played_cards.push("A085".into());
+        let s2 = score_with_cards(&p, &set);
+        assert_eq!(s2.categories["vegetables"], 2);
     }
 }

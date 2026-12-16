@@ -685,6 +685,55 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "C123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::StartRoundGain {
+                    good: Good::Clay,
+                    amount: 2,
+                    house: Some(crate::model::House::Clay),
+                    rooms: Some(2),
+                },
+                CardEffect::StartRoundGain {
+                    good: Good::Stone,
+                    amount: 2,
+                    house: Some(crate::model::House::Stone),
+                    rooms: Some(2),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C126".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerOptionalExchange {
+                    space: Space::DayLaborer,
+                    give: Good::Food,
+                    give_amount: 1,
+                    receive: Good::Stone,
+                    receive_amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -2680,5 +2729,136 @@ mod verified_band_c_tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c123_freemason_grants_clay_or_stone_for_two_room_house_at_round_start() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, House, Tile};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C123"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C123")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+
+        let run_round = |house: House, extra_room: bool| -> (u32, u32) {
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config::default(),
+                set.clone(),
+                vec![p0_hand.clone(), p1_hand.clone()],
+                0,
+            )
+            .unwrap();
+            game.public.players[0].played_cards.push("C123".into());
+            game.public.players[0].house = house;
+            if extra_room {
+                game.public.players[0].farm[10].tile = Tile::Room;
+            }
+            game.public.players[0].supply.set(Good::Clay, 0);
+            game.public.players[0].supply.set(Good::Stone, 0);
+            for sp in [
+                Space::Forest,
+                Space::ClayPit,
+                Space::ReedBank,
+                Space::Fishing,
+            ] {
+                game.apply(Action {
+                    space: sp,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            (
+                game.public.players[0].supply.get(Good::Clay),
+                game.public.players[0].supply.get(Good::Stone),
+            )
+        };
+
+        assert_eq!(run_round(House::Wood, false), (0, 0));
+        assert_eq!(run_round(House::Clay, false), (2, 0));
+        assert_eq!(run_round(House::Stone, false), (0, 2));
+        assert_eq!(run_round(House::Clay, true), (0, 0));
+    }
+
+    #[test]
+    fn c126_excavator_grants_wood_clay_and_optional_stone_after_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C126"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C126")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("C126".into());
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("Day Laborer with C126 triggers wood+clay gain and optional stone buy");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.get(Good::Wood), 1);
+        assert_eq!(p0.supply.get(Good::Clay), 1);
+        // Either resolved via pending decision or directly; check pending if open.
+        if game.pending_decision().is_some() {
+            assert_eq!(p0.supply.get(Good::Food), food_before + 2);
+            assert_eq!(p0.supply.get(Good::Stone), 0);
+        } else {
+            assert_eq!(p0.supply.get(Good::Stone), 1);
+            assert_eq!(p0.supply.get(Good::Food), food_before + 1);
+        }
     }
 }
