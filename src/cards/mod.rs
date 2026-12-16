@@ -3091,6 +3091,8 @@ pub enum CardRequirement {
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
+    /// The player must currently have a person on this public action space.
+    WorkerOnSpace(Space),
     /// Unused farm spaces: neither a tile nor a stable.
     MinimumUnusedFarmSpaces(u8),
     /// B052 成育農場 (Growing Farm): pasture spaces >= completed rounds (round - 1).
@@ -3316,6 +3318,19 @@ impl CardSet {
 
     pub fn enabled(&self) -> bool {
         !self.definitions.is_empty()
+    }
+
+    pub(crate) fn requires_worker_positions(&self) -> bool {
+        self.definitions.iter().any(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::Prerequisite {
+                        rule: CardRequirement::WorkerOnSpace(_),
+                    }
+                )
+            })
+        })
     }
 
     /// Order-independent content hash of the deck's public metadata.
@@ -4589,6 +4604,38 @@ fn accommodate_one_animal(player: &mut Player, card_id: &str, animal: Animal, se
     }
 }
 
+/// Board information needed to evaluate a card play. Standalone card helpers
+/// have no worker positions and cannot certify a board-dependent requirement.
+#[derive(Clone, Copy)]
+pub(crate) struct CardPlayContext<'a> {
+    round: u8,
+    worker_spaces: Option<&'a BTreeSet<Space>>,
+}
+
+impl<'a> CardPlayContext<'a> {
+    fn without_board(round: u8) -> Self {
+        Self::with_worker_spaces(round, None)
+    }
+
+    pub(crate) fn with_worker_spaces(
+        round: u8,
+        worker_spaces: Option<&'a BTreeSet<Space>>,
+    ) -> Self {
+        Self {
+            round,
+            worker_spaces,
+        }
+    }
+
+    pub(crate) fn for_seat(public: &'a crate::model::PublicState, seat: usize) -> Self {
+        Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
+    }
+
+    pub(crate) fn round(self) -> u8 {
+        self.round
+    }
+}
+
 pub fn can_play(
     set: &CardSet,
     card: &CardDefinition,
@@ -4596,8 +4643,32 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    projected_card_supply(&set.definitions, card, player, extra_food, round, None).is_ok()
-        && prerequisites_met(set, card, player, round)
+    can_play_in_context(
+        set,
+        card,
+        player,
+        CardPlayContext::without_board(round),
+        extra_food,
+    )
+}
+
+pub(crate) fn can_play_in_context(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    extra_food: u32,
+) -> bool {
+    projected_card_supply(
+        &set.definitions,
+        card,
+        player,
+        extra_food,
+        context.round(),
+        None,
+    )
+    .is_ok()
+        && prerequisites_met_in_context(set, card, player, context)
 }
 
 pub(crate) fn pasture_spaces_cover_completed_rounds(player: &Player, round: u8) -> bool {
@@ -4609,7 +4680,17 @@ pub(crate) fn pasture_spaces_cover_completed_rounds(player: &Player, round: u8) 
         >= usize::from(round.saturating_sub(1))
 }
 
+#[cfg(test)]
 fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, round: u8) -> bool {
+    prerequisites_met_in_context(set, card, player, CardPlayContext::without_board(round))
+}
+
+fn prerequisites_met_in_context(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+) -> bool {
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
@@ -4638,8 +4719,11 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
-            CardRequirement::MinimumRound(min) => round >= *min,
-            CardRequirement::RoundIn(filter) => filter.matches(round),
+            CardRequirement::MinimumRound(min) => context.round >= *min,
+            CardRequirement::RoundIn(filter) => filter.matches(context.round),
+            CardRequirement::WorkerOnSpace(space) => context
+                .worker_spaces
+                .is_some_and(|spaces| spaces.contains(space)),
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
@@ -4653,7 +4737,7 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::MaximumPlayers(_) => true,
             CardRequirement::PastureCount(n) => player.pastures.len() >= usize::from(*n),
             CardRequirement::PastureCountAtLeastCompletedRounds => {
-                pasture_spaces_cover_completed_rounds(player, round)
+                pasture_spaces_cover_completed_rounds(player, context.round())
             }
             // A068 アスパラガスの贈り物: empty fields are plowed fields with no
             // crop and no C006 stone (a stone field counts as sown).
@@ -4714,10 +4798,39 @@ pub fn play(
     round: u8,
     extra_food: u32,
 ) -> Result<(), String> {
-    play_validate_pay(set, hand, player, id, kind, round, extra_food)?;
+    play_in_context(
+        set,
+        hand,
+        player,
+        id,
+        kind,
+        CardPlayContext::without_board(round),
+        extra_food,
+    )
+}
+
+pub(crate) fn play_in_context(
+    set: &CardSet,
+    hand: &mut Vec<String>,
+    player: &mut Player,
+    id: &str,
+    kind: CardKind,
+    context: CardPlayContext<'_>,
+    extra_food: u32,
+) -> Result<(), String> {
+    play_validate_pay_with_plan(PlayValidatePayArgs {
+        set,
+        hand,
+        player,
+        id,
+        kind,
+        context,
+        extra_food,
+        substitution_plan: None,
+    })?;
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
-    apply_on_play_effects_at_round(set, player, id, Some(round))?;
+    apply_on_play_effects_at_round(set, player, id, Some(context.round))?;
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
     update_card_points_on_play(player, card.points)
@@ -4729,13 +4842,13 @@ pub(crate) struct PlayValidatePayArgs<'a> {
     pub player: &'a mut Player,
     pub id: &'a str,
     pub kind: CardKind,
-    pub round: u8,
+    pub context: CardPlayContext<'a>,
     pub extra_food: u32,
     pub substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
 }
 
-/// Internal: validate and pay costs only (no effects, no move, no points).
-/// Used by the engine path which then routes through card_zones and dispatch_play.
+/// Boardless low-level helper for card-effect fixtures.
+#[cfg(test)]
 pub(crate) fn play_validate_pay(
     set: &CardSet,
     hand: &mut [String],
@@ -4751,12 +4864,13 @@ pub(crate) fn play_validate_pay(
         player,
         id,
         kind,
-        round,
+        context: CardPlayContext::without_board(round),
         extra_food,
         substitution_plan: None,
     })
 }
 
+/// Validate and pay only. The engine handles effects, zone movement, and rollback.
 pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Result<(), String> {
     let PlayValidatePayArgs {
         set,
@@ -4764,7 +4878,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         player,
         id,
         kind,
-        round,
+        context,
         extra_food,
         substitution_plan,
     } = args;
@@ -4772,7 +4886,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
     if card.kind != kind || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
-    if !prerequisites_met(set, card, player, round) {
+    if !prerequisites_met_in_context(set, card, player, context) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
     player.supply = projected_card_supply(
@@ -4780,7 +4894,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         card,
         player,
         extra_food,
-        round,
+        context.round(),
         substitution_plan,
     )?;
     Ok(())
