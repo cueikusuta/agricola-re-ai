@@ -1149,6 +1149,120 @@ pub fn collect_other_player_field_gain_rewards(
     rewards
 }
 
+/// Only physical field tiles count. B068 uses a farm cell to implement a
+/// vegetable-only card field; neither that cell nor virtual card fields are tiles.
+fn field_tiles(player: &Player) -> [bool; FARM_CELLS] {
+    std::array::from_fn(|i| {
+        matches!(player.farm[i].tile, Tile::Field { .. })
+            && !player.vegetable_only_fields.contains(&i)
+    })
+}
+
+/// Resolve the actual delta at one transaction boundary, never in the speculative
+/// plow planner. No observer state, duplicate log events or card-specific flags.
+pub(crate) fn settle_field_gains(
+    set: &crate::cards::CardSet,
+    players: &mut [Player],
+    before: &Player,
+    round: u8,
+    source: FieldGainSource,
+    chosen: &[usize],
+) -> Result<(), String> {
+    use crate::cards::{CardEffect, PassiveRule};
+    let gainer = before.id;
+    let after = &players[gainer];
+    if !set.enabled() || before.farm_fields() >= after.farm_fields() {
+        return Ok(());
+    }
+    let mut existing = field_tiles(before);
+    let final_tiles = field_tiles(after);
+    let added: Vec<_> = (0..FARM_CELLS)
+        .filter(|&i| final_tiles[i] && !existing[i])
+        .collect();
+    if added.is_empty() {
+        return Ok(());
+    }
+    // Only a card in play before this placement can reward the gainer.
+    // Use the same physical-tile events as the other players' listeners.
+    let mut own_rewards = Vec::new();
+    let mut rules = Vec::new();
+    for owner in std::iter::once(before).chain(players.iter().filter(|p| p.id != gainer)) {
+        for id in &owner.played_cards {
+            let Some(card) = set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::Passive { rule } = effect else {
+                    continue;
+                };
+                match rule {
+                    PassiveRule::OwnFieldGain(rule) if owner.id == gainer => {
+                        own_rewards.extend(
+                            rule.per_field_rewards
+                                .iter()
+                                .map(|(&good, &n)| (gainer, good, n)),
+                        );
+                    }
+                    PassiveRule::OtherFieldGain(rule) if owner.id != gainer => {
+                        rules.push((owner.id, rule.clone()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    if rules.is_empty() && own_rewards.is_empty() {
+        return Ok(());
+    }
+    // For simultaneous automatic deliveries the same deterministic selector is
+    // called once per delivered tile. Index order is not placement order.
+    let order = if added.len() == 1 {
+        added
+    } else if !chosen.is_empty() {
+        chosen.to_vec()
+    } else {
+        let mut copy = before.clone();
+        let mut cells = Vec::with_capacity(added.len());
+        for _ in &added {
+            cells.extend(crate::engine::place_auto_fields(&mut copy, 1, true)?);
+        }
+        cells
+    };
+    let mut rewards = Vec::new();
+    for cell in order {
+        if cell >= FARM_CELLS || existing[cell] || !final_tiles[cell] {
+            return Err("invalid field placement sequence".into());
+        }
+        let event = FieldGainEvent {
+            gainer,
+            cell,
+            round,
+            source,
+            is_plow: source.is_plow(),
+            adjacent_to_existing_field: neighbors(cell).iter().any(|&i| existing[i]),
+        };
+        rewards.extend_from_slice(&own_rewards);
+        rewards.extend(collect_other_player_field_gain_rewards(
+            players.len(),
+            &event,
+            &rules,
+        ));
+        existing[cell] = true;
+    }
+    if existing != final_tiles {
+        return Err("incomplete field placement sequence".into());
+    }
+    for (owner, good, amount) in rewards {
+        let stock = &mut players[owner].supply;
+        let next = stock
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        stock.set(good, next);
+    }
+    Ok(())
+}
+
 /// Optional cross-player resource-grant-for-bonus-points offer (e.g. `A132`
 /// Publican on `before_sow` and `A154` Paymaster on food accumulation space
 /// use: give 1 grain from owner's supply to the acting player for +1 bonus point).

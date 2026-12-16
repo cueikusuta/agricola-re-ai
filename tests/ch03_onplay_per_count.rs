@@ -69,6 +69,7 @@ fn dispatch_card(set: &CardSet, player: &mut Player, hand: &mut [String], id: &s
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -557,6 +558,7 @@ fn dispatch_card_result(
         player.supply.pay(*good, *amount)?;
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -1119,7 +1121,7 @@ fn spec_cost_prereq_parity_with_verified_cards() {
 }
 
 #[test]
-fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
+fn b004_spec_has_effects_but_held_needs_resolution() {
     let defs = real_defs();
     assert!(
         defs.iter().all(|d| d.id != "B004"),
@@ -1131,7 +1133,12 @@ fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
         .join("B004.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert!(spec["effects"].is_null(), "B004 spec effects must be null");
+    // Effects are now defined (spec resolved), but implementation is blocked on
+    // DispatchContext exposing person_on_accumulation_space counts (Issue #347).
+    assert!(
+        spec["effects"].is_array(),
+        "B004 spec effects should be an array"
+    );
     assert_eq!(
         spec["review"]["status"].as_str().unwrap(),
         "needs_resolution"
