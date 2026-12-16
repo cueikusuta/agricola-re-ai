@@ -702,6 +702,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                | crate::cards::CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                    ..
+                }
                 | crate::cards::CardEffect::AnimalHolding { .. } => continue,
                 crate::cards::CardEffect::OnPlayGainChoice { .. }
                 | crate::cards::CardEffect::OnPlayPlowUpTo { .. } => EventKind::CardPlayed,
@@ -1181,6 +1184,9 @@ impl CardRegistryBuilder {
                                                         .max()
                                                         .unwrap_or(1)
                                                 }
+                        | crate::cards::CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
+                            amount, ..
+                        } => *amount,
                         // A015/A018/A021/A023/A024 after_worker_space amounts
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
