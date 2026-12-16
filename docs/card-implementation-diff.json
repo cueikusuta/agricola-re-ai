@@ -16215,7 +16215,8 @@
       "points_spec": 0,
       "hooks_code": [
         "after_worker_space",
-        "on_play"
+        "on_play",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -16224,12 +16225,17 @@
         "after_worker_space",
         "on_play"
       ],
-      "players_code": null,
+      "players_code": [
+        3,
+        4
+      ],
       "players_spec": [
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
         "verified_band_d_cards"
       ],
