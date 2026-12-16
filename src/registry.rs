@@ -722,6 +722,10 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterImprovementGain { .. }
+                | crate::cards::CardEffect::AfterImprovementChooseGain { .. } => {
+                    EventKind::ClayConstruction
+                }
                 crate::cards::CardEffect::AfterFenceBuildStable { .. }
                 | crate::cards::CardEffect::AfterFenceBuildExchange { .. }
                 | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
@@ -1225,8 +1229,12 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
-                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. }
-                        | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
+                        | crate::cards::CardEffect::AfterImprovementGain { amount, .. }
+                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
+                            options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
+                        crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
                             amount,
                             ..
                         }

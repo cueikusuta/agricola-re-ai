@@ -370,6 +370,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
+        CardEffect::AfterImprovementGain { .. } => TriggerPhase::After,
+        CardEffect::AfterImprovementChooseGain { .. } => TriggerPhase::Interrupt,
         CardEffect::AfterFenceBuildStable { .. }
         | CardEffect::AfterFenceBuildExchange { .. }
         | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }

@@ -759,7 +759,9 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::ClayConstruction
                 && trigger.improvement.is_some_and(is_fireplace_hearth_or_kiln)
         }
-        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
+        CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+        | CardEffect::AfterImprovementGain { .. }
+        | CardEffect::AfterImprovementChooseGain { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
