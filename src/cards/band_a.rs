@@ -2386,10 +2386,15 @@ mod verified_band_a_tests {
         })
         .unwrap();
         let food_before = game.public.players[0].supply.get(Good::Food);
-        game.apply_with_decisions(Action {
-            space: Space::Fishing,
-            detail: Detail::None,
-        })
+        game.apply_with_plans(
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &crate::engine::SimpleHarvestDetails,
+        )
         .expect("Fishing pauses for A138 optional exchange");
         assert!(game.pending.is_some());
         let pending = game.pending.clone().unwrap();
