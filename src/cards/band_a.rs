@@ -1014,6 +1014,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A083 羊飼いの杖 (Shepherd's Crook): minor improvement, cost 1 wood, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "A083".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterFencePlaceSheepOnLargePasture {
+                min_spaces: 4,
+                amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A084 穀物飼料 (Silage): minor improvement, cost 0, prerequisite 2 fields,
         // 0 points. At the end of each round WITHOUT a harvest, the owner may
         // pay 1 grain (from the supply OR from grain standing in the fields)

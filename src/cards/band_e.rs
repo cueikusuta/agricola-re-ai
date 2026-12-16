@@ -3,7 +3,7 @@ use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
-use crate::model::{Crop, Good, Space};
+use crate::model::{Animal, Crop, Good, Space};
 
 /// E-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -227,6 +227,52 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E071 牛糞 (Cow Patty): cost none, 1 printed point, prerequisite
+        // 1 cattle. Each time you sow in a field orthogonally adjacent to a
+        // pasture, you may place 1 additional crop of the planted type on
+        // that field (ledger card_text; spec E071.json `after_sow` +
+        // `field_adjacent_to_pasture`). Expressed with the dedicated
+        // `AfterSowExtraCropOnPastureAdjacent` variant fired from the
+        // after-sow dispatcher, which reads the payload's per-field
+        // pasture adjacency. The printed "may" takes the extra token from
+        // the general supply at no cost and with no downside, so the
+        // pause-less after-sow dispatcher applies it directly.
+        CardDefinition {
+            use_limit: None,
+            id: "E071".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: Animal::Cattle,
+                        number: 1,
+                    },
+                },
+                CardEffect::AfterSowExtraCropOnPastureAdjacent { amount: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E079 土起こしシャベル (Field Spade): cost 1 wood, 0 printed
+        // points, no prerequisite. Each time you sow in at least 1 field,
+        // gain 1 stone (ledger card_text; spec E079.json `after_sow` +
+        // `sown_at_least_one_field`). Expressed with the dedicated
+        // `AfterSowGainIfSownAtLeast` variant fired from the after-sow
+        // dispatcher; it does not require an unconditional sow.
+        CardDefinition {
+            use_limit: None,
+            id: "E079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterSowGainIfSownAtLeast {
+                good: Good::Stone,
+                amount: 1,
+                min_fields: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E055 石の堰 (Stone Weir): cost 1 stone, 1 bonus point, prerequisites
@@ -501,6 +547,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 gain(Space::ReedBank, Good::Grain, 1),
                 gain(Space::GrainSeeds, Good::Reed, 1),
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E114 物置小屋作り (Shed Builder): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "E114".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterStableOrdinalGain {
+                good_rewards: vec![
+                    (1, Good::Grain, 1),
+                    (2, Good::Grain, 1),
+                    (3, Good::Vegetable, 1),
+                    (4, Good::Vegetable, 1),
+                ],
+                animal_rewards: vec![],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -1085,6 +1149,278 @@ mod verified_band_e_tests {
         dispatch_sow_action(&set, &mut p, Space::Forest, None);
         after_worker(&set, &mut p, Space::DayLaborer).unwrap();
         assert_eq!(p.supply.food, 0);
+    }
+
+    /// Run one resolved sow through the engine's after-sow dispatcher
+    /// (`EventKind::AfterSow`) with the rich payload built from `plantings`
+    /// against the player's current farm (pasture tiles / planted fields
+    /// must already be set up, exactly as after `engine::sow`).
+    fn dispatch_after_sow(
+        set: &CardSet,
+        p: &mut Player,
+        space: Space,
+        plantings: Vec<crate::engine::Plant>,
+        is_unconditional: bool,
+    ) {
+        use crate::pending::PendingDecision;
+        let payload = crate::sow_hooks::SowPayload::from_plantings(
+            p,
+            Some(space),
+            is_unconditional,
+            &plantings,
+            &[],
+        );
+        let mut cards = crate::cards::CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0] = std::mem::replace(p, Player::new(0, 0));
+        let mut card_accumulations = std::collections::BTreeMap::new();
+        let mut improvement_market = vec![];
+        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut event_budget = 64u32;
+        let mut card_uses = std::collections::BTreeMap::new();
+        let mut card_uses_game = std::collections::BTreeMap::new();
+        let card_use_limits = std::collections::BTreeMap::new();
+        let mut pending: Option<PendingDecision> = None;
+        crate::card_events::dispatch_after_sow_with_payload(
+            set,
+            0,
+            Some(&payload),
+            &mut cards,
+            &mut players,
+            &mut card_accumulations,
+            &mut improvement_market,
+            &mut delayed_well,
+            1,
+            &std::collections::BTreeSet::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+        )
+        .unwrap();
+        assert!(pending.is_none(), "after-sow dispatch must not pause");
+        *p = std::mem::replace(&mut players[0], Player::new(0, 0));
+    }
+
+    fn plant(cell: usize, crop: Crop) -> crate::engine::Plant {
+        crate::engine::Plant {
+            cell,
+            crop,
+            extra: false,
+        }
+    }
+
+    fn field_tile(p: &mut Player, cell: usize, crop: Crop, remaining: u8) {
+        p.farm[cell].tile = Tile::Field {
+            crop: Some(crop),
+            remaining,
+        };
+    }
+
+    fn remaining_of(p: &Player, cell: usize) -> u8 {
+        match p.farm[cell].tile {
+            Tile::Field { remaining, .. } => remaining,
+            tile => panic!("cell {cell} is not a field: {tile:?}"),
+        }
+    }
+
+    /// E071 牛糞 (Cow Patty): definition pins cost/points/prerequisite.
+    #[test]
+    fn e071_definition_cost_points_and_cattle_prerequisite() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E071").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 1);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumAnimals {
+                    animal: Animal::Cattle,
+                    number: 1,
+                }
+            }
+        )));
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AfterSowExtraCropOnPastureAdjacent { amount: 1 }
+        )));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E071").is_none());
+    }
+
+    /// E071-adjacent: a pasture-adjacent sown grain field gains 1 extra
+    /// grain token (3 -> 4) from the general supply, not the owner's stock.
+    #[test]
+    fn e071_adjacent_grain_field_gains_one_extra_crop() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E071".into());
+        // Pasture at cell 2 (0,2); field at cell 1 (0,1) is orthogonally
+        // adjacent, field at cell 14 (2,4) is not. Sow through the real
+        // engine sow (pays 1 grain per field from supply, plants 3), then
+        // run the after-sow dispatch exactly as the GrainUtilization /
+        // Cultivation sites do.
+        p.farm[2].tile = Tile::Pasture { id: 0 };
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.farm[14].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.supply.grain = 5;
+        crate::engine::sow(&mut p, &[plant(1, Crop::Grain), plant(14, Crop::Grain)]).unwrap();
+        assert_eq!(remaining_of(&p, 1), 3);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Grain), plant(14, Crop::Grain)],
+            true,
+        );
+        assert_eq!(remaining_of(&p, 1), 4);
+        assert_eq!(remaining_of(&p, 14), 3);
+        assert_eq!(p.supply.grain, 3);
+    }
+
+    /// E071-adjacent (vegetable): the extra token matches the planted type.
+    #[test]
+    fn e071_adjacent_vegetable_field_gains_one_extra_crop() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E071".into());
+        p.farm[2].tile = Tile::Pasture { id: 0 };
+        field_tile(&mut p, 1, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Vegetable)],
+            true,
+        );
+        assert_eq!(remaining_of(&p, 1), 3);
+    }
+
+    /// E071-not-adjacent: with no pasture next to the sown field (and with
+    /// only a diagonal pasture) nothing is placed.
+    #[test]
+    fn e071_not_adjacent_places_nothing() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E071".into());
+        // Pasture at cell 7 (1,2) is diagonal to cell 1 (0,1) and to
+        // cell 13 (2,3); neither sown field is orthogonally adjacent.
+        p.farm[7].tile = Tile::Pasture { id: 0 };
+        field_tile(&mut p, 1, Crop::Grain, 3);
+        field_tile(&mut p, 13, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Grain), plant(13, Crop::Vegetable)],
+            true,
+        );
+        assert_eq!(remaining_of(&p, 1), 3);
+        assert_eq!(remaining_of(&p, 13), 2);
+    }
+
+    /// E079 土起こしシャベル (Field Spade): definition pins cost/points.
+    #[test]
+    fn e079_definition_cost_and_points() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E079").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AfterSowGainIfSownAtLeast {
+                good: Good::Stone,
+                amount: 1,
+                min_fields: 1,
+            }
+        )));
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E079").is_none());
+    }
+
+    /// E079-sow-at-least-one: sowing 1 or 2 fields grants exactly 1 stone
+    /// per sow action (once per action, not per field).
+    #[test]
+    fn e079_grants_one_stone_once_per_sow_action() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E079".into());
+        field_tile(&mut p, 1, Crop::Grain, 3);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Grain)],
+            true,
+        );
+        assert_eq!(p.supply.stone, 1);
+        field_tile(&mut p, 2, Crop::Grain, 3);
+        field_tile(&mut p, 3, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(2, Crop::Grain), plant(3, Crop::Vegetable)],
+            true,
+        );
+        assert_eq!(p.supply.stone, 2);
+    }
+
+    /// E079 fires on any sow (the printed trigger has no "unconditional"
+    /// restriction), including a restricted sow payload.
+    #[test]
+    fn e079_fires_on_restricted_sow_payload() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E079".into());
+        field_tile(&mut p, 1, Crop::Vegetable, 2);
+        dispatch_after_sow(
+            &set,
+            &mut p,
+            Space::GrainUtilization,
+            vec![plant(1, Crop::Vegetable)],
+            false,
+        );
+        assert_eq!(p.supply.stone, 1);
+    }
+
+    /// E079-no-sow: an empty planting list and non-sow worker actions
+    /// never grant the stone.
+    #[test]
+    fn e079_no_sow_no_stone() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("E079".into());
+        dispatch_after_sow(&set, &mut p, Space::GrainUtilization, vec![], true);
+        dispatch_sow_action(&set, &mut p, Space::GrainUtilization, None);
+        dispatch_sow_action(&set, &mut p, Space::Forest, None);
+        after_worker(&set, &mut p, Space::DayLaborer).unwrap();
+        assert_eq!(p.supply.stone, 0);
     }
 
     // E135 ピクルス作り (Pickler) tests
