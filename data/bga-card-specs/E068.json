@@ -52,9 +52,9 @@
             "sowable": [
               "wood"
             ],
-            "harvest_yield": {
-              "wood": 1
-            }
+            "counts_as_fields": 1,
+            "sown_like": "grain",
+            "harvested_like": "grain"
           }
         }
       ],
@@ -64,7 +64,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play, this card becomes a field-like space where you can sow wood like grain. Each harvest yields 1 wood."
+      "notes": "This card is a field where wood is sown and harvested like grain."
     },
     {
       "trigger": "harvest_field_phase",
@@ -105,17 +105,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "operation 'modify_capacity' with 'add_field_like' needs formal engine definition - this creates a virtual field on the card",
-      "trigger 'harvest_field_phase' with predicate 'harvested_last_wood' needs formal definition",
-      "effect: 'このカードは、小麦を植えるかのように木をまき収穫できる畑である' - card acts as a field where wood is sown/harvested like grain",
-      "effect: 'このカードから最後の木を収穫するたびに、野菜1を得る' - when last wood harvested, gain 1 vegetable"
+      "Card-field event dispatch and its participation in existing field rules are not implemented in this non-Rust contract.",
+      "The source says wood is harvested like grain; whether harvested wood maps to Good::Wood, grain scoring, or other legacy harvest predicates needs an explicit engine decision."
     ],
     "test_case_ids": [
-      "E068-plant-harvest"
+      "E068-sow-wood-like-grain",
+      "E068-nonlast-wood-no-vegetable",
+      "E068-last-wood-gains-vegetable"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Source wording: this is a field on which wood is sown/harvested like grain; harvesting the last wood grants 1 vegetable. Card-field engine mapping and the output/scoring meaning of “like grain” remain unresolved."
   }
 }
