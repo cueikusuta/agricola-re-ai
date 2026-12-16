@@ -3558,14 +3558,12 @@ impl Game {
                         if *option >= goods.len() {
                             return Err("occupation choice index out of range".into());
                         }
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[player],
-                            &mut self.public.players[player],
+                        self.pay_for_card_play(
+                            player,
                             card_id,
                             crate::cards::CardKind::Occupation,
-                            self.public.round,
                             0,
+                            None,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
