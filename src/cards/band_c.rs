@@ -697,6 +697,28 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayCarriageTrip],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
+        // C056 給餌柵 (Feeding Fence): minor improvement, cost 1 wood, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "C056".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterStableBuiltGainFood {
+                    amount: 1,
+                    last_stable_amount: 3,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::BuildStableAlternateCost {
+                        good: Good::Clay,
+                        amount: 1,
+                        once_per_build: true,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
