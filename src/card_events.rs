@@ -350,7 +350,12 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
                 TriggerPhase::After
             }
         },
-        CardEffect::AfterFenceBuildStable { .. } => TriggerPhase::After,
+        CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
+        | CardEffect::AfterFenceNewPastureGain { .. }
+        | CardEffect::AfterStableBuiltGainFood { .. }
+        | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
+        | CardEffect::AfterStableOrdinalGain { .. } => TriggerPhase::After,
         CardEffect::OnPlayGainPerRemainingRound { .. } => TriggerPhase::Before,
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
@@ -1435,6 +1440,7 @@ fn handle_passive(
         crate::cards::PassiveRule::LawnFertilizerSizeOne => p.lawn_fertilizer_size_one = true,
         crate::cards::PassiveRule::UnfencedStableBonus(n) => p.unfenced_stable_bonus += n,
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
+        crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)

@@ -503,6 +503,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E114 物置小屋作り (Shed Builder): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "E114".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterStableOrdinalGain {
+                good_rewards: vec![
+                    (1, Good::Grain, 1),
+                    (2, Good::Grain, 1),
+                    (3, Good::Vegetable, 1),
+                    (4, Good::Vegetable, 1),
+                ],
+                animal_rewards: vec![],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E144 セールスマン (Wares Salesman): no cost or prerequisites,
         // 0 printed points. A dedicated any-player dispatcher handles its
         // after-play/build trigger and optional building-material choice.

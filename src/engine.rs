@@ -3,8 +3,8 @@ mod construction;
 use construction::*;
 pub(crate) use construction::{
     build_free_stable, build_room_with_payment, build_room_with_reed_discount,
-    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    build_stable_with_clay, build_stable_with_wood, can_build_room_with_reed_discount,
+    can_pay_room_with_wood, can_renovate_with_cost, check_wood_sites, default_room_build_sites,
     free_stable_site_candidates, renovate_with_cost, renovation_offer, renovation_quote,
     renovation_target, room_build_candidates, room_quote, settle_renovation_decision,
     stable_site_available, take_clay_from_cells, ConstructionQuote,
@@ -4105,8 +4105,20 @@ impl Game {
                             build_room(p, i)?;
                         }
                     }
-                    for &i in stables {
-                        build_stable(p, i)?
+                    let has_c056 = p.played_cards.iter().any(|id| id == "C056");
+                    let mut clay_stable_used = false;
+                    for (idx, &i) in stables.iter().enumerate() {
+                        let remaining_stables = (stables.len() - idx) as u32;
+                        if has_c056
+                            && !clay_stable_used
+                            && p.supply.clay >= 1
+                            && p.supply.wood < 2 * remaining_stables
+                        {
+                            build_stable_with_clay(p, i, 1)?;
+                            clay_stable_used = true;
+                        } else {
+                            build_stable(p, i)?;
+                        }
                     }
                 } else {
                     return Err("build details required".into());
