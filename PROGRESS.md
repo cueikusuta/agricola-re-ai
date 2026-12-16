@@ -1,6 +1,51 @@
+# PROGRESS — 台帳16枚の実装状況照合
+
+- ブランチ: `research/deepai-ledger16-reconcile`
+- 基点: `origin/main` = `6650320`
+- 対象: A008 / A062 / A066 / A068 / A104 / A109 / A112 / A134 / A140 / A153 / A052 / A065 / A099 / A101 / A106 / A117
+- 目的: コード内にIDがあるのに台帳が `not_started` のカードを、定義・効果接続・テストの実態に合わせて記録する。
+
+## 完了
+
+- [x] 16枚の `src/` 出現箇所をファイル別に列挙（定義・効果実装・テスト・コメント・プリセット）。
+- [x] `CardDefinition` の有無、ディスパッチ接続、カード固有テストを確認。
+- [x] 台帳15行の状態を更新（A109はPR #564のため保留）。
+- [x] 仕様JSON 11ファイルの `review.implementation_status` を更新。
+- [x] `scripts/build_bga_card_specs.py` の対応エントリを更新。
+- [x] 根拠を `result-ledger16-reconcile.md` に記録。
+
+## 判定
+
+- `tested`（9）: A066 / A068 / A104 / A112 / A134 / A140 / A099 / A106 / A117
+- `in_progress`（6）: A008 / A062 / A153 / A052 / A065 / A101
+- 保留（1）: A109（オープンPR #564と競合）
+
+## 次
+
+- [x] ローカル対象テストとPythonゲートを実行（95 + 15 + 13 + 4 テスト pass）
+- [x] コミット・push
+- [x] PR作成（本文に1枚ずつの根拠、`in_progress` の理由、A109保留を記載）
+- [x] Actionsの結果を確認（Rust CI / Pipeline Gates / BGA Spec Contract / Script suites すべて pass）
+
+## 注意
+
+- このブランチではRustコードを変更しない。
+- A109の台帳・仕様はPR #564の決着まで触らない。
+- `in_progress` の6枚は、前提・対象範囲・発動時点の追加を別タスクに分離し、本ブランチでは推測実装しない。
 # PROGRESS
 
 作業現在地の記録。各タスクの進捗・コミット・次の作業を残す。
+
+## arena/b8f51706-agricola-re-ai — PR #913 置換: A帯カード仕様確定（A055）（2026-12-15）
+
+- **目的**: PR #913 の仕様変更を最新 `origin/main`（`1157fe8`）上へクリーンに移植する。A005 はすでに main で `bga_checked` 化済みのため変更せず、未反映だった A055 の仕様確定のみを差分として再構築する。実装（Rustコード）は行わない。
+- **対象と外した理由**: この置換PRの差分対象は A055 だけ。PR #913 の元調査では、A004/A009/A060/A064（PR #662・#710・Hermes記録）、A071（PR #681）、A089/A092/A094/A097/A103（PR #812・#809）は重複するため対象外としていた。
+- **A005 粘土積み場**: 費用 食料1、前提なし、印刷勝利点0、効果は「手元のレンガ2につきレンガ1を獲得」、プレイ後は左隣の手札へ。BGA Wiki・AgricolaDB（公式日本語カード本文の転記）・Compendium v4.1（Cost 1F）の3系統が一致。台帳行も `food:1` / 0点。
+- **A055 物置**: 費用 木材1かつ粘土1（選択ではなく両方）、前提なし、印刷勝利点0、効果は「自分の大進歩・小進歩の建設後（このカード自身を含む）に食料1」。Issue #91 が保留していた支払い資源を、AgricolaDB掲載の公式日本語カード本文の転記・BGA Wiki・Compendium v4.1（Cost 1W 1C）で確定。印刷カード原本は直接確認しておらず、公式照合（`verified`）は別軸のため未実施。
+- **この置換PRの変更**: `scripts/build_bga_card_specs.py` の A055 エントリ（source of truth）と `data/bga-card-specs/A055.json`（`--force` 再生成）。A005 の仕様JSON・テスト契約は最新 main の既存内容を維持し、このPRでは変更しない。
+- **触っていない範囲**: Rustコード、`data/bga-card-base-ledger.csv`、`docs/card-catalog-ae-audit.csv`、`docs/card-verification-blockers.json`（公式照合軸の台帳で、A005 は引き続き未確認）。
+- **申し送り**: `src/cards/presets.rs` の A005 定義は費用・得点・効果が仕様と一致するが `post_play` が `PlayedArea` で、確定した「左隣の手札へ」と食い違う。実装側の修正は本依頼の範囲外。
+- **main からの再構築**: A005 は Lane-C Batch C0（2026-12-14）で `bga_checked` 化済みで、公式Appendix参照とテストケース3件を含む main 版を維持（旧PR内容への巻き戻しなし）。A055 は main 上で未確定だったため、ビルダー変更と再生成JSONだけを移植した。保護パス（`.github/workflows/`、`Cargo.toml`、`tests/`）は変更しない。
 
 ## DeepAI — 台帳×コード実装状態の同期（ブランチ `research/deepai-ledger-code-sync`）
 
