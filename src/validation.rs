@@ -321,7 +321,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
                 || player.stables_committed() > 4
-                || player.fences.len() > 15
+                || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
                 || player.newborns > player.family
@@ -704,7 +704,7 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
                 || player.stables_committed() > 4
-                || player.fences.len() > 15
+                || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
                 || player.newborns > player.family
@@ -871,6 +871,23 @@ pub fn check_free_action_or_full(post: &Game, pre: &Game, actor: usize) -> Resul
         Verdict::Fail(e) => Err(e),
         Verdict::Unsure => check_full(post),
     }
+}
+
+/// Validation for V10 \FreeAction::CardAnytime\ actions, which may legitimately
+/// update \card_uses\, \card_uses_game\, \card_accumulations\,
+/// ound_space_deliveries\, \improvement_market\, or house material while
+/// keeping \ctive_player\, hands, and \played_cards\ intact.
+pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Result<(), String> {
+    if post.public.active_player != pre.public.active_player {
+        return Err("active_player changed in card anytime free action".into());
+    }
+    if post.cards.hands != pre.cards.hands {
+        return Err("hands changed in card anytime free action".into());
+    }
+    if post.public.players[actor].played_cards != pre.public.players[actor].played_cards {
+        return Err("actor played_cards changed in card anytime free action".into());
+    }
+    check_full(post)
 }
 
 // =====================================================================
