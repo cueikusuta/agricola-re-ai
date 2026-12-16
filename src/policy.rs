@@ -1603,7 +1603,8 @@ fn card_priority(
                                 | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                                 | CardEffect::GrowFamilyNoRoom
                                 | CardEffect::MoveAllCardCounterToSupply { .. }
-                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                                | CardEffect::Anytime(_) => 0,
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
@@ -1653,6 +1654,7 @@ fn card_priority(
                                     ..
                                 } => card_animal_value(*animal) * i64::from(*amount),
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
+                                CardEffect::OtherPlayerReactionCard { .. } => 10,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
