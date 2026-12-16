@@ -393,10 +393,9 @@
   公開台帳 `Player::round_space_deliveries` は main にある。
 - 対応しているのは **on_play から置く経路だけ**である。`after_stables_built` /
   `after_room_construction` / `after_renovation` から置く経路は無く、対応する `EventKind` も無い（29e7f2f 時点）。
-- `rounds` は基準リビジョン 6650320 では `RoundSpaceTargets` が `Offsets(Vec<u8>)` と `PerFenceBuilt` のみで `"remaining_even"` / `"remaining_odd"` の解決は未実装だった。**現行 main（29e7f2f）では `Absolute` / `ConstructionMaterialsInStock` / `ChooseOffsets` / `ChooseConsecutive` / `ChooseFutureOdd` / `NextOdd` が追加され8種に拡張**されている。これにより B096 の `next_2_odd`（`NextOdd { count: 2 }`）は解消し、B093 / B096 の `grant_action`（`Sow` / `Fence` / `MinorImprovement`）も `RoundSpaceGrantedAction` で表現可能になっている。C074 / C079 の `remaining_even` / `remaining_odd` は依然未対応である。
-- 回収側は「そのカードが置いた配送だけを取る」実装で、`round_space_has_placed_good` を条件にした
-  variant は無い。C074 / C077 / C079 / B125 の round_start 側は、`StartRoundCollectOwnRoundSpace` と
-  同じ「置いた本人の分だけ取る」意味論で表現できる見込みが高い（判定は実装 Issue 側で行う）。
+- #1491 以降、C074 と C079 の `rounds: "remaining_even"` は `RoundSpaceTargets::RemainingEven` で扱う。現在のラウンドは含めない。一般の `remaining_odd` とは別で、B096 の `next_2_odd` は `NextOdd { count: 2 }` を使う。
+- C077 の `rounds: 3`、C078 の `schedule.mode: "offsets"`、C118 の `schedule.mode: "next_n"` は `Offsets` で表せる。いずれもR14を超えた配置は破棄する。
+- 上記5枚の `round_space_has_placed_good` は、該当するプレイヤーが該当するカードで置いた分だけを `StartRoundCollectOwnRoundSpace` で受け取ることで満たす。判定のための別台帳は作らない。[典拠と井戸との順序](future-round-reservation-foundation.md)を参照。
 
 ### カード上在庫（A081 型）は別語彙
 - PR #505 が追加する `AfterWorkerStackOnCard` / `StartRoundReleaseCardGoods` は、
@@ -610,6 +609,7 @@
 ### V09. 予約配置（未来ラウンドスペース配置）と遅延発動の追加案（関与25件 / 単独2件）
 
 既存の `place_on_round_spaces` を以下のスケジュール仕様で統一拡張する。
+#687 で確認した実装済みの範囲は、C078 の `offsets` と C118 の `next_n`（いずれも `overflow: "discard"`）。下表の他の指定やカードの実装状況とは区別する。
 
 | パラメータ / 新操作 | 構造・意味・エッジケース規則 | 根拠カードと記述 |
 |---|---|---|
