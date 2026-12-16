@@ -5,13 +5,64 @@
     {
       "id": "C071-normal",
       "scope": "effect_only",
+      "setup": {
+        "sheep": 2,
+        "boar": 2,
+        "accommodated_newborn_types": 2,
+        "empty_fields": 1,
+        "grain": 1
+      },
+      "action": {
+        "run_harvest_breeding_phase": true
+      },
+      "expected": {
+        "sow_action_granted": true
+      },
+      "notes": "Receiving accommodated newborns of at least 2 distinct animal types in the breeding phase grants an immediate optional Sow action."
+    },
+    {
+      "id": "C071-one-type-only",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 2,
+        "boar": 1,
+        "accommodated_newborn_types": 1
+      },
+      "action": {
+        "run_harvest_breeding_phase": true
+      },
+      "expected": {
+        "sow_action_granted": false
+      },
+      "notes": "Only 1 animal type breeds; Slurry does not trigger."
+    },
+    {
+      "id": "C071-no-capacity-second-type",
+      "scope": "effect_only",
+      "setup": {
+        "sheep": 2,
+        "boar": 2,
+        "accommodated_newborn_types": 1
+      },
+      "action": {
+        "run_harvest_breeding_phase": true
+      },
+      "expected": {
+        "sow_action_granted": false
+      },
+      "notes": "Compendium v4.1: if the second animal type's newborn cannot be accommodated, you do not receive it and Slurry does not trigger."
+    },
+    {
+      "id": "C071-timing-pending",
+      "scope": "effect_only",
       "setup": {},
       "action": {
         "play": "C071"
       },
       "expected": {
         "review_status": "needs_resolution"
-      }
+      },
+      "notes": "Fail-closed: V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window are not yet implemented."
     }
   ]
 }
