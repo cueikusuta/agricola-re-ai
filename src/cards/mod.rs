@@ -2739,15 +2739,15 @@ pub enum PassiveRule {
     /// E017: two fields may replace the single Farmland/Cultivation plow,
     /// and each field sown receives one fewer good.
     SkimmerPlow,
-    /// D127 稼ぎ頭 (Hardworking Man): owner-only personal action space usable when every other
-    /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
-    /// optional Build Room, and optional Major Improvement.
-    HardworkingManPersonalSpace,
     /// Mandatory credit for an improvement purchase, only while played.
     BeforeImprovementCostGain {
         good: Good,
         amount: u32,
     },
+    /// D127 稼ぎ頭 (Hardworking Man): owner-only personal action space usable when every other
+    /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
+    /// optional Build Room, and optional Major Improvement.
+    HardworkingManPersonalSpace,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
