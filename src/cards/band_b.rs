@@ -200,7 +200,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B006 採石場見学 (Excursion to the Quarry): cost 2 food; prerequisite:
-        // at least 1 occupation played; on play gain 1 stone per family member.
+        // at least 1 occupation played; on play gain 1 stone per family member,
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "B006".to_owned(),
@@ -217,10 +219,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B007 賃金 (Wages): cost 0 (free); on play gain 2 food + 1 food per
-        // major improvement in the bottom row (Joinery / Pottery / Basketry).
+        // major improvement in the bottom row (Joinery / Pottery / Basketry),
+        // then pass the card to the left neighbour's hand (spec
+        // post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "B007".to_owned(),
@@ -238,7 +242,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // B037 大農場の称号 (Grange): minor improvement, no cost, 3 printed
         // points; on play the owner gains 1 food. Uses the existing

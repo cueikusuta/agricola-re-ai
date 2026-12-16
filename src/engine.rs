@@ -1411,6 +1411,77 @@ impl Game {
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
+        // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
+        // space and occupies an immediately above/below space on the 2016 Revised
+        // board, grant `amount` of `animal` (1 boar; at most once per use).
+        {
+            let triggers: Vec<(crate::model::Animal, u32)> = self.public.players[player]
+                .played_cards
+                .iter()
+                .filter_map(|id| self.card_set.definition(id))
+                .flat_map(|card| card.effects.iter())
+                .filter_map(|eff| match eff {
+                    crate::cards::CardEffect::AfterWorkerAnimalMarketAdjacentGain {
+                        animal,
+                        amount,
+                    } => Some((*animal, *amount)),
+                    _ => None,
+                })
+                .collect();
+            if !triggers.is_empty() {
+                let revealed_spaces: Vec<Space> = self
+                    .public
+                    .revealed
+                    .iter()
+                    .copied()
+                    .map(|rc| match rc {
+                        RoundCard::MajorImprovement => Space::MajorImprovement,
+                        RoundCard::Fencing => Space::Fencing,
+                        RoundCard::GrainUtilization => Space::GrainUtilization,
+                        RoundCard::SheepMarket => Space::SheepMarket,
+                        RoundCard::FamilyGrowthWithRoom => Space::FamilyGrowthWithRoom,
+                        RoundCard::HouseRedevelopment => Space::HouseRedevelopment,
+                        RoundCard::WesternQuarry => Space::WesternQuarry,
+                        RoundCard::VegetableSeeds => Space::VegetableSeeds,
+                        RoundCard::PigMarket => Space::PigMarket,
+                        RoundCard::CattleMarket => Space::CattleMarket,
+                        RoundCard::EasternQuarry => Space::EasternQuarry,
+                        RoundCard::FamilyGrowthNoRoom => Space::FamilyGrowthNoRoom,
+                        RoundCard::Cultivation => Space::Cultivation,
+                        RoundCard::FarmRedevelopment => Space::FarmRedevelopment,
+                    })
+                    .collect();
+                let layout = crate::harvest_window_and_adjacency::BoardLayout::revised_2016(
+                    self.config.players,
+                    &revealed_spaces,
+                );
+                if layout.d165_pig_stalker_triggers(
+                    &self.public,
+                    player,
+                    action.space,
+                    crate::harvest_window_and_adjacency::AdjacencyAxis::AboveOrBelow,
+                ) {
+                    for (animal, amount) in triggers {
+                        let plan = crate::card_events::auto_animal_plan(
+                            &self.public.players[player],
+                            animal,
+                            amount,
+                        );
+                        crate::engine::place_animals(
+                            &mut self.public.players[player],
+                            &plan,
+                            amount,
+                            &self.card_set.definitions,
+                        )
+                        .map_err(|e| format!("pig stalker placement failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut self.public.players[player],
+                        )?;
+                    }
+                }
+            }
+        }
         Ok((Transition::Completed, None))
     }
 
@@ -3968,20 +4039,6 @@ impl Game {
                             true,
                             None,
                         )?;
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            player,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
@@ -4543,24 +4600,6 @@ impl Game {
                             true, // is_improvement_action
                             Some(space),
                         )?;
-                        // Post-play pass (C006/C007 `PostPlayPassLeft`): pass
-                        // the card to the left neighbor's hand.
-                        {
-                            let num_players = self.public.players.len();
-                            let mut ctx = CardMoveCtx {
-                                cards: &mut self.cards,
-                                players: &mut self.public.players,
-                                improvement_market: &mut self.public.improvement_market,
-                            };
-                            crate::card_zones::handle_post_play_destination(
-                                &mut ctx,
-                                &self.card_set,
-                                id,
-                                card_id,
-                                num_players,
-                            )
-                            .map_err(|e| e.to_string())?;
-                        }
                     }
                     Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                         // Same chain as the MajorImprovement arm: option
@@ -4635,22 +4674,6 @@ impl Game {
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
-                        {
-                            let num_players = self.public.players.len();
-                            let mut ctx = CardMoveCtx {
-                                cards: &mut self.cards,
-                                players: &mut self.public.players,
-                                improvement_market: &mut self.public.improvement_market,
-                            };
-                            crate::card_zones::handle_post_play_destination(
-                                &mut ctx,
-                                &self.card_set,
-                                id,
-                                card_id,
-                                num_players,
-                            )
-                            .map_err(|e| e.to_string())?;
-                        }
                         if let Some(ref options) = choice_options {
                             crate::cards::apply_choice_gain(
                                 &mut self.public.players[id],
@@ -5031,25 +5054,6 @@ impl Game {
                         false, // is_improvement_action
                         Some(space),
                     )?;
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`): the same
-                    // destination rule applies when the minor is played via
-                    // family growth.
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
                 } else if !matches!(detail, Detail::None) {
                     return Err("invalid growth details".into());
                 }
@@ -5215,24 +5219,6 @@ impl Game {
                         true, // is_improvement_action
                         Some(space),
                     )?;
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`): pass the
-                    // card to the left neighbor's hand after the play resolves.
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
                 }
                 Detail::PlayMinorChoice { card_id, option } if self.card_set.enabled() => {
                     // Choice-requiring cards (C007 刈り鋏): validate the option
@@ -5325,23 +5311,6 @@ impl Game {
                             amount_per_stable,
                             *option,
                         )?;
-                    }
-                    // Post-play pass (C006/C007 `PostPlayPassLeft`).
-                    {
-                        let num_players = self.public.players.len();
-                        let mut ctx = CardMoveCtx {
-                            cards: &mut self.cards,
-                            players: &mut self.public.players,
-                            improvement_market: &mut self.public.improvement_market,
-                        };
-                        crate::card_zones::handle_post_play_destination(
-                            &mut ctx,
-                            &self.card_set,
-                            id,
-                            card_id,
-                            num_players,
-                        )
-                        .map_err(|e| e.to_string())?;
                     }
                 }
                 Detail::Buy {
