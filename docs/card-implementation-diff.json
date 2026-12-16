@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 367,
-    "default_registry_cards": 351,
-    "code_definitions": 373,
+    "code_cards": 368,
+    "default_registry_cards": 352,
+    "code_definitions": 374,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 336,
+    "cards_with_findings": 337,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 317,
+    "cards_with_informational_findings_only": 318,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 316,
+      "preliminary-says-unimplemented": 317,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
@@ -238,6 +238,7 @@
       "C118",
       "C121",
       "C123",
+      "C129",
       "C132",
       "C136",
       "C141",
@@ -14191,6 +14192,63 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C129",
+      "name_ja": "二人目の配偶者",
+      "name_en": "Second Spouse",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_multiplayer_passive_cards"
+      ],
+      "enclosing_functions": [
+        "verified_multiplayer_passive_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/presets.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
