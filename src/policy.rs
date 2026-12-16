@@ -959,6 +959,7 @@ fn card_priority(
                                 }
                                 | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }
+                | CardEffect::AfterRoomBuildGain { good, amount, .. }
                 | CardEffect::AfterSowGain { good, amount, .. }
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).

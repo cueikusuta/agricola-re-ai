@@ -206,6 +206,7 @@ PREREQ = {
     # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
     # bound; PR #409 carried the same fix on a stale stack.
     "A044": [cond("occupation_count", n=2, max=2)],
+    "A045": [cond("house_is", house="wood")],
     # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
     # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
     # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051

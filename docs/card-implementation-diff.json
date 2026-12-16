@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 346,
-    "default_registry_cards": 330,
-    "code_definitions": 352,
+    "code_cards": 347,
+    "default_registry_cards": 331,
+    "code_definitions": 353,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 315,
+    "cards_with_findings": 316,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 296,
+    "cards_with_informational_findings_only": 297,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 104,
+      "effect-hook-differs-from-spec": 105,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 295,
+      "preliminary-says-unimplemented": 296,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
@@ -284,6 +284,7 @@
       "D109",
       "D110",
       "D117",
+      "D123",
       "D140",
       "D141",
       "D143",
@@ -2222,6 +2223,7 @@
       "points_spec": 0,
       "hooks_code": [
         "after_renovation",
+        "prerequisite",
         "round_start"
       ],
       "effects_state": [
@@ -2236,7 +2238,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "HouseIs"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
@@ -15233,7 +15237,9 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "end_scoring"
+      ],
       "players_code": null,
       "players_spec": [
         2,
@@ -17037,6 +17043,60 @@
       "finding_class": {
         "hard": [],
         "informational": [
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D123",
+      "name_ja": "改築準備",
+      "name_en": "Renovation Preparer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "build_room"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
