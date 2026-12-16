@@ -1579,6 +1579,37 @@ pub enum CardEffect {
         amount: u32,
         wood_cost: u32,
     },
+    /// A083 羊飼いの杖: each newly-fenced own pasture covering at least `min_spaces`
+    /// farmyard spaces immediately receives `amount` sheep.
+    AfterFencePlaceSheepOnLargePasture {
+        min_spaces: u32,
+        amount: u32,
+    },
+    /// B124 整地人: after enclosing >=1 new farmyard space into a pasture,
+    /// gain `amount` of `good`.
+    AfterFenceNewPastureGain {
+        good: Good,
+        amount: u32,
+    },
+    /// C056 給餌柵: after building a stable, gain `amount` food (or
+    /// `last_stable_amount` for the 4th/last stable).
+    AfterStableBuiltGainFood {
+        amount: u32,
+        last_stable_amount: u32,
+    },
+    /// D166 厩の乳搾り: whenever you build >= `min_stables` stables in the same
+    /// turn, gain `amount` of `animal` (once per turn).
+    AfterTurnMultipleStablesGainAnimal {
+        min_stables: u32,
+        animal: crate::model::Animal,
+        amount: u32,
+    },
+    /// D168 / E114: after building your Nth stable (non-retroactive), gain goods
+    /// or animals keyed by stable ordinal (1..=4).
+    AfterStableOrdinalGain {
+        good_rewards: Vec<(u32, Good, u32)>,
+        animal_rewards: Vec<(u32, crate::model::Animal, u32)>,
+    },
     /// Instant on-play reward scaled by the number of complete rounds not yet
     /// started (`14u8.saturating_sub(round)`): immediately gain `amount` of
     /// `good` and `bonus_points` bonus points per remaining round (e.g.,
@@ -2239,6 +2270,15 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
+            CardEffect::AfterFencePlaceSheepOnLargePasture { .. } => {
+                "after_fence_place_sheep_on_large_pasture"
+            }
+            CardEffect::AfterFenceNewPastureGain { .. } => "after_fence_new_pasture_gain",
+            CardEffect::AfterStableBuiltGainFood { .. } => "after_stable_built_gain_food",
+            CardEffect::AfterTurnMultipleStablesGainAnimal { .. } => {
+                "after_turn_multiple_stables_gain_animal"
+            }
+            CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
@@ -2440,6 +2480,12 @@ pub enum PassiveRule {
     ExtraSowCropPerField(u32),
     /// E084: sheep breed from this many animals instead of 2.
     SheepBreedingRequirement(u32),
+    /// C056 給餌柵: once per build action, may pay `amount` of `good` instead of 2 wood for 1 stable.
+    BuildStableAlternateCost {
+        good: Good,
+        amount: u32,
+        once_per_build: bool,
+    },
     /// Cost substitution rule (`other.kind: substitute_cost`): allows paying
     /// `material_from` with `material_to` (1-for-1, optionally capped at
     /// `max_per_action` units per action) within `scope`.
@@ -3371,6 +3417,11 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
+                        | CardEffect::AfterFenceNewPastureGain { amount, .. }
+                        | CardEffect::AfterStableBuiltGainFood { amount, .. }
+                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
+                        CardEffect::AfterStableOrdinalGain { .. } => 1,
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
@@ -4707,6 +4758,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
+                PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
                 }
