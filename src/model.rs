@@ -2949,6 +2949,24 @@ impl Game {
                 .iter()
                 .flat_map(|card| &card.effects)
         };
+        let skimmer_enabled = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::SkimmerPlow
+                }
+            )
+        });
+        if skimmer_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, actual)| saved.sow_yield_delta != actual.sow_yield_delta)
+        {
+            return Err("saved sow yield differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         if field_bonus_enabled && result.pending != replayed.pending {
@@ -4776,7 +4794,7 @@ impl Game {
                     ..
                 },
             ) => {
-                if let Some(cells) = detail.chosen_minor_plow_cells() {
+                if let Some(cells) = detail.chosen_field_order() {
                     chosen.extend_from_slice(cells);
                 }
                 FieldGainSource::CardPlow
