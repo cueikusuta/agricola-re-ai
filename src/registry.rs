@@ -507,7 +507,8 @@ impl CardRegistryBuilder {
                                 // A041 キッチンスライサー: the fireplace -> hearth
                                 // upgrade is detected at the same clay-construction
                                 // After scan as the renovation follow-ups.
-                                | crate::cards::CardEffect::AfterFireplaceUpgradeGain { .. } => {
+                                | crate::cards::CardEffect::AfterFireplaceUpgradeGain { .. }
+                                | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
                                     EventKind::ClayConstruction
                                 }
                 crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => {
@@ -537,7 +538,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
-                crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
+                | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -894,6 +899,9 @@ impl CardRegistryBuilder {
                         } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }

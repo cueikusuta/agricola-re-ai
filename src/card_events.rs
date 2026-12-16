@@ -338,6 +338,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::StartRoundCardChoice { .. } => TriggerPhase::After,
         CardEffect::AfterCardPlayGainFromCard { .. } => TriggerPhase::After,
         CardEffect::AfterMajorImprovementPlaceOnCard { .. } => TriggerPhase::After,
+        CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => TriggerPhase::After,
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => TriggerPhase::After,
         CardEffect::MajorImprovementFreeFromCard { .. } => TriggerPhase::After,
         CardEffect::AfterRoomBuildPlaceOnCard { .. } => TriggerPhase::After,
