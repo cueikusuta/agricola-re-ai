@@ -926,15 +926,19 @@ pub(super) fn handle_start_round_place_food_and_play_minor(
             continue;
         }
         let mut test_hand = ctx.cards.hands[owner].clone();
-        if crate::cards::play_validate_pay(
-            ctx.card_set,
-            &mut test_hand,
-            &mut test_player,
-            cid,
-            crate::cards::CardKind::MinorImprovement,
-            ctx.round,
-            0,
-        )
+        // `cards::play_validate_pay` is a #[cfg(test)] fixture helper on main;
+        // production dry-runs must go through `play_validate_pay_with_plan`.
+        if crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: ctx.card_set,
+            hand: &mut test_hand,
+            player: &mut test_player,
+            id: cid,
+            kind: crate::cards::CardKind::MinorImprovement,
+            // `without_board` is private to `cards`; this is its pub(crate) equivalent.
+            context: crate::cards::CardPlayContext::with_worker_spaces(ctx.round, None),
+            extra_food: 0,
+            substitution_plan: None,
+        })
         .is_ok()
         {
             chosen_id = Some(cid.clone());
