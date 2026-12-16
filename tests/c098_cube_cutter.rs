@@ -255,7 +255,11 @@ fn real_field_feed_and_breeding_resume_exactly_once() {
         assert_eq!(resumed.public.round, 5);
         assert_eq!(p.bonus_points, bonus);
         assert_eq!(
-            score_with_cards(p, &resumed.card_set).categories["bonus_points"],
+            score_with_cards(
+                agricola_re_ai::score::ScoringInput::new(p, 0),
+                &resumed.card_set
+            )
+            .categories["bonus_points"],
             bonus
         );
         assert_eq!(p.supply.wood, 1 - u32::from(accept));

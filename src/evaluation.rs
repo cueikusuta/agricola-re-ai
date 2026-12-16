@@ -1080,7 +1080,7 @@ mod projection_tests {
                     assert!(next.is_none());
                     continue;
                 }
-                let next = next.unwrap();
+                let next = next.unwrap().player;
                 assert_eq!(next.supply.wood, 20 - (due - amount));
                 assert_eq!(next.supply.clay, 10 - amount);
                 assert_eq!(next.fences.len(), 6);
