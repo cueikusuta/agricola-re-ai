@@ -344,18 +344,42 @@ CARDS = {
         ],
     },
     "A016": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("clay", 1)]),
             effect("passive", [special("substitute_cost", material_from="wood", material_to="clay",
                                        scope="fence_building")],
-                   freq="always", dur="permanent", snap="live_state", order=1),
+                   optional=True, decision="owner", freq="always", dur="permanent",
+                   snap="live_state", order=1,
+                   notes="Each paid fence can be paid with wood or clay. First apply any free fences; "
+                         "the owner then chooses how many remaining wood payments to replace."),
         ],
-        "notes": "Gain 1 clay on play; clay may replace wood when building fences.",
+        "extra_references": [
+            {"url": "https://agricola.cloudfree.jp/wp-content/uploads/A016.jpg",
+             "language": "ja", "checked_on": "2026-12-16",
+             "note": "Printed Japanese card image: clay is optional in place of wood when building fences."},
+            {"url": "https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=7",
+             "language": "en", "checked_on": "2026-12-16",
+             "note": "Lookout 2016 appendix, p. 7: each new fence is priced independently at one wood."},
+        ],
+        "notes": "Gain 1 clay on play. In an explicit fencing payment, the owner can use all wood, "
+                 "all clay, or any affordable mix after applying fence discounts. An unspecified "
+                 "payment retains the existing automatic rule for compatibility; this is not forced "
+                 "on players who provide an explicit choice. See #550 and #1647.",
         "tests": [
             case("A016-normal", {"clay": 0}, {"play": "A016"}, {"clay_delta": 1}),
             case("A016-substitute", {"clay": 4, "wood": 0, "fence_segments": 4},
-                 {"build_fences": 4}, {"wood_spent": 0, "clay_spent": 4}),
+                 {"build_fences": 4, "selected_clay": 4}, {"wood_spent": 0, "clay_spent": 4}),
+            case("A016-chooses-wood", {"clay": 4, "wood": 4, "fence_segments": 4},
+                 {"build_fences": 4, "selected_clay": 0}, {"wood_spent": 4, "clay_spent": 0}),
+            case("A016-mixed-payment", {"clay": 4, "wood": 4, "fence_segments": 4},
+                 {"build_fences": 4, "selected_clay": 2}, {"wood_spent": 2, "clay_spent": 2}),
+            case("A016-free-wood-first", {"clay": 1, "wood": 0, "fence_segments": 3, "free_fence_wood": 2},
+                 {"build_fences": 3, "selected_clay": 1}, {"wood_spent": 0, "clay_spent": 1}),
+            case("A016-insufficient", {"clay": 2, "wood": 1, "fence_segments": 4},
+                 {"build_fences": 4}, {"legal": False, "wood_spent": 0, "clay_spent": 0, "fences_added": 0},
+                 scope="legal_play"),
         ],
     },
     "A021": {
@@ -555,6 +579,7 @@ CARDS = {
         ],
     },
     "A077": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("clay", 1)]),
@@ -566,6 +591,8 @@ CARDS = {
         "notes": "Gain 1 clay on play; each Pig Market use by any player gives 2 clay.",
         "tests": [
             case("A077-normal", {"clay": 0}, {"play": "A077"}, {"clay_delta": 1}),
+            case("A077-owner-uses", {"clay": 0}, {"owner_uses": "pig_market"},
+                 {"clay_delta": 2}),
             case("A077-other-player", {"clay": 0}, {"other_player_uses": "pig_market"},
                  {"clay_delta": 2}),
             case("A077-not-triggered", {"clay": 0}, {"other_player_uses": "forest"},
@@ -1029,7 +1056,8 @@ CARDS = {
                    cond=[cond("all_accumulated_animals_accommodated")],
                    optional=True, freq="once_per_game", dur="permanent", decision="owner"),
         ],
-        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field.",
+        "implementation_status": "tested",
+        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1737: all accumulated animals must be accommodated before this owner’s once-only optional plow.",
         "tests": [
             case("A017-normal", {"animals_pending": 2, "capacity": 2},
                  {"accommodate_accumulation_animals": True}, {"fields_delta": 1}),
@@ -1078,6 +1106,7 @@ CARDS = {
         ],
     },
     "A057": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1086,12 +1115,16 @@ CARDS = {
                    [gain("food", threshold_table("cattle", [(1, 2), (2, 3), (3, 4)]))],
                    order=1),
         ],
-        "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food.",
+        "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food. Apply only the highest tier for each species. A space with a stable is not unused.",
         "tests": [
             case("A057-normal", {"sheep": 3, "cattle": 2}, {"play": "A057"},
                  {"food_delta": 6}),
             case("A057-boundary", {"sheep": 1, "cattle": 1}, {"play": "A057"},
                  {"food_delta": 4}),
+            case("A057-four-unused", {"unused_farmyard_spaces": 4, "wood": 2},
+                 {"play": "A057"}, {"legal": True, "wood_delta": -2}),
+            case("A057-three-unused", {"unused_farmyard_spaces": 3, "wood": 2},
+                 {"play": "A057"}, {"legal": False, "wood_delta": 0}),
             case("A057-zero", {"sheep": 0, "cattle": 0}, {"play": "A057"},
                  {"food_delta": 0}),
         ],
@@ -3551,7 +3584,7 @@ CARDS = {
                         "note": "Unofficial Compendium v4.1 C020 entry confirming Round 9+ prerequisite and optional additional field plow on Farmland or Cultivation",
                     },
                 ],
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked.",
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1736: the round-nine gate and optional extra field on Farmland or Cultivation remain in place.",
                 "tests": [
                     case("C020-normal",
                          {"empty_spaces": 3},
@@ -3587,7 +3620,7 @@ CARDS = {
                 "unresolved": [],
                 "checked_on": "2026-12-13",
                 "checked_by": "secondary source cross-reference (Compendium v4.1, BGA wiki)",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
             },
             "C054": {
                 "post": "played_area",
@@ -4062,21 +4095,26 @@ CARDS = {
         ],
     },
     "A042": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("wood", 1)],
                    cond=[cond("worker_space_used", space="fishing")],
                    freq="every_use", dur="permanent"),
             effect("after_worker_space", [gain("food", 1)],
-                   cond=[cond("worker_space_used", spaces=["forest", "copse", "grove"])],
+                   cond=[cond("worker_space_used", space="forest")],
                    freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "Fishing gives 1 extra wood; the wood accumulation spaces give 1 extra food.",
+        "notes": "Fishing gives 1 extra wood; Forest gives 1 extra food; Copse and Grove do not.",
         "tests": [
             case("A042-fishing", {"wood": 0}, {"use_space": "fishing"},
                  {"wood_delta": 1}),
             case("A042-forest", {"food": 0}, {"use_space": "forest"},
                  {"food_delta": 1}),
+            case("A042-copse-not-triggered", {"food": 0}, {"use_space": "copse"},
+                 {"food_delta": 0}),
+            case("A042-grove-not-triggered", {"food": 0}, {"use_space": "grove"},
+                 {"food_delta": 0}),
             case("A042-not-triggered", {"wood": 0}, {"use_space": "clay_pit"},
                  {"wood_delta": 0}),
         ],
