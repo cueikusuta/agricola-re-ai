@@ -1674,6 +1674,10 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
+    /// Other-player action-space reaction cards (`other_player_reactions`, Issue #1642).
+    OtherPlayerReactionCard {
+        kind: crate::other_player_reactions::OtherPlayerReactionCardKind,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -1717,6 +1721,9 @@ pub enum CardEffect {
         good: Good,
         amount_per_stable: u32,
     },
+    /// V10 anytime free action declared on a played card. Invoked explicitly
+    /// via `FreeAction::CardAnytime`, never by passive event dispatch.
+    Anytime(AnytimeSpec),
     /// B059 食料箱 (Food Chest): on play, gain `on_space_amount` of `good` when
     /// played via `space` (e.g., `Space::MajorImprovement` -> 4 food), or
     /// `other_amount` of `good` when played via any other route (e.g., Meeting
@@ -1946,6 +1953,22 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
+    /// accumulation space), if that space held AT MOST `max_food` food in its
+    /// PRE-placement snapshot (printed: 食料2以下しかない — the accumulation is
+    /// judged before the action collects it, spec `snapshot: before_event`),
+    /// grant one "Major or Minor Improvement" action: either buy a market
+    /// major improvement or play a minor improvement from hand. A missing
+    /// pre-placement snapshot fails closed (grants nothing) rather than
+    /// guessing a zero. See `docs/bga-card-effect-vocabulary.md`'s
+    /// `accumulation_at_most` row and `grant_action` row
+    /// (`major_or_minor_improvement`). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterWorkerAccumulationAtMostGrantImprovementAction {
+        space: Space,
+        max_food: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -1959,6 +1982,101 @@ pub enum OccupationOrderReward {
     /// farm (no-op if no legal empty cell exists, so playing the occupation
     /// is never blocked by a full farm).
     PlowField { amount: u32 },
+}
+
+/// Allowed timing window for a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeWindowKind {
+    OwnTurnBeforeWork,
+    OwnTurnAfterWork,
+    HarvestFeeding,
+    HarvestBeforeBreeding,
+    RoundStartAfterSetup,
+}
+
+/// Frequency limit for a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeFrequency {
+    #[default]
+    Unlimited,
+    OncePerTurn,
+    OncePerRound,
+    OncePerGame,
+}
+
+/// Undo/commit boundary classification for a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommitBoundary {
+    /// Local supply/rearrangement conversion that may be rolled back before a
+    /// hard commit barrier (e.g., `C139`, `D122`, `D162`).
+    #[default]
+    ReversibleUntilBarrier,
+    /// Irreversible / shared-state mutation that immediately fixes the turn
+    /// checkpoint (e.g., `B069` round-space placement, `D013` renovation,
+    /// `E027` deposit/major improvement acquisition).
+    HardCommitImmediate,
+}
+
+/// One exchange rate inside [`AnytimeActionKind::Exchange`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnytimeExchangeRate {
+    pub cost: Vec<(Good, u32)>,
+    pub gain: Vec<(Good, u32)>,
+}
+
+/// Concrete mutation kind performed by a V10 [`AnytimeSpec`] effect.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeActionKind {
+    /// Single- or multi-rate resource exchange (e.g., `C139`, `D122`, `D162`).
+    Exchange {
+        rates: Vec<AnytimeExchangeRate>,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
+    /// Irreversibly deposit a good from the player's supply onto this card's
+    /// counter (`public.card_accumulations`) (e.g., `E027`).
+    DepositToCard {
+        good: Good,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
+    /// Spend `cost` units from this card's counter to acquire a free major
+    /// improvement from the shared market (e.g., `E027`).
+    SpendCardCounterForMajorImprovement { cost: u32 },
+    /// Pay `cost` and place `payload` onto future round spaces selected by
+    /// `targets` (e.g., `B069`).
+    PlaceOnFutureRoundSpaces {
+        cost: Vec<(Good, u32)>,
+        payload: RoundSpacePayload,
+        targets: RoundSpaceTargets,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
+    /// Renovate the player's house directly to Stone at any time (e.g., `D013`).
+    /// Standard renovation cost is `1 Reed + 1 Stone per room` plus any
+    /// `extra_cost`.
+    RenovateToStone {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        extra_cost: Vec<(Good, u32)>,
+    },
+}
+
+/// V10 anytime free-action specification attached to a card via
+/// [`CardEffect::Anytime`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnytimeSpec {
+    pub allowed_windows: Vec<AnytimeWindowKind>,
+    #[serde(default)]
+    pub frequency: AnytimeFrequency,
+    #[serde(default)]
+    pub commit_boundary: CommitBoundary,
+    #[serde(default)]
+    pub triggers_downstream: bool,
+    pub action: AnytimeActionKind,
 }
 
 /// When a [`CardEffect::PlowField`] effect triggers.
@@ -2577,10 +2695,12 @@ impl CardEffect {
             }
             CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
+            CardEffect::OtherPlayerReactionCard { .. } => "other_player_reaction_card",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
             }
             CardEffect::OnPlayReturnStablesForGood { .. } => "on_play_return_stables_for_good",
+            CardEffect::Anytime(_) => "anytime",
             CardEffect::OnPlayGainBySpace { .. } => "on_play_gain_by_space",
             CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                 "harvest_start_buy_animal_per_pasture"
@@ -2609,6 +2729,10 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                 "after_worker_space_place_on_round_spaces"
+            }
+            // A095 釣り師: a granted "Major or Minor Improvement" action.
+            CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
+                "after_worker_accumulation_at_most_grant_improvement_action"
             }
         }
     }
@@ -2812,6 +2936,14 @@ pub enum PassiveRule {
         material_to: Good,
         max_per_action: Option<u32>,
     },
+    /// C129 二人目の配偶者 (Second Spouse): the owner may use the Urgent Wish
+    /// for Children space (FamilyGrowthNoRoom, rounds 12-13) even when it is
+    /// occupied by exactly one other player's FIRST person placed that round,
+    /// provided the owner has no person there and no 2nd/3rd+ person occupies
+    /// it. Read live from played card definitions by the engine's action gates
+    /// (`passive_shared_space_allowed` / `legal_spaces`); no Player state.
+    /// Appended at the enum tail for serde stability.
+    SecondSpouseUrgentWishForChildren,
     /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): forbids
     /// all further house renovations (`forbid_renovation`, e.g. A010 Wooden Shed,
     /// B033 Mantlepiece). Does not forbid building new rooms. Appended at the
@@ -3769,6 +3901,12 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // A095 釣り師: the granted action grants no good by
+                        // itself, so the resource-amount sanity check has
+                        // nothing to measure and reports the neutral unit.
+                        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                            ..
+                        } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
@@ -3854,6 +3992,7 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::OtherPlayerReactionCard { .. } => 1,
                         CardEffect::SkipNextHarvest
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
@@ -3895,6 +4034,7 @@ impl CardSet {
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
+                        CardEffect::Anytime(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -4954,7 +5094,6 @@ pub(crate) struct PlayValidatePayArgs<'a> {
 }
 
 /// Boardless low-level helper for card-effect fixtures.
-#[cfg(test)]
 pub(crate) fn play_validate_pay(
     set: &CardSet,
     hand: &mut [String],
@@ -5465,6 +5604,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 // (`engine::passive_shared_space_allowed`), so the play-time
                 // projection has nothing to accumulate.
                 PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+                // C129 Second Spouse: occupancy-sharing gate read live by
+                // engine `passive_shared_space_allowed`; nothing to set on
+                // play.
+                PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
