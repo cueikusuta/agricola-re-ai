@@ -1801,6 +1801,15 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// After building 1 or more fences in a single action (`trigger: after_fence_build`),
+    /// the owner may optionally pay `wood_amount` wood and `fence_amount` fence(s)
+    /// from their 15-fence supply to gain `food_amount` food and `points` bonus points.
+    AfterFenceBuildExchange {
+        wood_amount: u32,
+        fence_amount: u32,
+        food_amount: u32,
+        points: i32,
+    },
     /// Award the first matching tier using the board before worker placement.
     /// The inspected accumulation may be on a different space.
     AfterWorkerGainByOtherAccumulation {
@@ -2391,6 +2400,7 @@ impl CardEffect {
             }
             CardEffect::PlowField { .. } => "plow_field",
             CardEffect::AfterFenceBuildStable { .. } => "after_fence_build_stable",
+            CardEffect::AfterFenceBuildExchange { .. } => "after_fence_build_exchange",
             CardEffect::AfterFencePlaceSheepOnLargePasture { .. } => {
                 "after_fence_place_sheep_on_large_pasture"
             }
@@ -3606,11 +3616,16 @@ impl CardSet {
                         | CardEffect::BeforeCookingImprovementMoveFromCard { max: amount }
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
-                        | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
-                        CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
+                        | CardEffect::AfterFenceBuildStable { amount, .. }
+                        | CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
                         | CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | CardEffect::AfterStableBuiltGainFood { amount, .. }
                         | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
+                        CardEffect::AfterFenceBuildExchange {
+                            food_amount,
+                            points,
+                            ..
+                        } => (*food_amount).saturating_add((*points).max(0) as u32),
                         CardEffect::AfterStableOrdinalGain { .. } => 1,
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
