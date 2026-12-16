@@ -25,7 +25,9 @@ fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
         Some(Detail::SowDetailed { plantings, baking }) => {
             !plantings.is_empty() && baking.is_empty()
         }
-        Some(Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
+        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
+            !plantings.is_empty()
+        }
         Some(Detail::Plow { .. }) => false, // Plow only, no sow
         _ => false,                         // Other details or None
     }
