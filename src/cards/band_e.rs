@@ -612,6 +612,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E017 Skimmer Plow: choose two consecutive field placements instead
+        // of one on Farmland/Cultivation; sow one fewer good on each field.
+        CardDefinition {
+            id: "E017".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::SkimmerPlow,
+                },
+            ],
+        },
         // E018 Seed Almanac: only subsequent minor improvements from hand.
         CardDefinition {
             id: "E018".to_owned(),
