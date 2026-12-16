@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E098.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-15",
+        "note": "Printed E098 card face hosted by the BGA wiki: 1+ occupation; one point per already-owned improvement on the first occupation only."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=3",
+        "language": "en",
+        "checked_on": "2026-12-15",
+        "note": "Lookout 2016 Revised Edition appendix, p. 3: traveling improvements do not stay in front of the player and are excluded from the count."
       }
     ]
   },
@@ -91,8 +103,8 @@
       "E098-later-improvement-ignored"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "2026-12-04 pass re-aligned only the effect encoding with docs/bga-card-effect-vocabulary.md (condition predicate occupation_count n=1 at snapshot after_event; gain_points params.points per(count(improvement), 1)) and added the zero-improvement and post-play non-retroactivity test cases; printed card / BGA wiki primary sources were not re-checked on that date, so checked_on keeps the original 2026-11-20 text check. Implementation note: the condition is evaluated after E098 enters played_area (after_event); pin this evaluation timing with a regression test when the card is implemented."
+    "checked_on": "2026-12-15",
+    "implementation_status": "tested",
+    "notes": "The first occupation snapshots the owner’s currently retained minor improvements and major improvements. No points for cards still in hand, traveling improvements (including Moonshine when it plays E098), or improvements gained afterward. E098 has no printed points and the award uses the existing bonus_points balance. The printed 1+ icon confirms eligibility for the supported 2–4 seat experimental pool; the standard pool is unchanged."
   }
 }

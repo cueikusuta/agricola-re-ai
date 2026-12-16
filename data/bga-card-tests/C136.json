@@ -6,7 +6,7 @@
       "id": "C136-normal",
       "scope": "effect_only",
       "setup": {
-        "round": 10
+        "remaining_rounds": 3
       },
       "action": {
         "play": "C136"
@@ -16,13 +16,13 @@
           "wood": 2
         }
       },
-      "notes": "Round 10: 4 rounds remaining (10-13), 3+ rounds = 2 wood, 6+ not met = total 2 wood"
+      "notes": "3 rounds remaining -> 2 wood (round 12 in the engine, 15 - 12 = 3)"
     },
     {
       "id": "C136-early-play",
       "scope": "effect_only",
       "setup": {
-        "round": 2
+        "remaining_rounds": 9
       },
       "action": {
         "play": "C136"
@@ -32,23 +32,23 @@
           "wood": 4
         }
       },
-      "notes": "Round 2: 12 rounds remaining, 9+ rounds = 4 wood"
+      "notes": "9 rounds remaining -> 4 wood (round 6 in the engine, 15 - 6 = 9)"
     },
     {
       "id": "C136-late-play",
       "scope": "effect_only",
       "setup": {
-        "round": 12
+        "remaining_rounds": 2
       },
       "action": {
         "play": "C136"
       },
       "expected": {
         "resources_gained": {
-          "wood": 2
+          "wood": 0
         }
       },
-      "notes": "Round 12: 2 rounds remaining, 3+ not met = 0 wood"
+      "notes": "2 rounds remaining is not in the printed table (3/6/9) -> 0 wood (round 13 in the engine)"
     },
     {
       "id": "C136-scoring-highest-capacity",
@@ -73,7 +73,7 @@
           "player4": 0
         }
       },
-      "notes": "Players 2 and 3 tie for highest capacity (10) -> each gets 3 bonus points"
+      "notes": "Players 2 and 3 tie for the highest single-pasture capacity (10) -> each gets 3 bonus points"
     }
   ]
 }
