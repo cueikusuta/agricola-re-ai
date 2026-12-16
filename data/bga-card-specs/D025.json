@@ -18,84 +18,67 @@
     },
     "references": [
       {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms D025 'Witches' Dance Floor' exists in Dulcinaria Deck (0 cost, 0 VP, Minor Improvement action only; listed under Banned Card Considerations)"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/2592254/article/37202260#37202260",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Lookout development team errata ruling on BGG; confirms English print error and that D025 does NOT provide Fireplace conversion/baking effects, though it can be returned/exchanged for a Cooking Hearth"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/2555413/many-cards-questions-about-d-deck",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGG D-deck rules thread; clarifies that D025 counts as at most one of its three roles (field / occupation / major Fireplace) per single condition check, and role choice for Scales (B049) is locked once chosen"
+      },
+      {
         "url": "https://agricola.cloudfree.jp/unimplemented/",
         "language": "ja",
         "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki unimplemented-card list; one-line description only, no cost/points data"
+        "note": "third-party BGA wiki unimplemented-card list; Japanese text reflects the corrected 'no effect' Fireplace errata"
       }
     ]
   },
   "play": {
     "action": "special",
-    "cost": null,
-    "prerequisites": null,
+    "cost": [],
+    "prerequisites": [
+      {
+        "predicate": "raw_text",
+        "params": {
+          "text": "Playable only via a Minor Improvement action"
+        },
+        "negate": false
+      }
+    ],
     "printed_points": null,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "on_play",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "modify_capacity",
-          "target": "owner",
-          "params": {
-            "kind": "add_field_like",
-            "name": "Witch's Dance Floor",
-            "sowable": [
-              "grain",
-              "vegetable"
-            ],
-            "counts_as_fields": 1
-          },
-          "notes": "The card is a sowable field; sowing quantity and interactions follow-up remain engine questions."
-        },
-        {
-          "operation": "add_occupation",
-          "target": "owner",
-          "params": {
-            "name": "Witch's Dance Floor"
-          }
-        },
-        {
-          "operation": "add_major_improvement",
-          "target": "owner",
-          "params": {
-            "improvement": "Fireplace2",
-            "has_effect": false
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "The source describes a sowable field, an occupation, and a large Fireplace2 with no effect; it says the card is playable only through the minor-improvement action."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
-    "notes": "The card retains its field, occupation, and improvement roles after play."
+    "notes": "Stays in played area functioning as a sowable field (not a field tile), an occupation, and a no-effect Major Improvement Fireplace (exchangeable for Cooking Hearth / upgrades)."
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "The base ledger records action=special and cost/prerequisite/printed_points=unknown. Keep the latter three null; do not infer a free cost or zero points. The source separately says play is only via the minor-improvement action.",
-      "The engine contract for the field, occupation, and virtual Fireplace2 roles is not implemented here. Resolve occupation-count participation, cooking/baking, upgrade/renovation, housing, scoring, and A133 double-count interactions before implementation."
+      "identity.kind: multi_type（種をまける畑・職業・効果なし大進歩『かまど』の3役複合）。小進歩デッキから配布され『小さい進歩』アクション限定でプレイ可能。単一条件判定では1役のみに計上（BGG #2555413）だが、複合ロールの語彙・エンジン基盤が未定義",
+      "effects: 語彙・基盤不足 — 仮想畑（タイル非獲得・播種可能）、職業カウント、効果なし大進歩かまど（調理場等への返却交換可・変換効果なし、BGG #2592254 エラッタ確定）の3役同時提供と条件判定時の単一役制約が未定義",
+      "bga.base_2016: 文献上は Dulcinaria Deck（2020年拡張）収録で2016基本セット外だが、data/bga-card-base-ledger.csv の unknown と整合させるため未更新。公式印刷カード確認待ち",
+      "play.printed_points: 文献上は印刷勝利点0だが、data/bga-card-base-ledger.csv の unknown と整合させるため null 維持。公式印刷カード確認待ち"
     ],
     "test_case_ids": [
       "D025-multi-role",
-      "D025-multi-role-field",
-      "D025-multi-role-occupation",
-      "D025-multi-role-oven",
-      "D025-playable-only-via-minor-improvement"
+      "D025-fireplace-no-effect-errata",
+      "D025-single-role-per-condition"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "BGA lists D025 as unimplemented. The cited card description states that it is a sowable field, an occupation, and a large improvement fireplace with no effect, playable only through the minor-improvement action. Ledger-unknown cost, prerequisite, and points remain null. This non-Rust contract does not claim an engine implementation."
+    "notes": "Lane-C Batch C0 (2026-12-14): D025 の存在を確認（欠番ではなく Dulcinaria Deck 収録の Witches' Dance Floor、BGA未実装）。コストなし・印刷0点・「小さい進歩」アクションでのみプレイ可。英語版初版の『all of its effects』は Lookout 開発チームにより誤植と公式訂正済み（BGG #2592254：変換効果なし、ただし調理場等への交換返却は可；日本語版は訂正済み）。単一条件で複数役を同時計上不可（BGG #2555413）。残課題は複合ロール基盤不足および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

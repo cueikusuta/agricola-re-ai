@@ -91,7 +91,8 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B157-normal"
+      "B157-normal",
+      "B157-overflow-round-14"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",

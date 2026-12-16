@@ -116,7 +116,8 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B110-setup-phase-end-stone-food",
-      "B110-round14-setup-phase-end-stone-vegetable"
+      "B110-round14-setup-phase-end-stone-vegetable",
+      "B110-setup-phase-end-no-stone"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",

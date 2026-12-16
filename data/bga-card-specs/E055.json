@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2698",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 E055 entry: confirms 1VP, 2 occupations prerequisite, 1 stone cost, Fishing-only trigger, and pre-use 0/1/2/3 -> +4/3/2/1 food bonus"
       }
     ]
   },
@@ -48,14 +54,14 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "1 石"
+    "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "on_use_fishing_or_reed_accumulation",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "space_is",
+          "predicate": "worker_space_used",
           "params": {
             "space": "fishing"
           }
@@ -72,18 +78,10 @@
               "args": [
                 "fishing_accumulation_food_bonus",
                 {
-                  "base": [
-                    0,
-                    1,
-                    2,
-                    3
-                  ],
-                  "bonus": [
-                    4,
-                    3,
-                    2,
-                    1
-                  ]
+                  "0": 4,
+                  "1": 3,
+                  "2": 2,
+                  "3": 1
                 }
               ]
             }
@@ -93,10 +91,10 @@
       "optional": false,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Each time you use the Fishing accumulation space, if it has 0/1/2/3 food, gain additional 4/3/2/1 food."
+      "notes": "Triggers only on the Fishing accumulation space (not Reed Bank). Checks pre-use food on Fishing (before_event): 0/1/2/3 food grants +4/+3/+2/+1 additional food from general supply; 4+ food grants 0 bonus."
     }
   ],
   "post_play": {
@@ -105,18 +103,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "trigger 'on_use_fishing_or_reed_accumulation' needs formal definition to specify fishing vs reed",
-      "custom operation for food bonus based on current accumulation amount needs engine support",
-      "predicate 'space_is' needs formal definition",
-      "prerequisite 'occupation_count' with n=2 - needs verification against wiki '職業2'"
+      "V03 vocabulary/expression blocker: core expression.op lacks accumulation_resource_count / pre-use accumulation lookup table to express Fishing pre-use food 0/1/2/3 -> +4/+3/+2/+1 (4+ -> 0) without a custom op"
     ],
     "test_case_ids": [
       "E055-fishing-0",
-      "E055-fishing-3"
+      "E055-fishing-3",
+      "E055-fishing-4-no-bonus",
+      "E055-reed-bank-no-trigger",
+      "E055-prereq-occupations"
     ],
-    "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Third-party BGA wiki cross-check only; not official Lookout verification."
+    "notes": "Rule semantics fully resolved via Compendium v4.1 and BGA wiki (Fishing only, 2 occupations prerequisite, before_event pre-use food lookup). Remains needs_resolution solely due to V03 expression vocabulary gap; not official Lookout verification."
   }
 }

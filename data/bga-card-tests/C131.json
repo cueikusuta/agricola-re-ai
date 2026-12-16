@@ -18,17 +18,61 @@
       "id": "C131-grain-seeds-with-lesson-occupied",
       "scope": "effect_only",
       "setup": {
-        "lesson_space_occupied": true
+        "lesson_space_occupied": true,
+        "food": 1,
+        "grain": 0
       },
       "action": {
         "play": "C131",
         "then_use_action": "grain_seeds",
-        "then_play_occupation_free": true
+        "then_play_occupation_with_food_cost": 1
       },
       "expected": {
-        "occupation_played_free": true
+        "grain_delta": 1,
+        "food_delta": -1,
+        "occupation_played": true
       },
-      "notes": "With Lesson occupied, using Grain Seeds allows playing 1 occupation for free"
+      "notes": "With any Lessons space occupied, using Grain Seeds optionally allows playing 1 occupation from hand for an occupation cost of 1 food"
+    },
+    {
+      "id": "C131-no-lesson-occupied",
+      "scope": "effect_only",
+      "setup": {
+        "lesson_space_occupied": false,
+        "food": 1,
+        "grain": 0
+      },
+      "action": {
+        "play": "C131",
+        "then_use_action": "grain_seeds"
+      },
+      "expected": {
+        "grain_delta": 1,
+        "food_delta": 0,
+        "occupation_play_option_available": false
+      },
+      "notes": "When no Lessons space is occupied, Private Teacher does not offer an occupation play"
+    },
+    {
+      "id": "C131-played-occ-triggers-grain-seeds",
+      "scope": "effect_only",
+      "setup": {
+        "lesson_space_occupied": true,
+        "food": 1,
+        "hand_occupations": [
+          "grain_seeds_trigger_occ"
+        ]
+      },
+      "action": {
+        "play": "C131",
+        "then_use_action": "grain_seeds",
+        "then_play_occupation_with_food_cost": 1
+      },
+      "expected": {
+        "food_delta": -1,
+        "played_occupation_grain_seeds_effect_triggered": true
+      },
+      "notes": "Per Compendium v4.1 and BGA forum p=119236, if the occupation played via Private Teacher has a Grain Seeds trigger, it triggers immediately on the same Grain Seeds action"
     }
   ]
 }

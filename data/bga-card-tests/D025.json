@@ -5,78 +5,65 @@
     {
       "id": "D025-multi-role",
       "scope": "legal_play",
-      "setup": {},
+      "setup": {
+        "card_in_hand": "D025"
+      },
       "action": {
         "play": "D025",
         "via": "minor_improvement_action"
       },
       "expected": {
         "play_allowed": true,
-        "multi_role_card": true,
+        "play_via_occupation_action_allowed": false,
+        "card_in_play_area": true,
         "roles": [
-          "field",
+          "sowable_field",
           "occupation",
-          "oven"
+          "major_improvement_fireplace_no_effect"
         ]
-      }
+      },
+      "notes": "D025 (Witches' Dance Floor, Dulcinaria Deck) has 0 cost and can be played ONLY via a Minor Improvement action; acts as a sowable field (not a field tile), an occupation, and a no-effect Major Improvement Fireplace."
     },
     {
-      "id": "D025-multi-role-field",
+      "id": "D025-fireplace-no-effect-errata",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "owner_supply": {
+          "sheep": 1
+        }
       },
       "action": {
-        "sow_on_card": "D025"
+        "attempt_fireplace_conversion": {
+          "good": "sheep",
+          "amount": 1
+        },
+        "attempt_exchange_for_cooking_hearth": true
       },
       "expected": {
-        "sowable": [
-          "grain",
-          "vegetable"
-        ],
-        "field_count_contribution": 1
-      }
+        "conversion_allowed": false,
+        "exchange_for_cooking_hearth_allowed": true
+      },
+      "notes": "Per Lookout dev errata (BGG #2592254), D025 does NOT grant Fireplace food conversion or bread baking, but CAN be returned/exchanged as a Fireplace for a Cooking Hearth."
     },
     {
-      "id": "D025-multi-role-occupation",
+      "id": "D025-single-role-per-condition",
       "scope": "effect_only",
       "setup": {
-        "card_played": true
+        "card_played": true,
+        "other_fields": 1,
+        "other_occupations": 0
       },
       "action": {
-        "count_occupation_role": "D025"
+        "check_prerequisite": {
+          "min_fields": 2,
+          "min_occupations": 1
+        }
       },
       "expected": {
-        "card_has_occupation_role": true
-      }
-    },
-    {
-      "id": "D025-multi-role-oven",
-      "scope": "effect_only",
-      "setup": {
-        "card_played": true
+        "prerequisite_met": false
       },
-      "action": {
-        "inspect_major_improvement_role": "D025"
-      },
-      "expected": {
-        "improvement": "Fireplace2",
-        "has_effect": false
-      },
-      "notes": "Cooking/baking, upgrade, housing, and other cross-card rules remain unresolved."
-    },
-    {
-      "id": "D025-playable-only-via-minor-improvement",
-      "scope": "legal_play",
-      "setup": {},
-      "action": {
-        "play": "D025",
-        "via": "minor_improvement_action"
-      },
-      "expected": {
-        "play_allowed": true,
-        "occupation_action_allowed": false
-      }
+      "notes": "Per BGG D-deck ruling (#2555413), D025 can satisfy at most one role per condition check and cannot simultaneously count as both the 2nd field and the 1st occupation."
     }
   ]
 }

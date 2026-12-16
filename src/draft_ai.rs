@@ -73,7 +73,7 @@ impl DraftAiKind {
                     Some(self.pick_one(obs, CardKind::Occupation, &ranked_occupation, rng)?);
                 minor = Some(self.pick_one(obs, CardKind::MinorImprovement, &ranked_minor, rng)?);
             }
-            DraftMode::Draft77 => match obs.active_kind {
+            DraftMode::Draft77 | DraftMode::Draft10_7Sequential => match obs.active_kind {
                 Some(CardKind::Occupation) => {
                     occupation =
                         Some(self.pick_one(obs, CardKind::Occupation, &ranked_occupation, rng)?)
