@@ -84,6 +84,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
         ),
+        // C109 シュナップス蒸留者 (Schnapps Distiller): once per harvest feeding
+        // phase, may convert 1 vegetable into 5 food (same phase as C059).
+        card(
+            "C109",
+            occupation,
+            vec![],
+            vec![CardEffect::HarvestFeedingOptionalExchange {
+                options: vec![FeedingExchangeOption {
+                    give: vec![(Good::Vegetable, 1)],
+                    take_field_grain: false,
+                    receive_food: 5,
+                    receive_points: 0,
+                    receive_animal: false,
+                }],
+            }],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -374,6 +390,15 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C108 居候 (Layabout): occupation, cost 0, 0 points. On play, arm a
+        // one-shot skip of the player's next harvest (field, feeding, and
+        // breeding phases). Spec: data/bga-card-specs/C108.json.
+        card(
+            "C108",
+            occupation,
+            vec![],
+            vec![CardEffect::SkipNextHarvest],
+        ),
         // C084 ライ麦飼料 (Perennial Rye): minor improvement, cost 1 food,
         // prerequisite 2 occupations, 0 points. At the end of each round
         // WITHOUT a harvest, the owner may pay 1 grain (from the supply —
@@ -852,6 +877,33 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     amount: 2,
                     house: Some(House::Stone),
                     rooms: Some(2),
+                },
+            ],
+        ),
+        // C126 掘削人 (Excavator): each Day Labourer action also grants 1 wood
+        // and 1 clay, and afterwards the owner may pay 1 food for 1 stone
+        // (agricola.cloudfree.jp ?p=2967, Unofficial Compendium v4.1).
+        card(
+            "C126",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerGain {
+                    space: Space::DayLaborer,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+                CardEffect::AfterWorkerOptionalExchange {
+                    space: Space::DayLaborer,
+                    give: Good::Food,
+                    give_amount: 1,
+                    receive: Good::Stone,
+                    receive_amount: 1,
                 },
             ],
         ),
@@ -2973,6 +3025,88 @@ mod verified_band_c_tests {
         assert_eq!(supply.get(Good::Stone), 1);
         assert!(
             crate::anytime_free_action_ops::apply_stone_buyer_round_purchase(&mut supply).is_err()
+        );
+    }
+
+    #[test]
+    fn c109_schnapps_distiller_definition_and_feeding_exchange() {
+        let set = set();
+        let def = set.definition("C109").expect("C109 missing from band_c");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::HarvestFeedingOptionalExchange { options }
+                if options.len() == 1
+                    && options[0].give == vec![(Good::Vegetable, 1)]
+                    && options[0].receive_food == 5
+        )));
+    }
+
+    #[test]
+    fn c126_excavator_grants_wood_clay_and_optional_stone_after_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C126"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C126")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("C126".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C126".into(),
+            },
+        })
+        .expect("playing C126 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Day Laborer triggers C126's optional 1 food -> 1 stone exchange interrupt.
+        let err = game
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .expect_err("Day Laborer with C126 pauses for optional stone exchange");
+        assert!(
+            err.contains("pending decision"),
+            "unexpected error from C126 Day Laborer: {err}"
         );
     }
 }

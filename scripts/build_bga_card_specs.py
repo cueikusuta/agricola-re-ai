@@ -206,6 +206,7 @@ PREREQ = {
     # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
     # bound; PR #409 carried the same fix on a stale stack.
     "A044": [cond("occupation_count", n=2, max=2)],
+    "A045": [cond("house_is", house="wood")],
     # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
     # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
     # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051
@@ -528,6 +529,7 @@ CARDS = {
                        notes="Each time the owner builds a major or minor improvement, including this card itself, gain 1 food. Owner only; other players' improvements do not trigger."),
             ],
             "status": "bga_checked",
+            "implementation_status": "tested",
             "unresolved": [],
             "checked_by": "AgricolaDB transcription + BGA Wiki + Unofficial Compendium v4.1 cross-check",
             "checked_on": "2026-12-09",
@@ -751,20 +753,48 @@ CARDS = {
         ],
     },
     "B004": {
+        # Rule semantics verified via Unofficial Compendium v4.1 + Official Appendix.
         # Held as needs_resolution: accumulation-space headcount is not
-        # exposed in PublicState; decision deferred to Issue #347.
+        # exposed in PublicState / DispatchContext; decision deferred to Issue #347.
         "post": "left_neighbor_hand",
-        "effects": None,
+        "checked_on": "2026-12-13",
+        "checked_by": "AI primary source comparison (Unofficial Compendium v4.1 + Official Appendix)",
+        "extra_references": [
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Official Revised Edition Appendix PDF; defines accumulation spaces vs non-accumulation action spaces",
+            },
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1; confirms 1 wood per own person currently on accumulation spaces on play and pass to left neighbor",
+            },
+        ],
+        "effects": [
+            effect(
+                "on_play",
+                [gain("wood", per(count("person_on_accumulation_space"), 1))],
+                optional=False,
+                snap="before_effect",
+            ),
+        ],
         "status": "needs_resolution",
         "unresolved": [
-            "person_on_accumulation_space の累積スペース別人数が PublicState に露出していない（Issue #347）"
+            "person_on_accumulation_space の累積スペース別人数が PublicState / DispatchContext に露出していない（Issue #347）"
         ],
-        "notes": "Gain 1 wood per own person standing on accumulation spaces. Held as needs_resolution: DispatchContext exposes used_spaces but not the number of people on accumulation spaces, so the effect cannot be computed from public state; held per docs/bga-card-effect-vocabulary.md rule 5 (no dummy no-op registration), decision deferred to Issue #347.",
+        "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. Held as needs_resolution: DispatchContext exposes used_spaces but not the count of own people standing on accumulation spaces (Issue #347).",
         "tests": [
             case("B004-normal", {"people_on_accumulation_spaces": 2}, {"play": "B004"},
-                 {"wood_delta": 2}),
+                 {"wood_delta": 2, "post_play": "left_neighbor_hand"}),
             case("B004-zero", {"people_on_accumulation_spaces": 0}, {"play": "B004"},
-                 {"wood_delta": 0}),
+                 {"wood_delta": 0, "post_play": "left_neighbor_hand"}),
+            case("B004-non-accumulation-ignored",
+                 {"people_on_accumulation_spaces": 1, "people_on_non_accumulation_spaces": 2},
+                 {"play": "B004"},
+                 {"wood_delta": 1, "post_play": "left_neighbor_hand"}),
         ],
     },
     "B005": {
@@ -776,6 +806,7 @@ CARDS = {
                    optional=False, snap="before_effect"),
         ],
         "notes": "0-4/5/6/7 occupations left in hand yield 1 stone/reed/clay/wood.",
+        "implementation_status": "tested",
         "tests": [
             case("B005-normal", {"hand_occupations": 3}, {"play": "B005"}, {"stone_delta": 1}),
             case("B005-boundary-4", {"hand_occupations": 4}, {"play": "B005"},
@@ -827,6 +858,7 @@ CARDS = {
                    optional=True, decision="owner"),
         ],
         "notes": "Gain 1 reed, or exchange 1 reed for 1 cattle; pass left.",
+        "implementation_status": "tested",
         "tests": [
             case("B009-normal", {"reed": 0}, {"play": "B009", "choose": "gain_reed"},
                  {"reed_delta": 1}),
@@ -953,6 +985,7 @@ CARDS = {
                    cond=[cond("harvests_equal_occupations")]),
         ],
         "notes": "If completed harvests equal occupations played: 1 food, 1 grain and 1 vegetable.",
+        "implementation_status": "tested",
         "tests": [
             case("B071-normal", {"completed_harvests": 2, "occupations_played": 2},
                  {"play": "B071"},
@@ -970,6 +1003,7 @@ CARDS = {
                    cond=[cond("room_count_in", values=[2, 3, 4, 5])]),
         ],
         "notes": "Exactly 2/3/4/5 rooms yield 1 vegetable/food/grain/vegetable.",
+        "implementation_status": "tested",
         "tests": [
             case("B073-normal", {"rooms": 3}, {"play": "B073"}, {"food_delta": 1}),
             case("B073-4", {"rooms": 4}, {"play": "B073"}, {"grain_delta": 1}),
@@ -1213,6 +1247,7 @@ CARDS = {
                                        threshold=2, amount=1)]),
         ],
         "notes": "Gain 1 of each of food, grain, vegetable, reed and wood that the owner already has at least 2 of.",
+        "implementation_status": "tested",
         "tests": [
             case("B105-normal", {"food": 2, "grain": 1, "vegetable": 3, "reed": 2, "wood": 0},
                  {"play": "B105"},
@@ -1348,7 +1383,7 @@ CARDS = {
                    freq="once_per_game", dur="permanent"),
         ],
         "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
                  {"points_delta": 3, "food_delta": 2}),
@@ -1444,7 +1479,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [plow(1, adjacent=False)])],
         "notes": "Immediately plow 1 field; it needs no adjacency to another field.",
- "implementation_status": "tested",
+        "implementation_status": "tested",
         "tests": [
             case("C017-normal", {"fields": 3}, {"play": "C017"},
                  {"fields_delta": 1, "adjacency_required": False}),
@@ -1475,7 +1510,7 @@ CARDS = {
         "post": "played_area",
         "effects": [effect("on_play", [gain("cattle", 2)])],
         "notes": "Gain 2 cattle on play; the card prints -3 points.",
- "implementation_status": "implemented",
+        "implementation_status": "implemented",
         "tests": [
             case("C083-normal", {"cattle": 0}, {"play": "C083"}, {"cattle_delta": 2}),
             case("C083-capacity-full", {"cattle": 0, "free_cattle_capacity": 0},
@@ -2780,14 +2815,33 @@ CARDS = {
     },
     "E029": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [],
-        "notes": "Printed 2 points and no additional effect (confirmed empty effect list).",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/E029.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-15",
+                "note": "Card face reproduced by the BGA wiki; current Day Laborer prerequisite, no cost and 2 points.",
+            },
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-15",
+                "note": "Publisher rules p. 6: workers remain on action spaces during work and return home at the end of the round.",
+            },
+        ],
+        "notes": "Free to play while the owner has a person on Day Laborer. Worth 2 printed points, with no additional effect.",
         "tests": [
-            case("E029-normal", {"points": 0}, {"play": "E029"},
-                 {"points_delta": 2}),
-            case("E029-prereq-fail", {"worker_on_day_laborer": False},
+            case("E029-normal", {"own_worker_on_day_laborer": True, "points": 0},
+                 {"play": "E029"}, {"points_delta": 2, "post_play": "played_area"}),
+            case("E029-prereq-fail", {"own_worker_on_day_laborer": False},
                  {"play": "E029"}, {"play_legal": False},
-                 "legal_play", "Prerequisite requires a worker on Day Laborer."),
+                 "legal_play", "The owner must currently occupy Day Laborer."),
+            case("E029-other-owner", {"own_worker_on_day_laborer": False, "other_worker_on_day_laborer": True},
+                 {"play": "E029"}, {"play_legal": False}, "legal_play"),
+            case("E029-past-visit", {"own_worker_used_day_laborer_in_previous_round": True, "own_worker_on_day_laborer": False},
+                 {"play": "E029"}, {"play_legal": False}, "legal_play"),
         ],
     },
     "E031": {

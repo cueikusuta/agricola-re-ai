@@ -1,7 +1,0 @@
-{
-  "stop_reason": "ops_issue",
-  "recommended_action": "archive_self",
-  "canonical_card": "",
-  "duplicate_prs": [],
-  "summary": "PR #1692 (E066 Barn Shed / 穀物小屋, issue #1683) has zero remaining unique intent: replacement PR #1756 (fix/1683-barn-shed-ordered-forest, merged 2026-12-16T12:49:18Z, commit 8cdafb4e5 on main) adopted #1692 as second parent and merged a superset. All 8 files of #1692's diff are present on main: E066 card def and its test are byte-identical (verified by extraction), AfterOtherPlayerWorkerGain variant + solo exclusion (card_owner==actor && players.len()>1 skip) + all 6 wiring arms (effect_phase, conditions, dispatch, resolve, policy, registry) exist on main, plus main-only ordered-Forest once-only fix and extra test e066_pays_once_across_a_forest_order_pause_and_harvest. Issue #1683 is CLOSED. Rebuilding would duplicate already-integrated changes, forbidden by the card. No commit made: branch atelier/rebuild-pr-1692 stays at origin/main 1c8e58ec2, clean. PR #1692 itself is superseded by #1756 but was not touched per instructions (never close or push to the original PR) - owner may close it at their discretion."
-}
