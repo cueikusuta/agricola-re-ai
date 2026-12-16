@@ -172,7 +172,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
         CardEffect::HarvestBreedingOptionalBuy { .. } => TriggerPhase::After,
-        CardEffect::OnPlayChooseFutureRoundFoodByDistance => TriggerPhase::After,
+        CardEffect::OnPlayChooseFutureRoundFoodByDistance => TriggerPhase::Before,
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
