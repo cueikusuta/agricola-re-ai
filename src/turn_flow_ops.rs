@@ -7,6 +7,7 @@
 //! without altering `LOG_VERSION=5` `state_hash()`.
 
 use crate::model::{Good, House, PublicState, Space};
+use crate::worker_relocation::CardHostedWorker;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -530,6 +531,217 @@ pub fn effective_harvest_phases(rules: &[PhaseSkipRule]) -> HarvestPhaseFlags {
         }
     }
     flags
+}
+
+// ---------------------------------------------------------------------------
+// 9. place_person_from_supply (E093, E125, E022, D022)
+// ---------------------------------------------------------------------------
+
+/// Represents a temporary worker placed from personal supply.
+/// Such workers return to supply during the Returning Home phase without feeding.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemporarySupplyWorker {
+    /// Seat index of the owning player.
+    pub player: usize,
+    /// The card that caused this temporary placement.
+    pub source_card_id: String,
+    /// Round in which the worker was placed.
+    pub round: u8,
+    /// Whether this worker counts towards the work quota for the current round
+    /// (i.e., can act this round). If false, the worker is only available
+    /// from the next round.
+    pub counts_for_current_round: bool,
+    /// 0-based sequence index of this temporary placement within the round.
+    pub sequence: u16,
+}
+
+/// Tracks temporary supply workers placed during the current round.
+/// Cleared at each round boundary.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemporarySupplyWorkerTracker {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workers: Vec<TemporarySupplyWorker>,
+}
+
+impl TemporarySupplyWorkerTracker {
+    pub fn is_empty(&self) -> bool {
+        self.workers.is_empty()
+    }
+
+    pub fn push(&mut self, worker: TemporarySupplyWorker) {
+        self.workers.push(worker);
+    }
+
+    pub fn workers_for_player(&self, player: usize) -> Vec<&TemporarySupplyWorker> {
+        self.workers.iter().filter(|w| w.player == player).collect()
+    }
+
+    pub fn count_for_player(&self, player: usize) -> u8 {
+        let count = self.workers.iter().filter(|w| w.player == player).count();
+        u8::try_from(count).unwrap_or(u8::MAX)
+    }
+
+    /// Remove and return all temporary workers for `player` that were placed
+    /// in `round` (for returning home phase cleanup).
+    pub fn drain_for_player_and_round(
+        &mut self,
+        player: usize,
+        round: u8,
+    ) -> Vec<TemporarySupplyWorker> {
+        let mut drained = Vec::new();
+        self.workers.retain(|w| {
+            if w.player == player && w.round == round {
+                drained.push(w.clone());
+                false
+            } else {
+                true
+            }
+        });
+        drained
+    }
+
+    pub fn clear(&mut self) {
+        self.workers.clear();
+    }
+}
+
+/// Rule for placing a person from personal supply.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacePersonFromSupplyRule {
+    /// Whether the placed person counts towards the current round's work quota
+    /// (i.e., can act immediately this round).
+    pub counts_for_current_round: bool,
+    /// Optional whitelist of allowed spaces; empty means any legal space.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub required_space_filter: Vec<Space>,
+}
+
+/// Outcome of placing a person from supply.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacePersonFromSupplyResult {
+    pub placed_on_space: Option<Space>,
+    pub counts_for_current_round: bool,
+    pub remaining_quota: u8,
+}
+
+/// Place a person from `player`'s personal supply onto `target_space`.
+///
+/// Returns an error if:
+/// - Player index is out of bounds
+/// - Player has no unplaced workers in personal supply (family_size >= 5)
+/// - Target space is not in the allowed filter (if filter is non-empty)
+/// - Target space is already occupied and not allowed by ignore-occupation rules
+pub fn place_person_from_supply(
+    state: &mut PublicState,
+    player: usize,
+    target_space: Option<Space>,
+    rule: &PlacePersonFromSupplyRule,
+) -> Result<PlacePersonFromSupplyResult, String> {
+    if player >= state.players.len() {
+        return Err(format!("player index {player} out of bounds"));
+    }
+
+    let quota = state.work_quota.get(player).copied().unwrap_or(0);
+    let placed = state.workers_placed.get(player).copied().unwrap_or(0);
+    let _remaining = quota.saturating_sub(placed);
+
+    // Check if player has unplaced workers in personal supply
+    // (family_size < 5 means there's at least one worker not yet placed)
+    let family_size = state.players[player].family;
+    if family_size >= 5 {
+        return Err(format!(
+            "player {player} has no unplaced workers in personal supply (family_size={family_size})"
+        ));
+    }
+
+    // If a specific target space is provided, validate it
+    if let Some(space) = target_space {
+        if !rule.required_space_filter.is_empty() && !rule.required_space_filter.contains(&space) {
+            return Err(format!("target space {space:?} not in allowed filter"));
+        }
+        // Check if space is already occupied
+        let is_occupied = state.space_occupants.get(&space).copied().unwrap_or(0) > 0;
+        if is_occupied {
+            return Err(format!("target space {space:?} is already occupied"));
+        }
+
+        // Place the worker on the space
+        state.used.insert(space);
+        if state.used_by_player.len() <= player {
+            state
+                .used_by_player
+                .resize_with(player + 1, Default::default);
+        }
+        state.used_by_player[player].insert(space);
+        state.space_occupants.insert(space, 1);
+        state.space_occupant_owner.insert(space, player);
+    }
+
+    // Update workers_placed if this worker counts for current round
+    if rule.counts_for_current_round {
+        if let Some(p) = state.workers_placed.get_mut(player) {
+            *p += 1;
+        }
+    }
+
+    // Track the temporary worker for returning home phase
+    if state.workers_placed.len() <= player {
+        state.workers_placed.resize(player + 1, 0);
+    }
+
+    let sequence =
+        u16::try_from(state.round_placement_history.card_hosted_workers.len()).unwrap_or(u16::MAX);
+
+    // For now, we use the card_hosted_workers field to track temporary supply workers
+    // since they have similar lifecycle (placed during round, returned at returning home)
+    // In the future, we may want a dedicated field.
+    let temp_worker = CardHostedWorker {
+        player,
+        card_id: "TEMPORARY_SUPPLY".to_string(),
+        round: state.round,
+        sequence,
+    };
+    state
+        .round_placement_history
+        .card_hosted_workers
+        .push(temp_worker);
+
+    let remaining_quota = state.work_quota[player].saturating_sub(state.workers_placed[player]);
+
+    Ok(PlacePersonFromSupplyResult {
+        placed_on_space: target_space,
+        counts_for_current_round: rule.counts_for_current_round,
+        remaining_quota,
+    })
+}
+
+/// Returns all temporary supply workers for `player` placed in `round`
+/// during the Returning Home phase.
+pub fn return_temporary_supply_workers(
+    state: &mut PublicState,
+    player: usize,
+    round: u8,
+) -> Vec<TemporarySupplyWorker> {
+    // Filter card_hosted_workers for temporary supply workers
+    let mut temp_workers = Vec::new();
+    state
+        .round_placement_history
+        .card_hosted_workers
+        .retain(|w| {
+            if w.player == player && w.round == round && w.card_id == "TEMPORARY_SUPPLY" {
+                temp_workers.push(TemporarySupplyWorker {
+                    player: w.player,
+                    source_card_id: "UNKNOWN".to_string(), // We don't track source card here
+                    round: w.round,
+                    counts_for_current_round: true, // Default assumption
+                    sequence: w.sequence,
+                });
+                false
+            } else {
+                true
+            }
+        });
+    temp_workers
 }
 
 // ---------------------------------------------------------------------------
