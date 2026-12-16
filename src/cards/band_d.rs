@@ -2848,7 +2848,7 @@ mod verified_band_d_tests {
         game.public.round = 5;
         game.public.players[0].played_cards.push("D092".into());
         // Add a 3rd room so seat 0 has an empty room (family = 2, rooms = 3).
-        game.public.players[0].farm[1] = crate::model::Tile::Room;
+        game.public.players[0].farm[1].tile = crate::model::Tile::Room;
 
         game.apply_with_plans(
             Action {
@@ -2902,7 +2902,7 @@ mod verified_band_d_tests {
         game.public.active_player = 0;
         game.public.round = 4;
         game.public.players[0].played_cards.push("D092".into());
-        game.public.players[0].farm[1] = crate::model::Tile::Room;
+        game.public.players[0].farm[1].tile = crate::model::Tile::Room;
 
         game.apply_with_plans(
             Action {
