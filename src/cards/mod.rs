@@ -1760,6 +1760,12 @@ pub enum CardEffect {
     HarvestFinalBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// Non-cumulative on-play animal-count tiers for a single species.
+    OnPlayGainByAnimalTiers {
+        animal: Animal,
+        good: Good,
+        tiers: Vec<(u8, u32)>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -1823,6 +1829,10 @@ pub fn resolve_threshold_tier(count: usize, tiers: &[(u8, u32)]) -> u32 {
         .max_by_key(|(min, _)| *min)
         .map(|(_, amount)| *amount)
         .unwrap_or(0)
+}
+
+pub(crate) fn animal_threshold_gain(player: &Player, animal: Animal, tiers: &[(u8, u32)]) -> u32 {
+    resolve_threshold_tier(player.animal_count(animal) as usize, tiers)
 }
 
 impl RoundFilter {
@@ -2161,6 +2171,7 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRoomCount { .. } => "on_play_gain_if_room_count",
             CardEffect::OnPlayGainByEmptyFields { .. } => "on_play_gain_by_empty_fields",
+            CardEffect::OnPlayGainByAnimalTiers { .. } => "on_play_gain_by_animal_tiers",
             CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
                 "after_worker_gain_other_accumulation_food"
             }
@@ -2917,6 +2928,8 @@ pub enum CardRequirement {
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
+    /// Unused farm spaces: neither a tile nor a stable.
+    MinimumUnusedFarmSpaces(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3298,7 +3311,8 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
-                        CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+                        CardEffect::OnPlayGainByEmptyFields { tiers, .. }
+                        | CardEffect::OnPlayGainByAnimalTiers { tiers, .. } => {
                             if tiers.is_empty() || tiers.iter().any(|(_, a)| *a == 0) {
                                 0
                             } else {
@@ -4269,6 +4283,13 @@ pub fn future_site_locked(p: &Player, i: usize) -> bool {
         .any(|(j, cell)| j != i && matches!(cell.tile, Tile::Empty) && !cell.stable)
 }
 
+pub(crate) fn unused_farm_spaces(p: &Player) -> usize {
+    p.farm
+        .iter()
+        .filter(|cell| matches!(cell.tile, Tile::Empty) && !cell.stable)
+        .count()
+}
+
 pub(crate) fn unused_scoring_spaces(p: &Player) -> usize {
     p.farm
         .iter()
@@ -4393,6 +4414,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::MinimumUnusedFarmSpaces(min) => {
+                unused_farm_spaces(player) >= usize::from(*min)
+            }
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
@@ -4606,6 +4630,14 @@ pub(crate) fn apply_on_play_effects_at_round(
                 if amount > 0 {
                     safe_gain(player, *good, amount)?;
                 }
+            }
+            CardEffect::OnPlayGainByAnimalTiers {
+                animal,
+                good,
+                tiers,
+            } => {
+                let amount = animal_threshold_gain(player, *animal, tiers);
+                safe_gain(player, *good, amount)?;
             }
             // A001/C002/E001: free (or card-priced) stable builds; sites are
             // picked deterministically from the legal candidates (A001: the
