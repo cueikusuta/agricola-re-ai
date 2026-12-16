@@ -1736,6 +1736,22 @@ pub enum CardEffect {
     AfterWorkerRoundGatedGain {
         rule: crate::vocab_ext_ops::RoundGatedGainRule,
     },
+    /// C108 居候 (Layabout): on play, arm a one-shot skip of the player's next
+    /// harvest (field, feeding, and breeding phases).
+    SkipNextHarvest,
+    /// D071 植え替え (Replanting): after harvest field phase, on a field with 1
+    /// crop remaining, discard that 1 crop and sow a crop from supply.
+    /// Executed plan-driven via `FeedingPlan::d071_replants`.
+    ReplantLastCropAfterHarvest,
+    /// D072 厩舎肥料 (Stable Fertilizer): during harvest field phase, harvest up
+    /// to the number of unfenced stables additional crops from distinct fields.
+    /// Executed plan-driven via `FeedingPlan::d072_extra_harvest_fields`.
+    StableFertilizerExtraHarvest,
+    /// E017 地ならし鋤 (Skimmer Plow): on play, adjust `Player::sow_yield_delta`
+    /// by `delta` (e.g. `-1` so each sown field receives 1 fewer good).
+    SowYieldDelta {
+        delta: i32,
+    },
     /// Gain a printed amount for each new room of the specified material.
     /// Renovating existing rooms does not count as building them.
     AfterRoomBuildGain {
@@ -2541,6 +2557,10 @@ impl CardEffect {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
+            CardEffect::SkipNextHarvest => "skip_next_harvest",
+            CardEffect::ReplantLastCropAfterHarvest => "replant_last_crop_after_harvest",
+            CardEffect::StableFertilizerExtraHarvest => "stable_fertilizer_extra_harvest",
+            CardEffect::SowYieldDelta { .. } => "sow_yield_delta",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
             CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                 "after_renovation_place_on_round_spaces_repeating"
@@ -3792,6 +3812,10 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::SkipNextHarvest
+                        | CardEffect::ReplantLastCropAfterHarvest
+                        | CardEffect::StableFertilizerExtraHarvest => 1,
+                        CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

@@ -374,6 +374,15 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C108 居候 (Layabout): occupation, cost 0, 0 points. On play, arm a
+        // one-shot skip of the player's next harvest (field, feeding, and
+        // breeding phases). Spec: data/bga-card-specs/C108.json.
+        card(
+            "C108",
+            occupation,
+            vec![],
+            vec![CardEffect::SkipNextHarvest],
+        ),
         // C084 ライ麦飼料 (Perennial Rye): minor improvement, cost 1 food,
         // prerequisite 2 occupations, 0 points. At the end of each round
         // WITHOUT a harvest, the owner may pay 1 grain (from the supply —
