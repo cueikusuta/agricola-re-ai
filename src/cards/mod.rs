@@ -1674,6 +1674,10 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
+    /// Other-player action-space reaction cards (`other_player_reactions`, Issue #1642).
+    OtherPlayerReactionCard {
+        kind: crate::other_player_reactions::OtherPlayerReactionCardKind,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -1867,6 +1871,9 @@ pub enum CardEffect {
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
+    /// B133 村の農婦 (Village Peasant Woman): at end scoring, gain 1 vegetable
+    /// per complete set of (1 major improvement, 1 minor improvement, 1 occupation).
+    EndScoringGainVegetablesByCardSets,
     /// D111 内装業者 (Interior Decorator): every time the owner renovates,
     /// place `amount` `good` on each of the next `rounds` round spaces (rounds
     /// past 14 are dropped). Paired with `StartRoundCollectOwnRoundSpace`.
@@ -1955,6 +1962,22 @@ pub enum CardEffect {
     AfterOtherPlayerFifthPersonGain {
         good: Good,
         amount: u32,
+    },
+    /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
+    /// accumulation space), if that space held AT MOST `max_food` food in its
+    /// PRE-placement snapshot (printed: 食料2以下しかない — the accumulation is
+    /// judged before the action collects it, spec `snapshot: before_event`),
+    /// grant one "Major or Minor Improvement" action: either buy a market
+    /// major improvement or play a minor improvement from hand. A missing
+    /// pre-placement snapshot fails closed (grants nothing) rather than
+    /// guessing a zero. See `docs/bga-card-effect-vocabulary.md`'s
+    /// `accumulation_at_most` row and `grant_action` row
+    /// (`major_or_minor_improvement`). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterWorkerAccumulationAtMostGrantImprovementAction {
+        space: Space,
+        max_food: u32,
     },
 }
 
@@ -2682,6 +2705,7 @@ impl CardEffect {
             }
             CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
+            CardEffect::OtherPlayerReactionCard { .. } => "other_player_reaction_card",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
             }
@@ -2700,6 +2724,9 @@ impl CardEffect {
             CardEffect::StableFertilizerExtraHarvest => "stable_fertilizer_extra_harvest",
             CardEffect::SowYieldDelta { .. } => "sow_yield_delta",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::EndScoringGainVegetablesByCardSets => {
+                "end_scoring_gain_vegetables_by_card_sets"
+            }
             CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                 "after_renovation_place_on_round_spaces_repeating"
             }
@@ -2718,6 +2745,10 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                 "after_worker_space_place_on_round_spaces"
+            }
+            // A095 釣り師: a granted "Major or Minor Improvement" action.
+            CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
+                "after_worker_accumulation_at_most_grant_improvement_action"
             }
         }
     }
@@ -3890,6 +3921,12 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // A095 釣り師: the granted action grants no good by
+                        // itself, so the resource-amount sanity check has
+                        // nothing to measure and reports the neutral unit.
+                        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                            ..
+                        } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
@@ -3975,6 +4012,7 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
+                        CardEffect::OtherPlayerReactionCard { .. } => 1,
                         CardEffect::SkipNextHarvest
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
@@ -4015,7 +4053,8 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
-                        | CardEffect::Anytime(_) => 1,
+                        | CardEffect::EndScoringGainVegetablesByCardSets => 1,
+                        CardEffect::Anytime(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -5075,7 +5114,6 @@ pub(crate) struct PlayValidatePayArgs<'a> {
 }
 
 /// Boardless low-level helper for card-effect fixtures.
-#[cfg(test)]
 pub(crate) fn play_validate_pay(
     set: &CardSet,
     hand: &mut [String],
@@ -5126,6 +5164,38 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         substitution_plan,
     )?;
     Ok(())
+}
+
+/// Compute bonus vegetables gained at end scoring (e.g. B133 村の農婦).
+pub(crate) fn end_scoring_bonus_vegetables(set: &CardSet, player: &Player) -> u32 {
+    let mut bonus = 0u32;
+    for cid in &player.played_cards {
+        if let Some(def) = set.definition(cid) {
+            for eff in &def.effects {
+                if matches!(eff, CardEffect::EndScoringGainVegetablesByCardSets) {
+                    let majors = player.improvements.len() as u32;
+                    let minors = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            set.definition(id)
+                                .is_some_and(|d| d.kind == CardKind::MinorImprovement)
+                        })
+                        .count() as u32;
+                    let occs = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            set.definition(id)
+                                .is_some_and(|d| d.kind == CardKind::Occupation)
+                        })
+                        .count() as u32;
+                    bonus = bonus.saturating_add(majors.min(minors).min(occs));
+                }
+            }
+        }
+    }
+    bonus
 }
 
 /// Apply static on-play (Before phase) effects without a game round.
