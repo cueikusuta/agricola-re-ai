@@ -310,6 +310,11 @@ pub struct Player {
     pub pastures: Vec<Pasture>,
     pub pet: Option<Animal>,
     pub fences: BTreeSet<(u8, u8)>,
+    /// Fences permanently paid / removed from the player's 15-fence supply
+    /// by card effects. Omitted from serialization when zero so LOG_VERSION=5
+    /// `state_hash` remains identical for games that never pay fence materials.
+    #[serde(default, skip_serializing_if = "Player::fences_paid_is_zero")]
+    pub fences_paid: u32,
     pub improvements: Vec<Improvement>,
     #[serde(default)]
     pub played_cards: Vec<String>,
@@ -729,6 +734,7 @@ impl Player {
             pastures: vec![],
             pet: None,
             fences: BTreeSet::new(),
+            fences_paid: 0,
             improvements: vec![],
             played_cards: vec![],
             work_phase_used_spaces: BTreeSet::new(),
@@ -1297,6 +1303,38 @@ impl Player {
     /// identically once the field stays unused.
     fn bonus_points_is_zero(p: &i32) -> bool {
         *p == 0
+    }
+
+    fn fences_paid_is_zero(f: &u32) -> bool {
+        *f == 0
+    }
+
+    /// Total number of fence materials currently committed from the 15-fence
+    /// personal supply (built fences on the farm plus fences paid to cards).
+    pub fn fence_budget_used(&self) -> usize {
+        self.fences.len().saturating_add(self.fences_paid as usize)
+    }
+
+    /// Whether a proposed final layout can coexist with pieces already spent.
+    pub(crate) fn fence_layout_fits(&self, built_count: usize) -> bool {
+        built_count.saturating_add(self.fences_paid as usize) <= 15
+    }
+
+    /// Remaining fence pieces available from the 15-fence personal supply.
+    pub fn fence_materials_remaining(&self) -> u32 {
+        15usize.saturating_sub(self.fence_budget_used()) as u32
+    }
+
+    /// Pay `amount` fence pieces from the player's 15-fence personal supply.
+    pub fn pay_fence_materials(&mut self, amount: u32) -> Result<(), String> {
+        if self.fence_materials_remaining() < amount {
+            return Err("not enough fence materials remaining".into());
+        }
+        self.fences_paid = self
+            .fences_paid
+            .checked_add(amount)
+            .ok_or("fences_paid overflow")?;
+        Ok(())
     }
 
     pub fn rooms(&self) -> usize {
@@ -2723,13 +2761,30 @@ impl Game {
             )),
         }
         .expect("integrity serialization");
-        if self.public.card_storage.is_empty() {
-            return format!("{:x}", Sha256::digest(&data));
-        }
         let mut combined = data;
-        let storage_bytes =
-            serde_json::to_vec(&self.public.card_storage).expect("card_storage serialization");
-        combined.extend_from_slice(&storage_bytes);
+        if !self.public.card_storage.is_empty() {
+            let storage_bytes =
+                serde_json::to_vec(&self.public.card_storage).expect("card_storage serialization");
+            combined.extend_from_slice(&storage_bytes);
+        }
+        // An unused reserve retains the exact historical v5 digest.
+        if self
+            .public
+            .players
+            .iter()
+            .any(|player| player.fences_paid != 0)
+        {
+            let spending = self
+                .public
+                .players
+                .iter()
+                .map(|p| p.fences_paid)
+                .collect::<Vec<_>>();
+            combined.extend_from_slice(
+                &serde_json::to_vec(&("fence_reserve_spent", spending))
+                    .expect("fence reserve serialization"),
+            );
+        }
         format!("{:x}", Sha256::digest(&combined))
     }
 
@@ -2752,6 +2807,41 @@ impl Game {
             .iter()
             .map(|player| &player.round_space_deliveries)
             .collect()
+    }
+
+    // One bank-funded building material repeated at every target. Compare
+    // just these automatic schedules, not field tiles, optional actions or
+    // markers from unrelated sources. The lookup uses the saved definitions,
+    // so an old set without the effect keeps its old interpretation.
+    fn recurring_round_materials(&self) -> Vec<(usize, u8, &RoundSpaceDelivery)> {
+        use crate::cards::CardEffect;
+        use crate::on_play_immediate_ops::is_building_resource;
+
+        let recurring = |card_id: &str| {
+            self.card_set.definition(card_id).is_some_and(|card| {
+                card.effects.iter().any(|effect| match effect {
+                    CardEffect::OnPlayPlaceOnRoundSpaces {
+                        action: None,
+                        from_supply: false,
+                        payloads,
+                        ..
+                    } => matches!(payloads.as_slice(),
+                        [RoundSpacePayload::Good { good, .. }] if is_building_resource(*good)),
+                    _ => false,
+                })
+            })
+        };
+        let mut entries = Vec::new();
+        for (seat, player) in self.public.players.iter().enumerate() {
+            for (&round, deliveries) in &player.round_space_deliveries {
+                for entry in deliveries {
+                    if recurring(&entry.card_id) {
+                        entries.push((seat, round, entry));
+                    }
+                }
+            }
+        }
+        entries
     }
 
     /// Create a lightweight clone for search (MCTS/PUCT).
@@ -2969,13 +3059,37 @@ impl Game {
         }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
-        if field_bonus_enabled && result.pending != replayed.pending {
+        let final_bonus_enabled =
+            effects().any(|effect| matches!(effect, CardEffect::HarvestFinalBonusExchange { .. }));
+        if (field_bonus_enabled || final_bonus_enabled) && result.pending != replayed.pending {
             return Err("saved field decision differs from logged action replay".into());
+        }
+        let fence_exchange_enabled =
+            effects().any(|effect| matches!(effect, CardEffect::AfterFenceBuildExchange { .. }));
+        if fence_exchange_enabled && result.pending != replayed.pending {
+            return Err("saved fence exchange decision differs from logged action replay".into());
+        }
+        // The v5 state hash omits spent reserve; compare the actual per-seat
+        // balances produced by normal actions. Older saves have zero here.
+        if !fence_reserves_match(&result.public.players, &replayed.public.players) {
+            return Err("saved fence reserve differs from logged action replay".into());
         }
         // The v5 hashes omit the running bonus balance. For sets including
         // these bonus effects, verify each seat's entire balance against
         // normal play, including points earned from other cards.
+        if final_bonus_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replay)| saved.played_card_rounds != replay.played_card_rounds)
+        {
+            return Err("saved play rounds differ from logged action replay".into());
+        }
         let replay_bonus = field_bonus_enabled
+            || final_bonus_enabled
+            || fence_exchange_enabled
             || effects().any(|effect| {
                 matches!(
                     effect,
@@ -3030,11 +3144,20 @@ impl Game {
                     .any(|entry| entry.action.is_some())
             })
         };
+        let schedules_differ =
+            result.round_space_delivery_material() != replayed.round_space_delivery_material();
         if (has_reservation_actions(&result) || has_reservation_actions(&replayed))
-            && (result.round_space_delivery_material() != replayed.round_space_delivery_material()
-                || result.pending != replayed.pending)
+            && (schedules_differ || result.pending != replayed.pending)
         {
             return Err("saved reservation state differs from logged action replay".into());
+        }
+        // The integrity stamp describes the supplied snapshot, not who
+        // earned the deliveries. Keep v5 hashes intact and check the
+        // replayed owner, round, placing card, payload and multiplicity.
+        if schedules_differ
+            && result.recurring_round_materials() != replayed.recurring_round_materials()
+        {
+            return Err("saved material deliveries differ from logged action replay".into());
         }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
@@ -5351,6 +5474,31 @@ impl Game {
             {
                 self.apply_harvest_bonus_offer(pending, payload, *choice)
             }
+            (
+                PendingKind::FinalHarvestBonus { card_id, maximum },
+                PendingResolution::FinalHarvestBonus { count },
+            ) => {
+                use crate::harvest_window_and_adjacency::HarvestSubStage;
+                let player = &mut self.public.players[pending.player];
+                if self.public.round != 14
+                    || self.public.finished
+                    || !matches!(&pending.continuation,
+                        crate::pending::Continuation::HarvestWindow(window)
+                        if window.round == 14 && window.paused_stage == HarvestSubStage::EndOfHarvest)
+                    || !player.played_cards.contains(card_id)
+                {
+                    return Err("final bonus exchange requires its real final harvest offer".into());
+                }
+                let rule = crate::harvest::final_bonus_exchange_rule(&self.card_set, card_id)
+                    .ok_or("final bonus exchange requires a valid played card")?;
+                if *maximum
+                    != crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule)
+                {
+                    return Err("final bonus exchange no longer matches its offer".into());
+                }
+                crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, *count)?;
+                Ok(())
+            }
             (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
             | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })
                 if matches!(
@@ -5717,7 +5865,7 @@ pub fn validate_player_state(
     if player.family < 2 || player.family > 5 || player.newborns > player.family {
         return Err("family limit".into());
     }
-    if player.stables_committed() > 4 || player.fences.len() > 15 {
+    if player.stables_committed() > 4 || player.fence_budget_used() > 15 {
         return Err("stable/fence limit".into());
     }
     for (round, entries) in &player.round_space_deliveries {
@@ -6054,4 +6202,31 @@ pub fn action_board_orthogonal_neighbors(
         }
     }
     neighbors
+}
+
+fn fence_reserves_match(saved: &[Player], replayed: &[Player]) -> bool {
+    saved.len() == replayed.len()
+        && saved
+            .iter()
+            .zip(replayed)
+            .all(|(left, right)| left.fences_paid == right.fences_paid)
+}
+
+#[cfg(test)]
+mod fence_reserve_replay_tests {
+    use super::{fence_reserves_match, Player};
+
+    #[test]
+    fn fence_reserves_must_match_per_seat_not_just_in_total() {
+        let empty = vec![Player::new(0, 0), Player::new(1, 0)];
+        let mut paid = empty.clone();
+        paid[0].pay_fence_materials(1).unwrap();
+        let mut wrong_seat = empty.clone();
+        wrong_seat[1].pay_fence_materials(1).unwrap();
+
+        assert!(fence_reserves_match(&empty, &empty));
+        assert!(fence_reserves_match(&paid, &paid));
+        assert!(!fence_reserves_match(&empty, &paid));
+        assert!(!fence_reserves_match(&wrong_seat, &paid));
+    }
 }

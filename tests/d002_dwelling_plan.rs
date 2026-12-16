@@ -367,3 +367,101 @@ fn d002_renovates_clay_with_normal_discounts_and_cannot_renovate_stone() {
         assert_passed(&game, 0);
     }
 }
+
+#[test]
+fn d002_resumes_with_an_existing_round_space_schedule_in_the_work_snapshot() {
+    use agricola_re_ai::cards::{card_set_for_game, CardKind};
+    // A round-1 Chain Float reserves fields on rounds 8, 9 and 10. Those
+    // numbers are JSON object keys both on the board and in the paused worker.
+    let cards = card_set_for_game(2, true);
+    let by_kind = |kind| {
+        cards
+            .definitions
+            .iter()
+            .filter(move |d| d.kind == kind && !matches!(d.id.as_str(), "B020" | D002))
+            .map(|d| d.id.clone())
+    };
+    let mut occupations = by_kind(CardKind::Occupation);
+    let mut minors = by_kind(CardKind::MinorImprovement);
+    let hands = vec![
+        occupations
+            .by_ref()
+            .take(7)
+            .chain(minors.by_ref().take(5))
+            .chain(["B020".into(), D002.into()])
+            .collect(),
+        occupations.take(7).chain(minors.take(7)).collect(),
+    ];
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 4,
+            ..Config::default()
+        },
+        cards,
+        hands,
+        0,
+    )
+    .unwrap();
+    take(&mut game, Space::Forest);
+    take(&mut game, Space::DayLaborer);
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "B020".into(),
+        },
+    })
+    .unwrap();
+    for space in [
+        Space::GrainSeeds,
+        Space::ClayPit,
+        Space::Forest,
+        Space::ReedBank,
+        Space::GrainSeeds,
+    ] {
+        take(&mut game, space);
+    }
+    assert_eq!(game.public.round, 3);
+    let scheduled = game.public.players[0].round_space_deliveries.clone();
+    assert_eq!(scheduled.keys().copied().collect::<Vec<_>>(), [8, 9, 10]);
+    let Transition::Paused(_) = game
+        .apply_with_decisions(play_minor(Space::MeetingPlace))
+        .unwrap()
+    else {
+        panic!("D002 must wait for its owner");
+    };
+    let saved = game.save_json().unwrap();
+    let restored = Game::load_json(&saved).unwrap();
+    assert_eq!(restored.save_json().unwrap(), saved);
+    assert_eq!(restored.pending(), game.pending());
+    for confirmed in [false, true] {
+        let mut resumed = restored.clone();
+        let mut control = game.clone();
+        for g in [&mut control, &mut resumed] {
+            assert_eq!(
+                g.resolve_pending_and_resume(PendingResolution::Renovate { confirmed })
+                    .unwrap(),
+                Transition::Completed
+            );
+        }
+        assert_eq!(
+            resumed.public.players[0].house,
+            if confirmed { House::Clay } else { House::Wood }
+        );
+        assert_eq!(resumed.public.players[0].round_space_deliveries, scheduled);
+        assert_passed(&resumed, 0);
+        assert_eq!(resumed.save_json().unwrap(), control.save_json().unwrap());
+        assert_eq!(resumed.log.events, replay(&resumed).log.events);
+    }
+    let mut edited: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    let schedule = &mut edited["pending"]["continuation"]["completion"]["previous_player"]
+        ["round_space_deliveries"];
+    let delivery = schedule.as_object_mut().unwrap().remove("10").unwrap();
+    assert!(Game::load_json(&edited.to_string()).is_err());
+    for invalid in ["010", "not-a-round", "256"] {
+        let mut bad = edited.clone();
+        bad["pending"]["continuation"]["completion"]["previous_player"]["round_space_deliveries"]
+            [invalid] = delivery.clone();
+        assert!(serde_json::from_value::<Game>(bad).is_err());
+    }
+}
