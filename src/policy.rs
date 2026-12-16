@@ -433,7 +433,24 @@ fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
-        (true, None) => Detail::PlayOccupation { card_id },
+        (true, None) => {
+            if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
+                    Some((*max_round, goods))
+                }
+                _ => None,
+            }) {
+                if obs.public.round <= max_round && !goods.is_empty() {
+                    let option = goods
+                        .iter()
+                        .enumerate()
+                        .max_by_key(|(_, g)| player.supply.get(**g))
+                        .map_or(0, |(idx, _)| idx);
+                    return Some(Detail::PlayOccupationChoice { card_id, option });
+                }
+            }
+            Detail::PlayOccupation { card_id }
+        }
         (false, None) => Detail::PlayMinor { card_id },
     })
 }
@@ -981,6 +998,7 @@ fn card_priority(
                 // it is valued like D081's clay-bonus shape: a single
                 // payload of `amount` at the recurring discount.
                 | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
+                | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { good, amount, .. }
                 | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { good, amount, .. }
                 | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { good, amount, .. }
                 | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { good, amount, .. }
@@ -1033,6 +1051,13 @@ fn card_priority(
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
                 }
+                CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. } => {
+                    i64::from(*amount) * 8
+                }
+                CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { goods, .. } => {
+                    i64::from(goods.iter().map(|g| player.supply.get(*g)).max().unwrap_or(0)) * 4
+                }
+                CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => 8,
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.
@@ -1573,6 +1598,17 @@ fn card_priority(
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::AfterImprovementGain { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                }
+                                CardEffect::AfterImprovementChooseGain { options } => options
+                                    .iter()
+                                    .map(|(good, amount)| {
+                                        card_good_value(*good) * i64::from(*amount)
+                                    })
+                                    .max()
+                                    .unwrap_or(0)
+                                    * horizon,
                                 CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
                                     let net = card_good_value(Good::Wood)
                                         * (2i64 - i64::from(*wood_cost)).max(0);
@@ -1651,6 +1687,10 @@ fn card_priority(
                                 } => 2,
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
+                                | CardEffect::SkipNextHarvest
+                                | CardEffect::ReplantLastCropAfterHarvest
+                                | CardEffect::StableFertilizerExtraHarvest
+                                | CardEffect::SowYieldDelta { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. } => 0,
                                 CardEffect::OnPlayGainIfOnlyOwnerWithRooms { gains, .. } => {

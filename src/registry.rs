@@ -404,6 +404,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+                | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+                | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -507,7 +510,8 @@ impl CardRegistryBuilder {
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
-                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                                     EventKind::ClayConstruction
                                 }
                                 // A041 キッチンスライサー: the fireplace -> hearth
@@ -720,6 +724,10 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterImprovementGain { .. }
+                | crate::cards::CardEffect::AfterImprovementChooseGain { .. } => {
+                    EventKind::ClayConstruction
+                }
                 crate::cards::CardEffect::AfterFenceBuildStable { .. }
                 | crate::cards::CardEffect::AfterFenceBuildExchange { .. }
                 | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
@@ -742,6 +750,10 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::SkipNextHarvest
+                | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::ReplantLastCropAfterHarvest
+                | crate::cards::CardEffect::StableFertilizerExtraHarvest => EventKind::Harvest,
                 crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
                     EventKind::CardPlayed
                 }
@@ -847,6 +859,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+                        | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+                        | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                         | crate::cards::CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
@@ -932,6 +947,7 @@ impl CardRegistryBuilder {
                                                                         | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
@@ -1231,8 +1247,12 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
-                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. }
-                        | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
+                        | crate::cards::CardEffect::AfterImprovementGain { amount, .. }
+                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
+                            options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
+                        crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
                             amount,
                             ..
                         }
@@ -1249,6 +1269,10 @@ impl CardRegistryBuilder {
                         } => (*food_amount).saturating_add((*points).max(0) as u32),
                         crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
+                        crate::cards::CardEffect::SkipNextHarvest
+                        | crate::cards::CardEffect::ReplantLastCropAfterHarvest
+                        | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
+                        crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

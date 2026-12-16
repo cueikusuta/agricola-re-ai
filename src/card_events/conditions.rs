@@ -308,7 +308,8 @@ pub(super) fn effect_condition_holds(
                 && player.house == crate::model::House::Stone
                 && (*min_round..=*max_round).contains(&round)
         }
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
@@ -426,7 +427,12 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus => trigger.site == EventKind::CardPlayed,
+        | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+        | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
         CardEffect::OnPlayGainPerCount { .. } => true,
         CardEffect::OnPlayGainAmountEqualRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainEachOtherPlayer { .. } => false,
@@ -757,7 +763,9 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::ClayConstruction
                 && trigger.improvement.is_some_and(is_fireplace_hearth_or_kiln)
         }
-        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
+        CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+        | CardEffect::AfterImprovementGain { .. }
+        | CardEffect::AfterImprovementChooseGain { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
@@ -896,6 +904,10 @@ pub(super) fn effect_condition_holds(
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
         | CardEffect::HarvestFieldBonusExchange { .. } => false,
+        CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
         | CardEffect::BreedingPhaseStartGainAnimalIfEmptyUnfencedStable { .. } => false,

@@ -701,6 +701,42 @@ pub fn dispatch_play_with_accumulations_and_space(
                     )?;
                 }
             }
+            // A055 物置 (Junk Room): each MinorImprovement played (including
+            // A055 itself when `include_self == true`) grants `amount` of `good`.
+            let played = ctx.player.played_cards.clone();
+            let owned = played.len().saturating_sub(1);
+            for (idx, id) in played.iter().enumerate() {
+                let Some(card) = card_set.definition(id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    let CardEffect::AfterImprovementGain {
+                        good,
+                        amount,
+                        include_self,
+                    } = effect
+                    else {
+                        continue;
+                    };
+                    if idx >= owned && !*include_self {
+                        continue;
+                    }
+                    consume_budget(ctx.event_budget)?;
+                    let limit = ctx
+                        .card_use_limits
+                        .get(id.as_str())
+                        .copied()
+                        .unwrap_or(u32::MAX);
+                    check_card_use(ctx.card_uses, id, EventKind::CardPlayed, limit)?;
+                    let p = &mut ctx.player;
+                    let next = p
+                        .supply
+                        .get(*good)
+                        .checked_add(*amount)
+                        .ok_or("resource overflow")?;
+                    p.supply.set(*good, next);
+                }
+            }
         }
         if new_card.kind == crate::cards::CardKind::Occupation {
             // Food paid as the occupation cost (2016 Lookout appendix: "The
