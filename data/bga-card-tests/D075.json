@@ -21,9 +21,9 @@
       },
       "expected": {
         "card_field_wood": 1,
-        "owner_wood_delta": 0
+        "owner_wood_delta": 1
       },
-      "notes": "Sowing 1 wood on a 2-field card gives 3 wood on the card; the harvest takes 1 per planting field."
+      "notes": "Sowing 1 wood on one slot puts 3 wood on the card (grain amount); the harvest takes 2 wood, 1 per planting field (plants_as_fields=2), leaving 1 on the card. Owner pays 1 seed wood and gains 2 at harvest: net +1."
     },
     {
       "id": "D075-counts-as-2-fields",
@@ -74,10 +74,10 @@
         "harvest": true
       },
       "expected": {
-        "owner_wood_delta": 3,
-        "card_field_wood": 0
+        "owner_wood_delta": 2,
+        "card_field_wood": 1
       },
-      "notes": "Harvest takes 1 wood per planting field, floor-divided as grain does."
+      "notes": "Harvest takes 2 wood, 1 per planting field (plants_as_fields=2), from the 3 wood on the card, leaving 1 on the card; owner gains 2."
     },
     {
       "id": "D075-grain-rejected",
