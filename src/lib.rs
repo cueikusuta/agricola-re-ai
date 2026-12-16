@@ -234,6 +234,7 @@ pub mod d_round_and_cooking_ops;
 pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;
 pub mod e_future_round_ops;
+pub mod exit_student_gate;
 pub mod future_round_place_ops;
 pub mod harvest_and_trigger_ops;
 pub mod harvest_exchange_ops;
