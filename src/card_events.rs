@@ -290,6 +290,9 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => TriggerPhase::After,
+        // E071/E079 — After phase of the after-sow site (`EventKind::AfterSow`).
+        CardEffect::AfterSowGainIfSownAtLeast { .. }
+        | CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => TriggerPhase::After,
         // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
         // C103/E102) fire once per player at the round-start dispatch, which
         // runs in the After phase - same as the chapter-1 round-start cards.
@@ -2060,6 +2063,57 @@ fn handle_after_sow_gain_per_stable(
         .checked_add(total)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E079 土起こしシャベル (Field Spade): the after-sow stone gain. The
+// condition scan already gated the site to `EventKind::AfterSow` and (when
+// a rich payload is present) the sown-field count to `>= min_fields`; a
+// legacy payload-less dispatch grants like `AfterSowGainPerStable`'s
+// fallback. Unlike `AfterSowGain` this variant does not require an
+// unconditional sow (printed: each time at least 1 field is sown).
+fn handle_after_sow_gain_if_sown_at_least(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+    min_fields: u32,
+) -> Result<EffectResult, String> {
+    if let Some(payload) = ctx.player.last_sow_payload.as_ref() {
+        if (payload.sown_field_count as u32) < min_fields {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    gain_good(ctx, *good, amount)
+}
+
+// E071 牛糞 (Cow Patty): place `amount` additional crops of the planted
+// type on each sown field orthogonally adjacent to a pasture. The rich
+// payload's per-field records carry the adjacency computed at sow time;
+// a record only pays when the field still holds the planted crop, so a
+// stale payload can never invent crops on an unrelated tile. No record
+// (legacy payload-less dispatch) places nothing.
+fn handle_after_sow_extra_crop_on_pasture_adjacent(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(payload) = ctx.player.last_sow_payload.clone() else {
+        return Ok(EffectResult::Resolved);
+    };
+    for record in payload.sown_fields.iter().filter(|r| r.adjacent_to_pasture) {
+        let cell = ctx
+            .player
+            .farm
+            .get_mut(record.cell)
+            .ok_or("after-sow extra crop: cell out of range")?;
+        if let Tile::Field { crop, remaining } = &mut cell.tile {
+            if *crop == Some(record.crop) {
+                let extra = u8::try_from(amount).map_err(|_| "after-sow extra crop overflow")?;
+                *remaining = remaining
+                    .checked_add(extra)
+                    .ok_or("after-sow extra crop overflow")?;
+            }
+        }
+    }
     Ok(EffectResult::Resolved)
 }
 
