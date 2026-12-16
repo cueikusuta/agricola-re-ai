@@ -865,6 +865,28 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E139 ウサギ飼い (Bunny Breeder): occupation. Choose a future round
+        // space (`current_round < target_round <= 14`) and place
+        // `(target_round - current_round)` food on it; gain that food at the
+        // start of that round. The choice is materialized by the action
+        // layer (`Detail::PlayOccupationWithRoundSpaces`) into
+        // `OnPlayPlaceOnRoundSpaces` with the offset as the payload amount;
+        // collection is the round-start sibling below. In round 14 there is
+        // no future round, so playing the card places nothing. Source:
+        // data/bga-card-specs/E139.json (BGA wiki ?p=2614 cross-checked
+        // against the Revised Edition Compendium v4.1).
+        CardDefinition {
+            use_limit: None,
+            id: "E139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayPlaceFoodOnChosenFutureRound,
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
