@@ -758,6 +758,36 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B045 Strawberry Patch: minor improvement, 1 wood and 2 points;
+        // it requires two fields growing vegetables. On play, it schedules
+        // one food on each of the next three round spaces for round-start
+        // collection. The card stays outside the two-player starter preset.
+        CardDefinition {
+            use_limit: None,
+            id: "B045".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFieldsWithCrop {
+                        crop: crate::model::Crop::Vegetable,
+                        number: 2,
+                    },
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
+                    action: None,
+                    from_supply: false,
+                    payloads: vec![crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }],
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B066 荷車 (Sack Cart): minor improvement costing 2 wood, 0 points,
         // prerequisite 2 occupations (spec play.prerequisites occupation_count
         // n=2, read as "at least 2 in play", the same reading A008/B006/B068
