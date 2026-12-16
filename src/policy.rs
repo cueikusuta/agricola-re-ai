@@ -912,6 +912,11 @@ fn card_priority(
                                                                         .unwrap_or(0);
                                                                     best * horizon / 2
                                                                 }
+                                                                CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => {
+                                                                    tiers.iter().map(|tier| card_good_value(tier.reward_good)
+                                                                        * i64::from(tier.reward_amount))
+                                                                        .max().unwrap_or(0) * horizon / 2
+                                                                }
                                                                 CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { gains, .. }
                                                                 | CardEffect::AfterWorkerGainIfStockAtMost { gains, .. } => {
                                                                     gains
@@ -1384,6 +1389,7 @@ fn card_priority(
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 // Round-space placement chapter
                                 // (A019/A044/A047/B020/D043): the scheduled
                                 // goods arrive over the coming rounds, so each
