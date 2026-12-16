@@ -4140,7 +4140,11 @@ impl Game {
     }
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.
-    pub(crate) fn execute_worker_with_field_gains(&mut self, before: &Player, action: &Action) -> Result<()> {
+    pub(crate) fn execute_worker_with_field_gains(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.execute_work(before.id, action)?;
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
