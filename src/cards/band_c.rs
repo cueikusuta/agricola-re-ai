@@ -34,6 +34,40 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C043 農舎 (Farm Building): each time you build a major improvement,
+        // place 1 food on each of the next 3 round spaces.
+        CardDefinition {
+            use_limit: None,
+            id: "C043".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Clay, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 3,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C045 シチュー (Stew): each time you use Day Laborer, place 1 food on
+        // each of the next 4 round spaces.
+        card(
+            "C045",
+            minor,
+            vec![(Good::Clay, 1)],
+            vec![
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    space: Space::DayLaborer,
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 4,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -2769,6 +2803,88 @@ mod verified_band_c_tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c043_farm_building_and_c045_stew_place_food_on_future_rounds() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        for cid in ["C043", "C045"] {
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == cid)
+                .unwrap();
+            set.definitions.push(def);
+        }
+        set.definitions
+            .sort_by_key(|card| card.id != "C043" && card.id != "C045");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        // Put C043 (1 VP) and C045 (0 VP) into seat 0's played area cleanly.
+        for cid in ["C043", "C045"] {
+            game.cards.hands[0].retain(|id| id != cid);
+            game.public.players[0].played_cards.push(cid.into());
+        }
+        game.public.players[0].card_points += 1;
+        game.public.players[0].supply.clay = 2;
+        let food_before = game.public.players[0].supply.food;
+
+        // Round 1: seat 0 uses DayLaborer (+2 food immediately, C045 places 1 food on R2..=R5).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 0 builds Fireplace2 via MajorImprovement (C043 places 1 food on R2..=R4).
+        if let Some(pos) = game
+            .hidden_round_deck
+            .iter()
+            .position(|&c| c == crate::model::RoundCard::MajorImprovement)
+        {
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
+        }
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Round 2 start: seat 0 collects +1 (C045) + +1 (C043) = +2 food on top of DayLaborer's +2.
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.food, food_before + 4);
     }
 
     #[test]

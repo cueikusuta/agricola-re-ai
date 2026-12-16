@@ -226,7 +226,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
+            effects: vec![CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount: 1 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E071 牛糞 (Cow Patty): cost none, 1 printed point, prerequisite
@@ -1143,10 +1143,10 @@ mod verified_band_e_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.effects.len(), 1);
-        matches!(
+        assert!(matches!(
             card.effects[0],
-            CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }
-        );
+            CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount: 1 }
+        ));
     }
 
     /// 境界（単一種）: two plantings of the SAME crop still count one distinct
