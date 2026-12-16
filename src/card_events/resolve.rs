@@ -198,6 +198,10 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainIfRound { good, amount, .. } => {
             handle_on_play_gain(ctx, player, good, *amount)?
         }
+        CardEffect::OnPlayGainAmountEqualRound { good } => {
+            handle_on_play_gain(ctx, player, good, u32::from(ctx.round))?
+        }
+        CardEffect::OnPlayGainEachOtherPlayer { .. } => EffectResult::Resolved,
         // A001/C002/E001: free stable builds (A001: one-cell pasture
         // only); sites picked deterministically inside the handler.
         CardEffect::OnPlayBuildStable {
@@ -811,6 +815,7 @@ pub(super) fn resolve_effect(
         CardEffect::AfterAnyWorkerGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
+        | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
@@ -1296,6 +1301,20 @@ pub(super) fn resolve_effect(
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
         }
+        CardEffect::AfterFenceBuildExchange {
+            wood_amount,
+            fence_amount,
+            food_amount,
+            points,
+        } => handle_after_fence_build_exchange(
+            ctx,
+            card_id,
+            *wood_amount,
+            *fence_amount,
+            *food_amount,
+            *points,
+            trigger_data,
+        )?,
         CardEffect::AfterFencePlaceSheepOnLargePasture { min_spaces, amount } => {
             if let Some(prev) = trigger_data.previous_player.as_ref() {
                 let prev_cells: std::collections::BTreeSet<usize> = prev
