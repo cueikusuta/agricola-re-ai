@@ -198,6 +198,7 @@ pub(super) fn resolve_effect(
             scope,
         } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
         CardEffect::OnPlayBuildFireplace
+        | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows
         | CardEffect::OnPlayCarriageTrip => EffectResult::Resolved,
         CardEffect::OnPlayRenovate {
@@ -1328,6 +1329,13 @@ pub(super) fn resolve_effect(
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
+        CardEffect::HarvestFinalBonusExchange { .. } => {
+            if !(1..=14).contains(&ctx.round) {
+                return Err("final bonus exchange requires a real play round".into());
+            }
+            crate::bonus_scoring_ops::record_card_play_round(ctx.player, card_id, ctx.round);
+            EffectResult::Resolved
+        }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {

@@ -33,6 +33,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D099 Earthenware Potter: a real early play gates the final offer.
+        card(
+            "D099",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::HarvestFinalBonusExchange {
+                rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::d099_earthenware_potter(),
+            }],
+        ),
         // D002 住居計画 (Dwelling Plan): pay 1 food, then optionally
         // renovate at normal cost before passing the card to the left.
         CardDefinition {
@@ -59,6 +68,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayFurrows],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
+        // D095 現場監督 (Site Manager): the immediate major purchase can
+        // replace one of each building material by one food, on this grant only.
+        card(
+            "D095",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::OnPlaySiteManagerPurchase],
+        ),
         // D049 本棚 (Bookshelf): the owner receives food before paying
         // for each occupation. The number of occupations is a prerequisite,
         // not a limit on subsequent uses.
@@ -776,21 +793,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // immediately; each use of the Grain Seeds action space grants 1
         // additional grain (agricola.cloudfree.jp ?p=2780; ledger card_text:
         // …アクションスペース「小麦の種」を使用するたび、追加で小麦1). The
-        // spec JSON's sow_and_or_bake_bread condition contradicts the original
-        // text; the ledger and the wiki page both print the Grain Seeds space
-        // (寸評: 小麦の種に2回行けば小麦の入庫判定が2回ある), so the
-        // definition follows the original (spec audit PR to follow separately).
-        // NOTE (merge resolution): main (#1482) independently implemented
-        // D141 behind a MinimumPlayers(3) guard in the separate
-        // three_plus pool. A single definition must serve both this
-        // PR's band-pool tests (which drive D141 through a two-player
-        // game built from verified_band_d_cards, where any guard makes
-        // the card ineligible/empty) and the duplicate-definition hard
-        // finding in scripts/card_impl_diff.py (which a second copy in
-        // three_plus triggers). The guard is therefore dropped here and
-        // the three_plus pool emptied; D141 is eligible at all player
-        // counts until a follow-up re-homes it to three_plus together
-        // with its tests.
+        // Both printed gains are unchanged. The trailing player-count
+        // prerequisite restricts the whole card instead of hiding either gain.
         card(
             "D141",
             CardKind::Occupation,
@@ -801,6 +805,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
                 gain(Space::GrainSeeds, Good::Grain, 1),
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+            ],
+        ),
+        // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
+        // Prerequisite: currently living in a wood house.
+        // End-game bonus: if living in a stone house, gain 2 bonus points per
+        // unused farm space orthogonally adjacent to a room.
+        card(
+            "D033",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 3), (Good::Stone, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(crate::model::House::Wood),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedAdjacentToStoneHouse,
+                },
             ],
         ),
         // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
@@ -2644,16 +2668,12 @@ mod verified_band_d_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        // PR #630 merge resolution: the MinimumPlayers(3) guard from
-        // #1482's three_plus copy is dropped (see the D141 note in
-        // verified_band_d_cards); assert its absence so re-adding it
-        // here is a deliberate, reviewed change.
-        assert!(!card.effects.iter().any(|e| matches!(
-            e,
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(_)
-            }
-        )));
+        assert!(matches!(
+            card.effects.last(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
         assert!(card.effects.iter().any(|e| matches!(
             e,
             CardEffect::OnPlayGain {
@@ -2868,6 +2888,38 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d033_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D033"),
+            "D033 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
+    fn d033_summer_house_stone_house_adjacent_unused_bonus() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("D033".into());
+        // Default rooms at 0 (0,0) and 5 (0,1): orthogonal unused neighbors are 1, 6, 10 (3 cells).
+        p.house = crate::model::House::Wood;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.house = crate::model::House::Clay;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.house = crate::model::House::Stone;
+        assert_eq!(end_game_bonus(&set, &p), 6);
+
+        // Stables and fields are not unused spaces.
+        p.farm[1].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 4);
+        p.farm[6].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert_eq!(end_game_bonus(&set, &p), 2);
     }
 
     #[test]

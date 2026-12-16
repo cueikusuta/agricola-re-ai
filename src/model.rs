@@ -2949,15 +2949,46 @@ impl Game {
                 .iter()
                 .flat_map(|card| &card.effects)
         };
+        let skimmer_enabled = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::SkimmerPlow
+                }
+            )
+        });
+        if skimmer_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, actual)| saved.sow_yield_delta != actual.sow_yield_delta)
+        {
+            return Err("saved sow yield differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
-        if field_bonus_enabled && result.pending != replayed.pending {
+        let final_bonus_enabled =
+            effects().any(|effect| matches!(effect, CardEffect::HarvestFinalBonusExchange { .. }));
+        if (field_bonus_enabled || final_bonus_enabled) && result.pending != replayed.pending {
             return Err("saved field decision differs from logged action replay".into());
         }
         // The v5 hashes omit the running bonus balance. For sets including
         // these bonus effects, verify each seat's entire balance against
         // normal play, including points earned from other cards.
+        if final_bonus_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replay)| saved.played_card_rounds != replay.played_card_rounds)
+        {
+            return Err("saved play rounds differ from logged action replay".into());
+        }
         let replay_bonus = field_bonus_enabled
+            || final_bonus_enabled
             || effects().any(|effect| {
                 matches!(
                     effect,
@@ -3806,7 +3837,13 @@ impl Game {
                     // original work step. Record that resolution below.
                     Transition::Paused(Box::new(child.clone()))
                 } else {
-                    match self.resume_post_work(player, resume, *completion) {
+                    let mut completion = *completion;
+                    if matches!(&resolution,
+                        PendingResolution::SiteManagerPurchase { baking, .. } if !baking.is_empty())
+                    {
+                        completion.site_manager_baked = true;
+                    }
+                    match self.resume_post_work(player, resume, completion) {
                         Err(err) => {
                             // Restore all state on error
                             *self = state_snapshot;
@@ -4035,7 +4072,9 @@ impl Game {
                 }
                 crate::pending::ChainStep::AfterHarvestBake => {
                     // Only run if this action actually baked bread.
-                    if is_bake_bread_detail(&completion.action.detail) {
+                    if completion.site_manager_baked
+                        || is_bake_bread_detail(&completion.action.detail)
+                    {
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
@@ -4768,7 +4807,7 @@ impl Game {
                     ..
                 },
             ) => {
-                if let Some(cells) = detail.chosen_minor_plow_cells() {
+                if let Some(cells) = detail.chosen_field_order() {
                     chosen.extend_from_slice(cells);
                 }
                 FieldGainSource::CardPlow
@@ -5169,6 +5208,13 @@ impl Game {
                 *improvement_index,
                 *must_spend_stone,
             ),
+            (
+                PendingKind::SiteManagerPurchase { options },
+                PendingResolution::SiteManagerPurchase {
+                    option_index,
+                    baking,
+                },
+            ) => self.resolve_site_manager_purchase(pending.player, options, *option_index, baking),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's
@@ -5317,6 +5363,31 @@ impl Game {
                 ) =>
             {
                 self.apply_harvest_bonus_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::FinalHarvestBonus { card_id, maximum },
+                PendingResolution::FinalHarvestBonus { count },
+            ) => {
+                use crate::harvest_window_and_adjacency::HarvestSubStage;
+                let player = &mut self.public.players[pending.player];
+                if self.public.round != 14
+                    || self.public.finished
+                    || !matches!(&pending.continuation,
+                        crate::pending::Continuation::HarvestWindow(window)
+                        if window.round == 14 && window.paused_stage == HarvestSubStage::EndOfHarvest)
+                    || !player.played_cards.contains(card_id)
+                {
+                    return Err("final bonus exchange requires its real final harvest offer".into());
+                }
+                let rule = crate::harvest::final_bonus_exchange_rule(&self.card_set, card_id)
+                    .ok_or("final bonus exchange requires a valid played card")?;
+                if *maximum
+                    != crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule)
+                {
+                    return Err("final bonus exchange no longer matches its offer".into());
+                }
+                crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, *count)?;
+                Ok(())
             }
             (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
             | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })

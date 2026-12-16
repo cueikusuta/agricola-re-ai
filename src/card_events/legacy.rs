@@ -190,6 +190,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::AllowMajorViaMinorScoped { .. }
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
                 | crate::cards::PassiveRule::OtherFieldGain(_)
+                | crate::cards::PassiveRule::OwnFieldGain(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::ForbidOccupationPlay
                 | crate::cards::PassiveRule::ConstructionReedForWood => {}
@@ -209,6 +210,7 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::PastureWithStableBonus(n) => {
                     player.pasture_with_stable_bonus += n
                 }
+                crate::cards::PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 crate::cards::PassiveRule::ExtraSowCropPerField(n) => {
                     player.extra_sow_crop_per_field += n
                 }

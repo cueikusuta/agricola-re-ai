@@ -12,13 +12,14 @@
         "clay": 3
       },
       "action": {
-        "trigger": "on_play",
-        "round": 4
+        "trigger": "after_final_harvest",
+        "buy_points_with_clay": 3
       },
       "expected": {
-        "marker_placed": true
+        "points_gained": 3,
+        "clay_spent": 3
       },
-      "notes": "Played in round 4 (<=4), marker placed for end-game scoring."
+      "notes": "An occupation actually played in round 4 can make an optional purchase after breeding in the last harvest."
     },
     {
       "id": "D099-play-round-5-no-score",
@@ -30,14 +31,14 @@
         "clay": 3
       },
       "action": {
-        "trigger": "on_play",
-        "round": 5
+        "trigger": "after_final_harvest"
       },
       "expected": {
-        "marker_placed": false,
-        "reason": "played after round 4"
+        "offer_present": false,
+        "points_gained": 0,
+        "clay_spent": 0
       },
-      "notes": "Played in round 5 (>4), no marker, no end-game scoring."
+      "notes": "An occupation played in round 5 cannot buy points with this card."
     },
     {
       "id": "D099-final-harvest-insufficient-clay",
