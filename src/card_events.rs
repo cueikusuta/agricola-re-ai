@@ -1446,6 +1446,7 @@ fn handle_passive(
         crate::cards::PassiveRule::PastureWithStableBonus(n) => p.pasture_with_stable_bonus += n,
         crate::cards::PassiveRule::BuildStableAlternateCost { .. } => {}
         crate::cards::PassiveRule::ExtraSowCropPerField(n) => p.extra_sow_crop_per_field += n,
+        crate::cards::PassiveRule::SkimmerPlow => p.sow_yield_delta -= 1,
         crate::cards::PassiveRule::SheepBreedingRequirement(n) => {
             p.sheep_breeding_requirement = Some(*n)
         }
@@ -1775,7 +1776,7 @@ fn count_distinct_sown_crops(detail: Option<&Detail>) -> u32 {
                 crops.insert(planting.crop);
             }
         }
-        Some(Detail::Cultivate { plantings, .. }) => {
+        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
             for planting in plantings {
                 crops.insert(planting.crop);
             }
