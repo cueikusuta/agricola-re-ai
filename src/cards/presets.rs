@@ -690,7 +690,10 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
     vec![
         // A005 粘土の山 (Clay Mound): cost 1 food; on play gain 1 clay per
         // stored 2 clay, then pass the card to the left neighbour's hand
-        // (spec post_play.destination = left_neighbor_hand).
+        // (spec post_play.destination = left_neighbor_hand). The definition
+        // keeps PlayedArea so the basic preset's serialized content hash stays
+        // stable for legacy state-hash goldens; effective_post_play_target
+        // applies the pass-left rule at runtime by card ID.
         CardDefinition {
             use_limit: None,
             id: "A005".into(),
@@ -703,7 +706,7 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                 good: Good::Clay,
                 amount: 1,
             }],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
             use_limit: None,

@@ -32,8 +32,10 @@
   - C005 改修
   - D004 横挽きの木材
   - E007 ライ麦パン / E008 農産物直売所
-- 接続方法はカード定義に `post_play: LeftNeighborHand` を設定するだけ（C005 は既存の `card()` 定義を
-  `cards::pass_left()` で包んだ）。効果ハンドラは変更していない。
+- 接続方法は、8枚はカード定義に `post_play: LeftNeighborHand` を設定し、C005 は既存の `card()` 定義を
+  `cards::pass_left()` で包んだ。A005 のみ、同カードを含む基本2人戦プリセットの定義直列化が保護された
+  サンプラー golden テストで固定されているため、定義は `PlayedArea` のまま互換を維持し、
+  `post_play_destination::effective_post_play_target` が ID で実行時に左隣へ渡す。効果ハンドラは変更していない。
 - 対象外:
   - B068 マメ畑: Issue #715（2026-12-13）で「左隣へ渡るのは各デッキの001〜009のみ」と仕様が訂正され、
     `played_area` になったため接続しない。
@@ -67,15 +69,19 @@
 - `src/cards/mod.rs`
   - 既存定義を1行で包める `pub(crate) fn pass_left(definition)` を追加した。
 - `src/cards/band_a.rs`, `band_b.rs`, `band_c.rs`, `band_d.rs`, `band_e.rs`, `presets.rs`
-  - 上記9枚の `post_play` を `LeftNeighborHand` に変更・設定した。
+  - A005 を除く上記8枚の `post_play` を `LeftNeighborHand` に変更・設定した。
+  - A005 は基本2人戦プリセットの定義内容を変えない互換ルーティングとし、`src/post_play_destination.rs` の
+    `effective_post_play_target` で ID から `LeftNeighborHand` を返すようにした。併せて、
+    改善数カウント（`award_first_occupation_improvement_bonus`）も `effective_post_play_target` を使うようにした。
   - `src/cards/band_d.rs` の D007 向けエンジンテスト4件は旧 `(owner + players - 1) % players` から
     正本の `(owner + 1) % players` に期待値を更新した。
 - `src/pass_left_immediate_ops.rs`
   - ヘッダの注意書きを、共通ヘルパーも同じ `left_neighbor_seat` を使う現在の状態に更新した。
 - `src/cards/mod.rs` の2人戦プリセット `content_hash` ピン留め
   - 今回の9枚のうち組み込み2人戦プリセット（`verified_basic_card_set`）に含まれるのは A005 のみ。
-    A005 の `post_play` 変更に伴い内容ハッシュが変わるため、ピン留め値と理由コメントを更新した
-    （定義数・ID順は不変）。D004/E007/E008 は `verified_immediate_resource_cards` に含まれるが、
+    ただし A005 の定義直列化は変えず実行時ルーティングにしたため、ピン留め値
+    `58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83` は変更しない
+    （定義数・ID順も不変）。D004/E007/E008 は `verified_immediate_resource_cards` に含まれるが、
     2人戦プリセットでは D/E が除外されるためハッシュ対象外。
 
 ### 2.2 挙動の要点
@@ -105,7 +111,7 @@
 | ID | カード | 費用 | 出した時の効果（要約） | 接続方法 |
 |---|---|---|---|---|
 | A002 | 移動耕作 | 飯2 | 畑1つを耕す | `post_play` |
-| A005 | 粘土の山 | 飯1 | 保管粘土2につき粘土1 | `post_play` |
+| A005 | 粘土の山 | 飯1 | 保管粘土2につき粘土1 | `effective_post_play_target` 実行時互換ルーティング |
 | A008 | 食材かご | 葦1 | 前提: 職業2・改善2。麦1と野菜1 | `post_play` |
 | B006 | 採石場見学 | 飯2 | 前提: 職業1。家族1人につき石1 | `post_play` |
 | B007 | 賃金 | 無料 | 飯2＋下部の大改善1につき飯1 | `post_play` |

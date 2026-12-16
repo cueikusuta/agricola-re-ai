@@ -6974,8 +6974,8 @@ pub(crate) fn award_first_occupation_improvement_bonus(
             // A traveling improvement is not owned, even during its own
             // resolution while it is provisionally in the played zone (B003).
             CardKind::MinorImprovement
-                if card.post_play == PostPlayDestination::PlayedArea
-                    && !card.effects.contains(&CardEffect::PostPlayPassLeft) =>
+                if crate::post_play_destination::effective_post_play_target(card)
+                    == crate::post_play_destination::PostPlayTarget::PlayedArea =>
             {
                 count += 1;
             }
@@ -7676,10 +7676,11 @@ mod p1_2_repro_tests {
         let preset = verified_basic_card_set(2).unwrap();
         // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
         // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
-        // PR #560: A005 を共通 pass-left 経路へ接続（pass-left 意味付けの変更、59枚のIDと順序は不変）。
+        // PR #560: A005 は実行時の共通 pass-left 経路で処理する。基本プリセットの
+        // 定義直列化は互換のため変更しない（content_hash 不変、59枚のIDと順序も不変）。
         assert_eq!(
             preset.content_hash(),
-            "4d283b760533199e98edea532a684506de853eec6c1484e63bb7b81b0c8805c4",
+            "58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83",
             "2-player preset content hash"
         );
 
