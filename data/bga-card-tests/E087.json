@@ -209,7 +209,7 @@
         "houses": ["wood", "clay"]
       },
       "action": {
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "resolve_for": "all_owners"
       },
       "expected": {

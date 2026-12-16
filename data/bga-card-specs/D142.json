@@ -45,13 +45,13 @@
         {
           "predicate": "occupies_accumulation_space",
           "params": {
-            "space_name": "clay_pit"
+            "space": "clay_pit"
           }
         },
         {
           "predicate": "accumulation_space_unoccupied",
           "params": {
-            "space_name": "reed_bank"
+            "space": "reed_bank"
           }
         }
       ],
@@ -79,13 +79,13 @@
         {
           "predicate": "occupies_accumulation_space",
           "params": {
-            "space_name": "reed_bank"
+            "space": "reed_bank"
           }
         },
         {
           "predicate": "accumulation_space_unoccupied",
           "params": {
-            "space_name": "clay_pit"
+            "space": "clay_pit"
           }
         }
       ],
@@ -118,7 +118,9 @@
       "D142-clay-pit-occupied-reed-free",
       "D142-reed-bank-occupied-clay-free",
       "D142-both-occupied",
-      "D142-neither-occupied"
+      "D142-neither-occupied",
+      "D142-other-player-occupies-clay-pit",
+      "D142-owner-reed-other-clay"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

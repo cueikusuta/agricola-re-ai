@@ -140,7 +140,7 @@
         "both_have_occupation_count_4": true
       },
       "action": {
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "resolve_for": "all_owners"
       },
       "expected": {

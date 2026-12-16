@@ -133,7 +133,7 @@
         "both_have_workers_on_both_seed_spaces": true
       },
       "action": {
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "resolve_for": "all_owners"
       },
       "expected": {

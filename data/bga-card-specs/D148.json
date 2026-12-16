@@ -67,21 +67,18 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].operation: modify_capacity with scope 'pasture_capacity_between_rooms' needs formalization - this is a novel capacity type",
-      "effects[0].steps[0].params: capacity_per_gap and adjacency definition (orthogonal rooms) need formalization",
-      "effects[0].notes: whether this stacks with normal pastures and whether the fence space is a new zone type"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D148-two-adjacent-rooms-2-sheep",
       "D148-three-rooms-linear-4-sheep",
       "D148-four-rooms-square-8-sheep",
-      "D148-no-adjacent-rooms"
+      "D148-no-adjacent-rooms",
+      "D148-sheep-only"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost 0, no prereqs, 0 VP. Effect: Between each pair of orthogonally adjacent rooms, the fence space can hold 2 sheep. 3 rooms linear = 4 sheep, 4 rooms square = 8 sheep. Not eligible for 2-3 player games. Effect formalization needs resolution."
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
+    "notes": "Cost 0, no prereqs, 0 VP. Effect: Between each pair of orthogonally adjacent rooms, the fence space can hold 2 sheep. 3 rooms linear = 4 sheep, 4 rooms square = 8 sheep. Not eligible for 2-3 player games. Effect formalization needs resolution. Common card-holding infrastructure implemented in src/card_animal_hold.rs (SlotKind + SlotCapacity); the capacity is recomputed from live state and animals kept here count as accommodated on the farm. Excess-animal rule (settled): when this card's capacity shrinks (a field is sown on, grain is spent, a pasture is removed), the surplus animals are returned to the general supply immediately; the engine's deterministic default removes the most recently placed animal, while the official rule lets the owner choose which surplus animal leaves."
   }
 }

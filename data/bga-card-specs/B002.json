@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Immediately fence a 1-space pasture for free; it must touch an existing pasture; pass left."
   }
 }

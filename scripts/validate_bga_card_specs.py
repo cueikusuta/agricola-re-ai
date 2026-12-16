@@ -8,12 +8,20 @@ verification.  It checks that:
 * ``data/bga-card-base-ledger.csv`` keeps all 840 existing card ids and agrees
   with ``docs/card-catalog-ae-preliminary.csv`` on id, name and card type;
 * every per-card spec in ``data/bga-card-specs/`` points at a ledger id and
-  agrees with the base ledger on identity, BGA status, cost and printed points;
+  agrees with the base ledger on identity, play action, BGA status, cost and printed points;
 * every spec's test-case references exist in ``data/bga-card-tests/``;
+* structured ``play.cost_expr`` values match the closed V08 schema and have
+  ordered, non-overlapping round bands;
 * ``bga_checked`` specs have resolved play fields, effects, a known destination,
   at least one reference and no unresolved fields;
+* ``post_play.destination == "left_neighbor_hand"`` appears only on the per-deck
+  traveling cards 001-009 (official Appendix) and never on a card numbered 010
+  or higher (Issue #715), and no test contract asserts a ``post_play`` value
+  that contradicts its spec;
 * coverage is reported in separate buckets (base ledger / specs / BGA checked /
-  tests) so that "record exists" is never confused with "card is ready".
+  tests) so that "record exists" is never confused with "card is ready";
+* the ledger and the spec agree on ``implementation_status`` and that value is
+  supported by the Rust source (``check_bga_card_status_consistency.py``).
 """
 from __future__ import annotations
 
@@ -24,6 +32,7 @@ from pathlib import Path
 import re
 import sys
 
+from check_bga_card_status_consistency import check as check_implementation_status
 from validate_json_schema import validate as validate_schema
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +56,8 @@ ELIGIBILITY_RANGES = [
     (148, 168, "no", "no", "yes"),
 ]
 DECKS_WITH_RULE = {"A", "B", "C", "D"}
+# Only arrow-marked minor improvements 001-009 pass left (Appendix; #715).
+TRAVELING_MAX_NUMBER = 9
 REQUIRED = {
     "schema_version",
     "card_id",
@@ -74,6 +85,27 @@ def load_rust_scenario_cards() -> set[str]:
 
 def expected_kind(card_type: str) -> str:
     return KINDS.get(card_type, "multi_type")
+
+
+def validate_cost_expr_rounds(expr: dict, card_id: str, path: str = "play.cost_expr") -> None:
+    """Reject ambiguous round tables after their recursive shape passed schema validation."""
+    expr_type = expr["type"]
+    if expr_type in ("all_of", "one_of"):
+        children = expr["items"] if expr_type == "all_of" else expr["options"]
+        for index, child in enumerate(children):
+            validate_cost_expr_rounds(child, card_id, f"{path}.{expr_type}[{index}]")
+    elif expr_type == "by_round":
+        previous_max = 0
+        for index, band in enumerate(expr["bands"]):
+            minimum = band["min_round"]
+            maximum = band["max_round"]
+            band_path = f"{path}.bands[{index}]"
+            if minimum > maximum:
+                raise ValueError(f"{card_id}: {band_path} has min_round greater than max_round")
+            if minimum <= previous_max:
+                raise ValueError(f"{card_id}: {band_path} is overlapping or out of round order")
+            previous_max = maximum
+            validate_cost_expr_rounds(band["cost"], card_id, f"{band_path}.cost")
 
 
 def load_base() -> tuple[list[dict], list[str]]:
@@ -115,7 +147,7 @@ def load_base() -> tuple[list[dict], list[str]]:
         if row.get("review_status") not in STATUSES:
             errors.append(f"{card_id}: invalid review_status {row.get('review_status')!r}")
         basis = row.get("eligibility_basis", "")
-        if basis not in ("consul_dirigens_rule", "unknown", ""):
+        if basis not in ("consul_dirigens_rule", "printed_card", "unknown", ""):
             errors.append(f"{card_id}: invalid eligibility_basis {basis!r}")
         if basis == "consul_dirigens_rule":
             if row.get("eligibility_source_url") != RULEBOOK:
@@ -134,6 +166,12 @@ def load_base() -> tuple[list[dict], list[str]]:
                 row.get("eligible_4"),
             ) != expected:
                 errors.append(f"{card_id}: eligibility disagrees with the card-number rule")
+        elif basis == "printed_card" and card_id[0] not in DECKS_WITH_RULE:
+            source = row.get("eligibility_source_url", "")
+            if not source.startswith("https://") or any(
+                row.get(f"eligible_{n}") not in ("yes", "no") for n in (2, 3, 4)
+            ):
+                errors.append(f"{card_id}: printed eligibility requires a source and a value for every player count")
         elif card_id[0] in DECKS_WITH_RULE:
             errors.append(f"{card_id}: A-D row has no eligibility basis")
         if row.get("bga_listed") == "yes" and not row.get("source_url", "").startswith(
@@ -174,6 +212,7 @@ def run() -> int:
     spec_schema = json.loads(SPEC_SCHEMA.read_text(encoding="utf-8"))
     rust_scenario_cards = load_rust_scenario_cards()
     test_cases: dict[str, set[str]] = {}
+    test_destinations: list[tuple[str, str, str]] = []
     for path in sorted(TESTS.glob("*.json")):
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
@@ -200,6 +239,11 @@ def run() -> int:
                     "privacy",
                 ):
                     raise ValueError(f"unknown test scope {case['scope']!r}")
+                expected = case["expected"]
+                if "post_play" in expected:
+                    if not isinstance(expected["post_play"], str):
+                        raise ValueError(f"{case['id']}: expected.post_play must be a string")
+                    test_destinations.append((card_id, case["id"], expected["post_play"]))
             test_cases[card_id] = set(names)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             errors.append(f"{path}: {exc}")
@@ -207,6 +251,7 @@ def run() -> int:
     statuses: Counter[str] = Counter()
     implemented: Counter[str] = Counter()
     counted_ids: set[str] = set()
+    specs_by_id: dict[str, dict] = {}
     for path in sorted(SPECS.glob("*.json")):
         try:
             item = json.loads(path.read_text(encoding="utf-8"))
@@ -245,6 +290,11 @@ def run() -> int:
             if bga["base_2016"] != base_row["base_2016"]:
                 raise ValueError("bga.base_2016 differs from the base ledger")
             play = item["play"]
+            if base_row["action"] != "unknown" and play["action"] != base_row["action"]:
+                raise ValueError("play.action differs from the base ledger")
+            cost_expr = play.get("cost_expr")
+            if cost_expr is not None:
+                validate_cost_expr_rounds(cost_expr, card_id)
             if play["printed_points"] is not None and str(play["printed_points"]) != base_row["printed_points"]:
                 raise ValueError("printed_points differs from the base ledger")
             if play["cost"] is not None:
@@ -264,6 +314,13 @@ def run() -> int:
                     if base_cost != spec_cost:
                         raise ValueError("cost differs from the base ledger")
             # base_row["cost"] == "unknown": skip validation (preserve existing behavior)
+            destination = item["post_play"]["destination"]
+            if destination == "left_neighbor_hand" and int(card_id[1:]) > TRAVELING_MAX_NUMBER:
+                raise ValueError(
+                    "post_play.destination left_neighbor_hand is reserved for the traveling "
+                    f"cards 001-{TRAVELING_MAX_NUMBER:03d}; cards numbered 010+ stay in the "
+                    "played area (official Appendix; Issue #715)"
+                )
             review = item["review"]
             status = review["status"]
             if status not in STATUSES:
@@ -273,17 +330,36 @@ def run() -> int:
             if card_id in test_cases:
                 if not cases.issubset(test_cases[card_id]):
                     raise ValueError("test case references are not present")
+                unreferenced = sorted(test_cases[card_id] - cases)
+                if unreferenced:
+                    raise ValueError(
+                        "unreferenced test cases in test file: " + ", ".join(unreferenced)
+                    )
             elif not has_rust_scenarios:
                 if cases:
                     raise ValueError("test case references are not present")
             if status == "bga_checked":
-                if any(play[key] is None for key in ("cost", "prerequisites", "printed_points")):
+                # play.cost may stay null only when cost_expr carries the whole cost.
+                # A card that still lists an "alternative cost" has no known base cost
+                # and must stay fail closed.
+                unresolved_cost = (
+                    play["cost"] is None
+                    and (
+                        play.get("cost_expr") is None
+                        or play.get("alternative_cost_notes") is not None
+                    )
+                )
+                unresolved_other_play_field = any(
+                    play[key] is None for key in ("prerequisites", "printed_points")
+                )
+                if unresolved_cost or unresolved_other_play_field:
                     raise ValueError("BGA checked card has unresolved play fields")
                 if item["effects"] is None or item["post_play"]["destination"] == "unknown":
                     raise ValueError("BGA checked card has unresolved effect/destination")
                 if not bga["references"] or review["unresolved_fields"] or (not cases and not has_rust_scenarios):
                     raise ValueError("BGA checked card lacks evidence/tests")
             counted_ids.add(card_id)
+            specs_by_id[card_id] = item
             statuses[status] += 1
             implemented[review.get("implementation_status", "not_started")] += 1
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
@@ -291,6 +367,25 @@ def run() -> int:
 
     for card_id in set(test_cases) - counted_ids:
         errors.append(f"test cases without spec: {card_id}")
+
+    # Check explicit destinations even for cards still awaiting review (B022, #715).
+    for card_id, case_id, expected_destination in test_destinations:
+        spec = specs_by_id.get(card_id)
+        if spec is None:
+            continue
+        destination = spec["post_play"]["destination"]
+        if expected_destination != destination:
+            errors.append(
+                f"{card_id}: test case {case_id} expects post_play {expected_destination!r} "
+                f"but the spec records {destination!r}"
+            )
+
+    # The two records of a card's implementation state must agree with each other
+    # and with the Rust source (Issue #202, docs/rust-effect-migration.md).  This
+    # is a source-consistency check only: official verification (#115) and the
+    # distributable pool are not evaluated here.
+    implementation = check_implementation_status(base_rows, specs_by_id)
+    errors.extend(implementation["errors"])
 
     base_status = Counter(row.get("review_status", "") for row in base_rows)
     base_eligible4 = Counter(row.get("eligible_4", "") for row in base_rows)
@@ -309,6 +404,7 @@ def run() -> int:
         "without_spec": len(ledger) - len(counted_ids),
         "spec_by_review": dict(sorted(statuses.items())),
         "spec_by_implementation": dict(sorted(implemented.items())),
+        "implementation_status_disagreements": implementation["disagreements"],
         "cards_with_test_contracts": len(test_cases),
         "cards_with_rust_scenarios": len(rust_scenario_cards),
         "official_verified_cards": "count separately using the official audit ledger",

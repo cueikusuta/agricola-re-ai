@@ -16,7 +16,7 @@
       },
       "action": {
         "play": "B158",
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "spaces_used": ["forest", "copse"],
         "spaces_used_by_owner": ["forest", "copse"]
       },
@@ -40,7 +40,7 @@
       },
       "action": {
         "play": "B158",
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "spaces_used": ["forest"]
       },
       "expected": {
@@ -64,7 +64,7 @@
       },
       "action": {
         "play": "B158",
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "spaces_used": ["forest", "copse"],
         "spaces_used_by_owner": ["copse"]
       },
@@ -90,7 +90,7 @@
       },
       "action": {
         "play": "B158",
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "spaces_used": ["forest", "copse"],
         "spaces_used_by_owner": ["forest", "copse"]
       },

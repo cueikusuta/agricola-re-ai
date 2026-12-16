@@ -16,7 +16,7 @@
       },
       "action": {
         "play": "D130",
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "take_action": "build_rooms",
         "with_worker_placement": false
       },
@@ -43,7 +43,7 @@
       },
       "action": {
         "play": "D130",
-        "event": "end_of_work_phase"
+        "event": "work_phase_end"
       },
       "expected": {
         "grant": null,
@@ -65,7 +65,7 @@
       },
       "action": {
         "play": "D130",
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "note": "Archway で移動したラウンドの扱い"
       },
       "expected": {
@@ -89,7 +89,7 @@
       },
       "action": {
         "play": "D130",
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "decline": true
       },
       "expected": {
@@ -113,7 +113,7 @@
         "both_did_not_use_meeting_place": true
       },
       "action": {
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "resolve_for": "all_owners"
       },
       "expected": {

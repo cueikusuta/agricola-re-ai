@@ -75,7 +75,9 @@
     "test_case_ids": [
       "E158-one-space",
       "E158-two-spaces",
-      "E158-none"
+      "E158-none",
+      "E158-before-reveal-zero",
+      "E158-multi-holder-equal-gain"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

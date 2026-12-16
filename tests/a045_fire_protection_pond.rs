@@ -329,7 +329,7 @@ fn a045_definition_is_a_two_player_eligible_food_cost_minor() {
     assert_eq!(card.cost, vec![(Good::Food, 1)]);
     assert_eq!(card.points, 0);
     assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-    assert_eq!(card.effects.len(), 2);
+    assert_eq!(card.effects.len(), 3);
     assert!(matches!(
         card.effects[0],
         agricola_re_ai::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces {
@@ -347,4 +347,148 @@ fn a045_definition_is_a_two_player_eligible_food_cost_minor() {
         seed: 0,
         additional_action_space_enabled: false,
     };
+}
+
+#[test]
+fn actual_minor_play_requires_wood_and_the_following_renovation_schedules_food() {
+    use agricola_re_ai::engine::{Action, Detail};
+    use agricola_re_ai::model::Space::{self, *};
+    use agricola_re_ai::Game;
+
+    fn act(g: &mut Game, space: Space, detail: Detail) {
+        g.apply(Action { space, detail }).unwrap();
+    }
+
+    fn next(g: &mut Game) {
+        let legal = g.legal_spaces();
+        let space = [
+            Fishing, DayLaborer, GrainSeeds, Hollow, Forest, ClayPit, ReedBank,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .unwrap();
+        act(g, space, Detail::None);
+    }
+
+    fn pond(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::PlayMinor {
+                card_id: "A045".into(),
+            },
+        }
+    }
+
+    fn renovate() -> Detail {
+        Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        }
+    }
+
+    let set = chapter_set();
+    let mut hands = [vec!["A045".to_owned()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "A045");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = 7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+            hand.extend(cards.by_ref().take(count).map(|c| c.id.clone()));
+        }
+    }
+    for (play_while_wooden, legacy) in [(true, false), (false, false), (false, true)] {
+        let mut definitions = set.clone();
+        if legacy {
+            // The v5 save embeds the definition used when the game was created.
+            // Old games did not have the new printed prerequisite.
+            let card = definitions
+                .definitions
+                .iter_mut()
+                .find(|c| c.id == "A045")
+                .unwrap();
+            card.effects
+                .retain(|e| !matches!(e, agricola_re_ai::cards::CardEffect::Prerequisite { .. }));
+        }
+        let mut g = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 2,
+                ..Default::default()
+            },
+            definitions,
+            hands.clone().into(),
+            0,
+        )
+        .unwrap();
+        while g.public.round < 10 {
+            let actor = g.public.active_player;
+            let round = g.public.round;
+            let placed = g.public.workers_placed[actor];
+            if actor != 0 {
+                next(&mut g);
+                continue;
+            }
+            match (round, placed) {
+                (1, 0) | (9, 0) => act(&mut g, DayLaborer, Detail::None),
+                (2 | 3, 0) => act(&mut g, ClayPit, Detail::None),
+                (4 | 5, 0) => act(&mut g, ReedBank, Detail::None),
+                (1, 1) if play_while_wooden => {
+                    let food = g.public.players[0].supply.food;
+                    let collected = g
+                        .public
+                        .accumulations
+                        .get(&MeetingPlace)
+                        .copied()
+                        .unwrap_or(0);
+                    g.apply(pond(MeetingPlace)).unwrap();
+                    assert_eq!(g.public.players[0].supply.food, food - 1 + collected);
+                    assert!(g.public.players[0].round_space_deliveries.is_empty());
+                }
+                (8, 1) => {
+                    act(&mut g, HouseRedevelopment, renovate());
+                    let p = &g.public.players[0];
+                    assert_eq!(p.house, House::Clay);
+                    assert_eq!(
+                        scheduled_rounds(p, "A045"),
+                        if play_while_wooden {
+                            (9..=14).collect()
+                        } else {
+                            vec![]
+                        }
+                    );
+                    let save = g.save_json().unwrap();
+                    g = Game::load_json(&save).unwrap();
+                    assert_eq!(g.save_json().unwrap(), save);
+                }
+                (9, 1) if !play_while_wooden => {
+                    assert!(g.public.players[0].supply.food >= 1);
+                    assert!(g.available_spaces().contains(&MeetingPlace));
+                    let save = g.save_json().unwrap();
+                    if legacy {
+                        g.apply(pond(MeetingPlace)).unwrap();
+                        let saved = g.save_json().unwrap();
+                        assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+                    } else {
+                        assert!(g.apply(pond(MeetingPlace)).is_err());
+                        assert_eq!(g.save_json().unwrap(), save);
+                        next(&mut g);
+                    }
+                }
+                _ => next(&mut g),
+            }
+        }
+        let p = &g.public.players[0];
+        assert_eq!(
+            scheduled_rounds(p, "A045"),
+            if play_while_wooden {
+                (11..=14).collect()
+            } else {
+                vec![]
+            }
+        );
+        assert!(g.public.players[1].round_space_deliveries.is_empty());
+    }
 }

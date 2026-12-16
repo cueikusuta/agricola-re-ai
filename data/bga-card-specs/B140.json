@@ -77,7 +77,13 @@
       "B140-sow",
       "B140-animal-move",
       "B140-none",
-      "B140-timing-pending"
+      "B140-timing-pending",
+      "B140-multiple-placements-once",
+      "B140-ledger-reset-next-round",
+      "B140-new-livestock",
+      "B140-building-materials",
+      "B140-play-card-not-a-good",
+      "B140-harvest-round7-before-feeding"
     ],
     "checked_by": "BGA wiki cross-check (JA and EN pages)",
     "checked_on": "2026-11-14",

@@ -78,7 +78,9 @@
     "test_case_ids": [
       "D130-did-not-use-meeting-place-build-room",
       "D130-used-meeting-place-no-effect",
-      "D130-archway-interaction"
+      "D130-archway-interaction",
+      "D130-decline-state-unchanged",
+      "D130-multi-player-seat-order"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

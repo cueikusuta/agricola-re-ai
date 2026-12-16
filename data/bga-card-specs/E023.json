@@ -75,7 +75,11 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E023-normal",
-      "E023-declined"
+      "E023-declined",
+      "E023-exactly-one-crop",
+      "E023-no-site-not-offered",
+      "E023-eligibility-minimum-occupations-4",
+      "E023-multi-player-seat-order"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

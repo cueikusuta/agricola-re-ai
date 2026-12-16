@@ -15,46 +15,87 @@
       },
       "expected": {
         "round_markers": {
-          "6": {"food": 1},
-          "7": {"food": 1},
-          "8": {"food": 1},
-          "9": {"food": 1},
-          "10": {"food": 1},
-          "11": {"food": 1}
+          "6": {
+            "food": 1
+          },
+          "7": {
+            "food": 1
+          },
+          "8": {
+            "food": 1
+          },
+          "9": {
+            "food": 1
+          },
+          "10": {
+            "food": 1
+          },
+          "11": {
+            "food": 1
+          }
         },
         "food_delta_at_round_6_start": 1,
         "food_delta_at_round_11_start": 1
       },
-      "notes": "Renovate at round 5, place 1 food on rounds 6-11, gain at start of each"
+      "notes": "Renovate in round 5: 1 food on each of rounds 6-11; the food is gained at each of those round starts."
     },
     {
       "id": "D111-multiple-renovations",
       "scope": "effect_only",
       "setup": {
         "round": 3,
-        "food": 0
+        "food": 0,
+        "renovations": [
+          {
+            "round": 3,
+            "house_type": "clay"
+          },
+          {
+            "round": 5,
+            "house_type": "stone"
+          }
+        ]
       },
       "action": {
         "trigger": "after_renovation",
-        "house_type": "clay"
+        "house_type": "stone"
       },
       "expected": {
         "round_markers": {
-          "4": {"food": 1},
-          "5": {"food": 1},
-          "6": {"food": 1},
-          "7": {"food": 1},
-          "8": {"food": 1},
-          "9": {"food": 1}
-        }
+          "4": {
+            "food": 1
+          },
+          "5": {
+            "food": 1
+          },
+          "6": {
+            "food": 2
+          },
+          "7": {
+            "food": 2
+          },
+          "8": {
+            "food": 2
+          },
+          "9": {
+            "food": 2
+          },
+          "10": {
+            "food": 1
+          },
+          "11": {
+            "food": 1
+          }
+        },
+        "food_delta_at_round_6_start": 2
       },
-      "notes": "First renovation at round 3. Second renovation would stack additional markers on overlapping rounds"
+      "notes": "Two renovations (round 3 -> rounds 4-9, round 5 -> rounds 6-11). Overlapping rounds 6-9 carry 2 food because each renovation stacks its own placement."
     },
     {
-      "id": "D111-round-14-clamp",
+      "id": "D111-overflow",
       "scope": "effect_only",
       "setup": {
-        "round": 10,
+        "round": 11,
         "food": 0
       },
       "action": {
@@ -63,13 +104,18 @@
       },
       "expected": {
         "round_markers": {
-          "11": {"food": 1},
-          "12": {"food": 1},
-          "13": {"food": 1},
-          "14": {"food": 1}
-        },
-        "notes": "Rounds 15+ clamped/discarded per round limit (max round 14)"
-      }
+          "12": {
+            "food": 1
+          },
+          "13": {
+            "food": 1
+          },
+          "14": {
+            "food": 1
+          }
+        }
+      },
+      "notes": "Renovate in round 11: rounds 12-14 receive 1 food; rounds 15+ do not exist and are discarded (overflow rule: docs/future-round-reservation-foundation.md)."
     }
   ]
 }

@@ -108,7 +108,7 @@
         "stone_accumulation_spaces_with_stone": 1
       },
       "action": {
-        "event": "end_of_work_phase",
+        "event": "work_phase_end",
         "resolve_for": "all_owners"
       },
       "expected": {

@@ -50,7 +50,7 @@
         {
           "predicate": "animal_is",
           "params": {
-            "type": "wild_boar"
+            "type": "boar"
           }
         }
       ],

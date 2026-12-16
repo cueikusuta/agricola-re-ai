@@ -11,7 +11,8 @@
       },
       "expected": {
         "food_delta": 1
-      }
+      },
+      "notes": "Playing Working Gloves immediately grants 1 food."
     },
     {
       "id": "E060-cost-sub",
@@ -22,12 +23,32 @@
       },
       "action": {
         "pay_occupation_cost": 3,
-        "substitute_food": 2
+        "substitute_food": 2,
+        "substitute_with": "wood"
+      },
+      "expected": {
+        "food_spent": 1,
+        "wood_spent": 1
+      },
+      "notes": "When paying a 3-food occupation cost, paying 1 wood replaces 2 food, leaving 1 food to pay (max 1 building resource per occupation)."
+    },
+    {
+      "id": "E060-cost-sub-one-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0,
+        "clay": 1
+      },
+      "action": {
+        "pay_occupation_cost": 1,
+        "substitute_food": 1,
+        "substitute_with": "clay"
       },
       "expected": {
         "food_spent": 0,
-        "wood_spent": 1
-      }
+        "clay_spent": 1
+      },
+      "notes": "Because Working Gloves replaces up to 2 food, a 1-food occupation cost may be paid with 1 building resource (no change returned)."
     }
   ]
 }

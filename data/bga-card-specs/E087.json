@@ -59,7 +59,7 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_trigger",
+      "frequency": "once_per_event",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
@@ -86,7 +86,7 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_trigger",
+      "frequency": "once_per_event",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,
@@ -102,7 +102,12 @@
     "test_case_ids": [
       "E087-round7",
       "E087-round9",
-      "E087-both"
+      "E087-both",
+      "E087-round8-no-fire",
+      "E087-stone-house-not-offered",
+      "E087-discount-choice-materials",
+      "E087-decline-state-unchanged",
+      "E087-multi-player-seat-order"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",

@@ -31,8 +31,6 @@ fn surrounded_occupied_pasture(enabled: bool) -> Game {
             space: Space::Fencing,
             detail: Detail::Fence {
                 pastures: vec![vec![13, 14]],
-
-                clay_segments: 0,
             },
         })
         .unwrap();
