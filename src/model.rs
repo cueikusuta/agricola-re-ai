@@ -2200,6 +2200,10 @@ pub struct Game {
     /// byte-identical and `PublicStateHashMaterialV5` is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
+    /// Player index granted an immediate consecutive worker turn (e.g. C093/C130).
+    /// Skipped when None for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub immediate_extra_worker_player: Option<usize>,
 }
 
 /// Only carried by a child decision inside a chosen order. Its normal
@@ -2458,6 +2462,7 @@ impl Game {
             card_use_limits: Default::default(),
             next_decision_id: 0,
             queued_harvest_offers: Vec::new(),
+            immediate_extra_worker_player: None,
         };
         // Per-card use limits are card data (`CardDefinition::use_limit`), so
         // the engine reads them from the set instead of a hard-coded table.
@@ -2878,6 +2883,7 @@ impl Game {
             card_use_limits: self.card_use_limits.clone(),
             next_decision_id: self.next_decision_id,
             queued_harvest_offers: self.queued_harvest_offers.clone(),
+            immediate_extra_worker_player: self.immediate_extra_worker_player,
         }
     }
     /// Create a search-only position from pre-sampled components.
@@ -2932,6 +2938,7 @@ impl Game {
             card_use_limits,
             next_decision_id,
             queued_harvest_offers: Vec::new(),
+            immediate_extra_worker_player: None,
         }
     }
     /// Queues a harvest-phase decision offer for the next matching `HarvestSubStage`
@@ -3337,7 +3344,7 @@ impl Game {
             // budget: this is a new event site, not a continuation of the
             // round-start chain.
             self.event_budget = default_event_budget();
-            let _ = crate::card_events::dispatch_work_phase_start_with_accumulations(
+            let _ = crate::card_events::dispatch_work_phase_start_with_board_spaces(
                 &self.card_set,
                 &mut self.public.players,
                 &mut self.public.card_accumulations,
@@ -3347,6 +3354,7 @@ impl Game {
                 self.public.round,
                 &self.public.used,
                 &mut self.public.accumulations,
+                &mut self.public.space_extra_goods,
                 &mut self.event_budget,
                 &mut self.public.card_uses,
                 &mut self.public.card_uses_game,
@@ -4299,6 +4307,9 @@ impl Game {
                             previous_accumulations: None,
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
+                            animal_accumulations_mut: None,
+                            space_extra_goods: None,
+                            player_count: next.public.players.len(),
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -4452,6 +4463,9 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        animal_accumulations_mut: None,
+                        space_extra_goods: None,
+                        player_count: next.public.players.len(),
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -4583,6 +4597,9 @@ impl Game {
                         previous_accumulations: placement.map(|p| &p.accumulations),
                         previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
                         worker_ordinal: placement.map_or(0, |p| p.ordinal),
+                        animal_accumulations_mut: None,
+                        space_extra_goods: None,
+                        player_count: next.public.players.len(),
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -4949,6 +4966,9 @@ impl Game {
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: self.config.players,
         };
 
         let previous_family = ctx.player.family;
@@ -5311,14 +5331,22 @@ impl Game {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
                     let beneficiary = pending.player;
-                    crate::card_events::apply_after_worker_optional_decision(
+                    let player_count = self.public.players.len();
+                    crate::card_events::apply_after_worker_optional_decision_with_board(
                         pending,
                         &mut self.public.players[beneficiary],
                         &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         Some(&mut self.public.accumulations),
+                        Some(&mut self.public.animal_accumulations),
+                        Some(&mut self.public.space_extra_goods),
+                        Some(&mut self.cards),
+                        Some(&self.card_set),
+                        Some(&mut self.immediate_extra_worker_player),
+                        player_count,
                         self.public.round,
                         confirmed,
+                        payload,
                     )
                 } else {
                     if pending.context.get("type").and_then(|v| v.as_str())

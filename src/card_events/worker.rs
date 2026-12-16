@@ -914,6 +914,42 @@ pub fn apply_after_worker_optional_decision(
     round: u8,
     confirmed: bool,
 ) -> Result<(), String> {
+    let empty = serde_json::json!({});
+    apply_after_worker_optional_decision_with_board(
+        pending,
+        player,
+        delayed_well,
+        well_food_schedule,
+        accumulations,
+        None,
+        None,
+        None,
+        None,
+        None,
+        2,
+        round,
+        confirmed,
+        &empty,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn apply_after_worker_optional_decision_with_board(
+    pending: &PendingDecision,
+    player: &mut Player,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    mut accumulations: Option<&mut BTreeMap<Space, u32>>,
+    mut animal_accumulations: Option<&mut BTreeMap<Space, u32>>,
+    mut space_extra_goods: Option<&mut BTreeMap<Space, BTreeMap<Good, u32>>>,
+    cards: Option<&mut crate::cards::CardState>,
+    card_set: Option<&CardSet>,
+    immediate_extra_worker: Option<&mut Option<usize>>,
+    player_count: usize,
+    round: u8,
+    confirmed: bool,
+    res_payload: &serde_json::Value,
+) -> Result<(), String> {
     // Parameters live in the Custom kind payload (the phase scan overwrites
     // `context` with resume bookkeeping).
     let crate::pending::PendingKind::Custom { payload, .. } = &pending.kind else {
@@ -934,17 +970,22 @@ pub fn apply_after_worker_optional_decision(
         .get("action")
         .and_then(|v| v.as_str())
         .ok_or("after-worker optional decision missing action")?;
-    let cost_good: Good = payload
-        .get("cost_good")
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
-        .ok_or("after-worker optional decision missing cost_good")?;
-    let cost_amount = payload
-        .get("cost_amount")
-        .and_then(|v| v.as_u64())
-        .ok_or("after-worker optional decision missing cost_amount")? as u32;
+    let get_cost = || -> Result<(Good, u32), String> {
+        let cost_good: Good = payload
+            .get("cost_good")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .ok_or("after-worker optional decision missing cost_good")?;
+        let cost_amount = payload
+            .get("cost_amount")
+            .and_then(|v| v.as_u64())
+            .ok_or("after-worker optional decision missing cost_amount")?
+            as u32;
+        Ok((cost_good, cost_amount))
+    };
     let beneficiary = pending.player;
     match (card, action) {
         ("B017", "spend_plow_field") => {
+            let (cost_good, cost_amount) = get_cost()?;
             let plow = payload.get("plow").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
             let space_return = payload
                 .get("space_return_amount")
@@ -960,9 +1001,6 @@ pub fn apply_after_worker_optional_decision(
                     .plow_field()
                     .map_err(|e| format!("plow failed: {e}"))?;
             }
-            // The paid wood stays on the used accumulation space (spec
-            // `return_to: accumulation_space`); contract B017-normal asserts
-            // space_wood_delta +2.
             if space_return > 0 {
                 let accums =
                     accumulations.ok_or("B017 accumulation return requires the public map")?;
@@ -971,6 +1009,7 @@ pub fn apply_after_worker_optional_decision(
             Ok(())
         }
         ("B060", "pay_to_schedule_food") => {
+            let (cost_good, cost_amount) = get_cost()?;
             let rounds = payload
                 .get("rounds")
                 .and_then(|v| v.as_u64())
@@ -993,6 +1032,7 @@ pub fn apply_after_worker_optional_decision(
             Ok(())
         }
         ("B063", "optional_exchange") => {
+            let (cost_good, cost_amount) = get_cost()?;
             let receive_good: Good = payload
                 .get("receive_good")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1011,7 +1051,315 @@ pub fn apply_after_worker_optional_decision(
             player.supply.set(receive_good, next);
             Ok(())
         }
+        (_, "space_return_or_place_exchange") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let place_on_space = payload
+                .get("place_on_space")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let place_only_if_min_players = payload
+                .get("place_only_if_min_players")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize);
+            let is_extra_good = payload
+                .get("is_extra_good")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let gain_goods: Vec<(Good, u32)> = payload
+                .get("gain_goods")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let gain_animal: Option<(Animal, u32)> = payload
+                .get("gain_animal")
+                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            let gain_bonus_points = payload
+                .get("gain_bonus_points")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+            let plow_fields = payload
+                .get("plow_fields")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+
+            player.supply.pay(cost_good, cost_amount)?;
+            if place_on_space && place_only_if_min_players.is_none_or(|min| player_count >= min) {
+                if is_extra_good {
+                    let extra = space_extra_goods.ok_or("space_extra_goods required")?;
+                    let space_map = extra.entry(space).or_default();
+                    *space_map.entry(cost_good).or_insert(0) += cost_amount;
+                } else {
+                    let accums = accumulations.ok_or("accumulations required")?;
+                    *accums.entry(space).or_insert(0) += cost_amount;
+                }
+            }
+            for (g, amt) in gain_goods {
+                player.supply.gain(g, amt);
+            }
+            if let Some((animal, amt)) = gain_animal {
+                crate::action_timing_ops::place_received_animals_default(player, animal, amt)?;
+            }
+            if gain_bonus_points > 0 {
+                player.bonus_points += gain_bonus_points as i32;
+            }
+            for _ in 0..plow_fields {
+                player
+                    .plow_field()
+                    .map_err(|e| format!("plow failed: {e}"))?;
+            }
+            Ok(())
+        }
+        (_, "place_on_other_and_extra_worker") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let other_space: Space = payload
+                .get("other_space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing other_space")?;
+            player.supply.pay(cost_good, cost_amount)?;
+            let extra = space_extra_goods.ok_or("space_extra_goods required")?;
+            let space_map = extra.entry(other_space).or_default();
+            *space_map.entry(cost_good).or_insert(0) += cost_amount;
+            if let Some(slot) = immediate_extra_worker {
+                *slot = Some(beneficiary);
+            }
+            Ok(())
+        }
+        (_, "place_and_build_fences") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let pastures: Vec<Vec<usize>> = res_payload
+                .get("pastures")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .or_else(|| crate::policy::small_pasture(player).map(|p| vec![p]))
+                .ok_or("no valid pasture to fence")?;
+            let mut test_player = player.clone();
+            test_player.supply.pay(cost_good, cost_amount)?;
+            crate::engine::build_pastures_with_plan(&mut test_player, &pastures, None, None)?;
+            *player = test_player;
+            let extra = space_extra_goods.ok_or("space_extra_goods required")?;
+            let space_map = extra.entry(space).or_default();
+            *space_map.entry(cost_good).or_insert(0) += cost_amount;
+            Ok(())
+        }
+        (_, "forest_return_play_free_occ") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let cards_state = cards.ok_or("cards state required")?;
+            let set = card_set.ok_or("card set required")?;
+            let occ_id: String =
+                if let Some(cid) = res_payload.get("card_id").and_then(|v| v.as_str()) {
+                    cid.to_string()
+                } else {
+                    cards_state.hands[beneficiary]
+                        .iter()
+                        .find(|cid| {
+                            set.definition(cid)
+                                .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+                        })
+                        .cloned()
+                        .ok_or("no occupation in hand")?
+                };
+            player.supply.pay(cost_good, cost_amount)?;
+            let accums = accumulations.ok_or("accumulations required")?;
+            *accums.entry(space).or_insert(0) += cost_amount;
+            crate::cards::play(
+                set,
+                &mut cards_state.hands[beneficiary],
+                player,
+                &occ_id,
+                crate::cards::CardKind::Occupation,
+                round,
+                0,
+            )?;
+            Ok(())
+        }
+        (_, "take_building_material_from_space") => {
+            let min_on_space = payload
+                .get("min_on_space")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(4) as u32;
+            let candidates: Vec<Space> = payload
+                .get("candidate_spaces")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let chosen_space: Space = if let Some(s) = res_payload
+                .get("space")
+                .and_then(|v| serde_json::from_value::<Space>(v.clone()).ok())
+            {
+                s
+            } else {
+                *candidates
+                    .first()
+                    .ok_or("no qualifying building-material space")?
+            };
+            let (good, _) = chosen_space
+                .accumulation_for(player_count)
+                .ok_or("chosen space has no native good")?;
+            let native = accumulations
+                .as_deref()
+                .and_then(|m| m.get(&chosen_space).copied())
+                .unwrap_or(0);
+            let extra_amt = space_extra_goods
+                .as_deref()
+                .and_then(|m| m.get(&chosen_space))
+                .and_then(|m| m.get(&good).copied())
+                .unwrap_or(0);
+            if native.saturating_add(extra_amt) < min_on_space {
+                return Err("chosen space below minimum building material threshold".into());
+            }
+            if native > 0 {
+                let accums = accumulations
+                    .as_deref_mut()
+                    .ok_or("accumulations required")?;
+                if let Some(v) = accums.get_mut(&chosen_space) {
+                    *v -= 1;
+                    if *v == 0 {
+                        accums.remove(&chosen_space);
+                    }
+                }
+            } else {
+                let extra = space_extra_goods
+                    .as_deref_mut()
+                    .ok_or("space_extra_goods required")?;
+                if let Some(goods) = extra.get_mut(&chosen_space) {
+                    if let Some(v) = goods.get_mut(&good) {
+                        *v -= 1;
+                        if *v == 0 {
+                            goods.remove(&good);
+                        }
+                    }
+                    if goods.is_empty() {
+                        extra.remove(&chosen_space);
+                    }
+                }
+            }
+            player.supply.gain(good, 1);
+            Ok(())
+        }
+        (_, "pair_take_other") => {
+            let other_space: Space = payload
+                .get("other_space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing other_space")?;
+            if let Some(good) = payload
+                .get("take_good")
+                .and_then(|v| serde_json::from_value::<Good>(v.clone()).ok())
+            {
+                let native = accumulations
+                    .as_deref()
+                    .and_then(|m| m.get(&other_space).copied())
+                    .unwrap_or(0);
+                if native > 0 {
+                    let accums = accumulations.ok_or("accumulations required")?;
+                    if let Some(v) = accums.get_mut(&other_space) {
+                        *v -= 1;
+                        if *v == 0 {
+                            accums.remove(&other_space);
+                        }
+                    }
+                    player.supply.gain(good, 1);
+                } else {
+                    let extra = space_extra_goods.ok_or("space_extra_goods required")?;
+                    let goods = extra
+                        .get_mut(&other_space)
+                        .ok_or("other space has no good")?;
+                    let v = goods.get_mut(&good).ok_or("other space has no good")?;
+                    if *v == 0 {
+                        return Err("other space has no good".into());
+                    }
+                    *v -= 1;
+                    if *v == 0 {
+                        goods.remove(&good);
+                    }
+                    if goods.is_empty() {
+                        extra.remove(&other_space);
+                    }
+                    player.supply.gain(good, 1);
+                }
+            } else if let Some(animal) = payload
+                .get("take_animal")
+                .and_then(|v| serde_json::from_value::<Animal>(v.clone()).ok())
+            {
+                let animal_accums = animal_accumulations
+                    .as_deref_mut()
+                    .ok_or("animal_accumulations required")?;
+                let v = animal_accums
+                    .get_mut(&other_space)
+                    .ok_or("other space has no animal")?;
+                if *v == 0 {
+                    return Err("other space has no animal".into());
+                }
+                let mut test_player = player.clone();
+                crate::action_timing_ops::place_received_animals_default(
+                    &mut test_player,
+                    animal,
+                    1,
+                )?;
+                *player = test_player;
+                *v -= 1;
+                if *v == 0 {
+                    animal_accums.remove(&other_space);
+                }
+            }
+            Ok(())
+        }
+        (_, "animal_space_leave_one") => {
+            let space: Space = payload
+                .get("space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing space")?;
+            let animal: Animal = payload
+                .get("animal")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing animal")?;
+            let gain_food = payload
+                .get("gain_food")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+            let gain_grain = payload
+                .get("gain_grain")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+            if crate::field_sow_occ_ops::remove_animals_from_any_location(player, animal, 1)
+                .is_err()
+            {
+                return Err("player does not hold the animal to leave on space".into());
+            }
+            let animal_accums = animal_accumulations.ok_or("animal_accumulations required")?;
+            *animal_accums.entry(space).or_insert(0) += 1;
+            crate::action_timing_ops::place_received_animals_default(player, animal, 1)?;
+            player.supply.gain(Good::Food, gain_food);
+            player.supply.gain(Good::Grain, gain_grain);
+            Ok(())
+        }
+        (_, "pair_move_food_gain_cattle") => {
+            let other_space: Space = payload
+                .get("other_space")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing other_space")?;
+            let mut test_player = player.clone();
+            test_player.supply.pay(Good::Food, 1)?;
+            crate::action_timing_ops::place_received_animals_default(
+                &mut test_player,
+                Animal::Cattle,
+                1,
+            )?;
+            *player = test_player;
+            let accums = accumulations.ok_or("accumulations required")?;
+            *accums.entry(other_space).or_insert(0) += 1;
+            Ok(())
+        }
         (_, "after_fence_build_exchange") => {
+            let (cost_good, cost_amount) = get_cost()?;
             let fence_amount = payload
                 .get("fence_amount")
                 .and_then(|v| v.as_u64())
@@ -1699,6 +2047,66 @@ pub(super) fn handle_after_fence_build_stable(
     Ok(EffectResult::Pending(decision))
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_space_return_or_place_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    give_good: Good,
+    give_amount: u32,
+    place_on_space: bool,
+    place_only_if_min_players: Option<usize>,
+    is_extra_good: bool,
+    gain_goods: &[(Good, u32)],
+    gain_animal: Option<(Animal, u32)>,
+    gain_bonus_points: u32,
+    plow_fields: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || ctx.player.supply.get(give_good) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    if let Some((animal, amt)) = gain_animal {
+        let mut test = ctx.player.clone();
+        let _ = test.supply.pay(give_good, give_amount);
+        if crate::action_timing_ops::place_received_animals_default(&mut test, animal, amt).is_err()
+        {
+            return Ok(EffectResult::Resolved);
+        }
+    }
+    if plow_fields > 0 && !crate::engine::available_field(ctx.player) {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "space_return_or_place_exchange",
+                "space": space,
+                "cost_good": give_good,
+                "cost_amount": give_amount,
+                "place_on_space": place_on_space,
+                "place_only_if_min_players": place_only_if_min_players,
+                "is_extra_good": is_extra_good,
+                "gain_goods": gain_goods,
+                "gain_animal": gain_animal,
+                "gain_bonus_points": gain_bonus_points,
+                "plow_fields": plow_fields,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 /// After building 1 or more fences in a single action, the owner may optionally
 /// pay `wood_amount` wood and `fence_amount` fence(s) from their 15-fence
 /// supply to gain `food_amount` food and `points` bonus points.
@@ -1738,6 +2146,348 @@ pub(super) fn handle_after_fence_build_exchange(
                 "fence_amount": fence_amount,
                 "food_amount": food_amount,
                 "points": points,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_space_place_on_other_and_extra_worker(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    pair: crate::accum_hetero_ops::SpacePair,
+    give_good: Good,
+    give_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some(other_space) = pair.other_of(space) else {
+        return Ok(EffectResult::Resolved);
+    };
+    if ctx.player.supply.get(give_good) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "place_on_other_and_extra_worker",
+                "space": space,
+                "other_space": other_space,
+                "cost_good": give_good,
+                "cost_amount": give_amount,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_space_place_and_build_fences(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    give_good: Good,
+    give_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || ctx.player.supply.get(give_good) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "place_and_build_fences",
+                "space": space,
+                "cost_good": give_good,
+                "cost_amount": give_amount,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_forest_return_to_play_free_occ(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: Space,
+    give_good: Good,
+    give_amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(space) || ctx.player.supply.get(give_good) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let has_occ = owner < ctx.cards.hands.len()
+        && ctx.cards.hands[owner].iter().any(|cid| {
+            ctx.card_set
+                .definition(cid)
+                .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+        });
+    if !has_occ {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "forest_return_play_free_occ",
+                "space": space,
+                "cost_good": give_good,
+                "cost_amount": give_amount,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_any_space_take_building_material(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_on_space: u32,
+    _trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    const SPACES: [Space; 8] = [
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::ClayPit,
+        Space::Hollow,
+        Space::ReedBank,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+    ];
+    let mut candidate_spaces: Vec<Space> = Vec::new();
+    for space in SPACES {
+        let Some((good, _)) = space.accumulation_for(ctx.player_count) else {
+            continue;
+        };
+        let native = ctx
+            .accumulations
+            .as_deref()
+            .and_then(|m| m.get(&space).copied())
+            .unwrap_or(0);
+        let extra = ctx
+            .space_extra_goods
+            .as_deref()
+            .and_then(|m| m.get(&space))
+            .and_then(|m| m.get(&good).copied())
+            .unwrap_or(0);
+        if native.saturating_add(extra) >= min_on_space {
+            candidate_spaces.push(space);
+        }
+    }
+    if candidate_spaces.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "take_building_material_from_space",
+                "min_on_space": min_on_space,
+                "candidate_spaces": candidate_spaces,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_pair_take_other(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    pair: crate::accum_hetero_ops::SpacePair,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some(other_space) = pair.other_of(space) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let mut payload = serde_json::json!({
+        "type": "after_worker_optional",
+        "card": card_id,
+        "action": "pair_take_other",
+        "other_space": other_space,
+    });
+    match other_space {
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket => {
+            let animal = match other_space {
+                Space::SheepMarket => Animal::Sheep,
+                Space::PigMarket => Animal::Boar,
+                Space::CattleMarket => Animal::Cattle,
+                _ => unreachable!(),
+            };
+            let count = ctx
+                .animal_accumulations
+                .and_then(|m| m.get(&other_space).copied())
+                .unwrap_or(0);
+            if count == 0 {
+                return Ok(EffectResult::Resolved);
+            }
+            let mut test = ctx.player.clone();
+            if crate::action_timing_ops::place_received_animals_default(&mut test, animal, 1)
+                .is_err()
+            {
+                return Ok(EffectResult::Resolved);
+            }
+            payload["take_animal"] = serde_json::to_value(animal).map_err(|e| e.to_string())?;
+        }
+        _ => {
+            let Some((good, _)) = other_space.accumulation_for(ctx.player_count) else {
+                return Ok(EffectResult::Resolved);
+            };
+            let native = ctx
+                .accumulations
+                .as_deref()
+                .and_then(|m| m.get(&other_space).copied())
+                .unwrap_or(0);
+            let extra = ctx
+                .space_extra_goods
+                .as_deref()
+                .and_then(|m| m.get(&other_space))
+                .and_then(|m| m.get(&good).copied())
+                .unwrap_or(0);
+            if native.saturating_add(extra) == 0 {
+                return Ok(EffectResult::Resolved);
+            }
+            payload["take_good"] = serde_json::to_value(good).map_err(|e| e.to_string())?;
+        }
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload,
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_animal_space_leave_one(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    gain_food: u32,
+    gain_grain: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let prev_count = ctx
+        .previous_animal_accumulations
+        .and_then(|m| m.get(&space).copied())
+        .unwrap_or(0);
+    if prev_count != 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    let animal = match space {
+        Space::SheepMarket => Animal::Sheep,
+        Space::PigMarket => Animal::Boar,
+        Space::CattleMarket => Animal::Cattle,
+        _ => return Ok(EffectResult::Resolved),
+    };
+    if ctx.player.animal_count(animal) == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "animal_space_leave_one",
+                "space": space,
+                "animal": animal,
+                "gain_food": gain_food,
+                "gain_grain": gain_grain,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_worker_pair_move_food_gain_cattle(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    pair: crate::accum_hetero_ops::SpacePair,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some(other_space) = pair.other_of(space) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let prev_food = ctx
+        .previous_accumulations
+        .and_then(|m| m.get(&space).copied())
+        .unwrap_or(0);
+    if prev_food == 0 || ctx.player.supply.food == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut test = ctx.player.clone();
+    let _ = test.supply.pay(Good::Food, 1);
+    if crate::action_timing_ops::place_received_animals_default(&mut test, Animal::Cattle, 1)
+        .is_err()
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "pair_move_food_gain_cattle",
+                "space": space,
+                "other_space": other_space,
             }),
         },
         String::new(),

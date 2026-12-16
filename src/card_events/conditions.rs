@@ -427,7 +427,48 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus => trigger.site == EventKind::CardPlayed,
+        | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => {
+            trigger.site == EventKind::Harvest && round == 14
+        }
+        CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => {
+            trigger.site == EventKind::WorkPhaseStart
+        }
+        CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => trigger.site == EventKind::RoundStart,
+        CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { pair, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
+        }
+        CardEffect::AfterWorkerSpacePlaceAndBuildFences { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerForestReturnToPlayFreeOcc { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space.is_some()
+        }
+        CardEffect::AfterWorkerPairTakeOther { pair, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
+        }
+        CardEffect::AfterWorkerAnimalSpaceLeaveOne { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerPairMoveFoodGainCattle { pair, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
+        }
         CardEffect::OnPlayGainPerCount { .. } => true,
         CardEffect::OnPlayGainAmountEqualRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainEachOtherPlayer { .. } => false,

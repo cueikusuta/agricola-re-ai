@@ -780,7 +780,7 @@ pub fn remove_one_animal_from_farm(player: &mut Player, animal: Animal) -> Resul
     Err(format!("no {:?} on farm to remove", animal))
 }
 
-fn place_received_animals_default(
+pub(crate) fn place_received_animals_default(
     player: &mut Player,
     animal: Animal,
     amount: u32,
