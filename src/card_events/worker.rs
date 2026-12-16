@@ -1359,6 +1359,7 @@ pub fn apply_after_worker_optional_decision_with_board(
             Ok(())
         }
         (_, "after_fence_build_exchange") => {
+            let (cost_good, cost_amount) = get_cost()?;
             let fence_amount = payload
                 .get("fence_amount")
                 .and_then(|v| v.as_u64())
