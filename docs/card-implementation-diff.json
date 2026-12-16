@@ -15288,7 +15288,9 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "end_scoring"
+      ],
       "players_code": null,
       "players_spec": [
         2,
