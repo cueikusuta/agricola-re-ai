@@ -1766,6 +1766,11 @@ pub enum CardEffect {
         good: Good,
         tiers: Vec<(u8, u32)>,
     },
+    /// A077: resolve the owner’s immediate Pig Market gain before actor choices can pause.
+    AfterAnyWorkerPigMarketGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2084,6 +2089,7 @@ impl CardEffect {
                 "on_play_gain_if_harvests_equal_occupations"
             }
             CardEffect::AfterAnyWorkerGain { .. } => "after_any_worker_gain",
+            CardEffect::AfterAnyWorkerPigMarketGain { .. } => "after_any_worker_pig_market_gain",
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
@@ -3367,6 +3373,7 @@ impl CardSet {
                         }
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
@@ -7185,9 +7192,10 @@ mod p1_2_repro_tests {
         // A121 の ExtraLessons 発火追加後と、B050 の印刷点・B061 の職業前提の修正後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
         // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
+        // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
         assert_eq!(
             preset.content_hash(),
-            "6aedb36b40b653b3b16ff0406283c3bee435d17efbe3ffe7fde73ce7f25d43dd",
+            "58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83",
             "2-player preset content hash"
         );
 
