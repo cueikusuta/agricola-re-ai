@@ -34,6 +34,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
+        // of the second of the Grove/Forest accumulation spaces.
+        card(
+            "C145",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnyWorkerWoodlandPairGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
         // C043 農舎 (Farm Building): each time you build a major improvement,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
