@@ -106,9 +106,10 @@
       "C039-theater-bonus",
       "C039-prereq-occupation",
       "C039-1-3-player-theater",
+      "C039-1-3-player-owner-use",
       "C039-legal-play"
     ],
-    "checked_by": "primary source verification (Compendium v4.1, PlayAgricola id=9380, BGA wiki)",
+    "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=9380, BGA wiki)",
     "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3050, Compendium v4.1, and PlayAgricola id=9380. Normalized prerequisite to occupation_count(n=1) and trigger to after_worker_space; retained as needs_resolution due to G-06 (small_theater Space enum) and V13/B3 (1-3p public accumulation space)."

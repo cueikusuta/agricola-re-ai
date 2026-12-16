@@ -56,6 +56,26 @@
       "notes": "In 1-3 player games, Studio Boat is a public +1 food accumulation space usable by all players; non-owner usage does not grant the owner 1 bonus point."
     },
     {
+      "id": "C039-1-3-player-owner-use",
+      "scope": "effect_only",
+      "setup": {
+        "player_count": 3,
+        "cards_in_play": [
+          "C039"
+        ],
+        "card_space_accumulated_food": 2
+      },
+      "action": {
+        "use_space": "small_theater",
+        "player": "owner"
+      },
+      "expected": {
+        "acting_player_food_delta": 2,
+        "owner_bonus_points_delta": 1
+      },
+      "notes": "In 1-3 player games, Studio Boat is a public +1 food accumulation space; when the owner uses it, they gain the accumulated food AND 1 bonus point."
+    },
+    {
       "id": "C039-legal-play",
       "scope": "legal_play",
       "setup": {

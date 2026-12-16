@@ -112,7 +112,7 @@
       "C020-round8-rejected",
       "C020-round9-allowed"
     ],
-    "checked_by": "primary source verification (Compendium v4.1, BGA wiki)",
+    "checked_by": "secondary source cross-reference (Compendium v4.1, BGA wiki)",
     "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked."

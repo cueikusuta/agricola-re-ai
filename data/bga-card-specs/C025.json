@@ -104,7 +104,7 @@
       "C025-non-accumulation",
       "C025-points"
     ],
-    "checked_by": "primary source verification (Compendium v4.1, BGA #87102, BGA wiki)",
+    "checked_by": "secondary source cross-reference (Compendium v4.1, BGA #87102, BGA wiki)",
     "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "After using an accumulation space as your last action: one immediate Bake Bread action. 1 point."

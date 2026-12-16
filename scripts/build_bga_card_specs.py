@@ -3357,7 +3357,7 @@ CARDS = {
                     "effects[0]: requires work-phase condition predicate and B5 consecutive-turn placement engine hook; additionally, English Revised text allows optional placement ('can') whereas Japanese BGA wiki reads mandatory ('する') — BGA runtime decline behavior is unconfirmed.",
                 ],
                 "checked_on": "2026-12-13",
-                "checked_by": "primary source verification (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
+                "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
                 "implementation_status": "not_started",
             },
             "C009": {
@@ -3480,7 +3480,7 @@ CARDS = {
                 "status": "bga_checked",
                 "unresolved": [],
                 "checked_on": "2026-12-13",
-                "checked_by": "primary source verification (Compendium v4.1, BGA wiki)",
+                "checked_by": "secondary source cross-reference (Compendium v4.1, BGA wiki)",
                 "implementation_status": "not_started",
             },
             "C054": {

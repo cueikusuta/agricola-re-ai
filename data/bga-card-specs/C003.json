@@ -98,7 +98,7 @@
       "C003-cost",
       "C003-pass-left"
     ],
-    "checked_by": "primary source verification (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
+    "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
     "checked_on": "2026-12-13",
     "implementation_status": "not_started",
     "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: immediately place another unplaced person; card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。"

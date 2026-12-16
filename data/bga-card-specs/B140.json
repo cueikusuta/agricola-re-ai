@@ -97,7 +97,7 @@
    "B140-animal-move",
    "B140-none"
   ],
-  "checked_by": "primary source verification (Compendium v4.1, PlayAgricola id=8093, BGA wiki)",
+  "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=8093, BGA wiki)",
   "checked_on": "2026-12-13",
   "implementation_status": "not_started",
   "notes": "Trigger after_work_phase (B117/E026). Rule semantics resolved via Compendium v4.1, PlayAgricola id=8093, and BGA wiki (?p=3117); retained as needs_resolution solely due to V02/B1 predicate and engine tracker gap (farmyard_goods_placed_this_phase)."
