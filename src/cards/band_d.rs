@@ -839,6 +839,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        card(
+            "D029",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UniqueSingleAnimalStables,
+            }],
+        ),
         // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
         // Prerequisite: currently living in a wood house.
         // End-game bonus: if living in a stone house, gain 2 bonus points per
@@ -871,6 +879,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D111 内装業者 (Interior Decorator): Occupation, no cost, 0 points.
+        // Each time you renovate, place 1 food on each of the next 6 round
+        // spaces and gain it at the start of those rounds.
+        card(
+            "D111",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 6,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
         // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
         // Immediately before renovating from Clay to Stone, gain 2 clay and 1 reed and may take a
         // Build Rooms action (modeled atomically in
@@ -3112,6 +3136,15 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d111_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D111"),
+            "D111 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
     fn d033_summer_house_stone_house_adjacent_unused_bonus() {
         let set = set();
         let mut p = Player::new(0, 0);
@@ -3159,6 +3192,27 @@ mod verified_band_d_tests {
             RetrainingSwap::JoineryToPottery
         )
         .is_err());
+    }
+
+    #[test]
+    fn d111_has_repeating_renovation_round_space_placement() {
+        let set = set();
+        let def = set.definition("D111").expect("D111 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                good: Good::Food,
+                amount: 1,
+                rounds: 6,
+            }
+        )));
+        assert!(def
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::StartRoundCollectOwnRoundSpace)));
     }
 
     #[test]
