@@ -2683,7 +2683,7 @@ mod verified_b_afterworker_simple_tests {
                 .filter(|c| c.id == "B133"),
         );
 
-        let mut p = Player::new(0);
+        let mut p = Player::new(0, 2);
         p.played_cards.push("B133".into());
         // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
         assert_eq!(score_with_cards(&p, &set).categories["vegetables"], -1);

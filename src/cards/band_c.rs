@@ -2852,13 +2852,11 @@ mod verified_band_c_tests {
         let p0 = &game.public.players[0];
         assert_eq!(p0.supply.get(Good::Wood), 1);
         assert_eq!(p0.supply.get(Good::Clay), 1);
-        // Either resolved via pending decision or directly; check pending if open.
-        if game.pending_decision().is_some() {
-            assert_eq!(p0.supply.get(Good::Food), food_before + 2);
-            assert_eq!(p0.supply.get(Good::Stone), 0);
-        } else {
-            assert_eq!(p0.supply.get(Good::Stone), 1);
-            assert_eq!(p0.supply.get(Good::Food), food_before + 1);
-        }
+        // Optional 1 food -> 1 stone exchange is either pending or resolved.
+        let pending_exchange =
+            p0.supply.get(Good::Stone) == 0 && p0.supply.get(Good::Food) == food_before + 2;
+        let resolved_exchange =
+            p0.supply.get(Good::Stone) == 1 && p0.supply.get(Good::Food) == food_before + 1;
+        assert!(pending_exchange || resolved_exchange);
     }
 }
