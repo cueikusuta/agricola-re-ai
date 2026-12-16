@@ -346,7 +346,7 @@
 | `build_stable_alternate_cost` | `pay_good, pay_amount, once_per_build`。厩建設時に指定資源で代替支払い（1回の建設アクションで1棟まで）。C056 で使用。 |
 
 ### 未解決・保留
-- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは、2026-12-11追補（本ファイル末尾）で語彙を整理したが、受付窓の境界は未確定である。ただしエンジン側のフリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）は未実装のため、いずれも `review.status: needs_resolution` / `implementation_status: not_started` のまま実装しない。
+- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは、2026-12-11追補（本ファイル末尾）で語彙（`window: "anytime"` などの窓パラメタを含む）を整理したが、受付窓の境界は未確定であり、エンジン側の窓境界APIも未実装である。エンジン側のフリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）は未実装のため、いずれも `review.status: needs_resolution` / `implementation_status: not_started` のまま実装しない。
 - `C020` のラウンド依存プレイ制限（ラウンド9以降）、`C054` の柵支払いと after_field_phase トリガー、`C056` の last-stable 判定と per-build 代替支払い、`C003` の未配置人物前提、`C009` の購入時間窓は語彙外のため `needs_resolution` 保持。推測で確定しない。`C054` の厩返却コストは V08 の `play.cost_expr`（`return_stable`）で記録済み。
 
 ## 2026-11-22追補：ラウンド開始時獲得カード7枚（A090/A151/A152/B097/B106/B135/C064）
