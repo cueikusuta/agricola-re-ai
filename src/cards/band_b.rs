@@ -26,6 +26,44 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B158 森林地区管理 (District Manager), 4+: the owner has to
+        // use both Forest and Grove during this same work phase.
+        CardDefinition {
+            use_limit: None,
+            id: "B158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                    spaces: vec![Space::Forest, Space::Grove],
+                    good: Good::Food,
+                    amount: 5,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B075 木工作業場 (Wood Workshop): one occupation, one clay.
+        // The wood credit applies only to later improvement commitments.
+        CardDefinition {
+            use_limit: None,
+            id: "B075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::BeforeImprovementCostGain { good: Good::Wood, amount: 1 },
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.
@@ -117,6 +155,24 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 gain(Space::ClayPit, Good::Reed, 1),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B145 柴結び: choose independently after the discounts for each
+        // room or renovation. No automatic payment and no supply mutation on play.
+        CardDefinition {
+            use_limit: None,
+            id: "B145".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ConstructionReedForWood,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B143 粘土守 (Clay Warden): on another player's Hollow use, each
         // non-actor owner gains clay 1; 3p -> +1 clay (clay 2 total), 4p ->
@@ -508,6 +564,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B159: the owner reacts to physical field tiles placed by a different
+        // player. Both the award and the round-14 replacement are in the rule.
+        CardDefinition {
+            use_limit: None,
+            id: "B159".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::OtherFieldGain(
+                        crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger::b159_lieutenant_general(),
+                    ),
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B160 飲み屋の亭主 (Pub Owner): occupation, no cost; on play gain
         // 1 grain; at the end of each work phase, if Forest / Clay Pit /
         // Reed Field are all occupied, gain 1 grain
@@ -810,6 +886,35 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     },
                 ],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B124 整地人 (Land Leveler): occupation, 0 VP.
+        CardDefinition {
+            use_limit: None,
+            id: "B124".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterFenceNewPastureGain {
+                good: Good::Stone,
+                amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B052 成育農場 (Growing Farm): minor improvement, cost 2 clay + 1 reed, 2 points;
+        // playable only when pasture space count >= completed rounds; on play gain food = current round.
+        CardDefinition {
+            use_limit: None,
+            id: "B052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 2), (Good::Reed, 1)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::PastureCountAtLeastCompletedRounds,
+                },
+                CardEffect::OnPlayGainAmountEqualRound { good: Good::Food },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

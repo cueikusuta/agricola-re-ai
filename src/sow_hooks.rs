@@ -71,7 +71,10 @@ pub fn is_unconditional_sow_action(action: &Action) -> bool {
     match (action.space, &action.detail) {
         (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
         (Space::GrainUtilization, Detail::SowDetailed { plantings, .. }) => !plantings.is_empty(),
-        (Space::Cultivation, Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
+        (
+            Space::Cultivation,
+            Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. },
+        ) => !plantings.is_empty(),
         _ => false,
     }
 }
@@ -215,6 +218,24 @@ impl SowPayload {
                     is_unconditional,
                     plantings,
                     extra_newly_plowed,
+                ))
+            }
+            (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
+                if plantings.is_empty() {
+                    return None;
+                }
+                let mut newly_plowed = extra_newly_plowed.to_vec();
+                for cell in cells {
+                    if !newly_plowed.contains(cell) {
+                        newly_plowed.push(*cell);
+                    }
+                }
+                Some(Self::from_plantings(
+                    player,
+                    Some(action.space),
+                    is_unconditional,
+                    plantings,
+                    &newly_plowed,
                 ))
             }
             (Space::Cultivation, Detail::Cultivate { plow, plantings }) => {
@@ -404,6 +425,28 @@ pub fn evaluate_before_sow_hook(
                         let cell = valid_sites.remove(pos);
                         valid_sites.push(cell);
                     }
+                }
+            }
+            if let Detail::CultivateTwo { cells, plantings } = &action.detail {
+                // A before-sow extra field cannot occupy a selected cell or
+                // make the ordered pair illegal. On an empty farm, an
+                // unrelated first field could otherwise disconnect the pair.
+                valid_sites.retain(|site| {
+                    if cells.contains(site) {
+                        return false;
+                    }
+                    let mut next = player.clone();
+                    // The offered placement must permit the submitted sow as
+                    // well. It may create the field the owner intends to sow.
+                    cost.is_none_or(|(good, amount)| next.supply.pay(good, amount).is_ok())
+                        && crate::engine::plow_at(&mut next, *site, true).is_ok()
+                        && cells
+                            .iter()
+                            .all(|&cell| crate::engine::plow_at(&mut next, cell, true).is_ok())
+                        && crate::engine::sow(&mut next, plantings).is_ok()
+                });
+                if valid_sites.len() < *amount as usize {
+                    return Ok(BeforeSowOutcome::NotApplicable);
                 }
             }
             let decision = PendingDecision::new(
