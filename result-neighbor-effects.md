@@ -1,100 +1,122 @@
 # 隣接プレイヤー効果（pass-left の共通化と実装）作業結果
 
 対象 Issue: 「隣のプレイヤーが関わる効果のカード実装」（pass-left と隣接状態参照）
-ブランチ: `feat/deepai-neighbor-effects`（base `origin/main` = `3b3149c`）
+ブランチ: `feat/deepai-neighbor-effects`
+基点: `origin/main`（マージ開始時 `fa01aeaf59380a219769a071f91a3c72b66d4789`）を取り込み、force-push せずに解消した。
 
 ## 0. 結論
 
-- 仕様 `data/bga-card-specs/` で `post_play.destination = left_neighbor_hand` を持つカードは **91枚**。
-  このうち Rust に定義済みのカードは **25枚**。既存の10枚を共通経路へ統合し、今回さらに
-  **12枚**を接続した（25枚中22枚が共通経路、残り3枚は厩まわりの進行中範囲）。
-- pass-left の2表現（`PostPlayDestination::LeftNeighborHand` と `CardEffect::PostPlayPassLeft`）を
-  1つのヘルパーへ統合し、**3〜4人戦の左右方向のバグ**（フィールド経路が `(player+1)%players`、
-  すなわち右隣へ渡していた）を修正した。
-- カードの移動・得点の付け外し・保存/再演の整合を単一箇所にまとめ、二重実行しても安全にした。
+- pass-left の2表現（`CardDefinition::post_play = LeftNeighborHand` と旧 `CardEffect::PostPlayPassLeft`）を
+  `card_zones::handle_post_play_destination` の1経路に統合し、実行点を
+  `card_events::dispatch_play_with_accumulations_and_space` の1箇所にまとめた。
+- 左右方向は `post_play_destination::left_neighbor_seat` の正本どおり **時計回り隣席 `(seat + 1) % players`**
+  に統一した（`docs/rule-decisions.md` の `1P -> 2P -> 3P -> 4P -> 1P` と一致）。main ではフィールド表現が
+  `(player + 1) % players`、旧エンジン経由の効果表現が `(player + n - 1) % players` と食い違っていたため、
+  3〜4人戦で効果表現のカードだけ逆隣へ渡る不一致を解消した。
+- このPRで共通経路へ接続したのは **9枚**: A002 / A005 / A008 / B006 / B007 / C005 / D004 / E007 / E008。
+- 既存 main の pass-left 定義（A006, B002/B003/B005/B008/B009, C006/C007, D002/D003, D007, D009, E006 など）も
+  同じ共通ヘルパーを通るようになり、旧エンジン側の重複呼び出し6箇所を削除した。
+- B068 は Issue #715 で仕様の `post_play.destination` が `played_area` に訂正済みのため接続しない。
+- C004/D005 は仕様上 `left_neighbor_hand` だが、保護されたシナリオテストが `played_cards` に残ることを
+  要求しているため、本PRでは `PlayedArea` のまま残す（残課題として明記）。
 - 隣接状態を参照する B129 / C150 は、文献で効果は確定したが、エンジンの状態追加（最終手番の記録、
-  ラウンド13スペースの座席占有判定）を伴うため、このPRでは**実装せず設計案と文献を記録**した（第4章）。
+  ラウンド13スペースの座席占有判定）を伴うため、このPRでは実装せず設計案を記録した（第4章）。
 
 ## 1. 対象の確定
 
-- `data/bga-card-specs/*.json` の `post_play.destination` を全件集計し、`left_neighbor_hand` を抽出。
-- `src/cards/` に ID 定義があるものだけを「実装済み」とし、定義の `post_play` / `effects` を照合。
-- 既存の実装済み25枚の内訳:
-  - 既にフィールド表現で接続済み: B002/B003/B005/B008/B009/D009（6枚）
-  - 既に効果表現で接続済み: C006/C007/D007/E006（4枚）
-  - 今回接続: A002/A005/A008/B006/B007/B068/C004/C005/D004/D005/E007/E008（12枚）
-  - 未接続: A001/C002/E001（3枚、厩の進行中範囲）
-- 仕様はあるが Rust 定義が無いカード（B036/B069 など）は、カード実装そのものが別作業なので対象外。
+- `data/bga-card-specs/*.json` の `post_play.destination = left_neighbor_hand` を全件抽出し、
+  `src/cards/` の定義と照合した。
+- このPRで接続した9枚:
+  - A002 移動耕作 / A005 粘土の山 / A008 食材かご
+  - B006 採石場見学 / B007 賃金
+  - C005 改修
+  - D004 横挽きの木材
+  - E007 ライ麦パン / E008 農産物直売所
+- 接続方法はカード定義に `post_play: LeftNeighborHand` を設定するだけ（C005 は既存の `card()` 定義を
+  `cards::pass_left()` で包んだ）。効果ハンドラは変更していない。
+- 対象外:
+  - B068 マメ畑: Issue #715（2026-12-13）で「左隣へ渡るのは各デッキの001〜009のみ」と仕様が訂正され、
+    `played_area` になったため接続しない。
+  - C004 筆記板 / D005 畑の粘土: 仕様は `left_neighbor_hand` だが、保護された
+    `tests/card_scenarios/band_c.rs` / `band_d.rs` が `played_cards` に残ることを明示的に検証している。
+    `tests/` は変更禁止のため、本PRでは定義を `PlayedArea` のまま残し、共通経路側は対応済みなので
+    保護契約の見直しと同時に別途接続する残課題とする。
+  - A001 雨除け / C002 厩 / E001 簡易納屋: 既存 main でも `PlayedArea` のまま（厩まわりの進行中範囲）。
 
-## 2. 第1章: post-play 共通化・左右方向の修正
+## 2. post-play 共通化・左右方向の統一
 
 ### 2.1 変更内容
 
 - `src/card_zones.rs`
-  - `left_neighbor_seat(seat, players)` を追加。`players < 2` は `None`、それ以外は
-    `(seat + players - 1) % players`。ドラフトの `Direction::Left` と同じ定義に合わせた。
-  - `card_passes_left(card)` を追加。フィールド表現と効果表現のどちらでも true。
-  - `handle_post_play_destination` を書き直し、両表現を同じ経路で処理するようにした。
-    - 移動先の座席を検証し、1人戦では場に残す。
-    - 既に左隣の手札にある場合は何もしない（冪等）。
-    - `card_points` は「出した時に加算済みの点数」を移動時に減算する。減算前に残高を確認し、
-      不足時はカードを動かさずエラーにする（部分適用を防ぐ）。
-- `src/card_events.rs`
-  - `dispatch_play` の末尾で `handle_post_play_destination` を1回だけ呼ぶ。
-  - B003 の「左隣」も `left_neighbor_seat` を使うように変更（同じ `(p+1)%n` バグがあった）。
-  - 旧・フィールド用の移動ブロックを削除。
+  - `handle_post_play_destination` を `post_play_destination::effective_post_play_target` と
+    `left_neighbor_seat` を使う実装に置き換えた。フィールド表現と旧効果表現を同じ経路で処理する。
+  - 座席数・プレイヤー添字・手札配列の範囲を検証する。1人戦は左隣が無いので場に残す。
+  - 既に左隣の手札にある場合は何もしない（冪等）。場にも左隣の手札にも無い場合は
+    `CardNotInZone` を返す。
+  - `Player::card_points` はカードの点数を移動前に `checked_sub` で確認し、失敗時はカードを動かさない
+    （部分適用を防ぐ）。成功後に `move_card` で場から左隣の手札へ移し、`card_points` を更新する。
+    負の印刷点も正しく戻る。
+- `src/card_events/dispatch.rs`
+  - 点数加算（`update_card_points_on_play`）の後、post-play を
+    `handle_post_play_destination` の1回の呼び出しに統一した。
+  - D002/D003 の保留（MeetingPlace / MajorImprovement / FamilyGrowthWithRoom / ModestFamilyGrowth で
+    dwelling plan / furrows を後続の保留解決へ委ねる既存判断）は維持し、保留時はこの共通呼び出しをスキップする。
 - `src/engine.rs`
-  - `dispatch_play` の後に置かれていた post-play 呼び出し4箇所を削除。pass-left の実行点を
-    `dispatch_play` 1箇所に統一した（二重移動を防止）。
+  - 各プレイ経路に残っていた `handle_post_play_destination` の明示呼び出し6箇所を削除し、
+    `dispatch_play` 側の1箇所に集約した（二重移動を防止）。
+- `src/cards/mod.rs`
+  - 既存定義を1行で包める `pub(crate) fn pass_left(definition)` を追加した。
+- `src/cards/band_a.rs`, `band_b.rs`, `band_c.rs`, `band_d.rs`, `band_e.rs`, `presets.rs`
+  - 上記9枚の `post_play` を `LeftNeighborHand` に変更・設定した。
+  - `src/cards/band_d.rs` の D007 向けエンジンテスト4件は旧 `(owner + players - 1) % players` から
+    正本の `(owner + 1) % players` に期待値を更新した。
+- `src/pass_left_immediate_ops.rs`
+  - ヘッダの注意書きを、共通ヘルパーも同じ `left_neighbor_seat` を使う現在の状態に更新した。
+- `src/cards/mod.rs` の2人戦プリセット `content_hash` ピン留め
+  - 今回の9枚のうち組み込み2人戦プリセット（`verified_basic_card_set`）に含まれるのは A005 のみ。
+    A005 の `post_play` 変更に伴い内容ハッシュが変わるため、ピン留め値と理由コメントを更新した
+    （定義数・ID順は不変）。D004/E007/E008 は `verified_immediate_resource_cards` に含まれるが、
+    2人戦プリセットでは D/E が除外されるためハッシュ対象外。
 
 ### 2.2 挙動の要点
 
-- 2人戦では左隣=右隣になるため、従来のバグは観測できなかった。3人戦以上でだけ、
-  カードが本来と逆の隣へ渡っていた。
-- カードは「出した時に一度だけ」移動する。`dispatch_play` が再入しても、既に左隣の手札に
-  あるカードは動かない。
-- 1人戦（テスト用）は移動先が無いので場に残す。
-- `Player::card_points` は印刷点数の合計と一致する。pass-left するカードは出した時に加算し、
-  渡す時に同額を減算するので、最終的な得点計算は従来どおり。
+- 2人戦では左隣と右隣が同じ席になるため方向差は表面化しないが、3人戦以上では時計回り隣席
+  `(seat + 1) % n` に統一される。
+- カードは出した時に一度だけ左隣へ移る。再入しても既に左隣の手札にあれば動かず、点数も二重に引かない。
+- 1人戦（テスト用）は移動先が無いため場に残す。
+- pass-left するカードの `card_points` は出した時に加算し、渡す時に同額を減算するため、
+  `played_cards` の印刷点数合計と一致する。
 
-### 2.3 テスト
+### 2.3 追加したソーステスト
 
-- `src/card_zones.rs` の単体テスト4件:
-  - 2〜4人戦の全座席で、両表現がドラフトの左隣と一致すること
-  - 移動・点数・冪等性
-  - 点数の不足時に状態を変えないこと
-  - 1人戦では場に残ること
-- `tests/ch02_b_onplay_simple.rs`: 4人戦で席0→席3へ渡り、席1（右隣）には渡らないことを
-  両表現について確認。
+- `src/card_zones.rs`:
+  - 2〜4人戦の全座席で、両表現が `left_neighbor_seat` の時計回り左隣と一致すること
+  - 移動と点数差し引き、および再実行時の冪等性
+  - 負の印刷点の扱い
+  - 点数の `checked_sub` 失敗時にカードを動かさない原子性
+  - フィールド表現の1人戦で場に残ること
+- 既存の3人戦方向テストの期待値を `(p + 1) % 3` に更新した。
+- 統合テストの既存契約（`tests/ch02_b_onplay_simple.rs`, `tests/a006_storage_barn.rs`,
+  `tests/b105_e006_gain_each.rs`, `tests/d002_dwelling_plan.rs`, `tests/mcts_pass_left.rs` など）は
+  変更せず、CI で確認する。
 
-## 3. 第2章: 実装済みカードの接続
+## 3. 接続したカード一覧
 
 | ID | カード | 費用 | 出した時の効果（要約） | 接続方法 |
 |---|---|---|---|---|
 | A002 | 移動耕作 | 飯2 | 畑1つを耕す | `post_play` |
 | A005 | 粘土の山 | 飯1 | 保管粘土2につき粘土1 | `post_play` |
-| A008 | 食材かご | 葦1 | 前提: 職業2・改善2。飯1と野菜1 | `post_play` |
+| A008 | 食材かご | 葦1 | 前提: 職業2・改善2。麦1と野菜1 | `post_play` |
 | B006 | 採石場見学 | 飯2 | 前提: 職業1。家族1人につき石1 | `post_play` |
 | B007 | 賃金 | 無料 | 飯2＋下部の大改善1につき飯1 | `post_play` |
-| B068 | マメ畑 | 飯1 | 前提: 職業2。野菜畑1を耕す（1点） | `post_play` |
-| C004 | 筆記板 | 飯1 | 職業1につき木1 | `pass_left` ヘルパー |
 | C005 | 改修 | 飯1 | レンガの部屋1につきレンガ1＋改善1につきレンガ1 | `pass_left` ヘルパー |
 | D004 | 横挽きの木材 | 飯1 | 手元の石1につき木1 | `post_play` |
-| D005 | 畑の粘土 | 飯1 | 栽培中の畑1につきレンガ1 | `pass_left` ヘルパー |
 | E007 | ライ麦パン | 麦1 | 飯4 | `post_play` |
 | E008 | 農産物直売所 | 野菜1 | 野菜1 | `post_play` |
 
-- カード定義に `post_play: LeftNeighborHand` を設定するだけ。効果ハンドラは変更していない。
-- `src/cards/mod.rs` に `pass_left()` ヘルパーを追加し、`card()` で作った定義を1行で包めるようにした。
-- 仕様の `post_play.destination` と突き合わせて全12枚を確認済み。
-- A005 と D004 は 2人戦の組み込みプリセット（`verified_basic_card_set`）に含まれるため、
-  `content_hash` の固定値が変わる。`src/cards/mod.rs` のピン留めを
-  `90acb09e…` → `583f0175…` へ再計測し、理由をコメントに残した（定義数は不変、pass-left の
-  実行意味だけが変わる）。M6 プールのカード枚数・種別数は不変。
-- 除外: A001 雨除け / C002 厩 / E001 簡易納屋。いずれも厩を建てるカードで、別担当の進行中範囲。
-  定義には触れず、コメントに「共通経路はあるが厩担当が接続する」と残した。
+- B068 / C004 / D005 を除いた理由は第1章のとおり。
 
-## 4. 第3章: 隣接状態を参照するカードの調査（今回は実装せず）
+## 4. 隣接状態を参照するカードの調査（今回は実装せず）
 
 ### 4.1 B129 隣り合わせた人（Seatmate）
 
@@ -132,28 +154,20 @@
   隣接座席に依存しないため対象外。
 - 文献で効果は確定しており、未決定のルール解釈は無い。人間への質問チェックリストは無し。
 
-## 5. 検証（2026-12-01 ローカル）
+## 5. 検証
 
-| コマンド | 結果 |
-|---|---|
-| `cargo fmt` | 成功 |
-| `cargo clippy --all-targets --all-features --locked -- -D warnings` | 成功 |
-| `cargo test --lib` | 615 passed / 0 failed |
-| `cargo test --test ch02_b_onplay_simple` | 29 passed / 0 failed |
-| `cargo test --test m6_verified_pool` | 3 passed / 0 failed |
-| `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` | 1 passed |
+ローカルの Cargo / Rust ビルド・テストは禁止のため、検証は GitHub Actions の最新HEADに対して行う
+（結果は PR #560 の本文・コメントおよび本節に記録する）。
 
-- 追加したテスト: 単体4件（両表現・方向・点数・冪等・1人戦）と、
-  `ch02_b_onplay_simple` の4人戦方向回帰1件。
-- 監査テスト2件のフィクスチャを修正した。カードを手札へ直接 push すると
-  `undealt` に同一カードが残り、pass-left の zone 移動が
-  `validate_location_invariant` で重複を検出するため。カードを全ゾーンから除いてから
-  手札へ移すヘルパーに置き換えた（ゲーム挙動ではなくテストデータの修正）。
-- 統合テスト全件は CI（`ci.yml`）で実行する。ローカルでは変更対象だけ（AGENTS.md 18）。
+- 保護パス（`.github/workflows/`, `Cargo.toml`, `tests/`）は `origin/main` から変更していない。
+- マージコミットは `origin/main` を第二親に持ち、force-push していない。
+- 実行したチェックと結果: （CI 完了後に追記）
 
 ## 6. 残課題
 
-- A001/C002/E001 の pass-left は厩担当の章で接続する（共通経路は完成済み）。
-- B129/C150 は上記の設計案で別PR。
+- C004 / D005 の pass-left 接続: 共通経路は完成済み。保護されたシナリオテストの契約見直しと合わせて別途行う。
+- B068 は Issue #715 の仕様（`played_area`）に従い、pass-left の対象外。
+- A001 / C002 / E001 の pass-left は既存の進行中範囲。
+- B129 / C150 は上記の設計案で別PR。
 - D004/D005 の仕様に欠けている前提（D004: 職業3、D005: 栽培中の畑1）は、既存の監査結果どおり
   実装側にも前提が無い。カード効果そのものの修正はこのPRの範囲外。

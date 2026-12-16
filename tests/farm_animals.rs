@@ -60,6 +60,7 @@ fn animal_market_sheep_and_food_can_be_held_as_pet() {
             pet: true,
             cook: 0,
             discard: 0,
+            to_cards: vec![],
         }),
     })
     .unwrap();
@@ -79,7 +80,9 @@ fn rearranging_livestock_cannot_create_new_animals() {
             FreeAction::RearrangeAnimals {
                 pasture: vec![],
                 stables: vec![],
+                stable_extras: vec![],
                 pet: None,
+                cards: vec![],
             }
         )
         .is_err());

@@ -188,6 +188,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         &post.public.work_quota,
     );
     if expected >= n {
+        if matches!(
+            post.pending.as_ref().map(|p| &p.continuation),
+            Some(crate::pending::Continuation::HarvestWindow(_))
+        ) {
+            return Verdict::Unsure;
+        }
         // All workers placed but round hasn't advanced — engine invariant broken.
         return Verdict::Fail("all workers placed but round not advanced".into());
     }
@@ -314,8 +320,8 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
-                || player.fences.len() > 15
+                || player.stables_committed() > 4
+                || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
                 || player.newborns > player.family
@@ -381,6 +387,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     //      mirroring the soundness contract applied to other bookkeeping
     //      ledgers (PR #327's bonus_points pattern).
     if post.public.card_accumulations != pre.public.card_accumulations {
+        return Verdict::Unsure;
+    }
+    // 11c. `space_extra_goods` (Issue #794): card effects or worker collection
+    //      may legally add/remove heterogeneous goods on action spaces; defer
+    //      to the full validator when the ledger changed.
+    if post.public.space_extra_goods != pre.public.space_extra_goods {
         return Verdict::Unsure;
     }
     // 12. post.cards: mid-round checks.
@@ -691,8 +703,8 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     for (i, player) in post.public.players.iter().enumerate() {
         if i != actor {
             if player.farm.len() != crate::model::FARM_CELLS
-                || player.occupied_stables() > 4
-                || player.fences.len() > 15
+                || player.stables_committed() > 4
+                || player.fence_budget_used() > 15
                 || player.family < 2
                 || player.family > 5
                 || player.newborns > player.family
@@ -768,6 +780,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    if post.public.space_extra_goods != pre.public.space_extra_goods {
+        return Verdict::Unsure;
     }
     // 12. active_player must not change in a free action.
     if post.public.active_player != pre.public.active_player {
@@ -1705,8 +1720,16 @@ mod tests {
             game.apply(action).unwrap();
             let post_candidate = game.clone();
             let mover = pre_candidate.public.active_player;
-            if !post_candidate.public.players[mover].played_cards.is_empty()
-                && check_incremental(&post_candidate, &pre_candidate) == Verdict::Pass
+            let has_zero_point = post_candidate.public.players[mover]
+                .played_cards
+                .iter()
+                .any(|id| {
+                    post_candidate
+                        .card_set
+                        .definition(id)
+                        .is_some_and(|c| c.points == 0)
+                });
+            if has_zero_point && check_incremental(&post_candidate, &pre_candidate) == Verdict::Pass
             {
                 pre = pre_candidate;
                 post = post_candidate;

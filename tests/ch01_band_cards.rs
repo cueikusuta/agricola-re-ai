@@ -403,6 +403,7 @@ fn dispatch_after_worker_b122_owner_triggers() {
         &game.card_set,
         owner,
         Space::ClayPit,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -410,7 +411,7 @@ fn dispatch_after_worker_b122_owner_triggers() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -418,6 +419,7 @@ fn dispatch_after_worker_b122_owner_triggers() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -441,6 +443,7 @@ fn dispatch_after_worker_b122_non_owner_no_trigger() {
         &game.card_set,
         non_owner,
         Space::ClayPit,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -448,7 +451,7 @@ fn dispatch_after_worker_b122_non_owner_no_trigger() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -456,6 +459,7 @@ fn dispatch_after_worker_b122_non_owner_no_trigger() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -476,6 +480,7 @@ fn dispatch_after_worker_b122_unrelated_space_no_trigger() {
         &game.card_set,
         owner,
         Space::Forest,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -483,7 +488,7 @@ fn dispatch_after_worker_b122_unrelated_space_no_trigger() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -491,6 +496,7 @@ fn dispatch_after_worker_b122_unrelated_space_no_trigger() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -510,6 +516,7 @@ fn dispatch_after_worker_b142_owner_grain_seeds() {
         &game.card_set,
         owner,
         Space::GrainSeeds,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -517,7 +524,7 @@ fn dispatch_after_worker_b142_owner_grain_seeds() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -525,6 +532,7 @@ fn dispatch_after_worker_b142_owner_grain_seeds() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -545,6 +553,7 @@ fn dispatch_after_worker_b142_owner_farmland_no_trigger() {
         &game.card_set,
         owner,
         Space::Farmland,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -552,7 +561,7 @@ fn dispatch_after_worker_b142_owner_farmland_no_trigger() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -560,6 +569,7 @@ fn dispatch_after_worker_b142_owner_farmland_no_trigger() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -581,6 +591,7 @@ fn dispatch_after_worker_b144_owner_triggers() {
         &game.card_set,
         owner,
         Space::ClayPit,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -588,7 +599,7 @@ fn dispatch_after_worker_b144_owner_triggers() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -596,6 +607,7 @@ fn dispatch_after_worker_b144_owner_triggers() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -608,6 +620,7 @@ fn dispatch_after_worker_b144_owner_triggers() {
         &game.card_set,
         owner,
         Space::Hollow,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -615,7 +628,7 @@ fn dispatch_after_worker_b144_owner_triggers() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -623,6 +636,7 @@ fn dispatch_after_worker_b144_owner_triggers() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -640,6 +654,7 @@ fn dispatch_after_worker_b144_non_owner_no_trigger() {
         &game.card_set,
         non_owner,
         Space::ClayPit,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -647,7 +662,7 @@ fn dispatch_after_worker_b144_non_owner_no_trigger() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -655,6 +670,7 @@ fn dispatch_after_worker_b144_non_owner_no_trigger() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -675,6 +691,7 @@ fn dispatch_after_worker_a155_owner_triggers() {
         &game.card_set,
         owner,
         Space::TravelingPlayers,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -682,7 +699,7 @@ fn dispatch_after_worker_a155_owner_triggers() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -690,6 +707,7 @@ fn dispatch_after_worker_a155_owner_triggers() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -709,6 +727,7 @@ fn dispatch_after_worker_a155_non_owner_no_trigger() {
         &game.card_set,
         non_owner,
         Space::TravelingPlayers,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -716,7 +735,7 @@ fn dispatch_after_worker_a155_non_owner_no_trigger() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -724,6 +743,7 @@ fn dispatch_after_worker_a155_non_owner_no_trigger() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));
@@ -742,6 +762,7 @@ fn dispatch_after_worker_a155_unrelated_space_no_trigger() {
         &game.card_set,
         owner,
         Space::Forest,
+        None,
         &mut game.cards,
         &mut game.public.players,
         &mut game.public.improvement_market,
@@ -749,7 +770,7 @@ fn dispatch_after_worker_a155_unrelated_space_no_trigger() {
         game.public.round,
         0,
         &game.public.used,
-        &game.public.accumulations,
+        &mut game.public.accumulations,
         &game.public.animal_accumulations,
         &mut game.event_budget,
         &mut game.public.card_uses,
@@ -757,6 +778,7 @@ fn dispatch_after_worker_a155_unrelated_space_no_trigger() {
         &game.card_use_limits,
         &mut game.pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .unwrap();
     assert!(matches!(transition, Transition::Completed));

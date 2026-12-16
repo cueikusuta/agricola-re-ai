@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "card_id": "E110",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "歯医者",
+    "name_en": "Dentist"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2643",
+        "language": "ja",
+        "checked_on": "2026-11-30",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "harvest_start",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "place_wood_on_card",
+            "good": "wood",
+            "amount": 1,
+            "source": "owner_supply",
+            "irretrievable": true
+          },
+          "notes": "The wood leaves the owner's personal supply and can never be taken back."
+        }
+      ],
+      "optional": true,
+      "frequency": "every_harvest",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At the start of each harvest the owner may place exactly 1 wood from the personal supply on this card."
+    },
+    {
+      "trigger": "harvest_feeding",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "count",
+              "args": [
+                "wood_on_card"
+              ]
+            },
+            "source": "supply"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_harvest",
+      "duration": "instant",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "In each feeding phase the owner gains 1 food per wood on this card (count source wood_on_card, as E038)."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "E110-place-wood-at-harvest-start",
+      "E110-decline-placement",
+      "E110-feeding-gain-per-wood",
+      "E110-wood-remains-on-card",
+      "E110-no-wood-in-supply",
+      "E110-empty-card-feeding"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-05",
+    "implementation_status": "not_started",
+    "notes": "Free cost; no prerequisite; 0 printed points. Encoded from the BGA wiki: at the start of each harvest the owner may place 1 wood from the personal supply on the card, that wood can never be taken back, and in each feeding phase the owner gains 1 food per wood on the card (count source wood_on_card, as E038). The irretrievable placement (place_wood_on_card) is new data; the engine does not implement it. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+  }
+}

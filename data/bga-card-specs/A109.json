@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-12",
+        "note": "official 2016 Lookout appendix, section 6 Action Spaces; used only for the literal action names (no card text stored here)"
       }
     ]
   },
@@ -64,7 +70,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Board space, granted Major/Minor Improvement actions and the combined renovation use all qualify."
+      "notes": "Fires when a minor improvement is played from hand through a \"Major or Minor Improvement\" action: the Major Improvement space, or the follow-up action granted after the mandatory renovation on House Redevelopment. It does not fire for the minor-improvement-only follow-ups (Meeting Place, Basic Wish for Children), for playing an occupation (Lessons), or for buying a major improvement from the supply board (a purchase does not play a card from hand). Decision and sources: docs/rule-decisions.md, Issue #390."
     }
   ],
   "post_play": {
@@ -76,11 +82,13 @@
     "test_case_ids": [
       "A109-normal",
       "A109-renovation-combined",
+      "A109-meeting-place-not-triggered",
+      "A109-major-purchase-not-triggered",
       "A109-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Playing an improvement from hand through a Major-or-Minor Improvement action (including the renovation-combined use) gives 3 food."
+    "implementation_status": "implemented",
+    "notes": "Decision (Issue #390, 2026-12-12, recorded in docs/rule-decisions.md): fires when a minor improvement is played from hand via a Major or Minor Improvement action (Major Improvement space, or the House Redevelopment follow-up). Not for the minor-improvement-only follow-ups (Meeting Place, Basic Wish for Children), for Lessons, or for market purchases of major improvements. Engine mismatches still open at base dfa59e7: Meeting Place + PlayMinor still passes is_improvement_action=true, Major Improvement + PlayMinorChoice passes false, and the renovation follow-up has no minor-from-hand path yet."
   }
 }

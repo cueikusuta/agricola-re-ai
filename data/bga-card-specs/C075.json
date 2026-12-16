@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "card_id": "C075",
+  "identity": {
+    "kind": "minor_improvement",
+    "name_ja": "薪",
+    "name_en": "Firewood"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3014",
+        "language": "ja",
+        "checked_on": "2026-12-13",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C075 entry: returning home phase places 1 wood on card; before building a Fireplace, Cooking Hearth, or oven, move up to 4 wood from this card to supply"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=122767",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA Bug #122767 (developer titanxxh confirmed, Acerbic fixed): baking minor improvements with 'Oven' in the name (e.g., Earth Oven D059) count as ovens and trigger Firewood"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=190929",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA Bug #190929 (open/unconfirmed): report that Oriental Fireplace A060 did not trigger Firewood on BGA; minor-improvement Fireplace matching remains unconfirmed"
+      }
+    ]
+  },
+  "play": {
+    "action": "minor_improvement",
+    "cost": [
+      {
+        "good": "food",
+        "amount": 2
+      }
+    ],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": null,
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0]: V07 'add_to_card_storage' (placing 1 wood from general supply onto this card in each returning_home_phase) is proposal-only and not yet implemented in core vocabulary/engine",
+      "effects[1].trigger: V01 'before_improvement' and V02 'improvement_matches' (Fireplace, Cooking Hearth, or oven including minor ovens per BGA Bug #122767) are proposal-only and not yet implemented",
+      "effects[1].steps: V07 'take_from_card_storage' with capped partial move (up_to: 4 wood) is proposal-only and not yet implemented",
+      "semantics.minor_fireplace_matching: whether minor improvements with 'Fireplace' in the name (e.g., Oriental Fireplace A060; BGA Bug #190929) trigger Firewood on BGA is unconfirmed (see docs/rule-decisions.md)"
+    ],
+    "test_case_ids": [
+      "C075-normal",
+      "C075-capped-at-4",
+      "C075-minor-oven",
+      "C075-timing-pending"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-13",
+    "implementation_status": "not_started",
+    "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #122767): Cost 2 food, 0 VP, no prerequisite. Each returning home phase, place 1 wood from general supply onto this card. Before building a Fireplace, Cooking Hearth, or oven (confirmed by BGA Bug #122767 to include baking minor improvements with 'Oven' in the name such as Earth Oven D059), move up to 4 wood from this card to your supply. Open edge case: whether minor improvements with 'Fireplace' in the name (Oriental Fireplace A060, BGA Bug #190929) trigger Firewood on BGA. Remains needs_resolution due to V01/V02/V07 vocabulary/engine blockers and minor-fireplace edge case. Previous note retained: Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply."
+  }
+}

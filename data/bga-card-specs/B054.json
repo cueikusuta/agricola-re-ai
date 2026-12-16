@@ -113,7 +113,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
-    "notes": "Gain 2 food on play; after each unconditional Sow get 1 food per stable. Chapter 1 (restack 2026-11-23): the on-play 2-food gain is implemented with the existing OnPlayGain variant; the after_sow per-stable half awaits its trigger chapter."
+    "implementation_status": "tested",
+    "notes": "Gain 2 food on play; after each unconditional Sow get 1 food per stable. Both halves are implemented: the on-play gain with OnPlayGain and the after_sow per-stable gain with the dedicated AfterSowGainPerStable variant fired from the engine's sow sites (EventKind::AfterSow); zero stables grant nothing (tests/b_ch01_remaining_effects.rs)."
   }
 }

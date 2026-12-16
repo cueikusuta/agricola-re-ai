@@ -8,7 +8,7 @@
       "setup": {
         "card_played": true,
         "accumulation_spaces": {
-          "clay": 3
+          "clay_pit": { "clay": 3 }
         }
       },
       "action": {
@@ -23,7 +23,7 @@
           "wood": 1
         }
       },
-      "notes": "Clay Pit has 3 clay. Take 3 clay, gain 1 wood."
+      "notes": "Clay Pit has 3 clay pre-take. Take 3 clay, gain 1 wood."
     },
     {
       "id": "D143-reed-3-gain-wood",
@@ -31,7 +31,7 @@
       "setup": {
         "card_played": true,
         "accumulation_spaces": {
-          "reed": 3
+          "reed_bank": { "reed": 3 }
         }
       },
       "action": {
@@ -46,7 +46,7 @@
           "wood": 1
         }
       },
-      "notes": "Reed Bank has 3 reed. Take 3 reed, gain 1 wood."
+      "notes": "Reed Bank has 3 reed pre-take. Take 3 reed, gain 1 wood."
     },
     {
       "id": "D143-stone-3-gain-wood",
@@ -54,12 +54,12 @@
       "setup": {
         "card_played": true,
         "accumulation_spaces": {
-          "stone": 3
+          "western_quarry": { "stone": 3 }
         }
       },
       "action": {
         "take_from_accumulation": {
-          "space": "quarry",
+          "space": "western_quarry",
           "resources": { "stone": 3 }
         }
       },
@@ -69,7 +69,30 @@
           "wood": 1
         }
       },
-      "notes": "Quarry has 3 stone. Take 3 stone, gain 1 wood."
+      "notes": "Western Quarry has 3 stone pre-take. Take 3 stone, gain 1 wood."
+    },
+    {
+      "id": "D143-sheep-3-gain-wood",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "accumulation_spaces": {
+          "sheep_market": { "sheep": 3 }
+        }
+      },
+      "action": {
+        "take_from_accumulation": {
+          "space": "sheep_market",
+          "resources": { "sheep": 3 }
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "sheep": 3,
+          "wood": 1
+        }
+      },
+      "notes": "Sheep Market has 3 sheep pre-take. Non-wood good >= 3, gain 1 wood."
     },
     {
       "id": "D143-food-3-gain-wood",
@@ -77,12 +100,12 @@
       "setup": {
         "card_played": true,
         "accumulation_spaces": {
-          "food": 3
+          "fishing": { "food": 3 }
         }
       },
       "action": {
         "take_from_accumulation": {
-          "space": "food_accumulation",
+          "space": "fishing",
           "resources": { "food": 3 }
         }
       },
@@ -92,7 +115,29 @@
           "wood": 1
         }
       },
-      "notes": "Food accumulation has 3 food. Food counts as resource. Take 3 food, gain 1 wood."
+      "notes": "Fishing has 3 food pre-take. Food explicitly counts as a good, gain 1 wood."
+    },
+    {
+      "id": "D143-wood-3-no-gain",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "accumulation_spaces": {
+          "forest": { "wood": 3 }
+        }
+      },
+      "action": {
+        "take_from_accumulation": {
+          "space": "forest",
+          "resources": { "wood": 3 }
+        }
+      },
+      "expected": {
+        "owner_resources": {
+          "wood": 3
+        }
+      },
+      "notes": "Forest has 3 wood, which is excluded ('except wood'). No additional wood gained."
     },
     {
       "id": "D143-clay-2-no-gain",
@@ -100,7 +145,7 @@
       "setup": {
         "card_played": true,
         "accumulation_spaces": {
-          "clay": 2
+          "clay_pit": { "clay": 2 }
         }
       },
       "action": {

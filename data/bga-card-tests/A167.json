@@ -6,10 +6,10 @@
       "id": "A167-wood",
       "scope": "effect_only",
       "setup": {
-        "house": "wood",
-        "wood": 2
+        "house": "wood"
       },
       "action": {
+        "build_room": 1,
         "build_stable": 1
       },
       "expected": {
@@ -20,10 +20,10 @@
       "id": "A167-stone",
       "scope": "effect_only",
       "setup": {
-        "house": "stone",
-        "stone": 2
+        "house": "stone"
       },
       "action": {
+        "build_room": 1,
         "build_stable": 1
       },
       "expected": {
@@ -34,10 +34,10 @@
       "id": "A167-no-material",
       "scope": "effect_only",
       "setup": {
-        "house": "wood",
-        "wood": 0
+        "house": "wood"
       },
       "action": {
+        "build_room": 0,
         "build_stable": 1
       },
       "expected": {

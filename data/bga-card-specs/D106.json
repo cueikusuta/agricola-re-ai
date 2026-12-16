@@ -37,22 +37,53 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "food",
+            "amount": 4,
+            "schedule": {
+              "mode": "offsets",
+              "offsets": [
+                2
+              ],
+              "overflow": "discard"
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Anytime free action: pay 1 grain and place 4 food on the round space current+2 (rounds past 14 discarded); the food is gained at that round start."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: anytime trigger window undefined (free action API not specified); classification stage 4 P7 round reservation + start of round gain"
+      "effects: anytime trigger window undefined (free action API not specified)",
+      "effects: V09 offsets (current+2 placement of 4 food, rounds past 14 discarded) is captured as a data contract; the anytime free-action window is still undefined and no code is shipped by this non-Rust change, so review.status stays fail-closed"
     ],
     "test_case_ids": [
       "D106-basic-reservation",
       "D106-round-boundary-14"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
+    "checked_on": "2026-12-11",
     "implementation_status": "not_started",
-    "notes": "Anytime free action window (trigger timing, consecutive execution, cancellation, replay hash) not defined per vocabulary. Classification: stage 4 P7 (anytime + round reservation + start of round gain). Uses PS, TR-SITE, STACK. MQ-08: round 14+ reservation handling unresolved."
+    "notes": "Anytime free action: pay 1 grain to place 4 food on the round space two rounds ahead (rounds past 14 discarded). The free-action window (trigger timing, consecutive execution, cancellation, replay hash) is still not defined by the vocabulary, so the card remains fail-closed."
   }
 }

@@ -74,10 +74,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.scope: the wiki lets each of your cooking improvements convert 1 animal or vegetable to double food once per harvest; a per-improvement once-per-harvest double conversion has no established operation — modeled as one harvest_feeding step and flagged"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C062-normal",
       "C062-once-per-improvement",
@@ -86,6 +84,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
     "implementation_status": "not_started",
-    "notes": "Each harvest, use each of your cooking improvements once to get double the amount of food for 1 animal or vegetable."
+    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
   }
 }

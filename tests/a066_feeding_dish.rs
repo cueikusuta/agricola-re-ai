@@ -52,12 +52,13 @@ fn dispatch(
     let limits = BTreeMap::new();
     let mut pending = None;
     let used = BTreeSet::new();
-    let accumulations = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
     let animal_accumulations = BTreeMap::new();
     dispatch_after_worker(
         set,
         actor,
         space,
+        None,
         &mut cards,
         &mut players,
         &mut market,
@@ -65,7 +66,7 @@ fn dispatch(
         1,
         actor,
         &used,
-        &accumulations,
+        &mut accumulations,
         &animal_accumulations,
         &mut budget,
         &mut uses,
@@ -73,6 +74,7 @@ fn dispatch(
         &limits,
         &mut pending,
         false,
+        &mut std::collections::BTreeMap::new(),
     )
     .expect("dispatch_after_worker must succeed");
     players
@@ -273,6 +275,7 @@ fn a066_engine_play_market_replay_no_double_grant() {
             pet: true,
             cook: 0,
             discard: 1,
+            to_cards: vec![],
         }),
     );
     assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);

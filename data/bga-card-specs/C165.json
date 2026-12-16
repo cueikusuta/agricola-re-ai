@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 C165 entry; confirmed mandatory 1 food per remaining harvest for 1 cattle + 1 wild boar and unplayability/removal if forced to play without enough food"
+      },
+      {
+        "url": "https://gl.boardgamearena.com/bug?id=200695",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #200695 (developer alexwjb, 2026-01-31, Not a bug): confirmed remaining-harvest food payment is in addition to normal occupation cost"
       }
     ]
   },
@@ -38,21 +50,25 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effect: このカードを出したとき、残りの収穫の数だけ食料を支払い、すぐに牛1と猪1を得る。 - full effect semantics not yet encoded in established vocabulary"
+      "effects: dynamic remaining_harvests count source (V02 proposal; harvest rounds R4/7/9/11/13/14) is not registered in the core effects expression vocabulary",
+      "effects: mandatory on-play food payment in addition to normal occupation cost (confirmed via BGA bug #200695) and unplayability/removal when forced to play without enough food (e.g. via A003 Paper Knife per Compendium v4.1) lack an engine play-legality/cost gate; V08 defers play.cost_expr because ledger cost is none"
     ],
     "test_case_ids": [
-      "C165-normal"
+      "C165-normal",
+      "C165-two-harvests-remaining-plus-occ-cost",
+      "C165-round-1-six-harvests-remaining",
+      "C165-insufficient-food-rejected"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki / BGA bug #200695)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "このカードを出したとき、残りの収穫の数だけ食料を支払い、すぐに牛1と猪1を得る。"
+    "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2924), and BGA bug #200695: on play, in addition to the normal occupation cost, pay 1 food per remaining harvest (R4/7/9/11/13/14; 6 in R1..4 work phase down to 1 in R14 work phase) to immediately gain 1 cattle and 1 wild boar; if forced to play (e.g. via A003 Paper Knife) and unable to pay, it may not be played and is removed from the game. Kept effects:null and needs_resolution pending V02 remaining_harvests and mandatory on-play cost-gate vocabulary."
   }
 }

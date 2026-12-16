@@ -36,6 +36,41 @@
       "expected": {
         "play_rejected": true
       }
+    },
+    {
+      "id": "E002-insufficient-cost",
+      "scope": "legal_play",
+      "setup": {
+        "house": "wood",
+        "rooms": 2,
+        "clay": 2,
+        "reed": 1
+      },
+      "action": {
+        "play": "E002"
+      },
+      "expected": {
+        "play_rejected": true
+      }
+    },
+    {
+      "id": "E002-four-rooms-free-renovation",
+      "scope": "effect_only",
+      "setup": {
+        "house": "wood",
+        "rooms": 4,
+        "clay": 3,
+        "reed": 1
+      },
+      "action": {
+        "play": "E002"
+      },
+      "expected": {
+        "house_after": "clay",
+        "clay_delta": 0,
+        "reed_delta": 0,
+        "card_in_left_neighbor_hand": true
+      }
     }
   ]
 }

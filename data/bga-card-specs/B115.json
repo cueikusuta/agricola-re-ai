@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "continuous",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
@@ -53,8 +53,8 @@
         }
       ],
       "optional": false,
-      "frequency": "continuous",
-      "duration": "persistent",
+      "frequency": "always",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
@@ -76,7 +76,7 @@
       ],
       "optional": false,
       "frequency": "per_sow_action",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
@@ -91,11 +91,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B115-pasture-without-stable-holds-animal",
-      "B115-sow-action-extra-crop-per-field"
+      "B115-sow-action-extra-crop-per-field",
+      "B115-extra-crop-requires-explicit-extra",
+      "B115-extra-crop-per-field-independently"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "checked_on": "2026-12-02",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki card page. Pastures without stables hold 1 animal each. Each Sow: each field gets +1 matching crop."
   }
 }

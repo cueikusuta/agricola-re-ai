@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3264",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A161 entry: Each time you use an accumulation space for the same type of good already taken from another accumulation space that work phase, get 1 vegetable."
       }
     ]
   },
@@ -44,7 +50,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "grain_seeds"
+            "space": "any_accumulation"
           }
         },
         {
@@ -57,7 +63,7 @@
           "operation": "gain_resource",
           "target": "owner",
           "params": {
-            "good": "grain",
+            "good": "vegetable",
             "amount": 1
           }
         }
@@ -81,8 +87,8 @@
       "A161-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Taking a good from an accumulation that was already taken from this work phase: 1 grain."
+    "checked_on": "2026-12-04",
+    "implementation_status": "implemented",
+    "notes": "Whenever the owner uses an accumulation space after already taking the same kind of goods from an accumulation space earlier in this work phase, gain 1 vegetable."
   }
 }
