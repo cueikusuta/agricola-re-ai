@@ -208,6 +208,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterAnyWorkerPigMarketGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
@@ -718,6 +719,17 @@ pub(super) fn effect_condition_holds(
         // before the first worker placement.
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             trigger.site == EventKind::WorkPhaseStart
+        }
+        CardEffect::WorkPhaseStartGain { house, rooms, .. } => {
+            trigger.site == EventKind::WorkPhaseStart
+                && house.is_none_or(|h| player.house == h)
+                && rooms.is_none_or(|r| player.rooms() == usize::from(r))
+        }
+        CardEffect::WorkPhaseStartGainPointsIfResources { required_goods, .. } => {
+            trigger.site == EventKind::WorkPhaseStart
+                && required_goods
+                    .iter()
+                    .all(|(good, min)| player.supply.get(*good) >= *min)
         }
         // Card counter effects — conditions
         CardEffect::OnPlayPlaceOnCard { .. } => true,

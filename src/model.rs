@@ -3114,6 +3114,17 @@ impl Game {
         {
             return Err("saved bonus points differ from logged action replay".into());
         }
+        // The legacy v5 state hash omits per-game use counters. A paid
+        // fifth-person reward must remain spent on restore, and vice versa.
+        if result.card_set.definitions.iter().any(|card| {
+            card.effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::AfterOtherPlayerFifthPersonGain { .. }))
+                && result.public.card_uses_game.get(&card.id)
+                    != replayed.public.card_uses_game.get(&card.id)
+        }) {
+            return Err("saved fifth-person reward differs from logged action replay".into());
+        }
         // The old state hash excludes the card ledger, and its integrity
         // hash doesn't cover the event annotations. In a non-harvest A149
         // turn, changing just the new annotation wouldn't change that
@@ -3317,6 +3328,7 @@ impl Game {
             // placement" snapshot the printed timing describes. A fresh
             // budget: this is a new event site, not a continuation of the
             // round-start chain.
+            self.event_budget = default_event_budget();
             let _ = crate::card_events::dispatch_work_phase_start_with_board_spaces(
                 &self.card_set,
                 &mut self.public.players,
@@ -4645,6 +4657,11 @@ impl Game {
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
+        crate::card_events::settle_family_growth(
+            &mut next,
+            player,
+            self.public.players[player].family,
+        )?;
 
         // Feeding/breeding plans from the original action (or generated now)
         let policy = crate::harvest::SimpleHarvestDetails;
@@ -4752,6 +4769,11 @@ impl Game {
                 _ => crate::card_events::TriggerPhase::Interrupt,
             })
             .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
+        crate::card_events::settle_family_growth(
+            &mut next,
+            player,
+            self.public.players[player].family,
+        )?;
         let logged_before = next.state_hash();
         let new_resume = crate::pending::PostWorkResume {
             step,
@@ -4875,15 +4897,17 @@ impl Game {
             player_count: self.config.players,
         };
 
-        let Some((consumed, mut child)) = crate::card_events::execute_ordered_effects(
+        let previous_family = ctx.player.family;
+        let result = crate::card_events::execute_ordered_effects(
             &mut ctx,
             card_owner,
             order.phase,
             &order.trigger_data,
             player_count,
             order.effects.iter(),
-        )?
-        else {
+        )?;
+        crate::card_events::settle_family_growth(self, card_owner, previous_family)?;
+        let Some((consumed, mut child)) = result else {
             return Ok(());
         };
         if !matches!(
