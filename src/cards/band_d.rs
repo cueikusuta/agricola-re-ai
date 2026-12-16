@@ -2825,7 +2825,9 @@ mod verified_band_d_tests {
 
     #[test]
     fn d127_reachable_through_three_plus_registry() {
-        let set = CardSet::with_cards(verified_band_d_three_plus_player_cards());
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
         let def = set
             .definition("D127")
             .expect("D127 must be in verified_band_d_three_plus_player_cards");

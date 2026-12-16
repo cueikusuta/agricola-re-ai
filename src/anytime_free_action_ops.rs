@@ -400,7 +400,7 @@ pub fn apply_hardworking_man_action(
         return Err(HardworkingManError::MinorImprovementForbidden);
     }
 
-    let mut staged = *supply;
+    let mut staged = supply.clone();
     staged.set(Good::Food, staged.get(Good::Food).saturating_add(2));
 
     let mut total_cost: Vec<(Good, u32)> = Vec::new();
