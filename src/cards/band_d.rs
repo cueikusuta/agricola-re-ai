@@ -803,30 +803,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
-    ]
-}
-
-/// Player-count-restricted D deck. D141 remains in the base band only.
-pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![
-        CardDefinition {
-            use_limit: None,
-            id: "D152".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::Passive {
-                    rule: PassiveRule::BeforeOccupationCost(
-                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
-                    ),
-                },
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
         // D092 児童相談員 (Child Ombudsman): from round 5 onward, after any own
         // worker action, if you have an empty room, you may grow your family at
         // the cost of -2 bonus points.
@@ -843,6 +819,28 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             post_play: super::PostPlayDestination::PlayedArea,
         },
     ]
+}
+
+/// Player-count-restricted D deck. D141 remains in the base band only.
+pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
+    vec![CardDefinition {
+        use_limit: None,
+        id: "D152".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::Passive {
+                rule: PassiveRule::BeforeOccupationCost(
+                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                ),
+            },
+        ],
+        post_play: super::PostPlayDestination::PlayedArea,
+    }]
 }
 
 #[cfg(test)]
@@ -2859,27 +2857,19 @@ mod verified_band_d_tests {
         // Add a 3rd room so seat 0 has an empty room (family = 2, rooms = 3).
         game.public.players[0].farm[1].tile = crate::model::Tile::Room;
 
-        let tr = game
-            .apply_with_plans(
-                Action {
-                    space: Space::DayLaborer,
-                    detail: Detail::None,
-                },
-                None,
-                None,
-                &crate::harvest::SimpleHarvestDetails,
-            )
-            .expect("DayLaborer pauses for D092");
+        game.apply_with_plans(
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("DayLaborer pauses for D092");
         assert!(
             game.pending.is_some(),
-            "D092 should pause with a pending decision (tr={tr:?}, round={}, active={}, family={}, rooms={}, played={:?}, enabled={}, def={:?})",
-            game.public.round,
-            game.public.active_player,
-            game.public.players[0].family,
-            game.public.players[0].rooms(),
-            game.public.players[0].played_cards,
-            game.card_set.enabled(),
-            game.card_set.definition("D092").map(|c| &c.effects),
+            "D092 should pause with a pending decision"
         );
 
         game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
