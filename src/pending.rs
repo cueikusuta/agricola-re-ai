@@ -55,6 +55,7 @@ pub enum ChainStep {
     AfterClayConstruction,
     AfterWorker,
     AfterCardPlay,
+    AfterMinorFromHand,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
