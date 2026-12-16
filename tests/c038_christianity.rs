@@ -104,11 +104,11 @@ fn c038_prereq_exactly_one_sheep() {
     };
     let card = set.definition("C038").unwrap();
     // 0 sheep: exactly-1 not satisfied
-    assert!(!can_play(&set, card, &with_sheep(0), 0, 1));
+    assert!(!can_play(&set, card, &with_sheep(0), 1, 0));
     // 1 sheep: playable (free)
-    assert!(can_play(&set, card, &with_sheep(1), 0, 1));
+    assert!(can_play(&set, card, &with_sheep(1), 1, 0));
     // 2 sheep: not exactly 1
-    assert!(!can_play(&set, card, &with_sheep(2), 0, 1));
+    assert!(!can_play(&set, card, &with_sheep(2), 1, 0));
 }
 
 #[test]
