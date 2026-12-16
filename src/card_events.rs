@@ -361,6 +361,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             }
         },
         CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFenceBuildExchange { .. }
         | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
         | CardEffect::AfterFenceNewPastureGain { .. }
         | CardEffect::AfterStableBuiltGainFood { .. }
