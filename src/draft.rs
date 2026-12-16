@@ -19,6 +19,9 @@
 //! [`DraftRuleset`] with no silent default. Callers that have not decided a
 //! convention must not start a draft.
 
+mod checkpoint;
+pub use checkpoint::{restore_draft_checkpoint, save_draft_checkpoint};
+
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};

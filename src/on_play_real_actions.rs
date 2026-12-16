@@ -115,8 +115,14 @@ pub(crate) fn is_dwelling_plan(card: &CardDefinition) -> bool {
         )
 }
 
-pub(crate) fn can_defer_dwelling_plan(card: &CardDefinition, player: &Player) -> bool {
-    is_dwelling_plan(card) && can_renovate_player_with_cost(player, RenovateCost::Normal, None)
+pub(crate) fn can_defer_dwelling_plan(
+    card: &CardDefinition,
+    player: &Player,
+    set: &crate::cards::CardSet,
+) -> bool {
+    is_dwelling_plan(card)
+        && crate::engine::renovation_offer(player, set, &card.id, RenovateCost::Normal, None)
+            .is_some()
 }
 
 /// Finish the optional effect, then use the shared zone move for traveling cards.
@@ -124,11 +130,15 @@ pub(crate) fn can_defer_dwelling_plan(card: &CardDefinition, player: &Player) ->
 pub(crate) fn finish_dwelling_plan(
     game: &mut Game,
     player: usize,
-    confirmed: bool,
+    choice: &PendingResolution,
 ) -> Result<(), String> {
-    if confirmed {
-        renovate_player_with_cost(&mut game.public.players[player], RenovateCost::Normal, None)?;
-    }
+    crate::engine::settle_renovation_decision(
+        &mut game.public.players[player],
+        &game.card_set,
+        RenovateCost::Normal,
+        None,
+        choice,
+    )?;
     let mut ctx = CardMoveCtx {
         cards: &mut game.cards,
         players: &mut game.public.players,
@@ -146,19 +156,32 @@ pub(crate) fn finish_dwelling_plan(
     .map_err(|err| err.to_string())
 }
 
-fn has_dwelling_plan_grant(game: &Game, player: usize, grant: &OnPlayRealActionGrant) -> bool {
-    let Some(pending) = game.pending() else {
-        return false;
-    };
+pub(crate) fn is_dwelling_plan_pending(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+    player: usize,
+) -> bool {
     pending.player == player
         && game.public.active_player == player
-        && matches!(grant, OnPlayRealActionGrant::Renovation(g)
-            if *g == OnPlayRenovationGrant::dwelling_plan_d002())
         && matches!(&pending.kind, PendingKind::Renovate {
             source_card, cost: RenovateCost::Normal, target_house: None,
+        }|PendingKind::RenovationPayment{
+            source_card, cost: RenovateCost::Normal, target_house: None,..
         } if source_card == "D002")
         && matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
             if *owner == player && resume.step == ChainStep::AfterCardPlay)
+        && game
+            .card_set
+            .definition("D002")
+            .is_some_and(is_dwelling_plan)
+}
+
+fn has_dwelling_plan_grant(game: &Game, player: usize, grant: &OnPlayRealActionGrant) -> bool {
+    matches!(grant, OnPlayRealActionGrant::Renovation(g)
+        if *g == OnPlayRenovationGrant::dwelling_plan_d002())
+        && game
+            .pending()
+            .is_some_and(|pending| is_dwelling_plan_pending(game, pending, player))
 }
 
 fn hollow_warden_pending_options<'a>(
@@ -166,11 +189,21 @@ fn hollow_warden_pending_options<'a>(
     player: usize,
     grant: &OnPlayRealActionGrant,
 ) -> Option<&'a [crate::pending::ImprovementOption]> {
+    if !matches!(grant, OnPlayRealActionGrant::MajorImprovement(g)
+        if *g == OnPlayMajorGrant::hollow_warden_a139())
+    {
+        return None;
+    }
+    hollow_warden_work_options(game, player)
+}
+
+pub(crate) fn hollow_warden_work_options(
+    game: &Game,
+    player: usize,
+) -> Option<&[crate::pending::ImprovementOption]> {
     let pending = game.pending()?;
     if pending.player != player
         || game.public.active_player != player
-        || !matches!(grant, OnPlayRealActionGrant::MajorImprovement(g)
-            if *g == OnPlayMajorGrant::hollow_warden_a139())
         || !matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
             if *owner == player && resume.step == ChainStep::AfterCardPlay)
     {
@@ -203,8 +236,102 @@ impl OnPlaySowGrant {
         Self {
             source_card_id: "D003".to_string(),
             max_fields: Some(1),
-            optional: false,
+            optional: true,
         }
+    }
+}
+
+pub(crate) fn is_furrows(card: &CardDefinition) -> bool {
+    card.id == "D003"
+        && card.post_play == PostPlayDestination::LeftNeighborHand
+        && matches!(card.effects.as_slice(), [CardEffect::OnPlayFurrows])
+}
+
+pub(crate) fn can_defer_furrows(card: &CardDefinition, player: &Player) -> bool {
+    is_furrows(card) && !legal_sow_targets(player).is_empty()
+}
+
+pub(crate) fn furrows_sow_options(player: &Player) -> Vec<Plant> {
+    let mut options = Vec::new();
+    for cell in legal_sow_targets(player) {
+        for crop in [Crop::Grain, Crop::Vegetable] {
+            for extra in [false, true] {
+                if extra && player.extra_sow_crop_per_field == 0 {
+                    continue;
+                }
+                let planting = Plant { cell, crop, extra };
+                if sow(&mut player.clone(), std::slice::from_ref(&planting)).is_ok() {
+                    options.push(planting);
+                }
+            }
+        }
+    }
+    options
+}
+
+pub(crate) fn is_furrows_pending(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+    player: usize,
+) -> bool {
+    pending.player == player
+        && game.public.active_player == player
+        && matches!(pending.kind, PendingKind::FurrowsSow { .. })
+        && matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
+            if *owner == player && resume.step == ChainStep::AfterCardPlay)
+        && game
+            .public
+            .players
+            .get(player)
+            .is_some_and(|p| p.played_cards.iter().any(|id| id == "D003"))
+        && game.card_set.definition("D003").is_some_and(is_furrows)
+}
+
+/// Use the normal crop payment, yield, and after-sow chain, then pass left.
+/// An explicitly one-field action is never an unconditional sow.
+pub(crate) fn finish_furrows(
+    game: &mut Game,
+    player: usize,
+    planting: Option<&Plant>,
+) -> Result<(), String> {
+    if let Some(planting) = planting {
+        let p = &mut game.public.players[player];
+        let plantings = std::slice::from_ref(planting);
+        sow(p, plantings)?;
+        let payload = crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
+        game.dispatch_after_sow_with_payload(player, payload)?;
+    }
+    let mut ctx = CardMoveCtx {
+        cards: &mut game.cards,
+        players: &mut game.public.players,
+        improvement_market: &mut game.public.improvement_market,
+    };
+    crate::post_play_destination::resolve_post_play_destination(
+        &mut ctx,
+        &game.card_set,
+        player,
+        "D003",
+        game.public.round,
+        None,
+    )
+    .map(|_| ())
+    .map_err(|err| err.to_string())
+}
+
+fn furrows_pending_options<'a>(
+    game: &'a Game,
+    player: usize,
+    grant: &OnPlayRealActionGrant,
+) -> Option<&'a [Plant]> {
+    let pending = game.pending()?;
+    if !matches!(grant, OnPlayRealActionGrant::Sow(g) if *g == OnPlaySowGrant::furrows_d003())
+        || !is_furrows_pending(game, pending, player)
+    {
+        return None;
+    }
+    match &pending.kind {
+        PendingKind::FurrowsSow { options } => Some(options),
+        _ => None,
     }
 }
 
@@ -383,6 +510,10 @@ pub fn can_execute_on_play_grant(
         return hollow_warden_pending_options(game, player_id, grant)
             .is_some_and(|options| !options.is_empty());
     }
+    if grant.source_card_id() == "D003" {
+        return furrows_pending_options(game, player_id, grant)
+            .is_some_and(|options| !options.is_empty());
+    }
     if grant.source_card_id() == "D002" && !has_dwelling_plan_grant(game, player_id, grant) {
         return false;
     }
@@ -435,6 +566,38 @@ pub fn execute_on_play_real_action(
                 improvement,
                 exchanged_fireplace: None,
             }],
+        });
+    }
+    if source_card_id == "D003" {
+        let options = furrows_pending_options(game, player_id, grant)
+            .ok_or("D003 requires a pending sow choice for the active player")?;
+        let planting = match choice {
+            OnPlayRealActionChoice::Decline => None,
+            OnPlayRealActionChoice::Sow { mut plantings } if plantings.len() == 1 => {
+                let planting = plantings.pop().expect("exactly one planting");
+                if !options.contains(&planting) {
+                    return Err("planting was not offered by Furrows".into());
+                }
+                Some(planting)
+            }
+            _ => return Err("D003 offers exactly one planting or decline".into()),
+        };
+        game.resolve_pending_and_resume(PendingResolution::FurrowsSow {
+            planting: planting.clone(),
+        })?;
+        let executed = planting.is_some();
+        let triggers = planting
+            .map(|planting| OnPlayActionTrigger::FieldsSown {
+                player: player_id,
+                source_card_id: source_card_id.clone(),
+                plantings: vec![planting],
+            })
+            .into_iter()
+            .collect();
+        return Ok(OnPlayRealActionOutcome {
+            source_card_id,
+            executed,
+            triggers,
         });
     }
     if source_card_id == "D002" {
@@ -653,7 +816,7 @@ mod tests {
     }
 
     #[test]
-    fn d003_sows_at_most_one_empty_field_and_enforces_rules() {
+    fn generic_sow_grant_sows_at_most_one_empty_field_and_enforces_rules() {
         let mut game = test_game();
         game.public.players[0].farm[2].tile = Tile::Field {
             crop: None,
@@ -666,10 +829,14 @@ mod tests {
         game.public.players[0].supply.grain = 2;
         game.public.players[0].supply.vegetable = 1;
 
-        let grant = OnPlayRealActionGrant::for_card("D003").expect("D003 grant");
+        let grant = OnPlayRealActionGrant::Sow(OnPlaySowGrant {
+            source_card_id: "TEST_SOW".into(),
+            max_fields: Some(1),
+            optional: false,
+        });
         assert!(game.can_execute_on_play_real_action(0, &grant));
 
-        // Rejects sowing 2 fields under D003 (max_fields = 1), without mutating state.
+        // Rejects sowing 2 fields under this grant (max_fields = 1), without mutating state.
         let err = game
             .execute_on_play_real_action(
                 0,
@@ -681,7 +848,7 @@ mod tests {
                     ],
                 },
             )
-            .expect_err("D003 must reject 2 fields");
+            .expect_err("the grant must reject 2 fields");
         assert!(err.contains("at most 1"));
         assert_eq!(game.public.players[0].supply.grain, 2);
         assert_eq!(game.public.players[0].supply.vegetable, 1);
@@ -704,7 +871,7 @@ mod tests {
                     plantings: vec![single_field_plant(2, Crop::Grain)],
                 },
             )
-            .expect("D003 single-field sow should succeed");
+            .expect("single-field sow should succeed");
         assert!(outcome.executed);
         assert_eq!(game.public.players[0].supply.grain, 1);
         assert_eq!(
@@ -718,16 +885,20 @@ mod tests {
             outcome.triggers,
             vec![OnPlayActionTrigger::FieldsSown {
                 player: 0,
-                source_card_id: "D003".to_string(),
+                source_card_id: "TEST_SOW".to_string(),
                 plantings: vec![single_field_plant(2, Crop::Grain)],
             }]
         );
     }
 
     #[test]
-    fn d003_respects_vegetable_only_field_and_no_field_case() {
+    fn generic_sow_grant_respects_vegetable_only_field_and_no_field_case() {
         let mut game = test_game();
-        let grant = OnPlayRealActionGrant::for_card("D003").expect("D003 grant");
+        let grant = OnPlayRealActionGrant::Sow(OnPlaySowGrant {
+            source_card_id: "TEST_SOW".into(),
+            max_fields: Some(1),
+            optional: false,
+        });
 
         // No fields at all: unexecutable, decline succeeds.
         game.public.players[0].supply.grain = 1;
