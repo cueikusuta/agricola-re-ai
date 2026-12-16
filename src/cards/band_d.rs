@@ -428,6 +428,31 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D071 植え替え (Replanting): minor improvement, cost 0, 0 points.
+        // After harvest field phase, on a field with 1 crop remaining, discard
+        // that 1 crop and immediately sow a crop from supply. Spec:
+        // data/bga-card-specs/D071.json.
+        card(
+            "D071",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::ReplantLastCropAfterHarvest],
+        ),
+        // D072 厩舎肥料 (Stable Fertilizer): minor improvement, cost 0,
+        // prerequisite at most 1 occupation, 0 points. During harvest field
+        // phase, harvest up to the number of unfenced stables additional crops
+        // from distinct fields. Spec: data/bga-card-specs/D072.json.
+        card(
+            "D072",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(1),
+                },
+                CardEffect::StableFertilizerExtraHarvest,
+            ],
+        ),
         // D084 飼料ペレット (Feed Pellets): cost 0; +1 sheep on play
         // (placed into an existing pasture/stable); in each feeding phase
         // the owner may convert 1 vegetable into 1 animal of a type already
