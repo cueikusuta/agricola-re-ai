@@ -3029,6 +3029,16 @@ impl Game {
         if (field_bonus_enabled || final_bonus_enabled) && result.pending != replayed.pending {
             return Err("saved field decision differs from logged action replay".into());
         }
+        let fence_exchange_enabled =
+            effects().any(|effect| matches!(effect, CardEffect::AfterFenceBuildExchange { .. }));
+        if fence_exchange_enabled && result.pending != replayed.pending {
+            return Err("saved fence exchange decision differs from logged action replay".into());
+        }
+        // The v5 state hash omits spent reserve; compare the actual per-seat
+        // balances produced by normal actions. Older saves have zero here.
+        if !fence_reserves_match(&result.public.players, &replayed.public.players) {
+            return Err("saved fence reserve differs from logged action replay".into());
+        }
         // The v5 hashes omit the running bonus balance. For sets including
         // these bonus effects, verify each seat's entire balance against
         // normal play, including points earned from other cards.
@@ -3044,6 +3054,7 @@ impl Game {
         }
         let replay_bonus = field_bonus_enabled
             || final_bonus_enabled
+            || fence_exchange_enabled
             || effects().any(|effect| {
                 matches!(
                     effect,
@@ -6133,4 +6144,31 @@ pub fn action_board_orthogonal_neighbors(
         }
     }
     neighbors
+}
+
+fn fence_reserves_match(saved: &[Player], replayed: &[Player]) -> bool {
+    saved.len() == replayed.len()
+        && saved
+            .iter()
+            .zip(replayed)
+            .all(|(left, right)| left.fences_paid == right.fences_paid)
+}
+
+#[cfg(test)]
+mod fence_reserve_replay_tests {
+    use super::{fence_reserves_match, Player};
+
+    #[test]
+    fn fence_reserves_must_match_per_seat_not_just_in_total() {
+        let empty = vec![Player::new(0, 0), Player::new(1, 0)];
+        let mut paid = empty.clone();
+        paid[0].pay_fence_materials(1).unwrap();
+        let mut wrong_seat = empty.clone();
+        wrong_seat[1].pay_fence_materials(1).unwrap();
+
+        assert!(fence_reserves_match(&empty, &empty));
+        assert!(fence_reserves_match(&paid, &paid));
+        assert!(!fence_reserves_match(&empty, &paid));
+        assert!(!fence_reserves_match(&wrong_seat, &paid));
+    }
 }

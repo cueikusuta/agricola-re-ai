@@ -215,13 +215,23 @@ fn rebuilds_and_card_storage_share_the_remaining_personal_reserve() {
 
 #[test]
 fn real_fence_exchange_is_optional_and_replays_exactly() {
-    use agricola_re_ai::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestination};
+    use agricola_re_ai::cards::{card_set_for_game, verified_basic_card_set};
+
+    for set in [
+        card_set_for_game(2, true),
+        verified_basic_card_set(2).unwrap(),
+    ] {
+        check_fence_exchange_replay(set);
+    }
+}
+
+fn check_fence_exchange_replay(mut set: agricola_re_ai::cards::CardSet) {
+    use agricola_re_ai::cards::{CardDefinition, CardKind, PostPlayDestination};
     use agricola_re_ai::engine::{Action, Detail};
     use agricola_re_ai::pending::{PendingResolution, Transition};
     use agricola_re_ai::{Config, Game};
     const TEST: &str = "TEST_AFBE";
 
-    let mut set = card_set_for_game(2, true);
     set.definitions.push(CardDefinition {
         use_limit: None,
         id: TEST.to_owned(),
