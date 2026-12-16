@@ -33,7 +33,7 @@
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
         "checked_on": "2026-12-08",
-        "note": "Compendium v4.1 confirms printed text (no on_play effect) and clarifies 'first person another player placed' excludes 2nd/3rd+ people"
+        "note": "Compendium v4.1 confirms printed text (no on-play effect) and clarifies 'first person another player placed' excludes 2nd/3rd+ people"
       },
       {
         "url": "https://br.boardgamearena.com/bug?id=98231",
@@ -83,11 +83,22 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C129-normal",
-      "C129-urgent-child-wish"
+      "C129-urgent-child-wish",
+      "C129-round-11",
+      "C129-round-12",
+      "C129-round-13",
+      "C129-round-14",
+      "C129-unoccupied",
+      "C129-own-occupant",
+      "C129-other-second-person",
+      "C129-card-not-played",
+      "C129-two-player",
+      "C129-other-wish-space",
+      "C129-with-a026"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Confirmed per Compendium v4.1 and BGA developer reply (#98231): removed fabricated on_play effect; space is 'Urgent Wish for Children' (urgent_wish_for_children); applies only when occupied by other players' first person placed that round and owner has no person there."
+    "notes": "Confirmed per Compendium v4.1 and BGA developer reply (#98231): removed fabricated on_play effect; space is 'Urgent Wish for Children' (urgent_wish_for_children); passive sharing limited to rounds 12-13, another player's first person placed that round, and owner not already present on the space."
   }
 }
