@@ -2820,7 +2820,7 @@ mod verified_b_afterworker_simple_tests {
         )
         .unwrap();
 
-        game.public.revealed[0] = Space::GrainUtilization;
+        game.public.revealed[0] = crate::model::RoundCard::GrainUtilization;
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0]
             .improvements
