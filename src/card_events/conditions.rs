@@ -265,6 +265,7 @@ pub(super) fn effect_condition_holds(
         // C068 書棚 fires only from dispatch_play's dedicated after-play
         // scan, never from the generic phase scan.
         CardEffect::AfterOccupationGain { .. } => false,
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => false,
         // B049 天秤 fires only from dispatch_play's two dedicated after-play
         // scans (the occupation scan and the improvement scan), never from
         // the generic phase scan.
@@ -935,7 +936,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
-        | CardEffect::HarvestFieldBonusExchange { .. } => false,
+        | CardEffect::HarvestFieldBonusExchange { .. }
+        | CardEffect::EndScoringGainVegetablesByCardSets => false,
         CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
             trigger.site == EventKind::CardPlayed
         }
