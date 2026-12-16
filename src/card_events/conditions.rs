@@ -142,7 +142,7 @@ pub(super) fn effect_condition_holds(
     effect: &CardEffect,
     trigger: &PhaseTriggerData,
     player: &Player,
-    _actor: usize,
+    previous_accumulations: Option<&BTreeMap<Space, u32>>,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
     card_id: &str,
@@ -342,6 +342,13 @@ pub(super) fn effect_condition_holds(
         // worker-placement site only.
         CardEffect::AfterWorkerAccumulationCountGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
+        }
+        // D110 must enter the trigger list only when its exact (pre-work)
+        // tier matches; a non-event must not spend budget or ask for order.
+        CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.zip(previous_accumulations).is_some_and(|(space, prior)|
+                    tiers.iter().any(|tier| tier.matches(space, prior)))
         }
         // B161 軟弱者: the unused-accumulation existence check runs in the
         // handler (it needs the whole pre-placement snapshot).

@@ -1817,6 +1817,11 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Award the first matching tier using the board before worker placement.
+    /// The inspected accumulation may be on a different space.
+    AfterWorkerGainByOtherAccumulation {
+        tiers: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
+    },
     /// Any seat newly occupies Grove or Forest while the other of the
     /// two woodland accumulation spaces is already occupied.
     AfterAnyWorkerWoodlandPairGain {
@@ -2299,6 +2304,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
                 "after_worker_unused_accumulation_at_least_gain"
+            }
+            CardEffect::AfterWorkerGainByOtherAccumulation { .. } => {
+                "after_worker_gain_by_other_accumulation"
             }
             CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. } => {
                 "after_worker_gain_animal_if_home_empty"
@@ -3348,6 +3356,11 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                        CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => tiers
+                            .iter()
+                            .map(|tier| tier.reward_amount)
+                            .max()
+                            .unwrap_or(0),
                         // Choice-based single grants: option lists are bounded,
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }

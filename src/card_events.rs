@@ -241,6 +241,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
+        | CardEffect::AfterWorkerGainByOtherAccumulation { .. }
         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -643,7 +644,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 ctx.player,
-                ctx.actor,
+                ctx.previous_accumulations,
                 ctx.used_spaces,
                 ctx.round,
                 card_id,
@@ -894,7 +895,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 ctx.player,
-                ctx.actor,
+                ctx.previous_accumulations,
                 ctx.used_spaces,
                 ctx.round,
                 card_id,
@@ -1212,7 +1213,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             effect,
             trigger_data,
             ctx.player,
-            ctx.actor,
+            ctx.previous_accumulations,
             ctx.used_spaces,
             ctx.round,
             &trigger.card_id,
