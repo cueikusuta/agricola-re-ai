@@ -1701,6 +1701,7 @@ mod verified_band_e_tests {
             );
         }
         // Seat 1 owns E144; Seat 0 buys Joinery (Wood -> Food).
+        game.cards.undealt.retain(|id| id != "E144");
         game.public.players[1].played_cards.push("E144".into());
         game.public.players[0].supply.wood = 2;
         game.public.players[0].supply.stone = 2;
