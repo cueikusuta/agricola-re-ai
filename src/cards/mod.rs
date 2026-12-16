@@ -1860,6 +1860,7 @@ pub enum CardEffect {
     /// The next time another seat gains a fifth person, once per game.
     AfterOtherPlayerFifthPersonGain {
         good: Good,
+        amount: u32,
     },
     /// B163 Pastor: on play, if the owner is the ONLY player with exactly
     /// `rooms` rooms, gain all `(good, amount)` entries.
