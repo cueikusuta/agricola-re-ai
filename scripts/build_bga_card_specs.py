@@ -1029,7 +1029,8 @@ CARDS = {
                    cond=[cond("all_accumulated_animals_accommodated")],
                    optional=True, freq="once_per_game", dur="permanent", decision="owner"),
         ],
-        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field.",
+        "implementation_status": "tested",
+        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1737: all accumulated animals must be accommodated before this owner’s once-only optional plow.",
         "tests": [
             case("A017-normal", {"animals_pending": 2, "capacity": 2},
                  {"accommodate_accumulation_animals": True}, {"fields_delta": 1}),
@@ -3551,7 +3552,7 @@ CARDS = {
                         "note": "Unofficial Compendium v4.1 C020 entry confirming Round 9+ prerequisite and optional additional field plow on Farmland or Cultivation",
                     },
                 ],
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked.",
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1736: the round-nine gate and optional extra field on Farmland or Cultivation remain in place.",
                 "tests": [
                     case("C020-normal",
                          {"empty_spaces": 3},
@@ -3587,7 +3588,7 @@ CARDS = {
                 "unresolved": [],
                 "checked_on": "2026-12-13",
                 "checked_by": "secondary source cross-reference (Compendium v4.1, BGA wiki)",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
             },
             "C054": {
                 "post": "played_area",
