@@ -370,7 +370,7 @@ pub fn apply_hammer_crusher_before_stone_renovation(
     }
 
     let final_rooms = rooms.saturating_add(rooms_to_build);
-    let mut staged = *supply;
+    let mut staged = supply.clone();
     staged.set(Good::Clay, staged.get(Good::Clay).saturating_add(2));
     staged.set(Good::Reed, staged.get(Good::Reed).saturating_add(1));
 

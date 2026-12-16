@@ -814,7 +814,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![],
-            post_play: PostPlayDestination::PlayedArea,
+            post_play: super::PostPlayDestination::PlayedArea,
         },
     ]
 }
@@ -2816,7 +2816,9 @@ mod verified_band_d_tests {
 
     #[test]
     fn d014_reachable_through_the_default_registry() {
-        let set = CardSet::with_cards(verified_band_d_cards());
+        let set = CardSet {
+            definitions: verified_band_d_cards(),
+        };
         let def = set
             .definition("D014")
             .expect("D014 must be in verified_band_d_cards");
