@@ -59,6 +59,21 @@
       "expected": {
         "family_growth_allowed": true
       }
+    },
+    {
+      "id": "E155-round11-unlocked",
+      "scope": "effect_only",
+      "setup": {
+        "round": 11,
+        "other_players_grew_family": false
+      },
+      "action": {
+        "family_growth": true
+      },
+      "expected": {
+        "family_growth_allowed": true
+      },
+      "notes": "From round 11 onward, family growth is allowed even if other players have not grown their family"
     }
   ]
 }

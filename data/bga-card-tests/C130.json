@@ -12,37 +12,63 @@
       "expected": {
         "resources_gained": {}
       },
-      "notes": "No immediate effect on play"
+      "notes": "No immediate effect on play."
     },
     {
-      "id": "C130-small-forest",
+      "id": "C130-grove-to-hollow",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "unplaced_people": 1,
+        "hollow_reed": 0
+      },
       "action": {
-        "play": "C130",
-        "then_use_action": "small_forest"
+        "use_space": "grove",
+        "activate_outskirts_director": true
       },
       "expected": {
-        "resources_gained": {
-          "clay": 1
-        }
+        "hollow_reed_delta": 2,
+        "immediate_extra_person_placement": true
       },
-      "notes": "Using Small Forest grants 1 clay from supply"
+      "notes": "Using Grove allows placing 2 reed from the general supply onto Hollow and immediately placing another person."
     },
     {
-      "id": "C130-hollow",
+      "id": "C130-hollow-to-grove-chain",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "unplaced_people": 2,
+        "grove_reed": 0,
+        "hollow_reed": 0
+      },
       "action": {
-        "play": "C130",
-        "then_use_action": "hollow"
+        "use_space": "hollow",
+        "activate_outskirts_director": true,
+        "chain_extra_person_space": "grove",
+        "activate_outskirts_director_again": true
       },
       "expected": {
-        "resources_gained": {
-          "wood": 1
-        }
+        "owner_reed_gained_from_grove": 2,
+        "hollow_reed_delta": 2,
+        "immediate_extra_person_placements": 2
       },
-      "notes": "Using Hollow grants 1 wood from supply"
+      "notes": "Chaining confirmed in BGA #171530: Hollow -> 2 reed on Grove -> extra person on Grove (taking the 2 reed) -> 2 reed on Hollow -> another extra person."
+    },
+    {
+      "id": "C130-edge",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "unplaced_people": 0
+      },
+      "action": {
+        "use_space": "grove"
+      },
+      "expected": {
+        "review_status": "needs_resolution",
+        "automatic_effect_execution_allowed": false
+      },
+      "notes": "Requires V03 (add_good_to_accumulation + other_of_pair) and V05 (chainable place_unplaced_person), plus confirmation of whether 0 unplaced people blocks placing 2 reed."
     }
   ]
 }

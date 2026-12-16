@@ -72,7 +72,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At any time while no PendingDecision is open (V10 anytime free action): take the Build Stables action without placing a person; each stable built this way costs 1 wood and 1 food. 'At any time' also covers the owner's own turn only, not another player's turn."
+      "notes": "At any time, take the Build Stables action without placing a person; each stable built this way costs 1 wood and 1 food. The precise timing window, including other players' turns and pending decisions, remains unresolved."
     }
   ],
   "post_play": {
@@ -81,7 +81,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "timing: whether the any-time stable building may interrupt another player's turn and the harvest is undecided; this PR keeps it on the owner's own turn only (PR #681 review P1-3, Issue #714)",
+      "timing: whether the any-time stable building may interrupt another player's turn, the harvest, or a pending decision is undecided; no owner-turn-only restriction is established (PR #681 review P1-3, Issue #714)",
       "engine: execute_card_free_action is not atomic when the effect is called directly (PR #681 review P2-6)",
       "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
     ],
