@@ -1650,7 +1650,7 @@ mod verified_band_e_tests {
     #[test]
     fn e147_livestock_driver_grants_non_cumulative_animal_by_fenced_stables_at_harvest() {
         use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, Pasture};
+        use crate::model::{Config, Game, Pasture, Tile};
 
         let mut set = verified_basic_card_set(2).unwrap();
         let e147 = verified_band_e_cards()
@@ -1705,6 +1705,7 @@ mod verified_band_e_tests {
                 let cells: Vec<usize> = (1..=fenced_stables).collect();
                 for &c in &cells {
                     game.public.players[0].farm[c].tile = crate::model::Tile::Pasture { id: 0 };
+                    game.public.players[0].farm[c].tile = Tile::Pasture;
                     game.public.players[0].farm[c].stable = true;
                 }
                 game.public.players[0].fences = crate::model::pasture_border(&cells);
