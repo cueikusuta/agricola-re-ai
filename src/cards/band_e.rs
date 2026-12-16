@@ -392,6 +392,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E100 博物館の館長 (Museum Caretaker): at the start of each work phase,
+        // if your supply holds at least 1 each of wood, clay, reed, stone,
+        // grain and vegetable, gain 1 bonus point (agricola.cloudfree.jp
+        // ?p=2653 and English list).
+        CardDefinition {
+            use_limit: None,
+            id: "E100".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseStartGainPointsIfResources {
+                required_goods: vec![
+                    (Good::Wood, 1),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Stone, 1),
+                    (Good::Grain, 1),
+                    (Good::Vegetable, 1),
+                ],
+                points: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
         // On play: gain wood by the number of complete rounds remaining
         // (rounds not yet started): 1+ -> 1 wood, 3+ -> 2 wood, 6+ -> 3 wood,
