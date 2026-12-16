@@ -1554,7 +1554,8 @@ pub(super) fn resolve_effect(
             handle_on_play_gain(ctx, player, good, amount)?
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
-        | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
+        | CardEffect::HarvestFieldBonusExchange { .. }
+        | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {
             ctx.player.c108_next_harvest_skip.arm();
             EffectResult::Resolved

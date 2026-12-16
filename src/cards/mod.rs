@@ -1871,6 +1871,9 @@ pub enum CardEffect {
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
+    /// B133 村の農婦 (Village Peasant Woman): at end scoring, gain 1 vegetable
+    /// per complete set of (1 major improvement, 1 minor improvement, 1 occupation).
+    EndScoringGainVegetablesByCardSets,
     /// D111 内装業者 (Interior Decorator): every time the owner renovates,
     /// place `amount` `good` on each of the next `rounds` round spaces (rounds
     /// past 14 are dropped). Paired with `StartRoundCollectOwnRoundSpace`.
@@ -2711,6 +2714,9 @@ impl CardEffect {
             CardEffect::StableFertilizerExtraHarvest => "stable_fertilizer_extra_harvest",
             CardEffect::SowYieldDelta { .. } => "sow_yield_delta",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::EndScoringGainVegetablesByCardSets => {
+                "end_scoring_gain_vegetables_by_card_sets"
+            }
             CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                 "after_renovation_place_on_round_spaces_repeating"
             }
@@ -4027,7 +4033,8 @@ impl CardSet {
                         | CardEffect::GrowFamilyNoRoom
                         | CardEffect::MoveAllCardCounterToSupply { .. }
                         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
-                        | CardEffect::Anytime(_) => 1,
+                        | CardEffect::EndScoringGainVegetablesByCardSets => 1,
+                        CardEffect::Anytime(_) => 1,
                     };
                     amount == 0 || amount > 30
                 })
@@ -5136,6 +5143,38 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         substitution_plan,
     )?;
     Ok(())
+}
+
+/// Compute bonus vegetables gained at end scoring (e.g. B133 村の農婦).
+pub(crate) fn end_scoring_bonus_vegetables(set: &CardSet, player: &Player) -> u32 {
+    let mut bonus = 0u32;
+    for cid in &player.played_cards {
+        if let Some(def) = set.definition(cid) {
+            for eff in &def.effects {
+                if matches!(eff, CardEffect::EndScoringGainVegetablesByCardSets) {
+                    let majors = player.improvements.len() as u32;
+                    let minors = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            set.definition(id)
+                                .is_some_and(|d| d.kind == CardKind::MinorImprovement)
+                        })
+                        .count() as u32;
+                    let occs = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            set.definition(id)
+                                .is_some_and(|d| d.kind == CardKind::Occupation)
+                        })
+                        .count() as u32;
+                    bonus = bonus.saturating_add(majors.min(minors).min(occs));
+                }
+            }
+        }
+    }
+    bonus
 }
 
 /// Apply static on-play (Before phase) effects without a game round.
