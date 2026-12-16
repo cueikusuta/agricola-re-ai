@@ -2708,7 +2708,7 @@ mod verified_band_c_tests {
     fn c082_general_store_offers_optional_multi_exchange_after_day_laborer() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         let c082 = verified_band_c_cards()
             .into_iter()
             .find(|c| c.id == "C082")
@@ -2766,13 +2766,14 @@ mod verified_band_c_tests {
         .expect("DayLaborer pauses for C082 optional exchange");
         assert!(game.pending.is_some());
         let pending = game.pending.clone().unwrap();
-        crate::card_events::resolve_after_worker_optional(
+        crate::card_events::apply_after_worker_optional_decision(
             &pending,
-            true,
             &mut game.public.players[0],
-            game.public.round,
             &mut game.delayed_well,
             &mut game.public.well_food_schedule,
+            None,
+            game.public.round,
+            true,
         )
         .expect("confirming C082 succeeds");
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);

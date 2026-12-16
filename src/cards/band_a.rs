@@ -2251,7 +2251,7 @@ mod verified_band_a_tests {
     fn a046_hoof_knife_schedules_food_on_next_two_rounds_after_sheep_market() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, RoundCard};
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         let a046 = verified_band_a_cards()
             .into_iter()
             .find(|c| c.id == "A046")
@@ -2327,7 +2327,7 @@ mod verified_band_a_tests {
     fn a138_harpooner_offers_optional_wood_for_food_per_person_and_reed() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         let a138 = verified_band_a_cards()
             .into_iter()
             .find(|c| c.id == "A138")
@@ -2387,13 +2387,14 @@ mod verified_band_a_tests {
         let pending = game.pending.clone().unwrap();
         let food_after_fishing = game.public.players[0].supply.get(Good::Food);
         assert!(food_after_fishing > food_before);
-        crate::card_events::resolve_after_worker_optional(
+        crate::card_events::apply_after_worker_optional_decision(
             &pending,
-            true,
             &mut game.public.players[0],
-            game.public.round,
             &mut game.delayed_well,
             &mut game.public.well_food_schedule,
+            None,
+            game.public.round,
+            true,
         )
         .expect("confirming A138 succeeds");
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);

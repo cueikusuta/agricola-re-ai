@@ -1112,7 +1112,7 @@ pub fn apply_after_worker_optional_decision(
                 .ok_or("after-worker optional decision missing bonus_amount")?
                 as u32;
             player.supply.pay(cost_good, cost_amount)?;
-            let food_gain = u32::from(player.people)
+            let food_gain = u32::from(player.family)
                 .checked_mul(food_per_person)
                 .ok_or("resource overflow")?;
             let next_food = player
