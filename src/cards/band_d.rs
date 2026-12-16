@@ -808,24 +808,38 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 
 /// Player-count-restricted D deck. D141 remains in the base band only.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D152".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(4),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::BeforeOccupationCost(
-                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
-                ),
-            },
-        ],
-        post_play: super::PostPlayDestination::PlayedArea,
-    }]
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "D152".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D092 児童相談員 (Child Ombudsman): from round 5 onward, after any own
+        // worker action, if you have an empty room, you may grow your family at
+        // the cost of -2 bonus points.
+        card(
+            "D092",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty {
+                min_round: 5,
+                bonus_point_delta: -2,
+            }],
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -2799,5 +2813,106 @@ mod verified_band_d_tests {
                 "end-game bonus mismatch for {cattle} cattle"
             );
         }
+    }
+
+    #[test]
+    fn d092_child_ombudsman_offers_family_growth_from_round_5_for_minus_2_points() {
+        let mut set = verified_basic_card_set(2);
+        for c in verified_band_d_cards() {
+            if c.id == "D092" {
+                set.definitions.push(c);
+            }
+        }
+        let p0_hand: Vec<String> = vec![
+            "M1", "M2", "M3", "M4", "M5", "M6", "M7", "O1", "O2", "O3", "O4", "O5", "O6", "O7",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let p1_hand = p0_hand.clone();
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 92,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .expect("init game");
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game.public.round = 5;
+        game.public.players[0].played_cards.push("D092".into());
+        // Add a 3rd room so seat 0 has an empty room (family = 2, rooms = 3).
+        game.public.players[0].farm[1] = crate::model::Tile::Room;
+
+        game.apply_with_plans(
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("DayLaborer pauses for D092");
+        assert!(
+            game.pending.is_some(),
+            "D092 should pause with a pending decision"
+        );
+
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": true }),
+        })
+        .expect("resolve D092 confirmed");
+        assert_eq!(game.public.players[0].family, 3);
+        assert_eq!(game.public.players[0].bonus_points, -2);
+    }
+
+    #[test]
+    fn d092_child_ombudsman_does_not_trigger_before_round_5() {
+        let mut set = verified_basic_card_set(2);
+        for c in verified_band_d_cards() {
+            if c.id == "D092" {
+                set.definitions.push(c);
+            }
+        }
+        let p0_hand: Vec<String> = vec![
+            "M1", "M2", "M3", "M4", "M5", "M6", "M7", "O1", "O2", "O3", "O4", "O5", "O6", "O7",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let p1_hand = p0_hand.clone();
+        let mut game = Game::with_cards_and_hands(
+            Config {
+                players: 2,
+                seed: 93,
+                ..Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .expect("init game");
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game.public.round = 4;
+        game.public.players[0].played_cards.push("D092".into());
+        game.public.players[0].farm[1] = crate::model::Tile::Room;
+
+        game.apply_with_plans(
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .expect("DayLaborer completes without D092 before round 5");
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].family, 2);
+        assert_eq!(game.public.players[0].bonus_points, 0);
     }
 }

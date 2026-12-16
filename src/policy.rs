@@ -1112,6 +1112,14 @@ fn card_priority(
                                     // Approximate with 2 animals mid-game
                                     card_good_value(*good) * i64::from(*per) * 2 * horizon / 4
                                 }
+                                CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => {
+                                    120 * horizon / 4
+                                }
+                                CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => {
+                                    (card_good_value(Good::Wood) + card_good_value(Good::Reed))
+                                        * horizon
+                                        / 4
+                                }
                                 CardEffect::AfterWorkerPayToScheduleFood { pay_good, pay_amount, rounds, .. } => {
                                     // Net value: food gained minus grain paid
                                     let food_value = card_good_value(Good::Food) * i64::from(*rounds);

@@ -171,6 +171,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerSpendPlowField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerScheduleFood { .. } => TriggerPhase::After,
+        CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => TriggerPhase::After,
+        CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => TriggerPhase::After,
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,

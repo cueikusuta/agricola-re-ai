@@ -503,6 +503,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E144 セールスマン (Wares Salesman): whenever any player plays/builds a
+        // card or Major Improvement that converts a building resource to food,
+        // gain 1 of that building resource and 1 Reed.
+        CardDefinition {
+            id: "E144".into(),
+            kind: CardKind::Occupation,
+            prereqs: vec![],
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnAnyPlayerBuildingResourceConverterPlayed],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1636,5 +1648,94 @@ mod verified_band_e_tests {
         assert!(!owner.farm[2].stable);
         assert!(owner.farm[10].stable);
         assert_eq!(owner.animal_count(Animal::Sheep), 4);
+    }
+
+    #[test]
+    fn e144_wares_salesman_triggers_on_major_improvement_building_resource_converter() {
+        let mut set = verified_basic_card_set(2);
+        for c in verified_band_e_cards() {
+            if c.id == "E144" {
+                set.definitions.push(c);
+            }
+        }
+        let p0_hand: Vec<String> = vec![
+            "M1", "M2", "M3", "M4", "M5", "M6", "M7", "O1", "O2", "O3", "O4", "O5", "O6", "O7",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let p1_hand = p0_hand.clone();
+        let mut game = crate::Game::with_cards_and_hands(
+            crate::model::Config {
+                players: 2,
+                seed: 144,
+                ..crate::model::Config::default()
+            },
+            set,
+            vec![p0_hand, p1_hand],
+        )
+        .expect("init game");
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        // Seat 1 owns E144; Seat 0 buys Joinery (Wood -> Food).
+        game.public.players[1].played_cards.push("E144".into());
+        game.public.players[0].supply.wood = 2;
+        game.public.players[0].supply.stone = 2;
+        let p1_wood_before = game.public.players[1].supply.wood;
+        let p1_reed_before = game.public.players[1].supply.reed;
+
+        game.apply(crate::engine::Action {
+            space: Space::MajorImprovement,
+            detail: crate::engine::Detail::Buy {
+                improvement: crate::model::Improvement::Joinery,
+                instant_bake: 0,
+            },
+        })
+        .expect("seat 0 buys Joinery");
+
+        assert_eq!(game.public.players[1].supply.wood, p1_wood_before + 1);
+        assert_eq!(game.public.players[1].supply.reed, p1_reed_before + 1);
+    }
+
+    #[test]
+    fn e144_wares_salesman_triggers_on_card_converting_building_resource_to_food() {
+        let mut set = verified_basic_card_set(2);
+        for c in verified_band_e_cards() {
+            if c.id == "E144" {
+                set.definitions.push(c);
+            }
+        }
+        // Synthetic converter card (Clay -> Food) to verify card-play hook.
+        set.definitions.push(CardDefinition {
+            id: "TEST_CLAY_CONV".into(),
+            kind: CardKind::Minor,
+            prereqs: vec![],
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayExchange {
+                give_good: Good::Clay,
+                give_amount: 1,
+                receive_good: Good::Food,
+                receive_amount: 2,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        });
+        let mut players = vec![
+            crate::model::Player::new(0, 2),
+            crate::model::Player::new(1, 3),
+        ];
+        players[1].played_cards.push("E144".into());
+        let goods = crate::card_events::building_resources_converted_to_food_by_card(
+            set.definition("TEST_CLAY_CONV").unwrap(),
+        );
+        assert_eq!(goods, vec![Good::Clay]);
+        crate::card_events::trigger_wares_salesman_for_building_resources(
+            &mut players,
+            &set,
+            &goods,
+            None,
+        );
+        assert_eq!(players[1].supply.clay, 1);
+        assert_eq!(players[1].supply.reed, 1);
     }
 }
