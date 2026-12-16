@@ -2750,7 +2750,7 @@ mod verified_b_afterworker_simple_tests {
         // Round 2: play 2nd occupation -> B109 pauses for 1 wood -> 1 food
         let food_before = game.public.players[0].supply.get(Good::Food);
         let wood_before = game.public.players[0].supply.get(Good::Wood);
-        game.apply(Action {
+        game.apply_with_decisions(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation { card_id: occ1 },
         })
