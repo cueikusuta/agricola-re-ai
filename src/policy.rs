@@ -1189,6 +1189,7 @@ fn card_priority(
                                     (gain - cost) * horizon / 4
                                 }
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
+                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
