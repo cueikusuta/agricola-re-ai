@@ -2743,6 +2743,11 @@ pub enum PassiveRule {
     /// player has strictly more rooms; grants Day Laborer (+2 food, no Day Laborer combos),
     /// optional Build Room, and optional Major Improvement.
     HardworkingManPersonalSpace,
+    /// Mandatory credit for an improvement purchase, only while played.
+    BeforeImprovementCostGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4272,6 +4277,30 @@ pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bo
     payable_costs(card, player, extra_food, None).is_some()
 }
 
+/// Project an improvement's mandatory pre-payment income once. Used for
+/// affordability, price choices and committing either kind of improvement.
+pub(crate) fn payer_before_improvement_cost<'a>(
+    definitions: &[CardDefinition],
+    player: &'a Player,
+) -> Result<std::borrow::Cow<'a, Player>, String> {
+    use std::borrow::Cow;
+    let mut payer = Cow::Borrowed(player);
+    for id in &player.played_cards {
+        let Some(card) = definitions.iter().find(|card| card.id == *id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::Passive {
+                rule: PassiveRule::BeforeImprovementCostGain { good, amount },
+            } = effect
+            {
+                safe_gain(payer.to_mut(), *good, *amount)?;
+            }
+        }
+    }
+    Ok(payer)
+}
+
 pub(crate) enum BeforeCardCostError {
     OccupationForbidden,
     GainOverflow,
@@ -4341,7 +4370,10 @@ pub(crate) fn projected_card_supply(
     round: u8,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
-    let payer = payer_before_card_cost(definitions, card, player)?;
+    let payer = match card.kind {
+        CardKind::MinorImprovement => payer_before_improvement_cost(definitions, player)?,
+        CardKind::Occupation => payer_before_card_cost(definitions, card, player)?,
+    };
     let mut supply = payer.supply.clone();
     for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, Some(round), plan)? {
         supply.pay(good, amount)?;
@@ -5064,6 +5096,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
+                | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::HardworkingManPersonalSpace => {}
