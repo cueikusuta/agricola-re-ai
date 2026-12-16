@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
     ScoreBonusRule,
 };
-use crate::model::{Animal, CostSubstitutionScope, Good, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -113,6 +113,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 bonus_points: 0,
             }],
         ),
+        // D123 改築準備: the material of each new room determines the
+        // reward, not a change in the material of the existing house.
+        // See data/bga-card-specs/D123.json and BGA card wiki p=2798.
+        card(
+            "D123",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRoomBuildGain {
+                    house: House::Wood,
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AfterRoomBuildGain {
+                    house: House::Clay,
+                    good: Good::Stone,
+                    amount: 2,
+                },
+            ],
+        ),
         // D117 木の専門家 (Wood Expert): no cost, 0 points; on play gain 2 wood,
         // and whenever playing an improvement, up to 2 wood of its cost may be
         // paid with 1 food each. Spec: data/bga-card-specs/D117.json.
@@ -181,6 +201,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainUtilization, Good::Food, 2),
                 gain(Space::Cultivation, Good::Food, 2),
             ],
+        ),
+        // D110 養魚家 (Fish Farmer), spec D110: exclusive fishing tiers.
+        card(
+            "D110",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerGainByOtherAccumulation {
+                tiers: crate::vocab_ext_ops::AccumulationThresholdRule::d110_fish_farmer_rules(),
+            }],
         ),
         // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
         card(
@@ -391,6 +420,31 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::HarvestFieldOptionalAddCrop {
                     rule: crate::field_crop_batch3_ops::STRAW_FERTILIZER,
                 },
+            ],
+        ),
+        // D071 植え替え (Replanting): minor improvement, cost 0, 0 points.
+        // After harvest field phase, on a field with 1 crop remaining, discard
+        // that 1 crop and immediately sow a crop from supply. Spec:
+        // data/bga-card-specs/D071.json.
+        card(
+            "D071",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![CardEffect::ReplantLastCropAfterHarvest],
+        ),
+        // D072 厩舎肥料 (Stable Fertilizer): minor improvement, cost 0,
+        // prerequisite at most 1 occupation, 0 points. During harvest field
+        // phase, harvest up to the number of unfenced stables additional crops
+        // from distinct fields. Spec: data/bga-card-specs/D072.json.
+        card(
+            "D072",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MaximumOccupations(1),
+                },
+                CardEffect::StableFertilizerExtraHarvest,
             ],
         ),
         // D084 飼料ペレット (Feed Pellets): cost 0; +1 sheep on play
@@ -810,6 +864,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        card(
+            "D029",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UniqueSingleAnimalStables,
+            }],
+        ),
         // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
         // Prerequisite: currently living in a wood house.
         // End-game bonus: if living in a stone house, gain 2 bonus points per
@@ -842,6 +904,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D111 内装業者 (Interior Decorator): Occupation, no cost, 0 points.
+        // Each time you renovate, place 1 food on each of the next 6 round
+        // spaces and gain it at the start of those rounds.
+        card(
+            "D111",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 6,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
         // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
         // Immediately before renovating from Clay to Stone, gain 2 clay and 1 reed and may take a
         // Build Rooms action (modeled atomically in
@@ -891,24 +969,67 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
 
 /// Player-count-restricted D deck. D141 remains in the base band only.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D152".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(4),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::BeforeOccupationCost(
-                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
-                ),
-            },
-        ],
-        post_play: super::PostPlayDestination::PlayedArea,
-    }]
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "D152".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D127 稼ぎ頭 (Hardworking Man): 3+ players occupation.
+        // Owner-only personal action space usable when every other player has strictly more rooms;
+        // grants Day Laborer (+2 food, no Day Laborer combos) + optional Build Room + optional
+        // Major Improvement (modeled in `anytime_free_action_ops::apply_hardworking_man_action`).
+        CardDefinition {
+            use_limit: None,
+            id: "D127".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::HardworkingManPersonalSpace,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D157 pays only for a new fifth person after the occupation is played.
+        CardDefinition {
+            use_limit: None,
+            id: "D157".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterOtherPlayerFifthPersonGain {
+                    good: Good::Food,
+                    amount: 8,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::SoleFivePeople,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+    ]
 }
 
 #[cfg(test)]
@@ -1563,11 +1684,33 @@ mod verified_band_d_tests {
         );
     }
 
+    // ---------------- D071 植え替え (Replanting): post-field replant ----------------
+
+    /// D071 植え替え (Replanting): minor improvement, no cost, no
+    /// prerequisite, printed points 0. The replant itself is plan-driven via
+    /// `FeedingPlan::d071_replants` (see `src/harvest.rs` and
+    /// `field_crop_batch3_ops::apply_d071_replanting`), so the definition
+    /// carries the `ReplantLastCropAfterHarvest` vocabulary effect and no
+    /// automatic on-play behaviour. Not a traveling card (Issue #715): the
+    /// official appendix restricts the pass-left move to per-deck cards
+    /// 001-009, so the post-play destination stays PlayedArea.
+    #[test]
+    fn d071_definition_replant_last_crop_after_harvest() {
+        let set = set();
+        let card = set.definition("D071").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        assert_eq!(card.effects[0], CardEffect::ReplantLastCropAfterHarvest);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    }
+
     #[test]
     fn band_d_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "D100", "D105", "D109", "D032", "D034", "D038", "D065", "D030", "D007",
+            "D100", "D105", "D109", "D032", "D034", "D038", "D065", "D030", "D007", "D071",
         ] {
             assert!(
                 preset.definition(id).is_none(),
@@ -2906,6 +3049,122 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d127_reachable_through_three_plus_registry() {
+        let set = CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        };
+        let def = set
+            .definition("D127")
+            .expect("D127 must be in verified_band_d_three_plus_player_cards");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+    }
+
+    #[test]
+    fn d127_hardworking_man_action_space_condition_and_combined_action() {
+        use crate::anytime_free_action_ops::{
+            apply_hardworking_man_action, hardworking_man_condition_met, HardworkingManError,
+            RenovationHouseMaterial,
+        };
+        use crate::model::Supply;
+
+        assert!(hardworking_man_condition_met(2, &[3, 4]));
+        assert!(!hardworking_man_condition_met(2, &[2, 4]));
+        assert!(!hardworking_man_condition_met(3, &[3, 3]));
+
+        // Condition met: take Day Laborer (+2 food, no combos) + 1 Wood Room + Major Improvement (2 Clay).
+        let mut supply = Supply::default();
+        supply.set(Good::Wood, 5);
+        supply.set(Good::Reed, 2);
+        supply.set(Good::Clay, 2);
+        let out = apply_hardworking_man_action(
+            &mut supply,
+            3,
+            true,
+            2,
+            &[3, 4],
+            RenovationHouseMaterial::Wood,
+            1,
+            Some(&[(Good::Clay, 2)]),
+            false,
+        )
+        .expect("D127 combined action should succeed when all others have more rooms");
+        assert_eq!(out.food_gained, 2);
+        assert!(!out.triggers_day_laborer_combos);
+        assert_eq!(out.rooms_built, 1);
+        assert!(out.major_improvement_acquired);
+        assert_eq!(supply.get(Good::Food), 2);
+        assert_eq!(supply.get(Good::Wood), 0);
+        assert_eq!(supply.get(Good::Reed), 0);
+        assert_eq!(supply.get(Good::Clay), 0);
+
+        // Rejects non-owner, 2-player, equal room counts, and minor improvements.
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                2,
+                true,
+                2,
+                &[3],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                false,
+            ),
+            Err(HardworkingManError::InsufficientPlayerCount)
+        );
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                3,
+                false,
+                2,
+                &[3, 4],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                false,
+            ),
+            Err(HardworkingManError::OwnerOnlySpace)
+        );
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                3,
+                true,
+                2,
+                &[2, 4],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                false,
+            ),
+            Err(HardworkingManError::RoomCountConditionNotMet)
+        );
+        assert_eq!(
+            apply_hardworking_man_action(
+                &mut supply,
+                3,
+                true,
+                2,
+                &[3, 4],
+                RenovationHouseMaterial::Wood,
+                0,
+                None,
+                true,
+            ),
+            Err(HardworkingManError::MinorImprovementForbidden)
+        );
+    }
+
+    #[test]
     fn d033_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -2920,6 +3179,15 @@ mod verified_band_d_tests {
         assert!(
             registry.iter().any(|c| c.external_id == "D027"),
             "D027 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
+    fn d111_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D111"),
+            "D111 must be registered from verified_band_d_cards"
         );
     }
 
@@ -2971,6 +3239,27 @@ mod verified_band_d_tests {
             RetrainingSwap::JoineryToPottery
         )
         .is_err());
+    }
+
+    #[test]
+    fn d111_has_repeating_renovation_round_space_placement() {
+        let set = set();
+        let def = set.definition("D111").expect("D111 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                good: Good::Food,
+                amount: 1,
+                rounds: 6,
+            }
+        )));
+        assert!(def
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::StartRoundCollectOwnRoundSpace)));
     }
 
     #[test]

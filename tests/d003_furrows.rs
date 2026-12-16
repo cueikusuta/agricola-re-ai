@@ -450,3 +450,127 @@ fn furrows_does_not_trigger_a_card_that_requires_unconditional_sowing() {
     assert!(p.last_sow_payload.as_ref().unwrap().is_unconditional);
     assert_replays(&game);
 }
+
+// A space-free sow is still a sow. The ordinary and granted paths must
+// agree for Wild Greens without borrowing unconditional triggers such as B054.
+fn furrows_with_wild_greens(players: usize, legacy: bool) -> Game {
+    use agricola_re_ai::cards::{card_set_for_game, CardEffect, CardKind};
+
+    let mut set = card_set_for_game(players, true);
+    if legacy {
+        let greens = set.definitions.iter_mut().find(|c| c.id == "E050").unwrap();
+        greens.effects = vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }];
+    }
+    let mut hands = vec![vec![]; players];
+    hands[0] = vec![CARD.into(), "E050".into()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != CARD && c.id != "E050");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                5
+            } else {
+                7
+            };
+            hand.extend(cards.by_ref().take(count).map(|c| c.id.clone()));
+        }
+    }
+    // Grain Utilization is available before the first harvest.
+    let config = Config {
+        players,
+        seed: if players == 4 { 4 } else { 13 },
+        ..Config::default()
+    };
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    game.apply(minor("E050")).unwrap();
+    plow(&mut game, 0, 6);
+    go_to(&mut game, 0, Space::GrainSeeds);
+    take(&mut game, Space::GrainSeeds);
+    go_to(&mut game, 0, Space::MeetingPlace);
+    game
+}
+
+#[test]
+fn furrows_pays_wild_greens_only_for_an_actual_planting_and_preserves_old_sets() {
+    for (players, legacy) in [(2, false), (3, false), (4, false), (2, true)] {
+        let mut game = furrows_with_wild_greens(players, legacy);
+        assert_eq!(game.public.round, 2);
+        let food = game.public.players[0].supply.food;
+        let meeting = game
+            .public
+            .accumulations
+            .get(&Space::MeetingPlace)
+            .copied()
+            .unwrap_or(0);
+        let mut ordinary = game.clone();
+        ordinary
+            .apply(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![plant(6, Crop::Grain)],
+                    bake: 0,
+                },
+            })
+            .unwrap();
+        assert_eq!(ordinary.public.players[0].supply.food, food + 1);
+        assert!(matches!(
+            game.apply_with_decisions(minor(CARD)).unwrap(),
+            Transition::Paused(_)
+        ));
+        let pending = game.save_json().unwrap();
+        for accept in [true, false] {
+            let mut branch = Game::load_json(&pending).unwrap();
+            branch
+                .resolve_pending_and_resume(PendingResolution::FurrowsSow {
+                    planting: accept.then(|| plant(6, Crop::Grain)),
+                })
+                .unwrap();
+            let player = &branch.public.players[0];
+            assert_eq!(
+                player.supply.food,
+                food + meeting + u32::from(accept && !legacy)
+            );
+            if accept {
+                assert_eq!(player.farm[6].tile, ordinary.public.players[0].farm[6].tile);
+            }
+            assert_passed(&branch, 0);
+            assert_replays(&branch);
+        }
+    }
+}
+
+#[test]
+fn last_worker_wild_greens_reward_is_available_for_the_same_harvest() {
+    let mut game = furrows_with_wild_greens(2, false);
+    // Give seat 1 the start so the owner plays Furrows with the final worker.
+    advance_until(&mut game, |g| {
+        g.public.round == 3 && g.public.active_player == 1
+    });
+    take(&mut game, Space::MeetingPlace);
+    advance_until(&mut game, |g| {
+        g.public.round == 4 && g.will_harvest_after_work()
+    });
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].supply.food, 2);
+    assert_eq!(game.public.players[0].supply.grain, 1);
+    assert!(matches!(
+        game.apply_with_decisions(minor(CARD)).unwrap(),
+        Transition::Paused(_)
+    ));
+    let pending = game.save_json().unwrap();
+    for accept in [false, true] {
+        let mut branch = Game::load_json(&pending).unwrap();
+        branch
+            .resolve_pending_and_resume(PendingResolution::FurrowsSow {
+                planting: accept.then(|| plant(6, Crop::Grain)),
+            })
+            .unwrap();
+        // Either branch can eat one grain. Only a sow earns the fourth food.
+        assert_eq!(branch.public.round, 5);
+        assert_eq!(branch.public.players[0].begging, u32::from(!accept));
+        assert_passed(&branch, 0);
+        assert_replays(&branch);
+    }
+}
