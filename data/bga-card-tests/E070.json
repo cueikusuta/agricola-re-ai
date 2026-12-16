@@ -3,87 +3,105 @@
   "card_id": "E070",
   "cases": [
     {
-      "id": "E070-remove-last-grain-sow-vegetable",
+      "id": "E070-resow-on-empty",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "crop_on_card_field": {
-          "grain": 1
-        }
+        "card_field_grain": 0,
+        "card_field_vegetable": 1
       },
       "action": {
-        "remove_last_crop_from_card": "grain",
-        "removal_source": "non_harvest_effect",
-        "choose_resow": true
+        "remove_last": {
+          "good": "vegetable",
+          "from": "card:E070"
+        },
+        "resow": "opposite"
       },
       "expected": {
-        "may_sow_opposite_crop": true,
-        "crop_sown_on_card": "vegetable",
-        "crop_gained_to_hand": 0,
-        "optional": true,
-        "decision_owner": "owner"
-      }
+        "card_field_grain": 1,
+        "card_field_vegetable": 0
+      },
+      "notes": "Removing the last vegetable immediately re-sows 1 grain from the supply."
     },
     {
-      "id": "E070-remove-last-vegetable-sow-grain",
+      "id": "E070-no-resow-partial",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "crop_on_card_field": {
-          "vegetable": 1
-        }
+        "card_field_grain": 3
       },
       "action": {
-        "remove_last_crop_from_card": "vegetable",
-        "removal_source": "non_harvest_effect",
-        "choose_resow": true
+        "remove_last": {
+          "good": "grain",
+          "from": "card:E070",
+          "remaining": 2
+        }
       },
       "expected": {
-        "may_sow_opposite_crop": true,
-        "crop_sown_on_card": "grain",
-        "crop_gained_to_hand": 0,
-        "optional": true,
-        "decision_owner": "owner"
-      }
+        "card_field_vegetable": 0,
+        "card_field_grain": 2
+      },
+      "notes": "Removing a grain while 2 are still on the card does not trigger the re-sow."
     },
     {
-      "id": "E070-no-effect-until-last",
+      "id": "E070-resow-vegetable-side",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "crop_on_card_field": {
-          "grain": 2
-        }
+        "card_field_vegetable": 0,
+        "card_field_grain": 1
       },
       "action": {
-        "remove_crop_from_card": "grain",
-        "amount": 1
+        "remove_last": {
+          "good": "grain",
+          "from": "card:E070"
+        }
       },
       "expected": {
-        "last_crop_removed": false,
-        "resow_offered": false
-      }
+        "card_field_vegetable": 1,
+        "card_field_grain": 0
+      },
+      "notes": "The opposite direction: the last grain re-sows 1 vegetable."
     },
     {
-      "id": "E070-decline-no-gain",
+      "id": "E070-decline-resow",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "crop_on_card_field": {
-          "grain": 1
-        }
+        "card_field_vegetable": 1
       },
       "action": {
-        "remove_last_crop_from_card": "grain",
-        "choose_resow": false
+        "remove_last": {
+          "good": "vegetable",
+          "from": "card:E070"
+        },
+        "decline_resow": true
       },
       "expected": {
-        "crop_sown_on_card": null,
-        "crop_gained_to_hand": 0,
-        "card_field_empty": true,
-        "optional": true,
-        "decision_owner": "owner"
-      }
+        "card_field_grain": 0,
+        "card_field_vegetable": 0
+      },
+      "notes": "The re-sow is a 'may': declining leaves the card empty."
+    },
+    {
+      "id": "E070-resow-outside-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_field_vegetable": 1,
+        "phase": "work"
+      },
+      "action": {
+        "remove_last": {
+          "good": "vegetable",
+          "from": "card:E070",
+          "cause": "cooking"
+        }
+      },
+      "expected": {
+        "card_field_grain": 1
+      },
+      "notes": "Removal, not harvest, is the trigger: taking the last vegetable for cooking also re-sows."
     }
   ]
 }
