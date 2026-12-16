@@ -51,43 +51,40 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
-          "operation": "modify_capacity",
-          "target": "owner",
+          "operation": "other",
+          "target": "board",
           "params": {
-            "kind": "add_field_like",
-            "name": "Artichoke Field",
-            "sowable": [
-              "grain",
-              "vegetable"
+            "kind": "card_as_field",
+            "counts_as_fields": 1,
+            "plants_as_fields": 1,
+            "allowed_crops": [
+              "any"
             ],
-            "counts_as_fields": 1
+            "sow_harvest_like": "normal",
+            "is_farmyard_tile": false,
+            "notes": "A field; the source does not restrict the crop."
           }
         }
       ],
       "optional": false,
-      "frequency": "once_per_play",
+      "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "This card is a field; the source does not restrict the crop type."
+      "decision_owner": "none"
     },
     {
       "trigger": "harvest_field_phase",
       "conditions": [
         {
-          "predicate": "field_is",
+          "predicate": "harvested_this_card_at_least",
           "params": {
-            "name": "Artichoke Field"
+            "n": 1
           }
-        },
-        {
-          "predicate": "harvested_any",
-          "params": {}
         }
       ],
       "steps": [
@@ -96,7 +93,8 @@
           "target": "owner",
           "params": {
             "good": "food",
-            "amount": 1
+            "amount": 1,
+            "source": "supply"
           }
         }
       ],
@@ -106,26 +104,24 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "During each harvest field phase, if at least 1 good is harvested from this card, gain 1 food (at most once for this card in that phase)."
+      "notes": "At least 1 good harvested from this card in the field phase gives 1 food; 2 or more goods still give 1 food."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "Card-field harvest dispatch and the per-card/per-harvest once-only guard are not implemented in this non-Rust contract.",
-      "Existing card rules that read grid fields directly are not automatically made card-field-aware by this specification."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E072-harvest-food",
       "E072-no-harvest-no-food",
-      "E072-multiple-goods-one-food"
+      "E072-many-goods-still-one-food",
+      "E072-other-card-field-no-food"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
+    "checked_on": "2026-12-05",
     "implementation_status": "not_started",
-    "notes": "Source: this card is a field; during each harvest field phase, harvesting at least one good from this card grants 1 food. The contract is one food per card per harvest field phase, not one per good; runtime dispatch remains unimplemented."
+    "notes": "Cost 1 wood; prerequisite 2 occupations; 1 printed point. Encoded from the BGA wiki: the card is a field (the source does not restrict the crop) and in each harvest field phase, if at least 1 good was harvested from this card, the owner gains 1 food. Card field and harvested_this_card_at_least are new data contracts; the engine does not implement them. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }
