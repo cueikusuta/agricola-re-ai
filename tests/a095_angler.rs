@@ -117,6 +117,7 @@ fn dispatch(
     let mut cards = CardState {
         hands: vec![vec![HAND_MINOR.to_string()], vec![]],
         undealt: vec![],
+        discarded: BTreeMap::new(),
     };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards = played.iter().map(|id| (*id).to_string()).collect();
@@ -379,6 +380,7 @@ fn a095_is_owner_only() {
     let mut cards = CardState {
         hands: vec![vec![HAND_MINOR.to_string()], vec![]],
         undealt: vec![],
+        discarded: BTreeMap::new(),
     };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[1].played_cards = vec!["A095".to_string()];
@@ -436,6 +438,7 @@ fn a095_missing_snapshot_fails_closed() {
     let mut cards = CardState {
         hands: vec![vec![HAND_MINOR.to_string()], vec![]],
         undealt: vec![],
+        discarded: BTreeMap::new(),
     };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards = vec!["A095".to_string()];
@@ -967,6 +970,7 @@ fn a095_playing_the_card_itself_grants_nothing() {
     let mut cards = CardState {
         hands: vec![vec!["A095".to_string()], vec![]],
         undealt: vec![],
+        discarded: BTreeMap::new(),
     };
     let mut players = vec![Player::new(0, 3), Player::new(1, 3)];
     let mut market = Improvement::ALL.to_vec();
