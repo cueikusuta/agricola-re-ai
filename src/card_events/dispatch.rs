@@ -965,7 +965,7 @@ pub fn dispatch_play_with_accumulations_and_space(
     Ok(())
 }
 
-// Pay immediate Pig Market and Forest rewards before the actor can pause.
+// Pay immediate Pig Market and woodland rewards before the actor can pause.
 // The resume path only continues that actor's effects, not a second seat scan.
 // All other cross-seat effects keep their original timing.
 #[allow(clippy::too_many_arguments)]
@@ -992,6 +992,7 @@ fn dispatch_after_worker_any_player(
                 let is_immediate = matches!(
                     effect,
                     CardEffect::AfterAnyWorkerPigMarketGain { .. }
+                        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
                         | CardEffect::AfterOtherPlayerWorkerGain {
                             space: Space::Forest,
                             ..
@@ -1005,6 +1006,19 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
+                    CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => {
+                        let other = match space {
+                            Space::Grove => Space::Forest,
+                            Space::Forest => Space::Grove,
+                            _ => continue,
+                        };
+                        if trigger.used_spaces.contains(&space)
+                            || !trigger.used_spaces.contains(&other)
+                        {
+                            continue;
+                        }
+                        space
+                    }
                     CardEffect::AfterOtherPlayerWorkerGain { space, .. } => {
                         if card_owner == actor && players.len() > 1 {
                             continue;
@@ -1030,6 +1044,7 @@ fn dispatch_after_worker_any_player(
                 match effect {
                     CardEffect::AfterAnyWorkerGain { good, amount, .. }
                     | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
+                    | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount }
                     | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
                         // Grant to card owner
                         let p = &mut players[card_owner];
@@ -1401,7 +1416,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         all_accumulated_animals_accommodated,
     };
 
-    if matches!(space, Space::PigMarket | Space::Forest) {
+    if matches!(space, Space::PigMarket | Space::Forest | Space::Grove) {
         dispatch_after_worker_any_player(
             card_set,
             player,
