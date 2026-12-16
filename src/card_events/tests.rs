@@ -6372,26 +6372,29 @@ fn d111_player(house: House) -> Player {
     player
 }
 
-/// This card's scheduled food markers as (round, food) pairs, sorted by round.
+/// The food D111 has standing on each round space as `(round, total food)`
+/// pairs, sorted by round. The ledger keeps one entry per renovation marker
+/// (`src/model.rs`: round number -> one entry per card placement), so repeated
+/// renovations stack separate entries on the same round; this helper reports
+/// the standing total per round, which is what the spec contract
+/// (`data/bga-card-tests/D111.json` `round_markers`) pins.
 fn d111_scheduled_food(player: &Player) -> Vec<(u8, u32)> {
-    let mut entries: Vec<(u8, u32)> = player
-        .round_space_deliveries
-        .iter()
-        .flat_map(|(round, deliveries)| {
-            deliveries
-                .iter()
-                .filter(|delivery| delivery.card_id == "D111")
-                .map(move |delivery| match &delivery.payload {
-                    crate::model::RoundSpacePayload::Good { good, amount } => {
-                        assert_eq!(good, &Good::Food, "D111 schedules food only");
-                        (*round, *amount)
-                    }
-                    other => panic!("unexpected D111 payload: {other:?}"),
-                })
-        })
-        .collect();
-    entries.sort_unstable();
-    entries
+    let mut totals: BTreeMap<u8, u32> = BTreeMap::new();
+    for (round, deliveries) in &player.round_space_deliveries {
+        for delivery in deliveries {
+            if delivery.card_id != "D111" {
+                continue;
+            }
+            match &delivery.payload {
+                crate::model::RoundSpacePayload::Good { good, amount } => {
+                    assert_eq!(good, &Good::Food, "D111 schedules food only");
+                    *totals.entry(*round).or_insert(0) += amount;
+                }
+                other => panic!("unexpected D111 payload: {other:?}"),
+            }
+        }
+    }
+    totals.into_iter().collect()
 }
 
 /// Drive the production renovation dispatcher for seat 0: `previous` is the
