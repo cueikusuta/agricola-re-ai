@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 317,
-    "default_registry_cards": 301,
-    "code_definitions": 323,
+    "code_cards": 319,
+    "default_registry_cards": 303,
+    "code_definitions": 325,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 34,
-    "cards_with_findings": 290,
+    "cards_with_findings": 292,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 271,
+    "cards_with_informational_findings_only": 273,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 283,
+      "preliminary-says-unimplemented": 285,
       "spec-cost-unrecorded": 1
     },
     "hard_finding_counts": {
@@ -305,8 +305,10 @@
       "E059",
       "E061",
       "E067",
+      "E071",
       "E074",
       "E076",
+      "E079",
       "E084",
       "E086",
       "E096",
@@ -17692,6 +17694,57 @@
       }
     },
     {
+      "card_id": "E071",
+      "name_ja": "牛糞",
+      "name_en": "Cow Patty",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "after_sow",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_sow"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [
+        "MinimumAnimals"
+      ],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E074",
       "name_ja": "トネリコの木",
       "name_en": "Ash Trees",
@@ -17763,6 +17816,64 @@
       ],
       "hooks_spec": [
         "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E079",
+      "name_ja": "土起こしシャベル",
+      "name_en": "Field Spade",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_sow"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_sow"
       ],
       "players_code": null,
       "players_spec": null,

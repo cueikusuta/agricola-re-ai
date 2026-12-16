@@ -932,6 +932,16 @@ pub(super) fn resolve_effect(
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?
         }
+        // E071/E079: the after-sow handlers read the rich `SowPayload`
+        // recorded on the player by the after-sow dispatcher.
+        CardEffect::AfterSowGainIfSownAtLeast {
+            good,
+            amount,
+            min_fields,
+        } => handle_after_sow_gain_if_sown_at_least(ctx, good, *amount, *min_fields)?,
+        CardEffect::AfterSowExtraCropOnPastureAdjacent { amount } => {
+            handle_after_sow_extra_crop_on_pasture_adjacent(ctx, *amount)?
+        }
         CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
             good,
             than,
