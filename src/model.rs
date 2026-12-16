@@ -3310,6 +3310,7 @@ impl Game {
             // placement" snapshot the printed timing describes. A fresh
             // budget: this is a new event site, not a continuation of the
             // round-start chain.
+            self.event_budget = default_event_budget();
             let _ = crate::card_events::dispatch_work_phase_start_with_accumulations(
                 &self.card_set,
                 &mut self.public.players,
