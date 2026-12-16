@@ -25,7 +25,9 @@ fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
         Some(Detail::SowDetailed { plantings, baking }) => {
             !plantings.is_empty() && baking.is_empty()
         }
-        Some(Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
+        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
+            !plantings.is_empty()
+        }
         Some(Detail::Plow { .. }) => false, // Plow only, no sow
         _ => false,                         // Other details or None
     }
@@ -820,6 +822,7 @@ pub(super) fn effect_condition_holds(
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
         | CardEffect::HarvestFieldBonusExchange { .. } => false,
+        CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,

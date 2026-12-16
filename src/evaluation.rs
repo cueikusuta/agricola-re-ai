@@ -298,7 +298,11 @@ fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
         p.supply.set(good, p.supply.get(good) - 1);
         p.farm[planting.cell].tile = Tile::Field {
             crop: Some(planting.crop),
-            remaining: if planting.crop == Crop::Grain { 3 } else { 2 },
+            remaining: crate::field_sow_occ_ops::sow_yield_per_field(
+                planting.crop,
+                0,
+                p.sow_yield_delta,
+            ),
         };
     }
 }
@@ -536,6 +540,11 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 0,
             )?;
         }
+        (Space::Farmland, Detail::PlowTwo { cells }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+        }
         (Space::Farmland, Detail::Plow { cell }) => {
             p.farm[*cell].tile = Tile::Field {
                 crop: None,
@@ -594,6 +603,12 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 p.supply.grain = p.supply.grain.saturating_sub(allocation.grain);
                 p.supply.food += allocation.grain * baking_rate(allocation.improvement)?;
             }
+        }
+        (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+            sow(&mut p, plantings);
         }
         (Space::Cultivation, Detail::Cultivate { plow, plantings }) => {
             if let Some(cell) = plow {
