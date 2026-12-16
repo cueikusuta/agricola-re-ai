@@ -1249,6 +1249,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
                     rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
             use_limit: None,
