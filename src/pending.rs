@@ -474,6 +474,7 @@ pub enum PendingResolution {
 pub(crate) enum OwnerPlowSource {
     SeedAlmanac,
     MolePlow,
+    ReclamationPlow,
 }
 
 impl OwnerPlowSource {
@@ -482,7 +483,7 @@ impl OwnerPlowSource {
             source_card,
             valid_sites,
             amount: 1,
-            once_per_game: false,
+            once_per_game,
             trigger_space,
             cost,
         } = &pending.kind
@@ -492,11 +493,14 @@ impl OwnerPlowSource {
         if valid_sites.is_empty() {
             return None;
         }
-        let source = match (source_card.as_str(), cost, trigger_space) {
-            ("E018", Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT), _) => {
+        let source = match (source_card.as_str(), cost, trigger_space, once_per_game) {
+            ("E018", Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT), _, false) => {
                 Self::SeedAlmanac
             }
-            ("C020", None, Space::Farmland | Space::Cultivation) => Self::MolePlow,
+            ("C020", None, Space::Farmland | Space::Cultivation, false) => Self::MolePlow,
+            ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
+                Self::ReclamationPlow
+            }
             _ => return None,
         };
         Some((source, valid_sites))
