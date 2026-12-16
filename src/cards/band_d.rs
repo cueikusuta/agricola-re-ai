@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
     ScoreBonusRule,
 };
-use crate::model::{Animal, CostSubstitutionScope, Good, Space};
+use crate::model::{Animal, CostSubstitutionScope, Good, House, Space};
 
 /// D-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
@@ -118,6 +118,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 receive_amount: 1,
                 bonus_points: 0,
             }],
+        ),
+        // D123 改築準備: the material of each new room determines the
+        // reward, not a change in the material of the existing house.
+        // See data/bga-card-specs/D123.json and BGA card wiki p=2798.
+        card(
+            "D123",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRoomBuildGain {
+                    house: House::Wood,
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::AfterRoomBuildGain {
+                    house: House::Clay,
+                    good: Good::Stone,
+                    amount: 2,
+                },
+            ],
         ),
         // D117 木の専門家 (Wood Expert): no cost, 0 points; on play gain 2 wood,
         // and whenever playing an improvement, up to 2 wood of its cost may be
@@ -825,6 +845,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        card(
+            "D029",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UniqueSingleAnimalStables,
+            }],
+        ),
         // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
         // Prerequisite: currently living in a wood house.
         // End-game bonus: if living in a stone house, gain 2 bonus points per
@@ -857,6 +885,22 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D111 内装業者 (Interior Decorator): Occupation, no cost, 0 points.
+        // Each time you renovate, place 1 food on each of the next 6 round
+        // spaces and gain it at the start of those rounds.
+        card(
+            "D111",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 6,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
         // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
         // Immediately before renovating from Clay to Stone, gain 2 clay and 1 reed and may take a
         // Build Rooms action (modeled atomically in
@@ -2962,6 +3006,15 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d111_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D111"),
+            "D111 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
     fn d033_summer_house_stone_house_adjacent_unused_bonus() {
         let set = set();
         let mut p = Player::new(0, 0);
@@ -3009,6 +3062,27 @@ mod verified_band_d_tests {
             RetrainingSwap::JoineryToPottery
         )
         .is_err());
+    }
+
+    #[test]
+    fn d111_has_repeating_renovation_round_space_placement() {
+        let set = set();
+        let def = set.definition("D111").expect("D111 must exist");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+                good: Good::Food,
+                amount: 1,
+                rounds: 6,
+            }
+        )));
+        assert!(def
+            .effects
+            .iter()
+            .any(|e| matches!(e, CardEffect::StartRoundCollectOwnRoundSpace)));
     }
 
     #[test]
