@@ -90,6 +90,15 @@ pub fn sigma_transform(q_value: f64, max_visit_count: usize, c_visit: f64, c_sca
     (c_visit + max_visit_count as f64) * c_scale * q_value
 }
 
+/// Orders candidates by descending score, breaking ties deterministically toward the
+/// smaller candidate index. Top-m selection, halving ranking, and final action
+/// selection all use this comparator so every stage shares one tie-breaking rule.
+fn cmp_score_desc(a_score: f64, a_index: usize, b_score: f64, b_index: usize) -> Ordering {
+    b_score
+        .total_cmp(&a_score)
+        .then_with(|| a_index.cmp(&b_index))
+}
+
 /// Selects the top `m` candidate indices by `gumbel[i] + logits[i]` without replacement,
 /// breaking ties deterministically by smaller candidate index.
 pub fn select_top_m_without_replacement(logits: &[f64], gumbel: &[f64], m: usize) -> Vec<usize> {
@@ -98,7 +107,7 @@ pub fn select_top_m_without_replacement(logits: &[f64], gumbel: &[f64], m: usize
         return Vec::new();
     }
     let mut scored: Vec<(usize, f64)> = (0..count).map(|i| (i, gumbel[i] + logits[i])).collect();
-    scored.sort_by(|(i_a, s_a), (i_b, s_b)| s_b.total_cmp(s_a).then_with(|| i_a.cmp(i_b)));
+    scored.sort_by(|&(i_a, s_a), &(i_b, s_b)| cmp_score_desc(s_a, i_a, s_b, i_b));
     scored
         .into_iter()
         .take(m.min(count))
@@ -243,7 +252,7 @@ where
             let sb = gumbel[b]
                 + prior_logits[b]
                 + sigma_transform(qb, max_visit, config.c_visit, config.c_scale);
-            sb.total_cmp(&sa).then_with(|| a.cmp(&b))
+            cmp_score_desc(sa, a, sb, b)
         });
 
         let keep = surviving.len().div_ceil(2).max(1);
@@ -289,15 +298,11 @@ where
         });
     }
 
+    // Pick the highest `final_score` among surviving candidates. Ties fall to the
+    // smaller candidate index, matching `select_top_m_without_replacement`.
     let selected_index = surviving
         .into_iter()
-        .max_by(|&a, &b| {
-            stats[a]
-                .final_score
-                .total_cmp(&stats[b].final_score)
-                .then_with(|| b.cmp(&a))
-                .then(Ordering::Equal)
-        })
+        .min_by(|&a, &b| cmp_score_desc(stats[a].final_score, a, stats[b].final_score, b))
         .unwrap_or(0);
 
     let improved_policy = stable_softmax(&improved_logits);
@@ -419,5 +424,76 @@ mod tests {
         .expect("run 2");
         assert_eq!(r1, r2);
         assert_eq!(game.state_hash(), hash_before);
+    }
+
+    #[test]
+    fn cmp_score_desc_breaks_ties_toward_smaller_candidate_index() {
+        assert_eq!(cmp_score_desc(1.0, 2, 1.0, 5), Ordering::Less);
+        assert_eq!(cmp_score_desc(1.0, 5, 1.0, 2), Ordering::Greater);
+        assert_eq!(cmp_score_desc(2.0, 5, 1.0, 2), Ordering::Less);
+        assert_eq!(cmp_score_desc(1.0, 2, 2.0, 5), Ordering::Greater);
+    }
+
+    #[test]
+    fn select_top_m_without_replacement_breaks_ties_toward_smaller_index() {
+        let gumbel = [0.0_f64; 4];
+        let logits = [0.0_f64; 4];
+        assert_eq!(
+            select_top_m_without_replacement(&logits, &gumbel, 2),
+            vec![0, 1]
+        );
+
+        // A strictly higher score outranks a smaller candidate index.
+        let logits = [0.0_f64, 0.5, 0.5, 0.0];
+        assert_eq!(
+            select_top_m_without_replacement(&logits, &gumbel, 2),
+            vec![1, 2]
+        );
+    }
+
+    #[test]
+    fn truncated_schedule_final_selection_keeps_smaller_index_on_tie() {
+        // With 4 candidates and budget 4, sequential halving stops after one phase and
+        // keeps 2 survivors, so the final selection itself has to break the tie.
+        let seed = 123_u64;
+        let candidates = [0usize, 1, 2, 3];
+        let gumbel = sample_gumbel_vec(seed, candidates.len());
+        // Cancel the Gumbel term so every candidate gets the exact same score at every stage.
+        let logits: Vec<f64> = gumbel.iter().map(|g| -g).collect();
+        let cfg = GumbelRootConfig {
+            max_considered_actions: candidates.len(),
+            simulation_budget: 4,
+            c_visit: 50.0,
+            c_scale: 1.0,
+            seed,
+        };
+        let eval = |_: &usize, _: usize| 0.5;
+
+        let outcome = run_gumbel_sequential_halving(&candidates, &logits, &cfg, eval)
+            .expect("gumbel search should succeed");
+
+        assert_eq!(outcome.phases_executed.len(), 1);
+        assert_eq!(outcome.stats[0].final_score, outcome.stats[1].final_score);
+        assert_eq!(outcome.selected_index, 0);
+    }
+
+    #[test]
+    fn truncated_schedule_final_selection_prefers_higher_final_score() {
+        let candidates = [0usize, 1, 2, 3];
+        let logits = [0.0_f64, 0.0, 1000.0, 0.0];
+        let cfg = GumbelRootConfig {
+            max_considered_actions: candidates.len(),
+            simulation_budget: 4,
+            c_visit: 50.0,
+            c_scale: 1.0,
+            seed: 11,
+        };
+        let eval = |_: &usize, _: usize| 0.25;
+
+        let outcome = run_gumbel_sequential_halving(&candidates, &logits, &cfg, eval)
+            .expect("gumbel search should succeed");
+
+        assert_eq!(outcome.phases_executed.len(), 1);
+        assert_eq!(outcome.selected_index, 2);
     }
 }
