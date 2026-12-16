@@ -26,6 +26,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B158 森林地区管理 (District Manager), 4+: the owner has to
+        // use both Forest and Grove during this same work phase.
+        CardDefinition {
+            use_limit: None,
+            id: "B158".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                    spaces: vec![Space::Forest, Space::Grove],
+                    good: Good::Food,
+                    amount: 5,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B122 鉱物学者 (Mineralogist): clay accumulation spaces (clay_pit, hollow)
         // grant 1 stone; stone accumulation spaces (western_quarry, eastern_quarry)
         // grant 1 clay. Available at all player counts.
