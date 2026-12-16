@@ -206,6 +206,7 @@ PREREQ = {
     # the referenced BGA wiki page ?p=3381). "Exactly 2" is a lower AND an upper
     # bound; PR #409 carried the same fix on a stale stack.
     "A044": [cond("occupation_count", n=2, max=2)],
+    "A045": [cond("house_is", house="wood")],
     # A052 手投げ斧: 条件「ラウンド7またはその後に出す」 (base ledger
     # `prerequisite` column, BGA wiki ?p=3373). `round_gte` is the documented
     # round-minimum predicate (docs/bga-card-effect-vocabulary.md); B051
@@ -241,6 +242,7 @@ PREREQ = {
     "C001": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
+    "C003": [cond("has_unplaced_person", scope="owner", min=1)],
     "C020": [cond("round_in", values=[9, 10, 11, 12, 13, 14])],
     "C072": [cond("occupation_count", n=2)],
     "C074": [cond("occupation_count", n=1)],
@@ -343,18 +345,42 @@ CARDS = {
         ],
     },
     "A016": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("clay", 1)]),
             effect("passive", [special("substitute_cost", material_from="wood", material_to="clay",
                                        scope="fence_building")],
-                   freq="always", dur="permanent", snap="live_state", order=1),
+                   optional=True, decision="owner", freq="always", dur="permanent",
+                   snap="live_state", order=1,
+                   notes="Each paid fence can be paid with wood or clay. First apply any free fences; "
+                         "the owner then chooses how many remaining wood payments to replace."),
         ],
-        "notes": "Gain 1 clay on play; clay may replace wood when building fences.",
+        "extra_references": [
+            {"url": "https://agricola.cloudfree.jp/wp-content/uploads/A016.jpg",
+             "language": "ja", "checked_on": "2026-12-16",
+             "note": "Printed Japanese card image: clay is optional in place of wood when building fences."},
+            {"url": "https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=7",
+             "language": "en", "checked_on": "2026-12-16",
+             "note": "Lookout 2016 appendix, p. 7: each new fence is priced independently at one wood."},
+        ],
+        "notes": "Gain 1 clay on play. In an explicit fencing payment, the owner can use all wood, "
+                 "all clay, or any affordable mix after applying fence discounts. An unspecified "
+                 "payment retains the existing automatic rule for compatibility; this is not forced "
+                 "on players who provide an explicit choice. See #550 and #1647.",
         "tests": [
             case("A016-normal", {"clay": 0}, {"play": "A016"}, {"clay_delta": 1}),
             case("A016-substitute", {"clay": 4, "wood": 0, "fence_segments": 4},
-                 {"build_fences": 4}, {"wood_spent": 0, "clay_spent": 4}),
+                 {"build_fences": 4, "selected_clay": 4}, {"wood_spent": 0, "clay_spent": 4}),
+            case("A016-chooses-wood", {"clay": 4, "wood": 4, "fence_segments": 4},
+                 {"build_fences": 4, "selected_clay": 0}, {"wood_spent": 4, "clay_spent": 0}),
+            case("A016-mixed-payment", {"clay": 4, "wood": 4, "fence_segments": 4},
+                 {"build_fences": 4, "selected_clay": 2}, {"wood_spent": 2, "clay_spent": 2}),
+            case("A016-free-wood-first", {"clay": 1, "wood": 0, "fence_segments": 3, "free_fence_wood": 2},
+                 {"build_fences": 3, "selected_clay": 1}, {"wood_spent": 0, "clay_spent": 1}),
+            case("A016-insufficient", {"clay": 2, "wood": 1, "fence_segments": 4},
+                 {"build_fences": 4}, {"legal": False, "wood_spent": 0, "clay_spent": 0, "fences_added": 0},
+                 scope="legal_play"),
         ],
     },
     "A021": {
@@ -500,23 +526,32 @@ CARDS = {
             "effects": [
                 effect("after_improvement", [gain("food", 1)],
                        freq="every_use", dur="permanent",
-                       notes="includes playing this card"),
+                       notes="Each time the owner builds a major or minor improvement, including this card itself, gain 1 food. Owner only; other players' improvements do not trigger."),
             ],
-            "status": "partial",
-            "unresolved": [
-                "bga.eligibility",
-                "play.cost",
-                "play.prerequisites",
-                "play.printed_points",
-                "effects.0.engine_mapping",
-            ],
-            "notes": "Cost and effect from secondary sources (BGA Wiki, ReedStoneFood Compendium) only. Official printed card confirmation needed for cost '1W 1C' (both required vs. choice), effect scope, and printed points. Issue #91 discusses payment resources and improved effect scope; not officially resolved. Cannot enter distribution pool until player eligibility confirmed (fail-closed).",
+            "status": "bga_checked",
+            "implementation_status": "tested",
+            "unresolved": [],
+            "checked_by": "AgricolaDB transcription + BGA Wiki + Unofficial Compendium v4.1 cross-check",
+            "checked_on": "2026-12-09",
+            "notes": "Cost 1 wood and 1 clay (both required, not a choice), no prerequisite, 0 points, and eligibility 2/3/4 yes are supported by AgricolaDB's transcription of the official Japanese card text, the BGA Wiki and Compendium v4.1 (Cost 1W 1C). The printed-card original was not inspected directly. Effect is 1 food after each own improvement built, including this card. Official verification (verified) remains a separate axis (Issue #91).",
             "extra_references": [
                 {
                     "url": "https://www.reedstonefood.com/agricola/compendium",
                     "language": "en",
                     "checked_on": "2026-11-09",
                     "note": "ReedStoneFood Compendium (secondary source); confirms cost '1W 1C' (both wood and clay required) and effect '1 food per improvement played'",
+                },
+                {
+                    "url": "https://db.agricolajp.dev/AG2/card/A055/",
+                    "language": "ja",
+                    "checked_on": "2026-12-09",
+                    "note": "AgricolaDB transcription of the official Japanese card text (2016 Revised Edition); cost wood 1 + clay 1 and self-inclusive effect wording",
+                },
+                {
+                    "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                    "language": "en",
+                    "checked_on": "2026-12-09",
+                    "note": "Unofficial Compendium v4.1 A055 entry; Cost 1W 1C and English printed text (including this one)",
                 },
             ],
             "tests": [
@@ -546,6 +581,7 @@ CARDS = {
         ],
     },
     "A077": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play", [gain("clay", 1)]),
@@ -557,6 +593,8 @@ CARDS = {
         "notes": "Gain 1 clay on play; each Pig Market use by any player gives 2 clay.",
         "tests": [
             case("A077-normal", {"clay": 0}, {"play": "A077"}, {"clay_delta": 1}),
+            case("A077-owner-uses", {"clay": 0}, {"owner_uses": "pig_market"},
+                 {"clay_delta": 2}),
             case("A077-other-player", {"clay": 0}, {"other_player_uses": "pig_market"},
                  {"clay_delta": 2}),
             case("A077-not-triggered", {"clay": 0}, {"other_player_uses": "forest"},
@@ -1020,7 +1058,8 @@ CARDS = {
                    cond=[cond("all_accumulated_animals_accommodated")],
                    optional=True, freq="once_per_game", dur="permanent", decision="owner"),
         ],
-        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field.",
+        "implementation_status": "tested",
+        "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1737: all accumulated animals must be accommodated before this owner’s once-only optional plow.",
         "tests": [
             case("A017-normal", {"animals_pending": 2, "capacity": 2},
                  {"accommodate_accumulation_animals": True}, {"fields_delta": 1}),
@@ -1069,6 +1108,7 @@ CARDS = {
         ],
     },
     "A057": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1077,12 +1117,16 @@ CARDS = {
                    [gain("food", threshold_table("cattle", [(1, 2), (2, 3), (3, 4)]))],
                    order=1),
         ],
-        "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food.",
+        "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food. Apply only the highest tier for each species. A space with a stable is not unused.",
         "tests": [
             case("A057-normal", {"sheep": 3, "cattle": 2}, {"play": "A057"},
                  {"food_delta": 6}),
             case("A057-boundary", {"sheep": 1, "cattle": 1}, {"play": "A057"},
                  {"food_delta": 4}),
+            case("A057-four-unused", {"unused_farmyard_spaces": 4, "wood": 2},
+                 {"play": "A057"}, {"legal": True, "wood_delta": -2}),
+            case("A057-three-unused", {"unused_farmyard_spaces": 3, "wood": 2},
+                 {"play": "A057"}, {"legal": False, "wood_delta": 0}),
             case("A057-zero", {"sheep": 0, "cattle": 0}, {"play": "A057"},
                  {"food_delta": 0}),
         ],
@@ -1232,12 +1276,24 @@ CARDS = {
         ],
         "notes": "Exchange 0/1/3 clay for 1/2/3 grain; the card itself counts as 1 field.",
         "tests": [
-            case("B141-normal", {"clay": 3}, {"play": "B141", "choose": 3},
-                 {"clay_delta": -3, "grain_delta": 3, "field_count_delta": 1}),
-            case("B141-free", {"clay": 0}, {"play": "B141", "choose": 0},
-                 {"clay_delta": 0, "grain_delta": 1}),
-            case("B141-not-triggered", {"clay": 3}, {"play": "B141", "choose": None},
-                 {"clay_delta": 0, "grain_delta": 0}),
+            case("B141-normal",
+                 {"clay": 3, "trigger": "on_play", "frequency": "once_per_play",
+                  "min_players": 3, "owner_scope": "owner"},
+                 {"play": "B141", "choose": 3},
+                 {"clay_delta": -3, "grain_delta": 3, "field_count_delta": 1,
+                  "optional": True, "decision_owner": "owner"}),
+            case("B141-free",
+                 {"clay": 0, "trigger": "on_play", "frequency": "once_per_play",
+                  "min_players": 3, "owner_scope": "owner"},
+                 {"play": "B141", "choose": 0},
+                 {"clay_delta": 0, "grain_delta": 1, "optional": True,
+                  "decision_owner": "owner"}),
+            case("B141-not-triggered",
+                 {"clay": 3, "trigger": "on_play", "frequency": "once_per_play",
+                  "min_players": 3, "owner_scope": "owner"},
+                 {"play": "B141", "choose": None},
+                 {"clay_delta": 0, "grain_delta": 0, "optional": True,
+                  "decision_owner": "owner"}),
         ],
     },
     "B148": {
@@ -1479,16 +1535,42 @@ CARDS = {
     # ledger (agricola.cloudfree.jp) and reduced to the documented effect vocabulary.
     "C071": {
         "post": "played_area",
+        "checked_on": "2026-12-13",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1 C071 entry: in the breeding phase of each harvest, getting newborn animals of at least two types grants an immediate Sow action; newborns must be accommodated to count (no cooking during breeding phase)",
+            },
+        ],
         "effects": None,
-        "notes": "In the breeding phase of each harvest, breeding 2 or more animal types grants a Sow action (usable in the following harvest).",
+        "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki): Cost free, 0 VP, no prerequisite. In the breeding phase of each harvest, if you receive newborn animals of at least 2 distinct types (sheep/boar/cattle) — which requires being able to accommodate them without cooking during breeding — you immediately get an optional standard Sow action (correction to earlier note: the Sow action executes immediately in that breeding phase, not deferred to the following harvest; in Round 14 it still legally sows grain/vegetables onto empty fields for final scoring). Remains needs_resolution due to unimplemented V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window.",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].trigger: the breeding phase of a harvest is not an event in the trigger vocabulary (wiki: 各収穫の繁殖フェイズに)",
-            "effects[0].conditions: '2 種類以上の家畜を繁殖させた' has no predicate; no animal-types-bred counter exists",
+            "effects[0].trigger: V01 'harvest_breeding_phase' is proposal-only and not yet implemented in core vocabulary/engine",
+            "effects[0].conditions: V02 'animal_types_bred_at_least' (n=2, counting only newborn animal types actually accommodated during breeding) is proposal-only and not yet implemented in core vocabulary/engine",
+            "effects[0].steps: engine lacks an interactive Sow action window during the harvest breeding phase (including Round 14 final harvest)",
         ],
         "tests": [
-            case("C071-normal", {}, {"play": "C071"},
-                 {"review_status": "needs_resolution"}),
+            case("C071-normal",
+                 {"sheep": 2, "boar": 2, "accommodated_newborn_types": 2, "empty_fields": 1, "grain": 1},
+                 {"run_harvest_breeding_phase": True},
+                 {"sow_action_granted": True},
+                 notes="Receiving accommodated newborns of at least 2 distinct animal types in the breeding phase grants an immediate optional Sow action."),
+            case("C071-one-type-only",
+                 {"sheep": 2, "boar": 1, "accommodated_newborn_types": 1},
+                 {"run_harvest_breeding_phase": True},
+                 {"sow_action_granted": False},
+                 notes="Only 1 animal type breeds; Slurry does not trigger."),
+            case("C071-no-capacity-second-type",
+                 {"sheep": 2, "boar": 2, "accommodated_newborn_types": 1},
+                 {"run_harvest_breeding_phase": True},
+                 {"sow_action_granted": False},
+                 notes="Compendium v4.1: if the second animal type's newborn cannot be accommodated, you do not receive it and Slurry does not trigger."),
+            case("C071-timing-pending", {}, {"play": "C071"},
+                 {"review_status": "needs_resolution"},
+                 notes="Fail-closed: V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window are not yet implemented."),
         ],
     },
     "C072": {
@@ -1531,6 +1613,7 @@ CARDS = {
         ],
     },
     "C074": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1552,17 +1635,55 @@ CARDS = {
     },
     "C075": {
         "post": "played_area",
+        "checked_on": "2026-12-13",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1 C075 entry: returning home phase places 1 wood on card; before building a Fireplace, Cooking Hearth, or oven, move up to 4 wood from this card to supply",
+            },
+            {
+                "url": "https://br.boardgamearena.com/bug?id=122767",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "BGA Bug #122767 (developer titanxxh confirmed, Acerbic fixed): baking minor improvements with 'Oven' in the name (e.g., Earth Oven D059) count as ovens and trigger Firewood",
+            },
+            {
+                "url": "https://en.boardgamearena.com/bug?id=190929",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "BGA Bug #190929 (open/unconfirmed): report that Oriental Fireplace A060 did not trigger Firewood on BGA; minor-improvement Fireplace matching remains unconfirmed",
+            },
+        ],
         "effects": None,
-        "notes": "Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply.",
+        "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #122767): Cost 2 food, 0 VP, no prerequisite. Each returning home phase, place 1 wood from general supply onto this card. Before building a Fireplace, Cooking Hearth, or oven (confirmed by BGA Bug #122767 to include baking minor improvements with 'Oven' in the name such as Earth Oven D059), move up to 4 wood from this card to your supply. Open edge case: whether minor improvements with 'Fireplace' in the name (Oriental Fireplace A060, BGA Bug #190929) trigger Firewood on BGA. Remains needs_resolution due to V01/V02/V07 vocabulary/engine blockers and minor-fireplace edge case. Previous note retained: Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply.",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].trigger: a per-round returning-home placement of exactly 1 wood is not represented by any existing spec combination (stack_goods_on_card needs a fixed goods list)",
-            "effects[1].trigger: 'before building a fireplace / cooking hearth / oven' has no trigger; after_improvement carries no built-improvement-kind param",
-            "effects[1].steps: moving up to 4 wood from the card to the supply has no capped partial-move operation",
+            "effects[0]: V07 'add_to_card_storage' (placing 1 wood from general supply onto this card in each returning_home_phase) is proposal-only and not yet implemented in core vocabulary/engine",
+            "effects[1].trigger: V01 'before_improvement' and V02 'improvement_matches' (Fireplace, Cooking Hearth, or oven including minor ovens per BGA Bug #122767) are proposal-only and not yet implemented",
+            "effects[1].steps: V07 'take_from_card_storage' with capped partial move (up_to: 4 wood) is proposal-only and not yet implemented",
+            "semantics.minor_fireplace_matching: whether minor improvements with 'Fireplace' in the name (e.g., Oriental Fireplace A060; BGA Bug #190929) trigger Firewood on BGA is unconfirmed (see docs/rule-decisions.md)",
         ],
         "tests": [
-            case("C075-normal", {}, {"play": "C075"},
-                 {"review_status": "needs_resolution"}),
+            case("C075-normal",
+                 {"wood_on_card": 3, "wood_supply": 0},
+                 {"before_build_improvement": "fireplace_2", "move_wood": 3},
+                 {"wood_on_card": 0, "wood_supply_delta": 3},
+                 notes="Before building a Fireplace, move up to 4 wood (here all 3 on card) to personal supply."),
+            case("C075-capped-at-4",
+                 {"wood_on_card": 6, "wood_supply": 1},
+                 {"before_build_improvement": "clay_oven", "move_wood": 4},
+                 {"wood_on_card": 2, "wood_supply_delta": 4},
+                 notes="At most 4 wood may be moved per qualifying build; remaining wood stays on the card."),
+            case("C075-minor-oven",
+                 {"wood_on_card": 2, "wood_supply": 0},
+                 {"before_build_improvement": "D059", "move_wood": 2},
+                 {"wood_on_card": 0, "wood_supply_delta": 2},
+                 notes="BGA Bug #122767 (developer confirmed & fixed): minor baking improvements with 'Oven' in the name (e.g., Earth Oven D059) trigger Firewood."),
+            case("C075-timing-pending", {}, {"play": "C075"},
+                 {"review_status": "needs_resolution"},
+                 notes="Fail-closed: V07 card storage, V01 before_improvement, V02 improvement_matches, and minor-fireplace matching (#190929) are not yet resolved/implemented."),
         ],
     },
     "C076": {
@@ -1585,6 +1706,7 @@ CARDS = {
         ],
     },
     "C077": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1605,6 +1727,7 @@ CARDS = {
         ],
     },
     "C078": {
+        "implementation_status": "tested",
         "post": "played_area",
         "checked_on": "2026-12-11",
         "effects": [
@@ -1619,10 +1742,6 @@ CARDS = {
                    notes="At the start of each marked round take the reed this card placed."),
         ],
         "notes": "On play: place 1 reed on the round spaces 5, 7, 9, 11 and 13 rounds ahead of the current round (rounds past 14 discarded); at the start of those rounds you take the reed.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects: V09 schedule (offsets 5/7/9/11/13, rounds past 14 discarded) is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed",
-        ],
         "tests": [
             case("C078-normal", {"current_round": 1, "food": 1}, {"play": "C078"},
                  {"food_delta": -1,
@@ -1637,6 +1756,7 @@ CARDS = {
         ],
     },
     "C079": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1812,15 +1932,37 @@ CARDS = {
     "C087": {
         "post": "played_area",
         "effects": None,
-        "notes": "Place 1 stone room on this card; once your stone house has 4 or more rooms, you may build that room at any time without paying materials.",
+        "checked_on": "2026-12-13",
+        "extra_references": [
+            {
+                "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Unofficial Compendium v4.1 (p.33, C087 Mason): confirms stone room on card and free anytime placement once owner has a stone house with at least 4 rooms",
+            },
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "Lookout 2016 Official Rules (pp.7-8): standard room placement requires an unused farmyard space orthogonally adjacent to an existing room",
+            },
+            {
+                "url": "https://br.boardgamearena.com/bug?id=111642",
+                "language": "en",
+                "checked_on": "2026-12-13",
+                "note": "BGA bug #111642 (marked not a bug by developer): confirms both stone house and at least 4 rooms are required before placing the stored stone room",
+            },
+        ],
+        "notes": "Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki (?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner lives in a stone house with 4 or more rooms, they may add that stone room at any time (once per game, optional) to an orthogonally adjacent unused farmyard space without paying building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room and V10 anytime free-action window blockers.",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[0].steps: a stone room carried on the card (このカードの上に石の部屋1を置く) has no vocabulary representation",
-            "effects[1].trigger: 'any time' (いつでも) triggers are undefined in the vocabulary and stay needs_resolution (same fail-closed rule as A071/C018/C057)",
+            "vocabulary/engine blocker (V07): storing a stone room tile on the card (add_to_card_storage with item_kind='stone_room') and consuming it into an orthogonally adjacent unused farmyard space is not yet registered/implemented in the active vocabulary",
+            "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo boundary, deterministic replay hash) is not yet defined in the engine (same fail-closed rule as A071/C018/C057)"
         ],
         "tests": [
-            case("C087-normal", {}, {"play": "C087"},
-                 {"review_status": "needs_resolution"}),
+            case("C087-normal", {"stone_room_on_card": 1, "house": "stone", "rooms": 4, "adjacent_unused_space": True, "stone": 0, "reed": 0, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"rooms_delta": 1, "stone_room_on_card": 0, "stone_delta": 0, "reed_delta": 0}, "effect_only", "With a stone house of at least 4 rooms and an orthogonally adjacent unused farmyard space, the owner can add the stored stone room at any time without paying building resources."),
+            case("C087-under-4-rooms-blocked", {"stone_room_on_card": 1, "house": "stone", "rooms": 3, "adjacent_unused_space": True, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"legal": False}, "legal_play", "Having a stone house with fewer than 4 rooms (or a non-stone house with 4+ rooms) does not unlock adding the stored stone room."),
+            case("C087-once-only", {"stone_room_on_card": 0, "house": "stone", "rooms": 5, "adjacent_unused_space": True, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"legal": False}, "legal_play", "Only 1 stone room is placed on the card on play; once built, the card cannot be activated again."),
         ],
     },
     "D002": {
@@ -2640,14 +2782,33 @@ CARDS = {
     },
     "E029": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [],
-        "notes": "Printed 2 points and no additional effect (confirmed empty effect list).",
+        "extra_references": [
+            {
+                "url": "https://agricola.cloudfree.jp/wp-content/uploads/E029.jpg",
+                "language": "ja",
+                "checked_on": "2026-12-15",
+                "note": "Card face reproduced by the BGA wiki; current Day Laborer prerequisite, no cost and 2 points.",
+            },
+            {
+                "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+                "language": "en",
+                "checked_on": "2026-12-15",
+                "note": "Publisher rules p. 6: workers remain on action spaces during work and return home at the end of the round.",
+            },
+        ],
+        "notes": "Free to play while the owner has a person on Day Laborer. Worth 2 printed points, with no additional effect.",
         "tests": [
-            case("E029-normal", {"points": 0}, {"play": "E029"},
-                 {"points_delta": 2}),
-            case("E029-prereq-fail", {"worker_on_day_laborer": False},
+            case("E029-normal", {"own_worker_on_day_laborer": True, "points": 0},
+                 {"play": "E029"}, {"points_delta": 2, "post_play": "played_area"}),
+            case("E029-prereq-fail", {"own_worker_on_day_laborer": False},
                  {"play": "E029"}, {"play_legal": False},
-                 "legal_play", "Prerequisite requires a worker on Day Laborer."),
+                 "legal_play", "The owner must currently occupy Day Laborer."),
+            case("E029-other-owner", {"own_worker_on_day_laborer": False, "other_worker_on_day_laborer": True},
+                 {"play": "E029"}, {"play_legal": False}, "legal_play"),
+            case("E029-past-visit", {"own_worker_used_day_laborer_in_previous_round": True, "own_worker_on_day_laborer": False},
+                 {"play": "E029"}, {"play_legal": False}, "legal_play"),
         ],
     },
     "E031": {
@@ -3307,27 +3468,57 @@ CARDS = {
                 "effects": [
                     effect("on_play",
                            [special("place_unplaced_person", amount=1, destination="work_phase", immediately=True)],
-                           optional=False, freq="once_per_play", dur="instant",
-                           notes="When played during the work phase, immediately place another one of your unplaced people.")
+                           notes="When played during the work phase, immediately place another unplaced person (counts as a consecutive turn). If played outside the work phase, no extra placement occurs. Card passes to the left neighbor's hand."),
+                ],
+                "extra_references": [
+                    {
+                        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                        "language": "en",
+                        "checked_on": "2026-12-13",
+                        "note": "Unofficial Compendium v4.1 C003 entry and Person's action / Turn definition",
+                    },
+                    {
+                        "url": "http://playagricola.com/Agricola/Cards/index.php?id=1182",
+                        "language": "en",
+                        "checked_on": "2026-12-13",
+                        "note": "PlayAgricola card DB noting Revised Edition work-phase restriction",
+                    },
                 ],
                 "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: immediately place another unplaced person; card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
                 "tests": [
-                    case("C003-normal", {"phase": "work", "unplaced_persons": 1, "persons": 3}, {"play": "C003"},
+                    case("C003-normal",
+                         {"phase": "work", "unplaced_persons": 1, "persons": 3},
+                         {"play": "C003"},
                          {"extra_person_placed": True, "unplaced_persons": 0}),
-                    case("C003-not-in-work-phase", {"phase": "not_work", "unplaced_persons": 1}, {"play": "C003"},
+                    case("C003-no-unplaced-person",
+                         {"phase": "work", "unplaced_persons": 0, "persons": 2},
+                         {"play": "C003"},
+                         {"playable": False},
+                         scope="legal_play",
+                         notes="Cannot be played if the player has no unplaced person remaining."),
+                    case("C003-not-in-work-phase",
+                         {"phase": "not_work", "unplaced_persons": 1},
+                         {"play": "C003"},
                          {"extra_person_placed": False},
                          notes="Played outside the work phase the placement does not happen."),
-                    case("C003-cost", {"food": 0, "wood": 0, "clay": 0, "stone": 0, "reed": 0}, {"play": "C003"},
+                    case("C003-cost",
+                         {"food": 0, "wood": 0, "clay": 0, "stone": 0, "reed": 0, "unplaced_persons": 1},
+                         {"play": "C003"},
                          {"playable_without_resources": True},
-                         notes="The card has no resource cost; it is playable with an empty stock."),
-                    case("C003-pass-left", {"hand_before": 1}, {"play": "C003"},
+                         notes="The card has no resource cost; it is playable with an empty stock when prerequisite is met."),
+                    case("C003-pass-left",
+                         {"hand_before": 1, "unplaced_persons": 1},
+                         {"play": "C003"},
                          {"post_play": "left_neighbor_hand"}),
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "play.prerequisites: unplaced-person requirement (未配置の人物1) not expressible in current vocabulary",
-                    "effects[0].params.requires_unplaced_person: not in vocabulary"
+                    "play.prerequisites[0]: V02 proposed predicate has_unplaced_person (1 person yet to place) is not yet registered in the established vocabulary or engine.",
+                    "effects[0]: requires work-phase condition predicate and B5 consecutive-turn placement engine hook; additionally, English Revised text allows optional placement ('can') whereas Japanese BGA wiki reads mandatory ('する') — BGA runtime decline behavior is unconfirmed.",
                 ],
+                "checked_on": "2026-12-13",
+                "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
+                "implementation_status": "not_started",
             },
             "C009": {
                 "post": "left_neighbor_hand",
@@ -3400,20 +3591,57 @@ CARDS = {
                     effect("after_worker_space",
                            [plow(1)],
                            cond=[cond("worker_space_used", spaces=["farmland", "cultivation"])],
-                           optional=True, freq="every_use", dur="permanent", snap="after_event",
-                           notes="Each time you use the Farmland or Cultivation accumulation space, plow 1 additional field.")
+                           optional=True,
+                           freq="every_use",
+                           dur="permanent",
+                           decision="owner",
+                           notes="Each time you use the Farmland or Cultivation action space, you may plow 1 additional field."),
                 ],
-                "notes": "Cost: 3 wood + 1 food. Prerequisite: playable only in round 9 or later (round_in [9..14]). Effect: each time you use Farmland or Cultivation space, plow 1 additional field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3069).",
+                "extra_references": [
+                    {
+                        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                        "language": "en",
+                        "checked_on": "2026-12-13",
+                        "note": "Unofficial Compendium v4.1 C020 entry confirming Round 9+ prerequisite and optional additional field plow on Farmland or Cultivation",
+                    },
+                ],
+                "notes": "Cost: 3 wood + 1 food. Prerequisite: round_in [9..14] (established vocabulary, CardRequirement::RoundIn). Effect: each time you use Farmland or Cultivation, optionally plow 1 additional field (decision_owner: owner). Verified against Compendium v4.1 and BGA wiki (?p=3069); promoted to bga_checked. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1736: the round-nine gate and optional extra field on Farmland or Cultivation remain in place.",
                 "tests": [
-                    case("C020-normal", {"empty_spaces": 3}, {"use_space": "farmland", "plow_extra": 1},
+                    case("C020-normal",
+                         {"empty_spaces": 3},
+                         {"use_space": "farmland", "plow_extra": 1},
                          {"fields_delta": 1}),
-                    case("C020-cultivation", {"grain": 2, "fields_available": 2}, {"use_space": "cultivation", "plow_extra": 1},
+                    case("C020-cultivation",
+                         {"grain": 2, "fields_available": 2},
+                         {"use_space": "cultivation", "plow_extra": 1},
                          {"fields_delta": 1}),
-                    case("C020-not-triggered", {"empty_spaces": 3}, {"use_space": "forest"},
+                    case("C020-declined",
+                         {"empty_spaces": 3},
+                         {"use_space": "farmland", "plow_extra": 0},
+                         {"fields_delta": 0},
+                         notes="Plowing the additional field is optional."),
+                    case("C020-not-triggered",
+                         {"empty_spaces": 3},
+                         {"use_space": "forest"},
                          {"fields_delta": 0}),
+                    case("C020-round8-rejected",
+                         {"round": 8, "wood": 3, "food": 1},
+                         {"play": "C020"},
+                         {"playable": False},
+                         scope="legal_play",
+                         notes="Cannot be played before round 9."),
+                    case("C020-round9-allowed",
+                         {"round": 9, "wood": 3, "food": 1},
+                         {"play": "C020"},
+                         {"playable": True},
+                         scope="legal_play",
+                         notes="Playable in round 9 or later when cost is met."),
                 ],
                 "status": "bga_checked",
                 "unresolved": [],
+                "checked_on": "2026-12-13",
+                "checked_by": "secondary source cross-reference (Compendium v4.1, BGA wiki)",
+                "implementation_status": "tested",
             },
             "C054": {
                 "post": "played_area",
@@ -3671,6 +3899,7 @@ CARDS = {
     },
     "A020": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [effect("on_play", [plow(2, max=True)])],
         "tests": [
             case("A020-normal", {"empty_farmyard": 3}, {"play": "A020", "plow": 2},
@@ -3887,21 +4116,26 @@ CARDS = {
         ],
     },
     "A042": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("after_worker_space", [gain("wood", 1)],
                    cond=[cond("worker_space_used", space="fishing")],
                    freq="every_use", dur="permanent"),
             effect("after_worker_space", [gain("food", 1)],
-                   cond=[cond("worker_space_used", spaces=["forest", "copse", "grove"])],
+                   cond=[cond("worker_space_used", space="forest")],
                    freq="every_use", dur="permanent", order=1),
         ],
-        "notes": "Fishing gives 1 extra wood; the wood accumulation spaces give 1 extra food.",
+        "notes": "Fishing gives 1 extra wood; Forest gives 1 extra food; Copse and Grove do not.",
         "tests": [
             case("A042-fishing", {"wood": 0}, {"use_space": "fishing"},
                  {"wood_delta": 1}),
             case("A042-forest", {"food": 0}, {"use_space": "forest"},
                  {"food_delta": 1}),
+            case("A042-copse-not-triggered", {"food": 0}, {"use_space": "copse"},
+                 {"food_delta": 0}),
+            case("A042-grove-not-triggered", {"food": 0}, {"use_space": "grove"},
+                 {"food_delta": 0}),
             case("A042-not-triggered", {"wood": 0}, {"use_space": "clay_pit"},
                  {"wood_delta": 0}),
         ],
@@ -5489,37 +5723,71 @@ CARDS = {
         },
         "C051": {
             "post": "played_area",
+            "checked_on": "2026-12-13",
+            "extra_references": [
+                {
+                    "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                    "language": "en",
+                    "checked_on": "2026-12-13",
+                    "note": "Unofficial Compendium v4.1 C051 entry: other player must first pay 1 food before using Fishing; then place 2 food on Fishing in that round's returning home phase",
+                },
+                {
+                    "url": "https://br.boardgamearena.com/bug?id=55062",
+                    "language": "en",
+                    "checked_on": "2026-12-13",
+                    "note": "BGA Bug #55062 (developer Tisaac reply): the 2 food placed on Fishing in the returning home phase comes from the general supply, not from any player",
+                },
+            ],
             "effects": [
-                effect("after_worker_space",
+                effect("before_worker_space",
                        [special("tax_space_use",
-                               space="fishing",
-                               payment_good="food",
-                               payment_amount=1,
-                               taxed_players="all_other_players",
-                               refill_good="food",
-                               refill_amount=2,
-                               refill_phase="returning_home")],
+                                space="fishing",
+                                payer="acting_player",
+                                recipient="owner",
+                                payment_good="food",
+                                payment_amount=1,
+                                if_cannot_pay="illegal")],
                        cond=[cond("worker_space_used", space="fishing"),
                              cond("other_player_only")],
-                       freq="every_use", dur="permanent",
-                       notes="Other players must pay owner 1 food before using Fishing; if paid, 2 food goes onto Fishing in that round's returning-home phase (refill modeled within the same trigger; see unresolved).")
+                       freq="every_use", dur="permanent", snap="before_event", order=0,
+                       notes="Each time another player uses the Fishing accumulation space, they must first pay the owner 1 food (if they cannot pay, they cannot use Fishing). Owner's own use of Fishing is not taxed."),
+                effect("returning_home_phase",
+                       [{"operation": "other", "target": "board", "params": {
+                           "kind": "add_good_to_accumulation",
+                           "space": "fishing",
+                           "good": "food",
+                           "amount": 2,
+                           "source": "general_supply",
+                       }}],
+                       cond=[cond("raw_text", text="another player used Fishing and paid the C051 toll in this round")],
+                       freq="once_per_round", dur="permanent", snap="after_event", order=1,
+                       notes="In the returning home phase of a round in which another player used Fishing, place 2 food from the general supply onto Fishing (confirmed by BGA Bug #55062 developer reply)."),
             ],
-            "notes": "Cost: 1 reed. Printed points: 1. Effect: Other players must pay owner 1 food before using Fishing accumulation space; if paid, 2 food is placed on Fishing in that round's returning-home phase. Multiplayer tax mechanic (tax_space_use) and returning-home-phase refill not in established vocabulary; modeled with after_worker_space trigger (wiki_literature). Verified via BGA Wiki. Source: https://agricola.cloudfree.jp/?p=3038 (ja, 2026-11-16). 条件なし。コスト：1葦。勝利点：1。効果：他のプレイヤーは累積スペース「漁」を使用するたび、その前にあなたに食料1を支払わなければならない。支払った場合、そのラウンドの帰宅フェイズに漁に食料2が置かれる。プレイエリアに残る。",
+            "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #55062 developer reply): Cost 1 reed, 1 VP, no prerequisite. When another player uses Fishing, they must first pay owner 1 food (illegal if unable to pay); then in that round's returning home phase, place 2 food from the general supply onto Fishing. Owner's own use triggers neither toll nor refill. Remains needs_resolution strictly due to unimplemented V12 (tax_space_use), V03 (add_good_to_accumulation), and cross-phase state flag vocabulary/engine blockers. Previous note retained: Cost: 1 reed. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3038 (ja, 2026-11-16). 条件なし。コスト：1葦。勝利点：1。効果：他のプレイヤーは累積スペース「漁」を使用するたび、その前にあなたに食料1を支払わなければならない。支払った場合、そのラウンドの帰宅フェイズに漁に食料2が置かれる。プレイエリアに残る。",
             "tests": [
-                case("C051-normal", {"food_owner": 0, "food_other": 3, "fishing_food": 0}, {"other_player_uses": "fishing"},
-                     {"food_owner_delta": 1, "food_other_delta": -1}),
-                case("C051-refill", {"fishing_food": 0, "tax_paid_this_round": True}, {"run_round_end": True},
-                     {"fishing_food": 2}),
+                case("C051-normal", {"food_owner": 0, "food_other": 3, "fishing_food": 2}, {"other_player_uses": "fishing"},
+                     {"food_owner_delta": 1, "food_other_delta": 1, "toll_paid_this_round": True},
+                     notes="Other player pays 1 food to owner before taking the 2 accumulated food from Fishing (net +1 food for other player, +1 food for owner)."),
+                case("C051-refill", {"fishing_food": 0, "toll_paid_this_round": True}, {"run_returning_home_phase": True},
+                     {"fishing_food": 2, "refill_source": "general_supply"},
+                     notes="In the returning home phase of the round when another player paid the Fishing toll, 2 food from the general supply is placed on Fishing (BGA Bug #55062)."),
+                case("C051-owner-uses-fishing", {"food_owner": 0, "fishing_food": 2}, {"owner_uses": "fishing", "run_returning_home_phase": True},
+                     {"food_owner_delta": 2, "fishing_food": 0},
+                     notes="Owner using Fishing pays no toll and does not trigger the returning-home refill."),
+                case("C051-cannot-pay-blocked", {"food_owner": 0, "food_other": 0, "fishing_food": 3}, {"other_player_uses": "fishing"},
+                     {"action_allowed": False}, scope="legal_play",
+                     notes="Another player with 0 food (and no pre-use conversion) cannot pay the 1 food upfront toll and cannot use Fishing."),
                 case("C051-not-triggered", {"food_owner": 0, "food_other": 3}, {"other_player_uses": "reed_bank"},
                      {"food_owner_delta": 0}),
                 case("C051-timing-pending", {"fishing_food": 0}, {"other_player_uses": "fishing", "returning_home": True},
                      {"review_status": "needs_resolution"},
-                     notes="Fail-closed: tax collection and the returning-home refill share one trigger; vocabulary for a space toll cannot be expressed yet."),
+                     notes="Fail-closed: V12 tax_space_use, V03 add_good_to_accumulation, and cross-phase toll-paid state tracking are not yet implemented in core vocabulary/engine."),
             ],
             "status": "needs_resolution",
             "unresolved": [
-                "effects[0].steps[0].params.kind: 'tax_space_use' operation kind not in vocabulary",
-                "effects[0].notes: returning-home-phase refill (帰宅フェイズ補充) not expressible in established trigger vocabulary"
+                "effects[0].steps[0].params.kind: V12 'tax_space_use' (mandatory toll paid before space use with if_cannot_pay=illegal) is proposal-only and not yet implemented in core vocabulary/engine",
+                "effects[1].conditions[0]: no established round-scoped state predicate to link 'another player used Fishing this round' to the returning_home_phase refill",
+                "effects[1].steps[0].params.kind: V03 'add_good_to_accumulation' (placing 2 food from general supply onto Fishing) is proposal-only and not yet implemented in core vocabulary/engine",
             ],
         },
         "C052": {
@@ -5554,27 +5822,49 @@ CARDS = {
                 },
         "C053": {
             "post": "played_area",
+            "checked_on": "2026-12-13",
+            "extra_references": [
+                {
+                    "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+                    "language": "en",
+                    "checked_on": "2026-12-13",
+                    "note": "Unofficial Compendium v4.1 (Fireplace, Cooking Hearth, Oriental Fireplace A060 entries): baking bread and converting other goods to food at the same time on a cooking improvement is permitted to activate Gypsy's Crock C053",
+                },
+                {
+                    "url": "https://lv.boardgamearena.com/bug?id=168989",
+                    "language": "en",
+                    "checked_on": "2026-12-13",
+                    "note": "BGA Bug #168989 (circumstantial): simultaneous cooking of newly acquired animals and supply vegetables with Gypsy's Crock",
+                },
+            ],
             "effects": [
                 effect("after_cooking_conversion",
                        [gain("food", 1)],
                        cond=[cond("cooking_conversion_goods", n=2, source="cooking_improvement")],
                        freq="every_use", dur="permanent",
-                       notes="Each time a cooking improvement turns 2 goods into food at the same time, gain 1 additional food (trigger name descriptive; see unresolved).")
+                       notes="Each time you use a cooking improvement (bowl icon: Fireplace, Cooking Hearth, or minor cooking improvement such as Oriental Fireplace A060) to convert 2 goods into food at the same time, gain 1 additional food. Compendium v4.1 confirms baking bread and converting another good on the same cooking improvement simultaneously counts.")
             ],
-            "notes": "Cost: 2 clay. Printed points: 1. Effect: each time a cooking improvement (wiki: 鍋進歩) turns exactly 2 goods into food at the same time, gain 1 additional food. Trigger modeled as after_cooking_conversion with cooking_conversion_goods n=2. Both trigger and predicate not in established vocabulary. Verified via BGA Wiki (wiki_literature - trigger/predicate gap). Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
+            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Remains needs_resolution due to unimplemented V01 after_cooking_conversion, unregistered cooking_conversion_goods batch predicate, and multi-improvement / action-space-animal batching edge cases. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
             "tests": [
-                case("C053-normal", {"food": 4}, {"cook": 2},
-                     {"food_delta": 1}),
-                case("C053-one-good", {"food": 4}, {"cook": 1},
-                     {"food_delta": 0}),
+                case("C053-normal", {"food": 4, "cooking_improvement": "fireplace_2"}, {"cook_simultaneous": {"goods_count": 2}},
+                     {"bonus_food_delta": 1},
+                     notes="Converting 2 goods simultaneously via a cooking improvement grants +1 bonus food."),
+                case("C053-one-good", {"food": 4, "cooking_improvement": "fireplace_2"}, {"cook_simultaneous": {"goods_count": 1}},
+                     {"bonus_food_delta": 0},
+                     notes="Converting only 1 good at a time does not trigger Gypsy's Crock."),
+                case("C053-bake-plus-cook", {"food": 0, "grain": 1, "vegetable": 1, "cooking_improvement": "fireplace_2"},
+                     {"bake_and_cook_simultaneous": {"grain": 1, "vegetable": 1}},
+                     {"bonus_food_delta": 1},
+                     notes="Compendium v4.1: baking bread and converting another good to food at the same time on a cooking improvement activates Gypsy's Crock."),
                 case("C053-timing-pending", {"food": 4}, {"cook": 2},
                      {"review_status": "needs_resolution"},
-                     notes="Fail-closed: the simultaneous-2-goods conversion event has no established trigger."),
+                     notes="Fail-closed: V01 after_cooking_conversion and simultaneous batch conversion predicate are not yet implemented."),
             ],
             "status": "needs_resolution",
             "unresolved": [
-                "effects[0].trigger: 'after_cooking_conversion' trigger not in vocabulary",
-                "effects[0].conditions[0].predicate: 'cooking_conversion_goods' predicate not in vocabulary"
+                "effects[0].trigger: V01 'after_cooking_conversion' is proposal-only and not yet implemented in core vocabulary/engine; engine lacks a simultaneous multi-good cooking/baking batch event",
+                "effects[0].conditions[0].predicate: 'cooking_conversion_goods' is not in established vocabulary (must represent pairs of 2 goods converted simultaneously on a cooking improvement, including simultaneous bake-bread + cooking per Compendium v4.1)",
+                "semantics.edge_case: whether 2 goods converted across two different cooking improvements simultaneously or combining newly acquired action-space animals with supply goods counts as one batch is not yet confirmed by primary BGA developer ruling (see docs/rule-decisions.md)",
             ],
         },
     }
@@ -5739,6 +6029,76 @@ update_cost_spec(
 
 # C056's committed spec was re-reviewed in Batch C3-1 (2026-12-14); its review
 # block is authored directly in CARDS["C056"] above.
+
+
+# C087 source research and test contracts from PR #1167.
+CARDS["C087"].update({'checked_on': '2026-12-13',
+ 'extra_references': [{'url': 'https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1',
+                       'language': 'en',
+                       'checked_on': '2026-12-13',
+                       'note': 'Unofficial Compendium v4.1 (p.33, C087 Mason): confirms stone room on '
+                               'card and free anytime placement once owner has a stone house with at '
+                               'least 4 rooms'},
+                      {'url': 'https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf',
+                       'language': 'en',
+                       'checked_on': '2026-12-13',
+                       'note': 'Lookout 2016 Official Rules (pp.7-8): standard room placement requires '
+                               'an unused farmyard space orthogonally adjacent to an existing room'},
+                      {'url': 'https://br.boardgamearena.com/bug?id=111642',
+                       'language': 'en',
+                       'checked_on': '2026-12-13',
+                       'note': 'BGA bug #111642 (marked not a bug by developer): confirms both stone '
+                               'house and at least 4 rooms are required before placing the stored stone '
+                               'room'}],
+ 'notes': 'Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki '
+          '(?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner '
+          'lives in a stone house with 4 or more rooms, they may add that stone room at any time (once '
+          'per game, optional) to an orthogonally adjacent unused farmyard space without paying '
+          'building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room '
+          'and V10 anytime free-action window blockers.',
+ 'unresolved': ['vocabulary/engine blocker (V07): storing a stone room tile on the card '
+                "(add_to_card_storage with item_kind='stone_room') and consuming it into an "
+                'orthogonally adjacent unused farmyard space is not yet registered/implemented in the '
+                'active vocabulary',
+                "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo "
+                'boundary, deterministic replay hash) is not yet defined in the engine (same '
+                'fail-closed rule as A071/C018/C057)'],
+ 'tests': [{'id': 'C087-normal',
+            'scope': 'effect_only',
+            'setup': {'occupation_in_play': ['C087'],
+                      'stone_room_on_card': 1,
+                      'house': 'stone',
+                      'rooms': 4,
+                      'adjacent_unused_space': True,
+                      'stone': 0,
+                      'reed': 0},
+            'action': {'use_card_anytime': 'C087'},
+            'expected': {'rooms_delta': 1, 'stone_room_on_card': 0, 'stone_delta': 0, 'reed_delta': 0},
+            'notes': 'With a stone house of at least 4 rooms and an orthogonally adjacent unused '
+                     'farmyard space, the owner can add the stored stone room at any time without '
+                     'paying building resources.'},
+           {'id': 'C087-under-4-rooms-blocked',
+            'scope': 'legal_play',
+            'setup': {'occupation_in_play': ['C087'],
+                      'stone_room_on_card': 1,
+                      'house': 'stone',
+                      'rooms': 3,
+                      'adjacent_unused_space': True},
+            'action': {'use_card_anytime': 'C087'},
+            'expected': {'legal': False},
+            'notes': 'Having a stone house with fewer than 4 rooms (or a non-stone house with 4+ rooms) '
+                     'does not unlock adding the stored stone room.'},
+           {'id': 'C087-once-only',
+            'scope': 'legal_play',
+            'setup': {'occupation_in_play': ['C087'],
+                      'stone_room_on_card': 0,
+                      'house': 'stone',
+                      'rooms': 5,
+                      'adjacent_unused_space': True},
+            'action': {'use_card_anytime': 'C087'},
+            'expected': {'legal': False},
+            'notes': 'Only 1 stone room is placed on the card on play; once built, the card cannot be '
+                     'activated again.'}]})
 
 
 def build_spec(row: dict) -> dict:

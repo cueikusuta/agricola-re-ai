@@ -131,9 +131,9 @@ pub fn rebuild_fences(
     }
 
     let new_fences = all_edges.len();
-    if new_fences > MAX_FARM_FENCES {
+    if !next.fence_layout_fits(new_fences) {
         return Err(format!(
-            "rebuilt fence count {new_fences} exceeds maximum {MAX_FARM_FENCES}"
+            "rebuilt fence count {new_fences} plus spent pieces exceeds maximum {MAX_FARM_FENCES}"
         ));
     }
     let max_allowed = old_fences.saturating_add(add_up_to);
