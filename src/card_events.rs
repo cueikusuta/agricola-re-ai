@@ -119,7 +119,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::OnPlayGainIfRemainingRounds { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
-        | CardEffect::OnPlayUnstartedStageBonus => TriggerPhase::Before,
+        | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+        | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+        | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainPerCount { .. } => TriggerPhase::Before,
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => TriggerPhase::Before,
         // On-play animal gain is an instantaneous play-time effect — Before
@@ -385,6 +388,10 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,
+        CardEffect::SkipNextHarvest => TriggerPhase::Before,
+        CardEffect::ReplantLastCropAfterHarvest => TriggerPhase::After,
+        CardEffect::StableFertilizerExtraHarvest => TriggerPhase::Interrupt,
+        CardEffect::SowYieldDelta { .. } => TriggerPhase::Before,
         CardEffect::HarvestFinalBonusExchange { .. } => TriggerPhase::Before,
     }
 }
@@ -980,6 +987,7 @@ fn resolve_phase_scan(
                 effect,
                 trigger_data,
                 all_players.len(),
+                all_players,
                 ResolutionRoute::PhaseScan,
             )?;
 
@@ -1301,6 +1309,7 @@ pub(crate) fn execute_ordered_effects<'a>(
             effect,
             trigger_data,
             player_count,
+            &[],
             ResolutionRoute::ChosenOrder,
         )?;
 

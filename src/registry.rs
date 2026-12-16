@@ -404,6 +404,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+                | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+                | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -747,6 +750,10 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
                 | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
+                crate::cards::CardEffect::SkipNextHarvest
+                | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::ReplantLastCropAfterHarvest
+                | crate::cards::CardEffect::StableFertilizerExtraHarvest => EventKind::Harvest,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -846,6 +853,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+                        | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
+                        | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
@@ -1249,6 +1259,10 @@ impl CardRegistryBuilder {
                         } => (*food_amount).saturating_add((*points).max(0) as u32),
                         crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
+                        crate::cards::CardEffect::SkipNextHarvest
+                        | crate::cards::CardEffect::ReplantLastCropAfterHarvest
+                        | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
+                        crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
