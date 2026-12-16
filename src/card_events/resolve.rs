@@ -363,6 +363,32 @@ pub(super) fn resolve_effect(
         CardEffect::AfterWorkerScheduleFood { space, rounds } => {
             handle_after_worker_schedule_food(ctx, space, *rounds, trigger_data)?
         }
+        CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
+            space,
+            sheep_food,
+            boar_food,
+            cattle_food,
+        } => handle_after_worker_optional_buy_animal_from_table(
+            ctx,
+            card_id,
+            space,
+            *sheep_food,
+            *boar_food,
+            *cattle_food,
+            trigger_data,
+        )?,
+        CardEffect::AfterAnimalMarketOptionalBuySameAnimal { food_cost } => {
+            handle_after_animal_market_optional_buy_same_animal(
+                ctx,
+                card_id,
+                *food_cost,
+                trigger_data,
+            )?
+        }
+        CardEffect::AfterBuildRoomOptionalFamilyGrowth {
+            wood_cost,
+            grain_cost,
+        } => handle_after_build_room_optional_family_growth(ctx, card_id, *wood_cost, *grain_cost)?,
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?
         }
