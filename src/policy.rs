@@ -1344,6 +1344,15 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // A095 釣り師: a granted "Major or Minor
+                                // Improvement" action. It is worth an
+                                // improvement the owner still has to pay for,
+                                // so it is valued like the unconditional
+                                // improvement action above (no stone
+                                // requirement) rather than as a free gain.
+                                CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                                    ..
+                                } => horizon * 5,
                                 CardEffect::AfterWorkerSpaceBuildRooms {
                                     reed_discount_per_room,
                                     ..
@@ -1604,7 +1613,8 @@ fn card_priority(
                                 | CardEffect::FeedingPhaseGainPerCardCounter { .. }
                                 | CardEffect::GrowFamilyNoRoom
                                 | CardEffect::MoveAllCardCounterToSupply { .. }
-                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => 0,
+                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                                | CardEffect::Anytime(_) => 0,
                                 CardEffect::PlowField { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
@@ -1654,6 +1664,7 @@ fn card_priority(
                                     ..
                                 } => card_animal_value(*animal) * i64::from(*amount),
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
+                                CardEffect::OtherPlayerReactionCard { .. } => 10,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,

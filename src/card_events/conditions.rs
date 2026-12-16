@@ -567,6 +567,12 @@ pub(super) fn effect_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // A095 釣り師: after the Fishing space. The pre-placement food count
+        // lives in the dispatch snapshot, which this scan does not carry, so
+        // the handler judges the threshold (the A052/A140 pattern).
+        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         // A066 餌皿: 市場使用後に同種の家畜を既に保有していれば grain 1
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -789,7 +795,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
-        | CardEffect::ExchangeCardCounterForBoarOnCard { .. } => false,
+        | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        | CardEffect::Anytime(_) => false,
         CardEffect::PlowField {
             trigger: plow_trigger,
             amount,
@@ -927,6 +934,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OnPlayGainPerRemainingRound { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
