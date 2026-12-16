@@ -1082,12 +1082,14 @@ impl Session {
     /// in-progress draft holds a separate state machine. Saving there would
     /// silently drop a decision, so the export is refused instead.
     fn save_blocker(&self) -> Option<&'static str> {
-        if self
-            .pending
-            .as_ref()
-            .is_some_and(PendingHarvest::is_mole_plow)
-        {
-            return Some("もぐら鋤の選択と必要な収穫を確定してから保存してください。");
+        match self.pending.as_ref().and_then(PendingHarvest::plow_source) {
+            Some(OwnerPlowSource::MolePlow) => {
+                return Some("もぐら鋤の選択と必要な収穫を確定してから保存してください。");
+            }
+            Some(OwnerPlowSource::ReclamationPlow) => {
+                return Some("開墾鋤の選択と必要な収穫を確定してから保存してください。");
+            }
+            _ => {}
         }
         if matches!(self.pending, Some(PendingHarvest::PaidPlow(_)))
             || self.cancel_plow_id().is_some()
@@ -1495,7 +1497,7 @@ impl Session {
                 }
             }
             PendingHarvest::PaidPlow(_) => {
-                return Err("先に種子図鑑の支払いか辞退を確定してください。".into());
+                return Err("先に追加の耕作または辞退を確定してください。".into());
             }
             PendingHarvest::Furrows { .. } => {
                 return Err("先にあぜの溝の選択を確定してください。".into())

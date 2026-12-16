@@ -18,14 +18,12 @@ pub(super) fn plow_sites(pending: &PendingDecision) -> Option<&[usize]> {
 }
 
 impl PendingHarvest {
-    pub(super) fn is_mole_plow(&self) -> bool {
+    pub(super) fn plow_source(&self) -> Option<OwnerPlowSource> {
         match self {
-            Self::PaidPlow(offer) => offer.source == OwnerPlowSource::MolePlow,
+            Self::PaidPlow(offer) => Some(offer.source),
             Self::Feeding(HarvestWork::PaidPlow { source, .. })
-            | Self::Breeding(HarvestWork::PaidPlow { source, .. }, _) => {
-                *source == OwnerPlowSource::MolePlow
-            }
-            _ => false,
+            | Self::Breeding(HarvestWork::PaidPlow { source, .. }, _) => Some(*source),
+            _ => None,
         }
     }
 }
@@ -52,6 +50,7 @@ impl PaidPlowOffer {
             let (kind, card, cost) = match self.source {
                 OwnerPlowSource::SeedAlmanac => ("paid_plow", "E018", SEED_ALMANAC_PAYMENT.1),
                 OwnerPlowSource::MolePlow => ("additional_plow", "C020", 0),
+                OwnerPlowSource::ReclamationPlow => ("additional_plow", "A017", 0),
             };
             json!({
                 "type":kind, "decision_id": id, "player":0, "source_card":card,
@@ -168,14 +167,10 @@ impl Session {
     }
 
     pub(super) fn resolve_paid_plow(&mut self, input: &Value) -> Result<(), String> {
-        let err = if self
-            .pending
-            .as_ref()
-            .is_some_and(PendingHarvest::is_mole_plow)
-        {
-            "現在のもぐら鋤の選択を指定してください。"
-        } else {
-            "現在の種子図鑑の選択を指定してください。"
+        let err = match self.pending.as_ref().and_then(PendingHarvest::plow_source) {
+            Some(OwnerPlowSource::MolePlow) => "現在のもぐら鋤の選択を指定してください。",
+            Some(OwnerPlowSource::ReclamationPlow) => "現在の開墾鋤の選択を指定してください。",
+            _ => "現在の種子図鑑の選択を指定してください。",
         };
         let id = input
             .get("decision_id")
