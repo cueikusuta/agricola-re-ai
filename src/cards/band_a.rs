@@ -1233,14 +1233,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-                CardEffect::OnPlayGainPerRemainingRound {
-                    good: Good::Food,
-                    amount: 2,
-                    bonus_points: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A004 幅木 (Baseboards): alt cost 2 food or 1 grain; gain 1 wood per room + 1 extra if rooms > family; pass left.
         CardDefinition {
             use_limit: None,
