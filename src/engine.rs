@@ -1525,6 +1525,77 @@ impl Game {
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
+        // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
+        // space and occupies an immediately above/below space on the 2016 Revised
+        // board, grant `amount` of `animal` (1 boar; at most once per use).
+        {
+            let triggers: Vec<(crate::model::Animal, u32)> = self.public.players[player]
+                .played_cards
+                .iter()
+                .filter_map(|id| self.card_set.definition(id))
+                .flat_map(|card| card.effects.iter())
+                .filter_map(|eff| match eff {
+                    crate::cards::CardEffect::AfterWorkerAnimalMarketAdjacentGain {
+                        animal,
+                        amount,
+                    } => Some((*animal, *amount)),
+                    _ => None,
+                })
+                .collect();
+            if !triggers.is_empty() {
+                let revealed_spaces: Vec<Space> = self
+                    .public
+                    .revealed
+                    .iter()
+                    .copied()
+                    .map(|rc| match rc {
+                        RoundCard::MajorImprovement => Space::MajorImprovement,
+                        RoundCard::Fencing => Space::Fencing,
+                        RoundCard::GrainUtilization => Space::GrainUtilization,
+                        RoundCard::SheepMarket => Space::SheepMarket,
+                        RoundCard::FamilyGrowthWithRoom => Space::FamilyGrowthWithRoom,
+                        RoundCard::HouseRedevelopment => Space::HouseRedevelopment,
+                        RoundCard::WesternQuarry => Space::WesternQuarry,
+                        RoundCard::VegetableSeeds => Space::VegetableSeeds,
+                        RoundCard::PigMarket => Space::PigMarket,
+                        RoundCard::CattleMarket => Space::CattleMarket,
+                        RoundCard::EasternQuarry => Space::EasternQuarry,
+                        RoundCard::FamilyGrowthNoRoom => Space::FamilyGrowthNoRoom,
+                        RoundCard::Cultivation => Space::Cultivation,
+                        RoundCard::FarmRedevelopment => Space::FarmRedevelopment,
+                    })
+                    .collect();
+                let layout = crate::harvest_window_and_adjacency::BoardLayout::revised_2016(
+                    self.config.players,
+                    &revealed_spaces,
+                );
+                if layout.d165_pig_stalker_triggers(
+                    &self.public,
+                    player,
+                    action.space,
+                    crate::harvest_window_and_adjacency::AdjacencyAxis::AboveOrBelow,
+                ) {
+                    for (animal, amount) in triggers {
+                        let plan = crate::card_events::auto_animal_plan(
+                            &self.public.players[player],
+                            animal,
+                            amount,
+                        );
+                        crate::engine::place_animals(
+                            &mut self.public.players[player],
+                            &plan,
+                            amount,
+                            &self.card_set.definitions,
+                        )
+                        .map_err(|e| format!("pig stalker placement failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            &mut self.public.players[player],
+                        )?;
+                    }
+                }
+            }
+        }
         Ok((Transition::Completed, None))
     }
 

@@ -372,6 +372,7 @@ impl CardRegistryBuilder {
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
                 crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
+                | crate::cards::CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
                 | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
                 | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
                 | crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { .. }
@@ -899,6 +900,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
+                                                | crate::cards::CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
                                                 | crate::cards::CardEffect::AfterWorkerAccumulationCountGain { .. }
                                                 | crate::cards::CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
