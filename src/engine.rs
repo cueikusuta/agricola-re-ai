@@ -1370,9 +1370,11 @@ impl Game {
                     .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
             })
             .count();
+        let play_context =
+            crate::cards::CardPlayContext::for_seat(&self.public, self.public.active_player);
         let can_minor = own_cards.iter().any(|c| {
             c.kind == crate::cards::CardKind::MinorImprovement
-                && crate::cards::can_play(&self.card_set, c, me, self.public.round, 0)
+                && crate::cards::can_play_in_context(&self.card_set, c, me, play_context, 0)
         });
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -1462,11 +1464,11 @@ impl Game {
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
-                        && crate::cards::can_play(
+                        && crate::cards::can_play_in_context(
                             &self.card_set,
                             c,
                             me,
-                            self.public.round,
+                            play_context,
                             u32::from(occupations > 0),
                         )
                 }),
@@ -1478,7 +1480,13 @@ impl Game {
                     };
                     own_cards.iter().any(|c| {
                         c.kind == crate::cards::CardKind::Occupation
-                            && crate::cards::can_play(&self.card_set, c, me, self.public.round, fee)
+                            && crate::cards::can_play_in_context(
+                                &self.card_set,
+                                c,
+                                me,
+                                play_context,
+                                fee,
+                            )
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
@@ -1914,16 +1922,17 @@ impl Game {
             })
             .count();
         let hand = &self.cards.hands[active];
+        let play_context = crate::cards::CardPlayContext::for_seat(&self.public, active);
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
                 .filter(|id| {
                     self.card_set.definition(id).is_some_and(|card| {
                         card.kind == kind
-                            && crate::cards::can_play(
+                            && crate::cards::can_play_in_context(
                                 &self.card_set,
                                 card,
                                 me,
-                                self.public.round,
+                                play_context,
                                 fee,
                             )
                     })
@@ -3445,14 +3454,12 @@ impl Game {
                     Detail::PlayMinor { card_id }
                         if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[player],
-                            &mut self.public.players[player],
+                        self.pay_for_card_play(
+                            player,
                             card_id,
                             crate::cards::CardKind::MinorImprovement,
-                            self.public.round,
                             0,
+                            None,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -3531,14 +3538,12 @@ impl Game {
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
-                        crate::cards::play_validate_pay(
-                            &self.card_set,
-                            &mut self.cards.hands[player],
-                            &mut self.public.players[player],
+                        self.pay_for_card_play(
+                            player,
                             card_id,
                             crate::cards::CardKind::Occupation,
-                            self.public.round,
                             0,
+                            None,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -3718,6 +3723,30 @@ impl Game {
             return self.execute_work_with_substitution(id, act.space, inner, Some(plan));
         }
         self.execute_work_with_substitution(id, act.space, &act.detail, None)
+    }
+
+    fn pay_for_card_play(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        kind: crate::cards::CardKind,
+        extra_food: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    ) -> Result<()> {
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            self.public.used_by_player.get(player),
+        );
+        crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: &self.card_set,
+            hand: &mut self.cards.hands[player],
+            player: &mut self.public.players[player],
+            id: card_id,
+            kind,
+            context,
+            extra_food,
+            substitution_plan,
+        })
     }
 
     fn execute_work_with_substitution(
@@ -3936,17 +3965,12 @@ impl Game {
                             }
                         }
                         // Validate and pay costs
-                        crate::cards::play_validate_pay_with_plan(
-                            crate::cards::PlayValidatePayArgs {
-                                set: &self.card_set,
-                                hand: &mut self.cards.hands[id],
-                                player: &mut self.public.players[id],
-                                id: card_id,
-                                kind: crate::cards::CardKind::MinorImprovement,
-                                round: self.public.round,
-                                extra_food: 0,
-                                substitution_plan,
-                            },
+                        self.pay_for_card_play(
+                            id,
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            0,
+                            substitution_plan,
                         )?;
                         // Canonical zone move: hand -> played (2016 Lookout p.6)
                         let mut ctx = CardMoveCtx {
@@ -4034,17 +4058,12 @@ impl Game {
                         } else {
                             return Err("card does not offer an on-play choice".into());
                         }
-                        crate::cards::play_validate_pay_with_plan(
-                            crate::cards::PlayValidatePayArgs {
-                                set: &self.card_set,
-                                hand: &mut self.cards.hands[id],
-                                player: &mut self.public.players[id],
-                                id: card_id,
-                                kind: crate::cards::CardKind::MinorImprovement,
-                                round: self.public.round,
-                                extra_food: 0,
-                                substitution_plan,
-                            },
+                        self.pay_for_card_play(
+                            id,
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            0,
+                            substitution_plan,
                         )?;
                         let mut ctx = CardMoveCtx {
                             cards: &mut self.cards,
@@ -4232,16 +4251,13 @@ impl Game {
                 } else {
                     1
                 };
-                crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                    set: &self.card_set,
-                    hand: &mut self.cards.hands[id],
-                    player: &mut self.public.players[id],
-                    id: card_id,
-                    kind: crate::cards::CardKind::Occupation,
-                    round: self.public.round,
-                    extra_food: fee,
+                self.pay_for_card_play(
+                    id,
+                    card_id,
+                    crate::cards::CardKind::Occupation,
+                    fee,
                     substitution_plan,
-                })?;
+                )?;
                 // Canonical zone move: hand -> played (2016 Lookout p.6)
                 let mut ctx = CardMoveCtx {
                     cards: &mut self.cards,
@@ -4386,16 +4402,13 @@ impl Game {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
                     // Validate and pay costs
-                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                        set: &self.card_set,
-                        hand: &mut self.cards.hands[id],
-                        player: &mut self.public.players[id],
-                        id: card_id,
-                        kind: crate::cards::CardKind::MinorImprovement,
-                        round: self.public.round,
-                        extra_food: 0,
+                    self.pay_for_card_play(
+                        id,
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        0,
                         substitution_plan,
-                    })?;
+                    )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -4567,16 +4580,13 @@ impl Game {
                         }
                     }
                     // Validate and pay costs (use internal fn; cards::play does full legacy for direct callers)
-                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                        set: &self.card_set,
-                        hand: &mut self.cards.hands[id],
-                        player: &mut self.public.players[id],
-                        id: card_id,
-                        kind: crate::cards::CardKind::MinorImprovement,
-                        round: self.public.round,
-                        extra_food: 0,
+                    self.pay_for_card_play(
+                        id,
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        0,
                         substitution_plan,
-                    })?;
+                    )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,
@@ -4665,16 +4675,13 @@ impl Game {
                         return Err("card does not offer an on-play choice".into());
                     }
                     // Validate and pay costs
-                    crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-                        set: &self.card_set,
-                        hand: &mut self.cards.hands[id],
-                        player: &mut self.public.players[id],
-                        id: card_id,
-                        kind: crate::cards::CardKind::MinorImprovement,
-                        round: self.public.round,
-                        extra_food: 0,
+                    self.pay_for_card_play(
+                        id,
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        0,
                         substitution_plan,
-                    })?;
+                    )?;
                     // Move card from hand to played
                     let mut ctx = CardMoveCtx {
                         cards: &mut self.cards,

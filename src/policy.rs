@@ -457,6 +457,7 @@ fn choice_index(
 impl DetailPolicy for SimpleDetails {
     fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
         let p = &obs.public.players[obs.player_id];
+        let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
         let card_set = crate::cards::CardSet {
             definitions: obs.card_definitions.clone(),
         };
@@ -485,7 +486,13 @@ impl DetailPolicy for SimpleDetails {
                         obs.card_definitions.iter().any(|card| {
                             card.id == **id
                                 && card.kind == crate::cards::CardKind::Occupation
-                                && crate::cards::can_play(&card_set, card, p, obs.public.round, fee)
+                                && crate::cards::can_play_in_context(
+                                    &card_set,
+                                    card,
+                                    p,
+                                    play_context,
+                                    fee,
+                                )
                         })
                     })?
                     .clone();
@@ -659,11 +666,11 @@ impl DetailPolicy for SimpleDetails {
                             obs.card_definitions.iter().any(|card| {
                                 card.id == **id
                                     && card.kind == crate::cards::CardKind::MinorImprovement
-                                    && crate::cards::can_play(
+                                    && crate::cards::can_play_in_context(
                                         &card_set,
                                         card,
                                         p,
-                                        obs.public.round,
+                                        play_context,
                                         0,
                                     )
                             })
@@ -783,12 +790,16 @@ fn card_priority(
     card: &crate::cards::CardDefinition,
     player: &Player,
     fee: u32,
-    round: u8,
+    context: crate::cards::CardPlayContext<'_>,
 ) -> Option<i64> {
     use crate::cards::CardEffect;
+    let round = context.round();
     let mut after = player.clone();
     let mut hand = vec![card.id.clone()];
-    crate::cards::play(set, &mut hand, &mut after, &card.id, card.kind, round, fee).ok()?;
+    crate::cards::play_in_context(
+        set, &mut hand, &mut after, &card.id, card.kind, context, fee,
+    )
+    .ok()?;
     let mut value = i64::from(after.card_points - player.card_points) * 6;
     for good in [
         Good::Food,
@@ -959,6 +970,7 @@ fn card_priority(
                                 }
                                 | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }
+                | CardEffect::AfterRoomBuildGain { good, amount, .. }
                 | CardEffect::AfterSowGain { good, amount, .. }
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
@@ -1664,6 +1676,7 @@ fn preferred_card(
     fee: u32,
 ) -> Option<(String, i64)> {
     let player = obs.public.players.get(obs.player_id)?;
+    let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
     let set = crate::cards::CardSet {
         definitions: obs.card_definitions.clone(),
     };
@@ -1672,14 +1685,11 @@ fn preferred_card(
         .filter_map(|id| {
             let card = set.definition(id)?;
             if card.kind != kind
-                || !crate::cards::can_play(&set, card, player, obs.public.round, fee)
+                || !crate::cards::can_play_in_context(&set, card, player, play_context, fee)
             {
                 return None;
             }
-            Some((
-                id,
-                card_priority(&set, card, player, fee, obs.public.round)?,
-            ))
+            Some((id, card_priority(&set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
         .map(|(id, priority)| (id.clone(), priority))
