@@ -3823,6 +3823,7 @@ CARDS = {
     },
     "A020": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [effect("on_play", [plow(2, max=True)])],
         "tests": [
             case("A020-normal", {"empty_farmyard": 3}, {"play": "A020", "plow": 2},
