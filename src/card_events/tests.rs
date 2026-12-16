@@ -6346,6 +6346,244 @@ fn c066_grain_three_food_if_opt_in() {
     assert!(pending.is_none());
 }
 
+// --- D111 内装業者 (Interior Decorator): repeating renovation placement ---
+//
+// Regression tests for `AfterRenovationPlaceOnRoundSpacesRepeating` and the
+// sibling `StartRoundCollectOwnRoundSpace` collection. The A120 precedent
+// lives in tests/a120_clay_hut_builder.rs; the D111 contract
+// (data/bga-card-tests/D111.json: D111-renovation-rounds /
+// D111-multiple-renovations / D111-overflow, spec
+// data/bga-card-specs/D111.json) is pinned here at dispatcher level, driving
+// the production dispatchers the same way the engine drives a renovation
+// (`dispatch_after_clay_construction`) and a round start
+// (`dispatch_start_round`).
+
+fn d111_set() -> CardSet {
+    CardSet {
+        definitions: crate::cards::verified_band_d_cards()
+            .into_iter()
+            .filter(|card| card.id == "D111")
+            .collect(),
+    }
+}
+
+/// Seat 0 owns D111 (occupation, no cost) and lives in `house`.
+fn d111_player(house: House) -> Player {
+    let mut player = Player::new(0, 0);
+    player.played_cards.push("D111".into());
+    player.house = house;
+    player
+}
+
+/// The food D111 has standing on each round space as `(round, total food)`
+/// pairs, sorted by round. The ledger keeps one entry per renovation marker
+/// (`src/model.rs`: round number -> one entry per card placement), so repeated
+/// renovations stack separate entries on the same round; this helper reports
+/// the standing total per round, which is what the spec contract
+/// (`data/bga-card-tests/D111.json` `round_markers`) pins.
+fn d111_scheduled_food(player: &Player) -> Vec<(u8, u32)> {
+    let mut totals: BTreeMap<u8, u32> = BTreeMap::new();
+    for (round, deliveries) in &player.round_space_deliveries {
+        for delivery in deliveries {
+            if delivery.card_id != "D111" {
+                continue;
+            }
+            match &delivery.payload {
+                crate::model::RoundSpacePayload::Good { good, amount } => {
+                    assert_eq!(good, &Good::Food, "D111 schedules food only");
+                    *totals.entry(*round).or_insert(0) += amount;
+                }
+                other => panic!("unexpected D111 payload: {other:?}"),
+            }
+        }
+    }
+    totals.into_iter().collect()
+}
+
+/// Drive the production renovation dispatcher for seat 0: `previous` is the
+/// pre-action snapshot the engine threads through the clay-construction
+/// After scan, `house_after` is the post-renovation material.
+fn d111_dispatch_renovation(
+    set: &CardSet,
+    previous: &Player,
+    house_after: House,
+    round: u8,
+) -> Player {
+    let mut players = vec![previous.clone(), Player::new(1, 0)];
+    players[0].house = house_after;
+    let mut cards = crate::cards::CardState::default();
+    let mut market = Vec::new();
+    let mut well = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let mut pending = None;
+    dispatch_after_clay_construction(
+        set,
+        0,
+        previous,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut well,
+        round,
+        &std::collections::BTreeSet::new(),
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &BTreeMap::new(),
+        &mut pending,
+        false,
+    )
+    .expect("the renovation dispatch resolves");
+    assert!(pending.is_none(), "D111 never needs a decision");
+    assert!(
+        uses_game.is_empty(),
+        "D111 repeats every renovation: no once-per-game ledger"
+    );
+    players.remove(0)
+}
+
+/// Drive the production round-start dispatcher (seat 0) for `round`.
+fn d111_dispatch_start_round(set: &CardSet, player: &Player, round: u8) -> Player {
+    let mut players = vec![player.clone(), Player::new(1, 0)];
+    let mut cards = crate::cards::CardState::default();
+    let mut market = Vec::new();
+    let mut well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let mut pending = None;
+    dispatch_start_round(
+        set,
+        &mut players,
+        &mut cards,
+        &mut market,
+        &mut well,
+        round,
+        &std::collections::BTreeSet::new(),
+        &mut accumulations,
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &BTreeMap::new(),
+        &mut pending,
+        &[],
+    )
+    .expect("the round-start dispatch resolves");
+    assert!(pending.is_none(), "the collection never needs a decision");
+    players.remove(0)
+}
+
+/// `D111-renovation-rounds`: a wood -> clay renovation in round 5 places
+/// 1 food on each of rounds 6..11.
+#[test]
+fn d111_renovation_schedules_one_food_on_each_of_the_next_six_rounds() {
+    let set = d111_set();
+    let previous = d111_player(House::Wood);
+    let player = d111_dispatch_renovation(&set, &previous, House::Clay, 5);
+    assert_eq!(player.house, House::Clay);
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(6, 1), (7, 1), (8, 1), (9, 1), (10, 1), (11, 1)],
+        "rounds 6..11 each carry one D111 marker of 1 food"
+    );
+}
+
+/// Room work without a material change is no renovation: nothing is
+/// scheduled (the trigger is after_renovation, judged on the house change).
+#[test]
+fn d111_without_a_material_change_schedules_nothing() {
+    let set = d111_set();
+    let wooden = d111_player(House::Wood);
+    let player = d111_dispatch_renovation(&set, &wooden, House::Wood, 5);
+    assert!(player.round_space_deliveries.is_empty());
+    // Adding rooms to a clay house is not a renovation either.
+    let clay = d111_player(House::Clay);
+    let player = d111_dispatch_renovation(&set, &clay, House::Clay, 6);
+    assert!(player.round_space_deliveries.is_empty());
+}
+
+/// `D111-multiple-renovations`: two renovations (round 3 -> clay, round 5
+/// -> stone) stack their markers on the overlapping rounds 6..9, and the
+/// second renovation must schedule again (the repeating variant carries no
+/// once-per-game cutoff, unlike A045/A120).
+#[test]
+fn d111_multiple_renovations_stack_food_on_overlapping_rounds() {
+    let set = d111_set();
+    let first = d111_dispatch_renovation(&set, &d111_player(House::Wood), House::Clay, 3);
+    assert_eq!(
+        d111_scheduled_food(&first),
+        vec![(4, 1), (5, 1), (6, 1), (7, 1), (8, 1), (9, 1)],
+    );
+    let second = d111_dispatch_renovation(&set, &first, House::Stone, 5);
+    assert_eq!(
+        d111_scheduled_food(&second),
+        vec![
+            (4, 1),
+            (5, 1),
+            (6, 2),
+            (7, 2),
+            (8, 2),
+            (9, 2),
+            (10, 1),
+            (11, 1),
+        ],
+        "overlapping rounds 6..9 carry 2 food (one marker per renovation)"
+    );
+}
+
+/// `D111-overflow`: a round-11 renovation can only reach rounds 12..14;
+/// rounds past the last one are dropped, never stored.
+#[test]
+fn d111_overflow_drops_rounds_past_the_last_one() {
+    let set = d111_set();
+    let previous = d111_player(House::Clay);
+    let player = d111_dispatch_renovation(&set, &previous, House::Stone, 11);
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(12, 1), (13, 1), (14, 1)],
+        "rounds 12..14 carry 1 food; 15..16 are past the last round"
+    );
+}
+
+/// Collection half (`StartRoundCollectOwnRoundSpace` via
+/// `dispatch_start_round`): each marked round start pays this card's own
+/// markers, a stacked round pays both, and unmarked rounds pay nothing.
+#[test]
+fn d111_round_start_collects_the_placed_food() {
+    let set = d111_set();
+    // Round 3 -> rounds 4..9, round 5 -> rounds 6..11 (the two-renovation
+    // board above), so round 6 carries a stacked 2 food.
+    let first = d111_dispatch_renovation(&set, &d111_player(House::Wood), House::Clay, 3);
+    let scheduled = d111_dispatch_renovation(&set, &first, House::Stone, 5);
+    assert_eq!(
+        scheduled.supply.food, 0,
+        "placement reserves markers, pays nothing yet"
+    );
+
+    let player = d111_dispatch_start_round(&set, &scheduled, 6);
+    assert_eq!(player.supply.food, 2, "round 6 collects its stacked 2 food");
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(4, 1), (5, 1), (7, 2), (8, 2), (9, 2), (10, 1), (11, 1)],
+        "round 6's markers are consumed, every other round keeps its food"
+    );
+
+    // A round without this card's marker never pays.
+    let player = d111_dispatch_start_round(&set, &player, 12);
+    assert_eq!(player.supply.food, 2);
+
+    let player = d111_dispatch_start_round(&set, &player, 11);
+    assert_eq!(player.supply.food, 3, "round 11 collects its 1 food");
+    assert_eq!(
+        d111_scheduled_food(&player),
+        vec![(4, 1), (5, 1), (7, 2), (8, 2), (9, 2), (10, 1)],
+    );
+}
+
 // C066: grain 5 -> still only food 1 + grain 1 (second trigger doesn't fire again).
 #[test]
 fn c066_grain_five_capped() {
