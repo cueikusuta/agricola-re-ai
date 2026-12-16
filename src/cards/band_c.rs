@@ -2770,14 +2770,15 @@ mod verified_band_c_tests {
         })
         .unwrap();
         // Seat 0 builds Fireplace2 via MajorImprovement (C043 places 1 food on R2..=R4).
-        if !game
-            .public
-            .revealed
-            .contains(&crate::model::RoundCard::MajorImprovement)
+        if let Some(pos) = game
+            .hidden_round_deck
+            .iter()
+            .position(|&c| c == crate::model::RoundCard::MajorImprovement)
         {
-            game.public
-                .revealed
-                .push(crate::model::RoundCard::MajorImprovement);
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
         }
         game.apply(Action {
             space: Space::MajorImprovement,
