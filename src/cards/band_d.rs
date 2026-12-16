@@ -48,6 +48,38 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
+        // D003 あぜの溝 (Furrows): optionally sow exactly one field at
+        // normal cost and then give this traveling card to the left.
+        CardDefinition {
+            use_limit: None,
+            id: "D003".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayFurrows],
+            post_play: super::PostPlayDestination::LeftNeighborHand,
+        },
+        // D049 本棚 (Bookshelf): the owner receives food before paying
+        // for each occupation. The number of occupations is a prerequisite,
+        // not a limit on subsequent uses.
+        CardDefinition {
+            use_limit: None,
+            id: "D049".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d049_bookshelf(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D066 陶磁器 (Potter Ceramics): cost 0, no prerequisite, 0 printed
         // points. Immediately before every Bake Bread action, the owner may
         // exchange exactly 1 clay for 1 grain, which can then fund the bake.
@@ -322,6 +354,25 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                             receive_animal: false,
                         },
                     ],
+                },
+            ],
+        ),
+        // D070 わら肥料 (Straw Manure): cost 0, prerequisite 2 fields, 0 points.
+        // Before each harvest field phase begins, optionally pay 1 grain from
+        // supply to choose up to 2 fields with vegetables and place 1 vegetable
+        // on each (at most 1 per field; 1 field or decline allowed).
+        // Executed plan-driven via `FeedingPlan::d070_fields` before
+        // `harvest_fields`. Spec: data/bga-card-specs/D070.json.
+        card(
+            "D070",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumFields(2),
+                },
+                CardEffect::HarvestFieldOptionalAddCrop {
+                    rule: crate::field_crop_batch3_ops::STRAW_FERTILIZER,
                 },
             ],
         ),
@@ -755,20 +806,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
 }
 
-/// D141 種屋 (Seed Seller): 3+ player occupation, no cost, 0 points.
-/// On play, gain 1 grain. Each time you use the Grain Seeds action space
-/// (not Sow / Grain Utilization), gain 1 additional grain. Spec:
-/// data/bga-card-specs/D141.json; BGA wiki ?p=2780.
-///
-/// Retained as an empty pool after the PR #630 merge resolution: D141
-/// (the only card this pool held, from #1482) is now defined once,
-/// without its MinimumPlayers(3) guard, in [`verified_band_d_cards`]
-/// (see the note there). Keeping a second D141 definition here made
-/// the card a duplicate-id hard finding in
-/// `scripts/card_impl_diff.py`. The function stays so existing
-/// collectors (registry builder, parity catalog) keep compiling.
+/// Player-count-restricted D deck. D141 remains in the base band only.
 pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![]
+    vec![CardDefinition {
+        use_limit: None,
+        id: "D152".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::Passive {
+                rule: PassiveRule::BeforeOccupationCost(
+                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                ),
+            },
+        ],
+        post_play: super::PostPlayDestination::PlayedArea,
+    }]
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ use rand::{seq::SliceRandom, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod after_worker_space;
@@ -653,6 +653,11 @@ pub enum CardEffect {
         wood_cost: u32,
         scope: StablePlacementScope,
     },
+    /// A139: immediately choose a Fireplace using the normal major-improvement
+    /// market and payment (post-play decision, not another worker placement).
+    OnPlayBuildFireplace,
+    /// D003: optionally sow one field before handing this card to the left.
+    OnPlayFurrows,
     /// Card-triggered `operation: renovate` on play (e.g., A013 Renovation
     /// Company, B088 Established Person, E002 Renovation Materials, E094
     /// Prophet). Mandatory (`optional: false`) renovations execute immediately
@@ -1655,6 +1660,24 @@ pub enum CardEffect {
         min_rooms: usize,
         min_stables: usize,
     },
+    /// Pay once to add crops to selected planted fields before the field
+    /// phase. The owner's harvest plan supplies the targets (empty declines).
+    HarvestFieldOptionalAddCrop {
+        rule: crate::field_crop_batch3_ops::PaidCropAddition,
+    },
+    /// Owner's single resource gain after using the rule's action space.
+    /// A recorded choice can replace the first legal (default) option.
+    AfterWorkerRoundGatedGain {
+        rule: crate::vocab_ext_ops::RoundGatedGainRule,
+    },
+    /// The first occupation awards one bonus point per improvement already owned.
+    OnPlayFirstOccupationImprovementBonus,
+    /// One bonus point per stage not yet started when this occupation is played.
+    OnPlayUnstartedStageBonus,
+    /// Offer one optional exchange after field effects and before feeding.
+    HarvestFieldBonusExchange {
+        rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2057,6 +2080,8 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalBundleGain { .. } => "after_worker_optional_bundle_gain",
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
+            CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
+            CardEffect::OnPlayFurrows => "on_play_furrows",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
             CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
@@ -2136,6 +2161,11 @@ impl CardEffect {
             CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => {
                 "after_worker_gain_if_revealed_in_rounds"
             }
+            CardEffect::AfterWorkerRoundGatedGain { .. } => "after_worker_round_gated_gain",
+            CardEffect::OnPlayFirstOccupationImprovementBonus => {
+                "on_play_first_occupation_improvement_bonus"
+            }
+            CardEffect::OnPlayUnstartedStageBonus => "on_play_unstarted_stage_bonus",
             CardEffect::AfterWorkerChoiceGain { .. } => "after_worker_choice_gain",
             CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => {
                 "start_round_buy_crops_if_harvest_round"
@@ -2221,6 +2251,8 @@ impl CardEffect {
             CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
                 "after_worker_build_room_and_stable_gain_animal_by_house"
             }
+            CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
+            CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
         }
     }
 }
@@ -2445,6 +2477,15 @@ pub enum PassiveRule {
         scope: MajorViaMinorScope,
         discounts: Vec<(Good, u32)>,
     },
+    /// Credited immediately before the owner pays for a later occupation.
+    /// Read from the played area, never installed as a second persistent rule.
+    BeforeOccupationCost(crate::field_sow_occ_ops::BeforePayOccupationCostRule),
+    /// Active in the played area; settle at the actual field placement boundary.
+    OtherFieldGain(crate::field_sow_occ_ops::CrossPlayerFieldGainTrigger),
+    /// After this card enters the played area, its owner cannot play another occupation.
+    ForbidOccupationPlay,
+    /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
+    ConstructionReedForWood,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -3047,6 +3088,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
+                        | CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::HarvestFieldBonusExchange { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -3063,6 +3107,7 @@ impl CardSet {
                         // Choice-based single grants: option lists are bounded,
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                        | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
@@ -3118,7 +3163,9 @@ impl CardSet {
                             }
                         }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
-                        CardEffect::OnPlayRenovate { .. } => 1,
+                        CardEffect::OnPlayBuildFireplace
+                        | CardEffect::OnPlayFurrows
+                        | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -3324,6 +3371,9 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        CardEffect::HarvestFieldOptionalAddCrop { rule } => {
+                            u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
+                        }
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -3613,9 +3663,29 @@ pub(crate) fn project_effects_for_players(
 pub struct CardState {
     pub hands: Vec<Vec<String>>,
     pub undealt: Vec<String>,
+    /// Unplayed cards removed from each player's hand, in discard order.
+    /// Omit the empty zone so legacy v5 saves and state hashes are unchanged.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub discarded: BTreeMap<usize, Vec<String>>,
 }
 
 impl CardState {
+    pub fn discarded_for(&self, player: usize) -> &[String] {
+        self.discarded
+            .get(&player)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+    }
+
+    pub fn discard_counts(&self) -> Vec<usize> {
+        if self.discarded.is_empty() {
+            return Vec::new();
+        }
+        (0..self.hands.len())
+            .map(|player| self.discarded_for(player).len())
+            .collect()
+    }
+
     pub fn deal(set: &CardSet, seed: u64, players: usize) -> Self {
         let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xA5E1_9C32_76D4_50BF);
         let mut hands = vec![Vec::new(); players];
@@ -3635,7 +3705,11 @@ impl CardState {
             }
             undealt.extend(pool);
         }
-        Self { hands, undealt }
+        Self {
+            hands,
+            undealt,
+            ..Self::default()
+        }
     }
 
     /// Build a card state from explicit, fully specified starting hands.
@@ -3689,11 +3763,12 @@ impl CardState {
         Ok(Self {
             hands: hands.to_vec(),
             undealt,
+            ..Self::default()
         })
     }
 
     /// In-game location validation: every implemented card ID occupies exactly
-    /// one zone (undealt, a hand, or a played area), with no duplicates and no
+    /// one zone (undealt, hand, played area, or discard), with no duplicates and no
     /// orphans. This is the invariant every card move must preserve, so it
     /// holds for the whole game — including positions where cards changed hands
     /// or were acquired after the initial deal.
@@ -3705,19 +3780,26 @@ impl CardState {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
         }
+        for (&seat, discarded) in &self.discarded {
+            if discarded.is_empty() || players.get(seat).is_none_or(|p| !p.has_discarded_from_hand)
+            {
+                return Err("discard zone must belong to a player with discard history".into());
+            }
+        }
         let mut all = BTreeSet::new();
         for id in self
             .undealt
             .iter()
-            .chain(self.hands.iter().flat_map(|hand| hand.iter()))
+            .chain(self.hands.iter().flatten())
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
+            .chain(self.discarded.values().flatten())
         {
             if set.definition(id).is_none() || !all.insert(id.as_str()) {
                 return Err("card missing, duplicate or unknown".into());
             }
         }
         if all.len() != set.definitions.len() {
-            return Err("card partition does not match card set".into());
+            return Err("card partition is missing an implemented card".into());
         }
         Ok(())
     }
@@ -3735,6 +3817,9 @@ impl CardState {
     ) -> Result<(), String> {
         if self.hands.len() != players.len() {
             return Err("card hand count mismatch".into());
+        }
+        if !self.discarded.is_empty() {
+            return Err("initial card distribution cannot include discards".into());
         }
         for (hand, player) in self.hands.iter().zip(players) {
             let own = hand.iter().chain(player.played_cards.iter());
@@ -3839,8 +3924,86 @@ pub(crate) fn payable_costs(
     payable_costs_with_plan(card, player, extra_food, None).ok()
 }
 
+/// Raw affordability without a card set. Use `can_play` for an actual play,
+/// including effects from cards already in front of the owner.
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
     payable_costs(card, player, extra_food).is_some()
+}
+
+pub(crate) enum BeforeCardCostError {
+    OccupationForbidden,
+    GainOverflow,
+}
+
+impl From<BeforeCardCostError> for String {
+    fn from(error: BeforeCardCostError) -> Self {
+        match error {
+            BeforeCardCostError::OccupationForbidden => "cannot play another occupation".into(),
+            BeforeCardCostError::GainOverflow => "card resource overflow".into(),
+        }
+    }
+}
+
+/// Check ongoing play restrictions and project mandatory income without changing
+/// the game. Moonshine (B003) shares this step but retains its own replacement fee.
+pub(crate) fn payer_before_card_cost<'a>(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &'a Player,
+) -> Result<std::borrow::Cow<'a, Player>, BeforeCardCostError> {
+    use std::borrow::Cow;
+    if card.kind != CardKind::Occupation {
+        return Ok(Cow::Borrowed(player));
+    }
+    let mut food = Some(player.supply.food);
+    for id in &player.played_cards {
+        let Some(source) = definitions.iter().find(|def| &def.id == id) else {
+            continue;
+        };
+        for effect in &source.effects {
+            match effect {
+                CardEffect::Passive {
+                    rule: PassiveRule::ForbidOccupationPlay,
+                } => {
+                    return Err(BeforeCardCostError::OccupationForbidden);
+                }
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(rule),
+                } if rule.source_card == source.id => {
+                    let credit = crate::field_sow_occ_ops::total_before_pay_occupation_food(
+                        std::slice::from_ref(rule),
+                        &card.id,
+                    );
+                    food = food.and_then(|total| total.checked_add(credit));
+                }
+                _ => {}
+            }
+        }
+    }
+    let food = food.ok_or(BeforeCardCostError::GainOverflow)?;
+    if food == player.supply.food {
+        return Ok(Cow::Borrowed(player));
+    }
+    let mut payer = player.clone();
+    payer.supply.food = food;
+    Ok(Cow::Owned(payer))
+}
+
+/// Legality, policy detail selection and commit use the same post-payment supply.
+/// The full fee still reaches the cost resolver and after-play effects.
+pub(crate) fn projected_card_supply(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<crate::model::Supply, String> {
+    let payer = payer_before_card_cost(definitions, card, player)?;
+    let mut supply = payer.supply.clone();
+    for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, plan)? {
+        supply.pay(good, amount)?;
+    }
+    Ok(supply)
 }
 
 pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
@@ -4021,7 +4184,8 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    affordable(card, player, extra_food) && prerequisites_met(set, card, player, round)
+    projected_card_supply(&set.definitions, card, player, extra_food, None).is_ok()
+        && prerequisites_met(set, card, player, round)
 }
 
 fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, round: u8) -> bool {
@@ -4126,7 +4290,7 @@ pub fn play(
     play_validate_pay(set, hand, player, id, kind, round, extra_food)?;
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
-    apply_on_play_effects(set, player, id)?;
+    apply_on_play_effects_at_round(set, player, id, Some(round))?;
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
     update_card_points_on_play(player, card.points)
@@ -4184,17 +4348,36 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
     if !prerequisites_met(set, card, player, round) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    let costs = payable_costs_with_plan(card, player, extra_food, substitution_plan)?;
-    for (good, amount) in costs {
-        player.supply.pay(good, amount)?;
-    }
+    player.supply = projected_card_supply(
+        &set.definitions,
+        card,
+        player,
+        extra_food,
+        substitution_plan,
+    )?;
     Ok(())
 }
 
-/// Apply on-play (Before phase) effects for a card that has been moved to played.
-/// Called by the event dispatcher after the card is in the played zone.
+/// Apply static on-play (Before phase) effects without a game round.
+/// Round-dependent effects must use the round-aware play path instead.
 pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Result<(), String> {
+    apply_on_play_effects_at_round(set, player, id, None)
+}
+
+pub(crate) fn apply_on_play_effects_at_round(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    round: Option<u8>,
+) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
+    if round.is_none()
+        && card
+            .effects
+            .contains(&CardEffect::OnPlayUnstartedStageBonus)
+    {
+        return Err("on-play effect requires the current round".into());
+    }
     for effect in &card.effects {
         match effect {
             CardEffect::OnPlayGain { good, amount } => {
@@ -4285,6 +4468,12 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                         safe_gain(player, *good, *amount)?;
                     }
                 }
+            }
+            CardEffect::OnPlayFirstOccupationImprovementBonus => {
+                award_first_occupation_improvement_bonus(set, player, id)?;
+            }
+            CardEffect::OnPlayUnstartedStageBonus => {
+                award_unstarted_stage_bonus(player, round.ok_or("missing current round")?)?;
             }
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
@@ -4482,7 +4671,11 @@ pub fn apply_on_play_effects(set: &CardSet, player: &mut Player, id: &str) -> Re
                 PassiveRule::HousingSpace(n) => player.extra_housing += n,
                 PassiveRule::AllowMajorViaMinor { .. }
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
-                | PassiveRule::ScopedMajorDiscount { .. } => {}
+                | PassiveRule::ScopedMajorDiscount { .. }
+                | PassiveRule::OtherFieldGain(_)
+                | PassiveRule::BeforeOccupationCost(_)
+                | PassiveRule::ForbidOccupationPlay
+                | PassiveRule::ConstructionReedForWood => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
@@ -6007,6 +6200,50 @@ pub fn improvement_count_in_front(set: &CardSet, player: &Player) -> u32 {
         })
         .count() as u32;
     minor + player.improvements.len() as u32
+}
+
+/// E098: normal dispatch and B003 have moved the occupation into play;
+/// policy projection has not. Exclude the new occupation in either case.
+pub(crate) fn award_first_occupation_improvement_bonus(
+    set: &CardSet,
+    player: &mut Player,
+    source: &str,
+) -> Result<(), String> {
+    let mut count = player.improvements.len();
+    for id in &player.played_cards {
+        let Some(card) = set.definition(id) else {
+            continue;
+        };
+        match card.kind {
+            CardKind::Occupation if id != source => return Ok(()),
+            // A traveling improvement is not owned, even during its own
+            // resolution while it is provisionally in the played zone (B003).
+            CardKind::MinorImprovement
+                if card.post_play == PostPlayDestination::PlayedArea
+                    && !card.effects.contains(&CardEffect::PostPlayPassLeft) =>
+            {
+                count += 1;
+            }
+            _ => {}
+        }
+    }
+    award_play_bonus(player, count)
+}
+
+pub(crate) fn award_unstarted_stage_bonus(player: &mut Player, round: u8) -> Result<(), String> {
+    // Every stage ends at a harvest, including the current, already-started stage.
+    let unstarted = (crate::model::HARVEST_ROUNDS.len() as u32)
+        .saturating_sub(completed_harvest_count(round) + 1);
+    award_play_bonus(player, unstarted as usize)
+}
+
+fn award_play_bonus(player: &mut Player, amount: usize) -> Result<(), String> {
+    let bonus = i32::try_from(amount).map_err(|_| "bonus points overflow")?;
+    player.bonus_points = player
+        .bonus_points
+        .checked_add(bonus)
+        .ok_or("bonus points overflow")?;
+    Ok(())
 }
 
 /// Extra food when a player takes Bake Bread in a round directly following a
