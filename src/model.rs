@@ -4998,6 +4998,127 @@ impl Game {
                         self.public.round,
                         confirmed,
                     )
+                } else if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { payload: p, .. }
+                        if matches!(
+                            p.get("type").and_then(|v| v.as_str()),
+                            Some("optional_buy_animal" | "optional_family_growth_after_room")
+                        )
+                ) {
+                    let crate::pending::PendingKind::Custom {
+                        payload: pending_payload,
+                        ..
+                    } = &pending.kind
+                    else {
+                        unreachable!()
+                    };
+                    if pending_payload.get("type").and_then(|v| v.as_str())
+                        == Some("optional_buy_animal")
+                    {
+                        let Some(animal_str) = payload.get("animal").and_then(|v| v.as_str())
+                        else {
+                            return Ok(());
+                        };
+                        if animal_str == "none" {
+                            return Ok(());
+                        }
+                        let animal = match animal_str {
+                            "sheep" => Animal::Sheep,
+                            "boar" => Animal::Boar,
+                            "cattle" => Animal::Cattle,
+                            _ => {
+                                return Err(format!(
+                                    "unsupported animal for optional_buy_animal: {animal_str}"
+                                ));
+                            }
+                        };
+                        let mode = pending_payload
+                            .get("mode")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("table");
+                        let food_cost = if mode == "same" {
+                            let expected = pending_payload
+                                .get("animal")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("");
+                            if expected != animal_str {
+                                return Err(format!(
+                                    "optional_buy_animal expected {expected}, got {animal_str}"
+                                ));
+                            }
+                            pending_payload
+                                .get("food_cost")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(1) as u32
+                        } else {
+                            let key = match animal {
+                                Animal::Sheep => "sheep_food",
+                                Animal::Boar => "boar_food",
+                                Animal::Cattle => "cattle_food",
+                            };
+                            pending_payload
+                                .get(key)
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32
+                        };
+                        let plan: crate::engine::AnimalPlan =
+                            if let Some(plan_val) = payload.get("plan") {
+                                serde_json::from_value(plan_val.clone())
+                                    .map_err(|e| format!("invalid animal plan: {e}"))?
+                            } else {
+                                crate::engine::AnimalPlan {
+                                    animal,
+                                    to_pastures: vec![],
+                                    to_stables: vec![],
+                                    pet: true,
+                                    cook: 0,
+                                    discard: 0,
+                                    to_cards: vec![],
+                                }
+                            };
+                        if plan.animal != animal {
+                            return Err("animal plan species mismatch".into());
+                        }
+                        let player = &mut self.public.players[pending.player];
+                        if food_cost > 0 {
+                            player.supply.pay(Good::Food, food_cost)?;
+                        }
+                        crate::engine::place_animals(player, &plan, 1, &self.card_set.definitions)
+                            .map_err(|e| format!("animal placement failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(
+                            &self.card_set,
+                            player,
+                        )?;
+                        Ok(())
+                    } else {
+                        let confirmed = payload
+                            .get("confirmed")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        if !confirmed {
+                            return Ok(());
+                        }
+                        let wood_cost = pending_payload
+                            .get("wood_cost")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(1) as u32;
+                        let grain_cost = pending_payload
+                            .get("grain_cost")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(1) as u32;
+                        let player = &mut self.public.players[pending.player];
+                        if player.family >= 5 || usize::from(player.family) >= player.rooms() {
+                            return Err(
+                                "room-requiring family growth requires an empty room and family < 5"
+                                    .into(),
+                            );
+                        }
+                        player.supply.pay(Good::Wood, wood_cost)?;
+                        player.supply.pay(Good::Grain, grain_cost)?;
+                        player.family += 1;
+                        Ok(())
+                    }
                 } else {
                     if pending.context.get("type").and_then(|v| v.as_str())
                         == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)

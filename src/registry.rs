@@ -539,6 +539,15 @@ impl CardRegistryBuilder {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerScheduleFood { .. } => EventKind::WorkerPlaced,
+                crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                crate::cards::CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerGainPerAnimal { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -763,6 +772,13 @@ impl CardRegistryBuilder {
                     let amount = match effect {
                         crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,
+                        crate::cards::CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
+                            ..
+                        } => 1,
+                        crate::cards::CardEffect::AfterAnimalMarketOptionalBuySameAnimal {
+                            ..
+                        } => 1,
+                        crate::cards::CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
