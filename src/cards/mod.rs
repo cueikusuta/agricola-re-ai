@@ -1833,6 +1833,7 @@ pub enum CardEffect {
     EndOfWorkPhaseGainIfOwnerUsedSpaces {
         spaces: Vec<Space>,
         good: Good,
+        amount: u32,
     },
     /// B163 Pastor: on play, if the owner is the ONLY player with exactly
     /// `rooms` rooms, gain all `(good, amount)` entries.
