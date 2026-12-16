@@ -853,6 +853,37 @@ pub fn dispatch_play_with_accumulations_and_space(
         *ctx.pending = Some(*decision);
     }
 
+    // C038 キリスト教 (Christianity): grant each other player amount of good.
+    if let Some(card) = card_set.definition(new_card_id) {
+        for effect in &card.effects {
+            if let CardEffect::OnPlayGainEachOtherPlayer { good, amount } = effect {
+                let grants = players
+                    .iter()
+                    .enumerate()
+                    .filter(|(idx, _)| *idx != player)
+                    .map(|(idx, p)| {
+                        p.supply
+                            .get(*good)
+                            .checked_add(*amount)
+                            .map(|next| (idx, next))
+                            .ok_or("resource overflow")
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                // The single-player phase scan skips multi-seat grants. Charge
+                // this effect once, regardless of the number of recipients.
+                let limit = card_use_limits
+                    .get(new_card_id)
+                    .copied()
+                    .unwrap_or(u32::MAX);
+                consume_budget(event_budget)?;
+                check_card_use(card_uses, new_card_id, EventKind::CardPlayed, limit)?;
+                for (idx, next) in grants {
+                    players[idx].supply.set(*good, next);
+                }
+            }
+        }
+    }
+
     // Update card points for the newly played card before post-play destination handling.
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
@@ -902,9 +933,9 @@ pub fn dispatch_play_with_accumulations_and_space(
     Ok(())
 }
 
-// Resolve cross-seat WorkerPlaced effects. The Pig Market's immediate
-// gain is a separate pass before the actor can pause; all legacy effects
-// keep their original order in the second pass.
+// Pay immediate Pig Market and Forest rewards before the actor can pause.
+// The resume path only continues that actor's effects, not a second seat scan.
+// All other cross-seat effects keep their original timing.
 #[allow(clippy::too_many_arguments)]
 fn dispatch_after_worker_any_player(
     card_set: &CardSet,
@@ -915,7 +946,7 @@ fn dispatch_after_worker_any_player(
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
     trigger: &PhaseTriggerData,
-    immediate_pig_market: bool,
+    immediate_only: bool,
 ) -> Result<(), String> {
     // For each player (as card owner), check their played cards for the new variants
     // Use index-based loop to avoid borrow checker issues with mutable access
@@ -926,8 +957,15 @@ fn dispatch_after_worker_any_player(
                 continue;
             };
             for effect in &card.effects {
-                let is_immediate = matches!(effect, CardEffect::AfterAnyWorkerPigMarketGain { .. });
-                if immediate_pig_market != is_immediate {
+                let is_immediate = matches!(
+                    effect,
+                    CardEffect::AfterAnyWorkerPigMarketGain { .. }
+                        | CardEffect::AfterOtherPlayerWorkerGain {
+                            space: Space::Forest,
+                            ..
+                        }
+                );
+                if immediate_only != is_immediate {
                     continue;
                 }
                 let effect_space = match effect {
@@ -935,6 +973,12 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
+                    CardEffect::AfterOtherPlayerWorkerGain { space, .. } => {
+                        if card_owner == actor && players.len() > 1 {
+                            continue;
+                        }
+                        *space
+                    }
                     _ => continue,
                 };
 
@@ -953,6 +997,7 @@ fn dispatch_after_worker_any_player(
                 // Apply effect based on variant
                 match effect {
                     CardEffect::AfterAnyWorkerGain { good, amount, .. }
+                    | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
                     | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
                         // Grant to card owner
                         let p = &mut players[card_owner];
@@ -1324,7 +1369,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         all_accumulated_animals_accommodated,
     };
 
-    if space == Space::PigMarket {
+    if matches!(space, Space::PigMarket | Space::Forest) {
         dispatch_after_worker_any_player(
             card_set,
             player,
