@@ -7,43 +7,65 @@
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "goods_harvested_from_card": 1
+        "card_field_vegetable": 1,
+        "owner_food": 0
       },
       "action": {
-        "harvest_field_phase": true
+        "run_harvest": true
       },
       "expected": {
-        "food_delta": 1
-      }
+        "owner_food_delta": 1,
+        "card_field_vegetable": 0
+      },
+      "notes": "Harvesting at least 1 good from this card gives 1 food."
     },
     {
       "id": "E072-no-harvest-no-food",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "goods_harvested_from_card": 0
+        "card_field_vegetable": 0,
+        "owner_food": 0
       },
       "action": {
-        "harvest_field_phase": true
+        "run_harvest": true
       },
       "expected": {
-        "food_delta": 0
-      }
+        "owner_food_delta": 0
+      },
+      "notes": "An empty card yields no food in the field phase."
     },
     {
-      "id": "E072-multiple-goods-one-food",
+      "id": "E072-many-goods-still-one-food",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
-        "goods_harvested_from_card": 3
+        "card_field_grain": 3,
+        "owner_food": 0
       },
       "action": {
-        "harvest_field_phase": true
+        "run_harvest": true
       },
       "expected": {
-        "food_delta": 1,
-        "food_gains_per_card_field_phase": 1
-      }
+        "owner_food_delta": 1
+      },
+      "notes": "The food is 1 flat, not 1 per harvested good."
+    },
+    {
+      "id": "E072-other-card-field-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "other_card_field_goods": 2,
+        "owner_food": 0
+      },
+      "action": {
+        "run_harvest": true
+      },
+      "expected": {
+        "owner_food_delta": 0
+      },
+      "notes": "The food needs a harvest from this card, not from another card field."
     }
   ]
 }
