@@ -193,7 +193,7 @@
     ],
     "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Confirmed via Compendium v4.1 (Grove -> Forest errata), BGA wiki (?p=2811), and BGA bugs #91989 / #133717: the three branches are mutually exclusive (Fishing == 1 -> Reed Bank, Fishing == 2 -> Clay Pit, Fishing >= 3 -> Forest; Fishing == 0 triggers none). Fully expressible with registered vocabulary (after_worker_space, worker_space_used, accumulation_at_least, accumulation_at_most, gain_resource). See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }
