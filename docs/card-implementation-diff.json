@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 333,
-    "default_registry_cards": 317,
-    "code_definitions": 339,
+    "code_cards": 334,
+    "default_registry_cards": 318,
+    "code_definitions": 340,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 302,
+    "cards_with_findings": 303,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 283,
+    "cards_with_informational_findings_only": 284,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 99,
+      "effect-hook-differs-from-spec": 98,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 282,
+      "preliminary-says-unimplemented": 283,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
@@ -75,6 +75,7 @@
       "A050",
       "A051",
       "A052",
+      "A057",
       "A062",
       "A065",
       "A066",
@@ -2575,6 +2576,71 @@
       }
     },
     {
+      "card_id": "A057",
+      "name_ja": "搾乳施設",
+      "name_en": "Milking Parlor",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumUnusedFarmSpaces"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A062",
       "name_ja": "樽詰ビール",
       "name_en": "Beer Keg",
@@ -3157,6 +3223,7 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
+        "after_worker_space",
         "on_play"
       ],
       "effects_state": [
@@ -3187,14 +3254,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
