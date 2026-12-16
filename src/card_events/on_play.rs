@@ -577,19 +577,45 @@ pub fn handle_moonshine(
     }
     occupations.sort();
     let chosen = occupations.remove(0);
-    // 2. Resolve the pay-or-pass choice.
-    let pay = match decision {
-        MoonshineDecision::Pay => true,
-        MoonshineDecision::Pass => false,
-        MoonshineDecision::Auto => ctx.player.supply.food >= food_cost,
+    // 2. Price only the chosen occupation. Passing it is not a play.
+    let payment = if matches!(decision, MoonshineDecision::Pass) {
+        None
+    } else {
+        let card = ctx
+            .card_set
+            .definition(&chosen)
+            .ok_or("unknown occupation")?;
+        match crate::cards::payer_before_card_cost(&ctx.card_set.definitions, card, ctx.player) {
+            Err(crate::cards::BeforeCardCostError::OccupationForbidden)
+                if matches!(decision, MoonshineDecision::Auto) =>
+            {
+                None
+            }
+            Err(error) => return Err(error.into()),
+            Ok(payer)
+                if matches!(decision, MoonshineDecision::Auto) && payer.supply.food < food_cost =>
+            {
+                None
+            }
+            Ok(payer) => {
+                let mut supply = payer.supply.clone();
+                supply.pay(Good::Food, food_cost)?;
+                Some(supply)
+            }
+        }
     };
-    if pay {
-        ctx.player.supply.pay(Good::Food, food_cost)?;
+    if let Some(supply) = payment {
         // Zone move: hand -> played (2016 Lookout p.6), then apply the played
         // card's own Before-phase effects and points.
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
             .map_err(|e| e.to_string())?;
-        crate::cards::apply_on_play_effects(ctx.card_set, ctx.player, &chosen)?;
+        ctx.player.supply = supply;
+        crate::cards::apply_on_play_effects_at_round(
+            ctx.card_set,
+            ctx.player,
+            &chosen,
+            Some(ctx.round),
+        )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
         }

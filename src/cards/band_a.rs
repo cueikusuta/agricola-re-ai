@@ -186,6 +186,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A114 季節労働者: the existing rule owns the inclusive round-6
+        // boundary and the default grain option (Issue #759, BGA wiki p=3311).
+        CardDefinition {
+            use_limit: None,
+            id: "A114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerRoundGatedGain {
+                rule: crate::vocab_ext_ops::RoundGatedGainRule::a114_seasonal_worker(),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A117 木材調達人 (Wood Carrier): 1 wood per improvement already in
         // front of the owner when playing this card.
         CardDefinition {
@@ -277,6 +290,22 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     good: Good::Vegetable,
                     amount: 1,
                 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A139 窪地のみはり (Hollow Warden), data/bga-card-specs/A139.json.
+        CardDefinition {
+            use_limit: None,
+            id: "A139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayBuildFireplace,
+                gain(Space::Hollow, Good::Food, 1),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
