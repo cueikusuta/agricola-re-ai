@@ -1775,8 +1775,9 @@ pub enum CardEffect {
     /// D111 内装業者 (Interior Decorator): every time the owner renovates,
     /// place `amount` `good` on each of the next `rounds` round spaces (rounds
     /// past 14 are dropped). Paired with `StartRoundCollectOwnRoundSpace`.
-    /// Appended at the enum tail so existing serde variants and saved-game
-    /// bytes are unchanged.
+    /// The variant sits mid-enum, not appended: serde is externally tagged by
+    /// variant name, so the position leaves existing variants' serialized
+    /// representation and saved-game bytes unchanged.
     AfterRenovationPlaceOnRoundSpacesRepeating {
         good: Good,
         amount: u32,
