@@ -744,7 +744,6 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => EventKind::WorkerPlaced,
-                crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayCanvasSack => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
                     EventKind::CardPlayed
