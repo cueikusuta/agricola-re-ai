@@ -2393,7 +2393,7 @@ mod verified_band_a_tests {
             },
             None,
             None,
-            &crate::engine::SimpleHarvestDetails,
+            &crate::harvest::SimpleHarvestDetails,
         )
         .expect("Fishing pauses for A138 optional exchange");
         assert!(game.pending.is_some());
