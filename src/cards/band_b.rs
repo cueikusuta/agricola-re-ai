@@ -2685,7 +2685,7 @@ mod verified_b_afterworker_simple_tests {
     fn b163_pastor_grants_resources_only_when_sole_two_room_player() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Tile};
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         let b163 = verified_band_b_cards()
             .into_iter()
             .find(|c| c.id == "B163")

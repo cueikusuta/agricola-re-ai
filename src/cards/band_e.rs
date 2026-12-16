@@ -1696,7 +1696,7 @@ mod verified_band_e_tests {
     fn e077_grubbing_hoe_grants_clay_on_reed_and_stone_spaces() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         let e077 = verified_band_e_cards()
             .into_iter()
             .find(|c| c.id == "E077")
@@ -1752,7 +1752,7 @@ mod verified_band_e_tests {
     fn e083_shepherds_pipe_grants_sheep_for_empty_unfenced_stable_in_breeding() {
         use crate::engine::{Action, Detail};
         use crate::model::{Animal, Config, Game};
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         let e083 = verified_band_e_cards()
             .into_iter()
             .find(|c| c.id == "E083")
@@ -1795,6 +1795,10 @@ mod verified_band_e_tests {
         })
         .expect("playing E083 succeeds");
         game.public.round = 4;
+        for _ in 0..3 {
+            let sp = game.hidden_round_deck.remove(0);
+            game.public.revealed.push(sp);
+        }
         game.apply(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
@@ -1821,7 +1825,7 @@ mod verified_band_e_tests {
     fn e089_stable_architect_builds_free_stable_on_2nd_and_3rd_occupation() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
-        let mut set = verified_basic_card_set(2);
+        let mut set = verified_basic_card_set(2).unwrap();
         let e089 = verified_band_e_cards()
             .into_iter()
             .find(|c| c.id == "E089")
