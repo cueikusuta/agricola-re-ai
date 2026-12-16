@@ -64,6 +64,21 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C030 木骨の屋敷 (Half-Timbered House): cost 1 wood + 1 clay + 2 stone + 1 reed;
+        // at scoring, +1 bonus point per stone room (exclusive `stone_house_bonus`).
+        card(
+            "C030",
+            minor,
+            vec![
+                (Good::Wood, 1),
+                (Good::Clay, 1),
+                (Good::Stone, 2),
+                (Good::Reed, 1),
+            ],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::StoneRooms,
+            }],
+        ),
         // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
         // 0 printed points. Once after each Bake Bread action, the owner may
         // exchange exactly 1 remaining grain for 2 food and 1 bonus point.
