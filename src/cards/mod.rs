@@ -1758,6 +1758,10 @@ pub enum CardEffect {
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
+    /// Records the real play round; the final harvest stage offers the exchange.
+    HarvestFinalBonusExchange {
+        rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2353,6 +2357,7 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
         }
     }
 }
@@ -2594,6 +2599,9 @@ pub enum PassiveRule {
     ConstructionReedForWood,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
+    /// E017: two fields may replace the single Farmland/Cultivation plow,
+    /// and each field sown receives one fewer good.
+    SkimmerPlow,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -3221,6 +3229,7 @@ impl CardSet {
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
                         | CardEffect::HarvestFieldBonusExchange { .. }
+                        | CardEffect::HarvestFinalBonusExchange { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -4529,14 +4538,24 @@ pub(crate) fn apply_on_play_effects_at_round(
 ) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if round.is_none()
-        && card
-            .effects
-            .contains(&CardEffect::OnPlayUnstartedStageBonus)
+        && card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::OnPlayUnstartedStageBonus
+                    | CardEffect::HarvestFinalBonusExchange { .. }
+            )
+        })
     {
         return Err("on-play effect requires the current round".into());
     }
     for effect in &card.effects {
         match effect {
+            CardEffect::HarvestFinalBonusExchange { .. } => {
+                let round = round
+                    .filter(|round| (1..=14).contains(round))
+                    .ok_or("final bonus exchange requires a real play round")?;
+                crate::bonus_scoring_ops::record_card_play_round(player, id, round);
+            }
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
             }
@@ -4865,6 +4884,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 PassiveRule::UnfencedStableBonus(n) => player.unfenced_stable_bonus += n,
                 PassiveRule::PastureWithStableBonus(n) => player.pasture_with_stable_bonus += n,
                 PassiveRule::ExtraSowCropPerField(n) => player.extra_sow_crop_per_field += n,
+                PassiveRule::SkimmerPlow => player.sow_yield_delta -= 1,
                 PassiveRule::BuildStableAlternateCost { .. } => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
