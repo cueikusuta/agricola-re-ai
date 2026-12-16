@@ -1080,6 +1080,40 @@ pub fn apply_after_worker_optional_decision(
             player.supply.set(receive_good, next);
             Ok(())
         }
+        (_, "after_fence_build_exchange") => {
+            let fence_amount = payload
+                .get("fence_amount")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or("invalid after-worker optional fence_amount")?;
+            let food_amount = payload
+                .get("food_amount")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or("invalid after-worker optional food_amount")?;
+            let points = payload
+                .get("points")
+                .and_then(|v| v.as_i64())
+                .and_then(|v| i32::try_from(v).ok())
+                .ok_or("invalid after-worker optional points")?;
+            if cost_good != Good::Wood {
+                return Err("after-fence-build exchange requires wood".into());
+            }
+            let mut supply = player.supply.clone();
+            supply.pay(Good::Wood, cost_amount)?;
+            supply.food = supply
+                .food
+                .checked_add(food_amount)
+                .ok_or("food overflow")?;
+            let bonus = player
+                .bonus_points
+                .checked_add(points)
+                .ok_or("bonus_points overflow")?;
+            player.pay_fence_materials(fence_amount)?;
+            player.supply = supply;
+            player.bonus_points = bonus;
+            Ok(())
+        }
         ("C082", "optional_multi_exchange") => {
             let gains: Vec<(Good, u32)> = payload
                 .get("gains")
@@ -1781,4 +1815,96 @@ pub(super) fn handle_after_fence_build_stable(
         }),
     );
     Ok(EffectResult::Pending(decision))
+}
+
+/// After building 1 or more fences in a single action, the owner may optionally
+/// pay `wood_amount` wood and `fence_amount` fence(s) from their 15-fence
+/// supply to gain `food_amount` food and `points` bonus points.
+pub(super) fn handle_after_fence_build_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    wood_amount: u32,
+    fence_amount: u32,
+    food_amount: u32,
+    points: i32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(trigger_space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !super::can_offer_fence_build_exchange(
+        trigger,
+        ctx.player,
+        card_id,
+        wood_amount,
+        fence_amount,
+    ) {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "space": trigger_space,
+                "action": "after_fence_build_exchange",
+                "cost_good": Good::Wood,
+                "cost_amount": wood_amount,
+                "fence_amount": fence_amount,
+                "food_amount": food_amount,
+                "points": points,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::card_events::{effect_phase, TriggerPhase};
+    use crate::cards::CardEffect;
+
+    #[test]
+    fn after_fence_build_exchange_phase_and_built_fences_condition() {
+        let effect = CardEffect::AfterFenceBuildExchange {
+            wood_amount: 1,
+            fence_amount: 1,
+            food_amount: 2,
+            points: 1,
+        };
+        assert_eq!(effect_phase(&effect), TriggerPhase::After);
+
+        let mut prev_player = Player::new(0, 3);
+        prev_player.played_cards.push("TEST_AFBE".to_string());
+        prev_player.supply.wood = 3;
+
+        let mut player = prev_player.clone();
+        player.fences.insert((0, 0));
+        player.fences.insert((0, 1));
+        player.fences.insert((1, 0));
+        player.fences.insert((1, 1));
+
+        let trigger = PhaseTriggerData {
+            space: Some(Space::Fencing),
+            improvement: None,
+            baked: false,
+            previous_player: Some(prev_player.clone()),
+            used_spaces: std::collections::BTreeSet::new(),
+            site: EventKind::WorkerPlaced,
+            event_kind: EventKind::WorkerPlaced,
+            revealed_round_cards: Vec::new(),
+            c066_take_food_instead: false,
+            sow_detail: None,
+            worker_gain: None,
+            all_accumulated_animals_accommodated: false,
+        };
+        assert!(super::built_fences_in_action(&trigger, &player));
+        assert!(!super::built_fences_in_action(&trigger, &prev_player));
+    }
 }

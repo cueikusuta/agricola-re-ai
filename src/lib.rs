@@ -222,6 +222,8 @@ pub mod counting {
     pub const INSTRUMENTED: bool = false;
 }
 
+pub mod c_harvest_and_round_ops;
+pub mod d_round_and_cooking_ops;
 pub mod d_stone_and_trigger_ops;
 pub mod d_well_and_truffle_ops;
 pub mod multiplayer_and_pass_ops;
