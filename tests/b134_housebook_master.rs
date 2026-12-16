@@ -411,7 +411,7 @@ fn dealt_b134_follows_real_renovations_and_replays_each_cutoff() {
                         .unwrap(),
                     (2 | 3, 0) => take(&mut g, ClayPit),
                     (4 | 5, 0) => take(&mut g, ReedBank),
-                    (8 | 9 | 10, 0) => take(&mut g, WesternQuarry),
+                    (8..=10, 0) => take(&mut g, WesternQuarry),
                     (8, 1) => {
                         let p = &g.public.players[0];
                         let before = (p.supply.food, p.bonus_points);
