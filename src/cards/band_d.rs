@@ -480,6 +480,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D071 植え替え (Changeover): minor improvement, no cost, no
+        // prerequisite, printed points 0. Once a harvest's field phase has
+        // yielded, a field left holding exactly ONE good may be replanted:
+        // the owner discards that good and immediately performs the Sow
+        // action on that field only (「その品物を捨てて、すぐにその畑に
+        // だけ『種をまく』アクションができる」). Implemented via the
+        // 畑上農作物の直接操作・収穫ルール変更 mechanism: the decision
+        // travels in FeedingPlan::d071_replant_fields and runs after the
+        // field-phase yields (see harvest.rs). The card itself carries no
+        // automatic CardEffect, and it is not a traveling card: the official
+        // appendix restricts the pass-left move to per-deck cards 001-009,
+        // so D071 stays face-up in its owner's played area (Issue #715).
+        card("D071", CardKind::MinorImprovement, vec![], vec![]),
         // D140 大口たたき (Loudmouth): no cost, 0 points. Each time the owner
         // takes at least 4 building resources, or at least 4 animals, from an
         // accumulation space, gain 1 food (BGA wiki D140 p=2781 and the English
@@ -1673,6 +1686,27 @@ mod verified_band_d_tests {
             registry.iter().any(|c| c.external_id == "D007"),
             "D007 must be registered from verified_band_d_cards"
         );
+    }
+
+    // ---------------- D071 植え替え (Changeover): post-field replant ----------------
+
+    #[test]
+    fn d071_definition_and_mechanism_integration() {
+        let set = set();
+        let card = set.definition("D071").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // D071 has no automatic CardEffect — the replant is plan-driven via
+        // FeedingPlan::d071_replant_fields (see harvest.rs mechanism tests).
+        // Not a traveling card (Issue #715): 010-onward minors stay in the
+        // played area, so the definition carries no PostPlayPassLeft and the
+        // post_play destination stays PlayedArea.
+        assert!(card.effects.is_empty());
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        // Absent from the two-player preset (D-deck cards beyond the base A/B pool).
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("D071").is_none());
     }
 
     /// Build a game with D007 in `d007_seat`'s hand at `round`, with enough

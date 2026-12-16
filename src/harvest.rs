@@ -35,6 +35,18 @@ impl FeedSource {
     ];
 }
 
+/// D071 植え替え route entry (畑上農作物の直接操作・収穫ルール変更
+/// mechanism): one field whose crop stack was left holding exactly ONE good
+/// by the harvest's field phase, plus the crop to sow on it afterwards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct D071Replant {
+    /// Farmyard cell index of the plowed field to replant.
+    pub cell: usize,
+    /// Crop the owner sows on that field. Paid from the supply like any Sow
+    /// action: one seed grows into the sow yield of 3 grain / 2 vegetables.
+    pub crop: Crop,
+}
+
 /// A decision artifact from the policy: which resources to use first and
 /// whether to defer eating livestock breeding pairs until other resources
 /// have been considered. The rule engine validates and executes the plan.
@@ -109,6 +121,16 @@ pub struct FeedingPlan {
     /// (1 field or empty/decline is allowed).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub d070_fields: Vec<usize>,
+    /// D071 植え替え route (same mechanism): after the field-phase yields,
+    /// for each field left holding exactly one good, discard that good and
+    /// immediately sow one crop on that very field (「その品物を捨てて、
+    /// すぐにその畑にだけ『種をまく』アクションができる」). Each entry names
+    /// one distinct field and the crop to sow; the sown crop follows the Sow
+    /// action (one good paid from the supply, stack of 3 grain / 2
+    /// vegetables). Runs after the per-player field phases, before feeding.
+    /// Requires the owner to hold D071; enforced at execution.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub d071_replant_fields: Vec<D071Replant>,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -127,6 +149,7 @@ impl Default for FeedingPlan {
             a166_cattle_buy: None,
             e153_stone_exchange: false,
             d070_fields: vec![],
+            d071_replant_fields: vec![],
         }
     }
 }
@@ -166,6 +189,17 @@ impl FeedingPlan {
         if !self.d070_fields.is_empty() {
             crate::field_crop_batch3_ops::STRAW_FERTILIZER
                 .validate_targets(&self.d070_fields, FARM_CELLS)?;
+        }
+        {
+            let cells: BTreeSet<usize> = self.d071_replant_fields.iter().map(|e| e.cell).collect();
+            if cells.len() != self.d071_replant_fields.len()
+                || self
+                    .d071_replant_fields
+                    .iter()
+                    .any(|e| e.cell >= FARM_CELLS)
+            {
+                return Err("d071 replant fields must be distinct in-range cells".into());
+            }
         }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
             if cattle_plan.animal != Animal::Cattle {
@@ -252,6 +286,51 @@ pub(crate) fn final_bonus_exchange_rule<'a>(
             }
             _ => None,
         })
+}
+
+/// D071 植え替え route execution (畑上農作物の直接操作・収穫ルール変更
+/// mechanism). Each listed field must still hold exactly ONE good — the
+/// harvest's field phase just reduced a 2-stack to 1. That good is discarded
+/// (it leaves the farm; the engine does not track the common stock) and the
+/// emptied field immediately receives one sown crop through the Sow action
+/// vocabulary: one seed is paid from the supply and the stack lands with the
+/// sow yield (3 grain / 2 vegetables). `crate::engine::sow` also rejects
+/// grain on a vegetable-only field (B068 マメ畑) and non-empty targets.
+/// Requires the printed card; an affirmative plan without it — or naming a
+/// field that does not hold exactly one good, or a seed the owner cannot pay
+/// — is an engine/policy bug and errors loudly, same as the a118 precedent.
+fn execute_d071_replant(player: &mut Player, entries: &[D071Replant]) -> Result<()> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    if !player.played_cards.iter().any(|c| c == "D071") {
+        return Err("d071 replant requires the printed card".into());
+    }
+    for entry in entries {
+        let remaining = match player.farm.get(entry.cell).map(|cell| cell.tile) {
+            Some(Tile::Field {
+                crop: Some(_),
+                remaining,
+            }) => remaining,
+            _ => return Err("d071 replant names a field without a standing crop".into()),
+        };
+        if remaining != 1 {
+            return Err("d071 replant requires exactly one good standing on the field".into());
+        }
+        player.farm[entry.cell].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        crate::engine::sow(
+            player,
+            &[crate::engine::Plant {
+                cell: entry.cell,
+                crop: entry.crop,
+                extra: false,
+            }],
+        )?;
+    }
+    Ok(())
 }
 
 impl Game {
@@ -652,6 +731,19 @@ impl Game {
                 }
             }
             self.harvest_fields_with_plan(feeding)?;
+            // D071 植え替え route (same mechanism): once the field phases have
+            // yielded, a field left holding exactly one good may be replanted —
+            // the good is discarded and one crop is sown on that very field
+            // (「その品物を捨てて、すぐにその畑にだけ『種をまく』アクションが
+            // できる」). The plan is built from the post-field-phase observation,
+            // so the "exactly one good" condition is re-checked here against the
+            // executed state.
+            for (id, plan) in feeding.iter().enumerate() {
+                if plan.d071_replant_fields.is_empty() {
+                    continue;
+                }
+                execute_d071_replant(&mut self.public.players[id], &plan.d071_replant_fields)?;
+            }
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.
@@ -863,6 +955,7 @@ impl Game {
                     if frozen.a118_wood_buys != plan.a118_wood_buys
                         || frozen.a166_cattle_buy != plan.a166_cattle_buy
                         || frozen.d070_fields != plan.d070_fields
+                        || frozen.d071_replant_fields != plan.d071_replant_fields
                         || frozen.c063_brew != plan.c063_brew
                     {
                         return Err("feeding cannot change already resolved field choices".into());
@@ -2112,5 +2205,149 @@ mod harvest_feeding_tests {
         assert_eq!(p.supply.stone, 2);
         assert_eq!(p.supply.food, 0);
         assert_eq!(p.bonus_points, 0);
+    }
+}
+
+#[cfg(test)]
+mod d071_replant_tests {
+    use super::*;
+
+    fn player_with_d071(crop: Crop, remaining: u8) -> Player {
+        let mut player = Player::new(0, 2);
+        player.played_cards.push("D071".into());
+        player.farm[2].tile = Tile::Field {
+            crop: Some(crop),
+            remaining,
+        };
+        player
+    }
+
+    fn stack(player: &Player, cell: usize) -> Option<(Crop, u8)> {
+        match player.farm[cell].tile {
+            Tile::Field {
+                crop: Some(crop),
+                remaining,
+            } => Some((crop, remaining)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn d071_replant_discards_the_last_good_and_sows_one_crop() {
+        // Post-field-phase state: a vegetable field yielded down to 1 good.
+        let mut player = player_with_d071(Crop::Vegetable, 1);
+        player.supply.vegetable = 1;
+        execute_d071_replant(
+            &mut player,
+            &[D071Replant {
+                cell: 2,
+                crop: Crop::Vegetable,
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            player.supply.vegetable, 0,
+            "the seed was paid from the supply"
+        );
+        assert_eq!(stack(&player, 2), Some((Crop::Vegetable, 2)));
+    }
+
+    #[test]
+    fn d071_replant_with_grain_seed_grows_a_stack_of_three() {
+        let mut player = player_with_d071(Crop::Grain, 1);
+        player.supply.grain = 1;
+        execute_d071_replant(
+            &mut player,
+            &[D071Replant {
+                cell: 2,
+                crop: Crop::Grain,
+            }],
+        )
+        .unwrap();
+        assert_eq!(player.supply.grain, 0, "the seed was paid from the supply");
+        assert_eq!(stack(&player, 2), Some((Crop::Grain, 3)));
+    }
+
+    #[test]
+    fn d071_replant_rejects_fields_without_exactly_one_good() {
+        // Two goods standing: not the "exactly 1 good" state.
+        let mut player = player_with_d071(Crop::Grain, 2);
+        player.supply.grain = 1;
+        assert!(execute_d071_replant(
+            &mut player,
+            &[D071Replant {
+                cell: 2,
+                crop: Crop::Grain,
+            }]
+        )
+        .is_err());
+        // An empty field holds no crop at all.
+        let mut player = player_with_d071(Crop::Grain, 1);
+        assert!(execute_d071_replant(
+            &mut player,
+            &[D071Replant {
+                cell: 5,
+                crop: Crop::Grain,
+            }]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn d071_replant_without_the_printed_card_is_rejected() {
+        let mut player = Player::new(0, 2);
+        player.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        player.supply.grain = 1;
+        assert!(execute_d071_replant(
+            &mut player,
+            &[D071Replant {
+                cell: 2,
+                crop: Crop::Grain,
+            }]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn d071_replant_rejects_a_seed_the_owner_cannot_pay() {
+        let mut player = player_with_d071(Crop::Grain, 1);
+        // No vegetable seed in the supply: the Sow action cannot be paid.
+        assert!(execute_d071_replant(
+            &mut player,
+            &[D071Replant {
+                cell: 2,
+                crop: Crop::Vegetable,
+            }]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn d071_replant_plan_rejects_duplicate_or_out_of_range_cells() {
+        let plan = FeedingPlan {
+            d071_replant_fields: vec![
+                D071Replant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                },
+                D071Replant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                },
+            ],
+            ..Default::default()
+        };
+        assert!(plan.validate().is_err());
+        let plan = FeedingPlan {
+            d071_replant_fields: vec![D071Replant {
+                cell: crate::model::FARM_CELLS,
+                crop: Crop::Grain,
+            }],
+            ..Default::default()
+        };
+        assert!(plan.validate().is_err());
     }
 }
