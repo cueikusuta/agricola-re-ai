@@ -5506,7 +5506,7 @@ impl Game {
                 player: &mut player_clone,
                 id: card_id,
                 kind: crate::cards::CardKind::MinorImprovement,
-                round: self.public.round,
+                context: crate::cards::CardPlayContext::with_worker_spaces(self.public.round, None),
                 extra_food: 0,
                 substitution_plan: None,
             })
@@ -5529,7 +5529,7 @@ impl Game {
             player: &mut self.public.players[player_id],
             id: card_id,
             kind: crate::cards::CardKind::MinorImprovement,
-            round: self.public.round,
+            context: crate::cards::CardPlayContext::with_worker_spaces(self.public.round, None),
             extra_food: 0,
             substitution_plan: None,
         })?;
