@@ -273,19 +273,39 @@ pub fn d151_is_active(player_count: usize) -> bool {
     player_count == 4
 }
 
+/// D151 スピンドクター (Spin Doctor): the two rule decisions that
+/// `data/bga-card-specs/D151.json` still lists under `review.unresolved_fields`.
+/// The helpers do NOT bake in a default for either point — the engine wiring
+/// must pass the decision explicitly once a primary source (BGA) resolves it:
+/// - Occupied `MeetingPlace`: the Unofficial Compendium v4.1 errata forbids the
+///   second worker there and keeps the start player marker in place, while BGA
+///   forum reports claim the errata is not in effect on the platform.
+/// - Self-recursion onto `TravelingPlayers` itself (chaining further follow-up
+///   placements) is likewise undecided in the spec.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct D151FollowupOptions {
+    /// Whether the follow-up person may go onto an already-occupied `MeetingPlace`.
+    pub allow_occupied_meeting_place: bool,
+    /// Whether the follow-up person may be placed back onto `TravelingPlayers`
+    /// itself (recursive follow-up placements).
+    pub allow_traveling_players_recursion: bool,
+}
+
 /// D151 スピンドクター (Spin Doctor): immediately after using `TravelingPlayers`, owner
-/// may place another unplaced person on any action space (even occupied), excluding
-/// an occupied `MeetingPlace` (Compendium v4.1 errata: the second worker cannot
-/// go there and the start player marker does not move) and self-recursion on
-/// `TravelingPlayers`.
+/// may place another unplaced person on any action space (even occupied), subject to
+/// the caller-resolved `options` for the two unresolved points above.
 pub fn d151_can_place_after_traveling_players(
     ledger: &SpaceOccupancyLedger,
     target: Space,
+    options: D151FollowupOptions,
 ) -> bool {
     if target == Space::TravelingPlayers {
-        return false;
+        return options.allow_traveling_players_recursion;
     }
-    !(target == Space::MeetingPlace && ledger.is_occupied(Space::MeetingPlace))
+    if target == Space::MeetingPlace && ledger.is_occupied(Space::MeetingPlace) {
+        return options.allow_occupied_meeting_place;
+    }
+    true
 }
 
 /// D151 スピンドクター (Spin Doctor): execute the follow-up placement after `TravelingPlayers`.
@@ -294,9 +314,12 @@ pub fn d151_place_followup_worker(
     pool: &mut PlayerWorkerPool,
     owner: usize,
     target: Space,
+    options: D151FollowupOptions,
 ) -> Result<(), String> {
-    if !d151_can_place_after_traveling_players(ledger, target) {
-        return Err("D151 cannot place on TravelingPlayers or occupied MeetingPlace".to_string());
+    if !d151_can_place_after_traveling_players(ledger, target, options) {
+        return Err(format!(
+            "D151 follow-up placement to {target:?} is disallowed by the placement options"
+        ));
     }
     let token = pool.take_next_worker(false)?;
     ledger.place_worker(target, owner, token, true)
@@ -354,6 +377,12 @@ pub fn e125_on_play(
 
 /// E125 遅れてきた旅人 (Delayed Wayfarer): place the post-all-placement temporary worker
 /// onto an unoccupied action space.
+///
+/// Consumes exactly the temporary worker granted by this card
+/// (`source_card_id == "E125"`) — never a permanent family member and never a
+/// temporary worker granted by a different card — so round-end return
+/// accounting stays attributable. All fallible checks run BEFORE any state
+/// mutation, so a rejected placement leaves pool and ledger untouched.
 pub fn e125_place_post_all_worker(
     ledger: &mut SpaceOccupancyLedger,
     pool: &mut PlayerWorkerPool,
@@ -363,13 +392,21 @@ pub fn e125_place_post_all_worker(
     if ledger.is_occupied(target) {
         return Err("E125 post-all placement requires an unoccupied action space".to_string());
     }
-    let token = pool.take_next_worker(true)?;
-    match token {
-        WorkerTokenKind::Temporary { .. } => ledger.place_worker(target, owner, token, false),
-        WorkerTokenKind::RegularFamily => {
-            Err("E125 post-all placement requires a temporary worker from supply".to_string())
-        }
-    }
+    let index = pool
+        .temporary_workers
+        .iter()
+        .rposition(|(source_card_id, _)| source_card_id == "E125")
+        .ok_or_else(|| {
+            "E125 post-all placement requires the temporary worker granted by E125".to_string()
+        })?;
+    let (source_card_id, return_policy) = pool.temporary_workers.remove(index);
+    // `place_worker` can no longer fail here: `target` was verified unoccupied
+    // above and nothing has mutated the ledger since that check.
+    let token = WorkerTokenKind::Temporary {
+        source_card_id,
+        return_policy,
+    };
+    ledger.place_worker(target, owner, token, false)
 }
 
 #[cfg(test)]
@@ -551,23 +588,63 @@ mod tests {
             )
             .expect("occupy meeting place");
 
+        // The two spec-unresolved decisions are caller-supplied options, not
+        // baked-in assumptions. The Compendium v4.1 errata configuration
+        // (occupied MeetingPlace forbidden, no TravelingPlayers recursion) is
+        // exercised here as one documented configuration.
+        let compendium = D151FollowupOptions {
+            allow_occupied_meeting_place: false,
+            allow_traveling_players_recursion: false,
+        };
         assert!(d151_can_place_after_traveling_players(
             &ledger,
-            Space::ClayPit
+            Space::ClayPit,
+            compendium
         ));
         assert!(!d151_can_place_after_traveling_players(
             &ledger,
-            Space::TravelingPlayers
+            Space::TravelingPlayers,
+            compendium
         ));
         assert!(!d151_can_place_after_traveling_players(
             &ledger,
-            Space::MeetingPlace
+            Space::MeetingPlace,
+            compendium
         ));
 
         let mut pool = PlayerWorkerPool::new(2);
-        d151_place_followup_worker(&mut ledger, &mut pool, 0, Space::ClayPit)
+        pool.grant_temporary_worker("E093", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        d151_place_followup_worker(&mut ledger, &mut pool, 0, Space::ClayPit, compendium)
             .expect("followup on occupied clay pit");
         assert_eq!(ledger.occupant_count(Space::ClayPit), 2);
+        // A denied follow-up placement must not consume the worker token.
+        let placeable_before = pool.remaining_placeable_workers();
+        assert!(d151_place_followup_worker(
+            &mut ledger,
+            &mut pool,
+            0,
+            Space::MeetingPlace,
+            compendium
+        )
+        .is_err());
+        assert_eq!(pool.remaining_placeable_workers(), placeable_before);
+
+        // With the opposite (BGA-forum) configuration both placements become
+        // legal — the helper itself no longer decides either point.
+        let bga_forum = D151FollowupOptions {
+            allow_occupied_meeting_place: true,
+            allow_traveling_players_recursion: true,
+        };
+        assert!(d151_can_place_after_traveling_players(
+            &ledger,
+            Space::TravelingPlayers,
+            bga_forum
+        ));
+        assert!(d151_can_place_after_traveling_players(
+            &ledger,
+            Space::MeetingPlace,
+            bga_forum
+        ));
     }
 
     #[test]
@@ -607,5 +684,58 @@ mod tests {
             summary.temp_returned_to_supply,
             vec![(1, "E125".to_string())]
         );
+    }
+
+    #[test]
+    fn e125_post_all_placement_rejects_without_mutating_and_picks_own_worker() {
+        let mut ledger = SpaceOccupancyLedger::new();
+        let mut pool = PlayerWorkerPool::new(2);
+
+        // No E125-granted temporary worker: the placement is rejected and
+        // neither the pool nor the ledger is mutated.
+        let err = e125_place_post_all_worker(&mut ledger, &mut pool, 0, Space::DayLaborer)
+            .expect_err("no E125 temp worker");
+        assert!(err.contains("requires the temporary worker granted by E125"));
+        assert_eq!(pool.remaining_permanent_this_round, 2);
+        assert!(pool.temporary_workers.is_empty());
+        assert!(!ledger.is_occupied(Space::DayLaborer));
+
+        // A temporary worker from a DIFFERENT card must not be consumed.
+        pool.grant_temporary_worker("E093", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        let err = e125_place_post_all_worker(&mut ledger, &mut pool, 0, Space::DayLaborer)
+            .expect_err("only a foreign temp worker is in the pool");
+        assert!(err.contains("requires the temporary worker granted by E125"));
+        assert_eq!(pool.temporary_workers.len(), 1);
+        assert_eq!(pool.temporary_workers[0].0, "E093");
+        assert!(!ledger.is_occupied(Space::DayLaborer));
+
+        // An occupied target is rejected before any pool mutation, so the
+        // E125 worker stays in the pool for a legal placement afterwards.
+        ledger
+            .place_worker(Space::Forest, 1, WorkerTokenKind::RegularFamily, false)
+            .expect("occupy forest");
+        pool.grant_temporary_worker("E125", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        assert!(e125_place_post_all_worker(&mut ledger, &mut pool, 0, Space::Forest).is_err());
+        assert_eq!(pool.temporary_workers.len(), 2);
+
+        // With several temporary workers in the pool (A022 + E093 + E125),
+        // exactly the E125-granted one is consumed.
+        pool.grant_temporary_worker("A022", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        pool.grant_temporary_worker("E093", TemporaryWorkerReturnPolicy::ReturnToSupply);
+        e125_place_post_all_worker(&mut ledger, &mut pool, 0, Space::DayLaborer)
+            .expect("place the E125 temp worker");
+        assert_eq!(ledger.occupant_count(Space::DayLaborer), 1);
+        assert_eq!(
+            ledger.occupants_of(Space::DayLaborer)[0].kind,
+            WorkerTokenKind::Temporary {
+                source_card_id: "E125".to_string(),
+                return_policy: TemporaryWorkerReturnPolicy::ReturnToSupply,
+            }
+        );
+        assert_eq!(pool.temporary_workers.len(), 3);
+        assert!(pool
+            .temporary_workers
+            .iter()
+            .all(|(source, _)| source != "E125"));
     }
 }
