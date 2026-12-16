@@ -750,28 +750,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "C042".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Grain, 1)],
-            points: 0,
-            effects: vec![CardEffect::WorkerPlacementRule {
-                kind: crate::worker_placement_t3_ops::WorkerPlacementCardKind::C042RavenousHunger,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "C125".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::WorkerPlacementRule {
-                kind: crate::worker_placement_t3_ops::WorkerPlacementCardKind::C125Nightworker,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
         // On play, may immediately pay 1 food for exactly 2 stone. Starting
         // from the next round, once per round may pay 2 food to buy 1 stone.

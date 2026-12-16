@@ -731,7 +731,6 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::WorkerPlacementRule { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterOccupationPlayOrderReward { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1238,7 +1237,6 @@ impl CardRegistryBuilder {
                         } => (*food_amount).saturating_add((*points).max(0) as u32),
                         crate::cards::CardEffect::AfterStableOrdinalGain { .. } => 1,
                         crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
-                        crate::cards::CardEffect::WorkerPlacementRule { .. } => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,

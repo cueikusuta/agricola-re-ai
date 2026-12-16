@@ -1,5 +1,6 @@
-//! Tier-3 worker placement, occupancy-ignoring, multi-placement, deferred-skip,
-//! and temporary-worker cards (Issue #592 / Kanban `t_e1000f0d`, 11 cards):
+//! Rule helpers for the tier-3 worker placement, occupancy-ignoring,
+//! multi-placement, deferred-skip, and temporary-worker cards (Issue #592 /
+//! Kanban `t_e1000f0d`, 11 cards):
 //! - `A022` 電報 (Telegram)
 //! - `A092` 養父母 (Adoptive Parents)
 //! - `A094` 怠惰な種まき (Lazy Sowman)
@@ -11,6 +12,16 @@
 //! - `D151` スピンドクター (Spin Doctor)
 //! - `E093` 牽引役 (Motivator)
 //! - `E125` 遅れてきた旅人 (Delayed Wayfarer)
+//!
+//! These are rule-resolution helpers only. None of the 11 cards is registered
+//! as a playable `CardDefinition` yet: every one of them needs the worker
+//! placement engine foundation (multi-occupant placement, in-turn consecutive
+//! placement, deferred skip, preemptive/post-all turn-order exceptions, and
+//! supply-derived temporary workers) to be wired into the work phase loop
+//! first, which none of the existing `CardEffect` vocabulary can express.
+//! Registering them with inert effects would make them playable no-ops, so
+//! they stay unregistered and the specs keep `implementation_status:
+//! "not_started"` until the foundation lands (card-worker.md §1/§4).
 
 use serde::{Deserialize, Serialize};
 
@@ -76,7 +87,9 @@ pub fn is_building_resource(good: Good) -> bool {
 }
 
 /// A022 電報 (Telegram): compute the marked future round (`current_round + fences_in_supply`),
-/// or `None` if beyond round 14 or if `fences_in_supply == 0`.
+/// or `None` if beyond round 14 or if `fences_in_supply == 0`. The printed
+/// prerequisite 「ストックに柵が1本以上ある」 (at least 1 fence in the personal
+/// supply) is enforced by the `fences_in_supply == 0` guard.
 pub fn a022_marked_round(current_round: u8, fences_in_supply: u8) -> Option<u8> {
     if fences_in_supply == 0 {
         return None;
@@ -116,21 +129,31 @@ pub fn a092_adopt_newborn(player: &mut Player, pool: &mut PlayerWorkerPool) -> R
     Ok(())
 }
 
-/// A094 怠惰な種まき (Lazy Sowman): after taking a Sow action, may immediately place
-/// another unplaced person on any action space (even occupied), except an occupied
-/// `MeetingPlace` (Compendium v4.1 errata).
-pub fn a094_can_place_after_sow(ledger: &SpaceOccupancyLedger, target: Space) -> bool {
+/// A094 怠惰な種まき (Lazy Sowman): the effect fires when the owner DECLINES the
+/// unconstrained "Sow" action gained on their own turn (spec trigger
+/// `sow_action_declined` with the `sow_unconditional` condition; the gained sow
+/// may come from the board or a card per Appendix p.5). Taking the sow action
+/// does NOT trigger the extra placement.
+pub fn a094_declined_unconstrained_sow(sow_action_declined: bool, sow_unconditional: bool) -> bool {
+    sow_action_declined && sow_unconditional
+}
+
+/// A094 怠惰な種まき (Lazy Sowman): placement legality for the follow-up worker —
+/// any action space, even occupied, except an occupied `MeetingPlace`
+/// (Compendium v4.1 errata / spec `except_space: meeting_place`).
+pub fn a094_can_place_after_declined_sow(ledger: &SpaceOccupancyLedger, target: Space) -> bool {
     !(target == Space::MeetingPlace && ledger.is_occupied(Space::MeetingPlace))
 }
 
-/// A094 怠惰な種まき (Lazy Sowman): execute the immediate follow-up placement after Sow.
+/// A094 怠惰な種まき (Lazy Sowman): execute the immediate follow-up placement
+/// after declining the unconstrained sow.
 pub fn a094_place_followup_worker(
     ledger: &mut SpaceOccupancyLedger,
     pool: &mut PlayerWorkerPool,
     owner: usize,
     target: Space,
 ) -> Result<(), String> {
-    if !a094_can_place_after_sow(ledger, target) {
+    if !a094_can_place_after_declined_sow(ledger, target) {
         return Err("A094 cannot place on an occupied MeetingPlace".to_string());
     }
     let token = pool.take_next_worker(false)?;
@@ -150,9 +173,20 @@ pub fn b094_on_fencing_use(
 }
 
 /// C042 激しい空腹 (Ravenous Hunger): immediately after using `VegetableSeeds`, may place
-/// another unplaced person on an unoccupied accumulation space.
+/// another unplaced person on an unoccupied accumulation space (spec step 1:
+/// `grant_action` with `additional_worker`).
 pub fn c042_can_place_after_vegetable_seeds(ledger: &SpaceOccupancyLedger, target: Space) -> bool {
     is_accumulation_space(target) && !ledger.is_occupied(target)
+}
+
+/// C042 激しい空腹 (Ravenous Hunger): the second spec step — gain 1 of the kind of
+/// good that accumulates on the chosen accumulation space (spec step 2:
+/// `gain_resource` with `resource: accumulation_good, amount: 1`). Animal
+/// markets (Sheep/Pig/Cattle) accumulate animals tracked by the engine's
+/// animal payload rather than a `Good`, so this returns `None` there; the
+/// engine wiring must grant those through the animal pipeline.
+pub fn c042_accumulated_good_gain(target: Space) -> Option<Good> {
+    target.accumulation().map(|(good, _)| good)
 }
 
 /// C042 激しい空腹 (Ravenous Hunger): register the immediate consecutive placement after `VegetableSeeds`.
@@ -213,6 +247,13 @@ pub fn d024_place_third_and_fourth(
     Ok(())
 }
 
+/// D134 牡蠣食べ (Oyster Eater): player-count gate. The `Fishing` accumulation
+/// space does not exist in the 2-player game (verified ledger `eligible_2 =
+/// no`), so the card can never fire there.
+pub fn d134_is_active(player_count: usize) -> bool {
+    player_count >= 3
+}
+
 /// D134 牡蠣食べ (Oyster Eater): whenever `Fishing` is used by any player, owner gains
 /// 1 bonus VP and defers/skips their next person placement this round.
 pub fn d134_on_fishing_used(
@@ -224,9 +265,19 @@ pub fn d134_on_fishing_used(
     scheduler.register_exception(owner, TurnOrderException::DeferredSkip);
 }
 
+/// D151 スピンドクター (Spin Doctor): player-count gate. The `TravelingPlayers`
+/// (小劇場) accumulation space only exists in the 4-player game (verified
+/// ledger `eligible_2 = no`, `eligible_3 = no`, `eligible_4 = yes`), so the
+/// card is inert at 2-3 players.
+pub fn d151_is_active(player_count: usize) -> bool {
+    player_count == 4
+}
+
 /// D151 スピンドクター (Spin Doctor): immediately after using `TravelingPlayers`, owner
 /// may place another unplaced person on any action space (even occupied), excluding
-/// an occupied `MeetingPlace` and self-recursion on `TravelingPlayers`.
+/// an occupied `MeetingPlace` (Compendium v4.1 errata: the second worker cannot
+/// go there and the start player marker does not move) and self-recursion on
+/// `TravelingPlayers`.
 pub fn d151_can_place_after_traveling_players(
     ledger: &SpaceOccupancyLedger,
     target: Space,
@@ -353,7 +404,13 @@ mod tests {
     }
 
     #[test]
-    fn a094_lazy_sowman_ignores_occupancy_except_meeting_place() {
+    fn a094_lazy_sowman_triggers_on_declined_unconstrained_sow() {
+        // Trigger: declining the unconstrained own-turn sow fires the effect;
+        // taking the sow (or declining a constrained sow) does not.
+        assert!(a094_declined_unconstrained_sow(true, true));
+        assert!(!a094_declined_unconstrained_sow(false, true));
+        assert!(!a094_declined_unconstrained_sow(true, false));
+
         let mut ledger = SpaceOccupancyLedger::new();
         ledger
             .place_worker(Space::Forest, 1, WorkerTokenKind::RegularFamily, false)
@@ -367,8 +424,11 @@ mod tests {
             )
             .expect("opponent on meeting place");
 
-        assert!(a094_can_place_after_sow(&ledger, Space::Forest));
-        assert!(!a094_can_place_after_sow(&ledger, Space::MeetingPlace));
+        assert!(a094_can_place_after_declined_sow(&ledger, Space::Forest));
+        assert!(!a094_can_place_after_declined_sow(
+            &ledger,
+            Space::MeetingPlace
+        ));
 
         let mut pool = PlayerWorkerPool::new(2);
         a094_place_followup_worker(&mut ledger, &mut pool, 0, Space::Forest)
@@ -408,6 +468,14 @@ mod tests {
             &ledger,
             Space::ClayPit
         ));
+
+        // Second spec step: gain 1 of the kind of good accumulated on the
+        // chosen accumulation space (animal markets accumulate animals, not
+        // a `Good`).
+        assert_eq!(c042_accumulated_good_gain(Space::ClayPit), Some(Good::Clay));
+        assert_eq!(c042_accumulated_good_gain(Space::Grove), Some(Good::Wood));
+        assert_eq!(c042_accumulated_good_gain(Space::Fishing), Some(Good::Food));
+        assert_eq!(c042_accumulated_good_gain(Space::SheepMarket), None);
 
         let mut sched = WorkPhaseTurnScheduler::new(2, 0).expect("scheduler");
         c042_trigger_after_vegetable_seeds(&mut sched, 0);
@@ -451,6 +519,11 @@ mod tests {
 
     #[test]
     fn d134_oyster_eater_grants_vp_and_defers_next_turn() {
+        // Player-count gate: Fishing does not exist in the 2-player game.
+        assert!(!d134_is_active(2));
+        assert!(d134_is_active(3));
+        assert!(d134_is_active(4));
+
         let mut bonus_vp = 0;
         let mut sched = WorkPhaseTurnScheduler::new(3, 0).expect("scheduler");
         d134_on_fishing_used(&mut bonus_vp, &mut sched, 1);
@@ -460,6 +533,11 @@ mod tests {
 
     #[test]
     fn d151_spin_doctor_allows_occupied_except_traveling_players_and_meeting_place() {
+        // Player-count gate: TravelingPlayers (小劇場) only exists at 4 players.
+        assert!(!d151_is_active(2));
+        assert!(!d151_is_active(3));
+        assert!(d151_is_active(4));
+
         let mut ledger = SpaceOccupancyLedger::new();
         ledger
             .place_worker(Space::ClayPit, 1, WorkerTokenKind::RegularFamily, false)

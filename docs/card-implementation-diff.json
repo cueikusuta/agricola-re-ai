@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 355,
-    "default_registry_cards": 339,
-    "code_definitions": 361,
+    "code_cards": 344,
+    "default_registry_cards": 328,
+    "code_definitions": 350,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 324,
+    "cards_with_findings": 313,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 305,
+    "cards_with_informational_findings_only": 294,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 112,
+      "effect-hook-differs-from-spec": 103,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 304,
+      "preliminary-says-unimplemented": 293,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
@@ -57,7 +57,6 @@
       "A019",
       "A020",
       "A021",
-      "A022",
       "A023",
       "A024",
       "A025",
@@ -90,8 +89,6 @@
       "A086",
       "A087",
       "A090",
-      "A092",
-      "A094",
       "A096",
       "A099",
       "A101",
@@ -160,7 +157,6 @@
       "B075",
       "B086",
       "B089",
-      "B094",
       "B097",
       "B100",
       "B105",
@@ -205,7 +201,6 @@
       "C030",
       "C035",
       "C038",
-      "C042",
       "C043",
       "C045",
       "C055",
@@ -236,7 +231,6 @@
       "C118",
       "C121",
       "C123",
-      "C125",
       "C132",
       "C136",
       "C141",
@@ -256,7 +250,6 @@
       "D014",
       "D017",
       "D020",
-      "D024",
       "D026",
       "D027",
       "D030",
@@ -290,14 +283,12 @@
       "D109",
       "D110",
       "D117",
-      "D134",
       "D140",
       "D141",
       "D143",
       "D144",
       "D146",
       "D148",
-      "D151",
       "D152",
       "D157",
       "D164",
@@ -329,7 +320,6 @@
       "E079",
       "E084",
       "E086",
-      "E093",
       "E096",
       "E098",
       "E100",
@@ -344,7 +334,6 @@
       "E117",
       "E118",
       "E121",
-      "E125",
       "E135",
       "E137",
       "E153"
@@ -1317,71 +1306,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "A022",
-      "name_ja": "電報",
-      "name_en": "Telegram",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "food",
-          "amount": 2
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "food",
-          "amount": 2
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 1,
-      "points_spec": 1,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "on_play",
-        "round_start"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_a_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_a.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -3850,110 +3774,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "A092",
-      "name_ja": "養父母",
-      "name_en": "Adoptive Parents",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": null,
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_a_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_a.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "A094",
-      "name_ja": "怠惰な種まき",
-      "name_en": "Lazy Sowman",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "sow_action_declined"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_a_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_a.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -8942,60 +8762,6 @@
       }
     },
     {
-      "card_id": "B094",
-      "name_ja": "家畜警護",
-      "name_en": "Stock Protector",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "on_action_space_use"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_b_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_b_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_b.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "B095",
       "name_ja": "レンガ積み職人",
       "name_en": "Master Bricklayer",
@@ -12056,70 +11822,6 @@
       }
     },
     {
-      "card_id": "C042",
-      "name_ja": "激しい空腹",
-      "name_en": "Ravenous Hunger",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "grain",
-          "amount": 1
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "grain",
-          "amount": 1
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "after_worker_space"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_c_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_c_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_c.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "C043",
       "name_ja": "農舎",
       "name_en": "Farm Building",
@@ -14068,60 +13770,6 @@
       }
     },
     {
-      "card_id": "C125",
-      "name_ja": "夜間労働者",
-      "name_en": "Nightworker",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "round_start"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_c_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_c_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_c.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "C132",
       "name_ja": "こけら葺き職人",
       "name_en": "Timber Shingle Maker",
@@ -15281,66 +14929,6 @@
         "hard": [
           "cost-differs-from-spec"
         ],
-        "informational": [
-          "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "D024",
-      "name_ja": "兄弟愛",
-      "name_en": "Brotherly Love",
-      "kind_code": "minor_improvement",
-      "kind_ledger": "minor_improvement",
-      "kind_spec": "minor_improvement",
-      "cost_code": [
-        {
-          "good": "food",
-          "amount": 1
-        }
-      ],
-      "cost_spec": [
-        {
-          "good": "food",
-          "amount": 1
-        }
-      ],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": null,
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented"
-      ],
-      "finding_class": {
-        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
@@ -17401,59 +16989,6 @@
       }
     },
     {
-      "card_id": "D134",
-      "name_ja": "牡蠣食べ",
-      "name_en": "Oyster Eater",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "passive"
-      ],
-      "players_code": null,
-      "players_spec": [
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "D140",
       "name_ja": "大口たたき",
       "name_en": "Loudmouth",
@@ -17755,58 +17290,6 @@
       "implemented": true,
       "files": [
         "src/cards/animal_holding.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "D151",
-      "name_ja": "スピンドクター",
-      "name_en": "Spin Doctor",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "after_worker_space"
-      ],
-      "players_code": null,
-      "players_spec": [
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_d_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_d.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -19994,56 +19477,6 @@
       }
     },
     {
-      "card_id": "E093",
-      "name_ja": "牽引役",
-      "name_en": "Motivator",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "first_turn_of_round"
-      ],
-      "players_code": null,
-      "players_spec": null,
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_e_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_e_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_e.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "E096",
       "name_ja": "長老",
       "name_en": "Elder",
@@ -20737,57 +20170,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "E125",
-      "name_ja": "遅れてきた旅人",
-      "name_en": "Delayed Wayfarer",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "end_work_phase",
-        "on_play"
-      ],
-      "players_code": null,
-      "players_spec": null,
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_e_cards"
-      ],
-      "enclosing_functions": [
-        "verified_band_e_cards"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/band_e.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }

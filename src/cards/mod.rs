@@ -1640,11 +1640,6 @@ pub enum CardEffect {
         amount: u32,
         bonus_points: u32,
     },
-    /// Tier-3 worker placement, occupancy-ignoring, multi-placement, deferred-skip,
-    /// and temporary-worker rules (Issue #592 / `worker_placement_t3_ops`).
-    WorkerPlacementRule {
-        kind: crate::worker_placement_t3_ops::WorkerPlacementCardKind,
-    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -2477,7 +2472,6 @@ impl CardEffect {
             }
             CardEffect::AfterStableOrdinalGain { .. } => "after_stable_ordinal_gain",
             CardEffect::OnPlayGainPerRemainingRound { .. } => "on_play_gain_per_remaining_round",
-            CardEffect::WorkerPlacementRule { .. } => "worker_placement_rule",
             CardEffect::AfterOccupationPlayOrderReward { .. } => {
                 "after_occupation_play_order_reward"
             }
@@ -3710,7 +3704,6 @@ impl CardSet {
                         CardEffect::HarvestFieldOptionalAddCrop { rule } => {
                             u32::from(rule.amount_per_field) * u32::from(rule.max_fields)
                         }
-                        CardEffect::WorkerPlacementRule { .. } => 1,
                         CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
