@@ -58,6 +58,7 @@ pub(super) fn handle_bake_bread_optional_exchange(
     )))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_effect(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -65,6 +66,7 @@ pub(super) fn resolve_effect(
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
     player_count: usize,
+    all_players: &[Player],
     route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
     // Read before the match: the handler arms re-borrow ctx mutably, so a
@@ -1010,7 +1012,55 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayAddStoneToEmptyFields { good: _, amount } => {
             handle_on_play_add_stone_to_empty_fields(ctx, player, *amount)?
         }
-        CardEffect::OnPlayChoiceGain { .. } | CardEffect::OnPlayReturnStablesForGood { .. } => {
+        CardEffect::OnPlayGainPerCompletedRoundDiv {
+            good,
+            divisor,
+            amount,
+        } => {
+            let amt = u32::from(round_now.saturating_sub(1))
+                .checked_div(*divisor)
+                .unwrap_or(0)
+                * *amount;
+            handle_on_play_gain(ctx, player, good, amt)?
+        }
+        CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { good, cap } => {
+            let own_other_occs = ctx
+                .player
+                .played_cards
+                .iter()
+                .filter(|id| {
+                    id.as_str() != card_id
+                        && ctx
+                            .card_set
+                            .definition(id)
+                            .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+                })
+                .count();
+            if own_other_occs == 0 {
+                let total_other_occs: u32 = all_players
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, p)| {
+                        p.played_cards
+                            .iter()
+                            .filter(|id| {
+                                !(idx == player && id.as_str() == card_id)
+                                    && ctx.card_set.definition(id).is_some_and(|d| {
+                                        d.kind == crate::cards::CardKind::Occupation
+                                    })
+                            })
+                            .count() as u32
+                    })
+                    .sum();
+                let amt = total_other_occs.min(*cap);
+                handle_on_play_gain(ctx, player, good, amt)?
+            } else {
+                EffectResult::Resolved
+            }
+        }
+        CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayReturnStablesForGood { .. }
+        | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. } => {
             // Resolved by the engine's PlayMinorChoice arm (choice index /
             // stable return count is action data): keep the scan a no-op so
             // plain PlayMinor cannot double-resolve it.
@@ -1469,6 +1519,17 @@ pub(super) fn resolve_effect(
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
+        CardEffect::SkipNextHarvest => {
+            ctx.player.c108_next_harvest_skip.arm();
+            EffectResult::Resolved
+        }
+        CardEffect::SowYieldDelta { delta } => {
+            ctx.player.sow_yield_delta += *delta;
+            EffectResult::Resolved
+        }
+        CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => {
+            EffectResult::Resolved
+        }
         CardEffect::HarvestFinalBonusExchange { .. } => {
             if !(1..=14).contains(&ctx.round) {
                 return Err("final bonus exchange requires a real play round".into());
