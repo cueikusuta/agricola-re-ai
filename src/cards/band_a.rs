@@ -1716,6 +1716,7 @@ mod verified_band_a_tests {
             None,
             None,
             0,
+            Vec::new(),
         )
         .expect("A034 dispatch must succeed");
         let offered = pending.is_some();
