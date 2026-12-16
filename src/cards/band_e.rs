@@ -1653,11 +1653,16 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game, Pasture};
 
         let mut set = verified_basic_card_set(2).unwrap();
-        set.definitions.extend(
-            verified_band_e_cards()
-                .into_iter()
-                .filter(|c| c.id == "E147"),
-        );
+        let e147 = verified_band_e_cards()
+            .into_iter()
+            .find(|c| c.id == "E147")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::Occupation)
+            .unwrap();
+        set.definitions[replace_idx] = e147;
         let mut minors: Vec<String> = set
             .definitions
             .iter()
