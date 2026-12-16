@@ -496,7 +496,8 @@ impl CardRegistryBuilder {
                     EventKind::AfterHarvestComplete
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
-                crate::cards::CardEffect::AfterClayConstructionGain { .. } => {
+                crate::cards::CardEffect::AfterClayConstructionGain { .. }
+                | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
                     EventKind::ClayConstruction
                 }
                 // D081 / B016 renovation follow-ups fire from the same clay
@@ -506,7 +507,8 @@ impl CardRegistryBuilder {
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
-                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => {
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                                     EventKind::ClayConstruction
                                 }
                                 // A041 キッチンスライサー: the fireplace -> hearth
@@ -720,6 +722,10 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterImprovementGain { .. }
+                | crate::cards::CardEffect::AfterImprovementChooseGain { .. } => {
+                    EventKind::ClayConstruction
+                }
                 crate::cards::CardEffect::AfterFenceBuildStable { .. }
                 | crate::cards::CardEffect::AfterFenceBuildExchange { .. }
                 | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
@@ -916,11 +922,13 @@ impl CardRegistryBuilder {
                             ..
                         } => *amount,
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
+                        | crate::cards::CardEffect::AfterRoomBuildGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
+                                                                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { amount, .. }
                                                                         | crate::cards::CardEffect::AfterHarvestBakeGain { amount }
                                                 | crate::cards::CardEffect::OnPlayGainPerCount { amount, .. }
                                                 | crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
@@ -1221,8 +1229,12 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::PlowField { amount, .. }
-                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. }
-                        | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
+                        | crate::cards::CardEffect::AfterImprovementGain { amount, .. }
+                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
+                            options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
+                        crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {
                             amount,
                             ..
                         }
