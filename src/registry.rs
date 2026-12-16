@@ -679,7 +679,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. } => continue,
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
-                    crate::cards::PlowFieldTrigger::OnPlay => EventKind::CardPlayed,
+                    crate::cards::PlowFieldTrigger::OnPlay
+                    | crate::cards::PlowFieldTrigger::AfterMinorFromHand => EventKind::CardPlayed,
                     crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
                     | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
                     | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
