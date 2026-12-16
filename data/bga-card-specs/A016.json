@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/A016.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-16",
+        "note": "Printed Japanese card image: clay is optional in place of wood when building fences."
+      },
+      {
+        "url": "https://lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=7",
+        "language": "en",
+        "checked_on": "2026-12-16",
+        "note": "Lookout 2016 appendix, p. 7: each new fence is priced independently at one wood."
       }
     ]
   },
@@ -73,12 +85,13 @@
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "Each paid fence can be paid with wood or clay. First apply any free fences; the owner then chooses how many remaining wood payments to replace."
     }
   ],
   "post_play": {
@@ -89,11 +102,15 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A016-normal",
-      "A016-substitute"
+      "A016-substitute",
+      "A016-chooses-wood",
+      "A016-mixed-payment",
+      "A016-free-wood-first",
+      "A016-insufficient"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 clay on play; clay may replace wood when building fences."
+    "implementation_status": "tested",
+    "notes": "Gain 1 clay on play. In an explicit fencing payment, the owner can use all wood, all clay, or any affordable mix after applying fence discounts. An unspecified payment retains the existing automatic rule for compatibility; this is not forced on players who provide an explicit choice. See #550 and #1647."
   }
 }
