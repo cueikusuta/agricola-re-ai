@@ -1770,6 +1770,9 @@ pub enum PlowFieldTrigger {
     /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
     /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
     AfterAccumulatedAnimalsAccommodated,
+    /// A subsequent minor improvement from this owner's hand, including a
+    /// traveling card that has already left the player's tableau.
+    AfterMinorFromHand,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
