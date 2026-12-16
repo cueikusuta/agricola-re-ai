@@ -2726,11 +2726,11 @@ mod verified_band_c_tests {
 
     #[test]
     fn c139_basketmakers_wife_conversion_and_definition() {
-        let mut set = CardSet::default();
-        for def in verified_band_c_cards() {
-            set.insert(def);
-        }
-        let def = set.definition("C139").expect("C139 must exist");
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C139")
+            .expect("C139 must exist");
         assert_eq!(def.kind, CardKind::Occupation);
         assert!(def.effects.iter().any(|e| matches!(
             e,
@@ -2738,7 +2738,7 @@ mod verified_band_c_tests {
                 rule: CardRequirement::MinimumPlayers(3)
             }
         )));
-        let mut supply = Supply::default();
+        let mut supply = crate::model::Supply::default();
         supply.set(Good::Reed, 3);
         let gained =
             crate::anytime_free_action_ops::apply_basketmakers_wife_conversion(&mut supply, 2)
