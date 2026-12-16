@@ -2486,6 +2486,9 @@ pub enum PassiveRule {
     ForbidOccupationPlay,
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
+    /// B034 特別な餌 (Special Food): first time all livestock gained from an accumulation space
+    /// are accommodated on the farm, gain bonus points equal to the number of those animals.
+    SpecialFoodFirstAccumulationLivestock,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -4675,7 +4678,8 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::ForbidOccupationPlay
-                | PassiveRule::ConstructionReedForWood => {}
+                | PassiveRule::ConstructionReedForWood
+                | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
                     discount,
