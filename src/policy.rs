@@ -809,6 +809,7 @@ fn card_priority(
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
                                 | CardEffect::OnPlayGainByEmptyFields { .. }
+                                | CardEffect::OnPlayGainByAnimalTiers { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
@@ -1179,6 +1180,7 @@ fn card_priority(
                                     (gain - cost) * horizon / 4
                                 }
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
+                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
@@ -1584,7 +1586,8 @@ fn card_priority(
                                 } => 2,
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
-                                | CardEffect::HarvestFieldBonusExchange { .. } => 0,
+                                | CardEffect::HarvestFieldBonusExchange { .. }
+                                | CardEffect::HarvestFinalBonusExchange { .. } => 0,
                                 };
     }
     Some(value)
