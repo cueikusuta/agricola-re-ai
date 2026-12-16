@@ -223,6 +223,7 @@ pub mod counting {
 }
 
 pub mod multiplayer_and_pass_ops;
+pub mod d_well_and_truffle_ops;
 pub mod special_rule_cards_ops;
 pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;
