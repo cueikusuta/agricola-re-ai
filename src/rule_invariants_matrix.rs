@@ -535,7 +535,7 @@ mod tests {
         p0.rooms.insert(5);
         p0.fields.insert(5); // Overlap with room 5!
         p0.stables.insert(0); // Stable on room 0!
-        p0.signed_resource_balances.insert("Wood".to_string(), -1);
+        p0.signed_resource_balances.insert("wood".to_string(), -1);
 
         let mut spaces = BTreeMap::new();
         spaces.insert(1, vec![0, 1]); // Double occupancy!
@@ -549,7 +549,7 @@ mod tests {
         assert!(
             violations.contains(&RuleInvariantViolation::NegativeResource {
                 seat: 0,
-                resource: "Wood".to_string(),
+                resource: "wood".to_string(),
                 balance: -1,
             })
         );
@@ -639,13 +639,13 @@ mod tests {
         let mut negative = PlayerInvariantSnapshot::default();
         negative
             .signed_resource_balances
-            .insert("Food".to_string(), -3);
+            .insert("food".to_string(), -3);
         let mut board = empty_board();
         board.players.push(negative);
         assert!(
             audit_board_invariants(&board)
                 .iter()
-                .any(|v| matches!(v, RuleInvariantViolation::NegativeResource { resource, .. } if resource == "Food")),
+                .any(|v| matches!(v, RuleInvariantViolation::NegativeResource { resource, .. } if resource == "food")),
             "negative food balance must be reported"
         );
     }
