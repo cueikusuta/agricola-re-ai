@@ -3290,6 +3290,8 @@ mod verified_band_d_tests {
             Some(&2)
         );
     }
+
+    #[test]
     fn d078_d047_d120_on_play_round_space_deliveries() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
