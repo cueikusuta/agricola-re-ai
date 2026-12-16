@@ -6,10 +6,7 @@ Closes #<Issue番号>
 - 
 
 ## 検証・GitHub Actions ゲート（AGENTS.md §18）
-- ローカル事前検査:
-  - [ ] `cargo fmt --check`
-  - [ ] `cargo clippy --all-targets --all-features --locked -- -D warnings`
-  - [ ] 変更対象テスト（実行コマンド・成功件数を記載。0件は未検証）
+- [ ] 最新 HEAD の CI required と適用対象の検査が成功（ローカル実行による代替不可）
 - GitHub Actions 対象HEAD・チェック名・結論・run URL:
   - （PR 作成後に CI 結果を追記）
 

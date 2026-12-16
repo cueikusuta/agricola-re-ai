@@ -17,7 +17,7 @@
 14. **独立レビュー・指摘修正・レビュー終了条件（旧第14〜16項）**：詳細は [`docs/agents/reviewer.md`](docs/agents/reviewer.md) を参照。
 17. **自動実行時の確認省略範囲**：ユーザーが当該タスクで `auto` 等の自動実行を指示した場合、次の操作は対象タスク（1 Issue=1目的=1ブランチ=1PR）の範囲内で**チャットでの都度確認を省いて進めてよい**。ただし、この文書だけでアプリ・サンドボックス・GitHubの権限や承認が付与されるわけではない。
     - **シェルの初期カレントディレクトリはこのリポジトリ直下**（`PWD` = リポジトリ）。コマンドの頭に `cd <絶対パス> &&` を付けない（不要な上、コマンドごとの承認要求につながる）。そのまま実行し、別ディレクトリは `--manifest-path` など引数で指定する。
-    - ローカル検証: `cargo fmt` / `cargo clippy` / `cargo test`、`node --check`、feature ブランチでの `git add` / `git commit`。
+    - ローカル検証: Python スクリプト検査、`node --check`、feature ブランチでの `git add` / `git commit`。
     - リモート: feature ブランチへの push（`git push -u origin <branch>` 形式）、`gh pr create` / `gh issue create` / `gh pr comment`。`main` や他セッションのブランチへは push しない。
     - 開発依存: Playwrightスモーク用の `npm install --ignore-scripts --no-audit --no-fund`。
     - プロジェクト内で当該タスク自身が生成した、識別可能で不要な一時ファイル（`target/` 内の該当ファイルなど）の作成・削除。他タスクの生成物や共有ディレクトリの一括削除は行わない。成果物やPR差分には含めない。
@@ -25,8 +25,7 @@
     - 引き続き禁止: `main` への直接コミット、force push、`git reset --hard`、`git clean -fd`、他セッションの作業ブランチの変更・上書き、外部サービスへの無断送信、秘密情報の読み出し・掲載。
 
 18. **PR検証はGitHub Actionsを主体とする**。実行条件と混雑時の対応は [CIの運用手順](docs/ci-performance.md) を参照。
-    - ローカルでは `cargo fmt --all -- --check`、`cargo clippy --locked --all-targets --all-features -- -D warnings` と変更対象のテストを実行する。統合テストは `cargo test --locked --test <ファイル名から.rsを除いた名前>`、ライブラリは `cargo test --locked --lib <フィルター>`。対象が実際に通ったことを確認する。0件は合格に含めない。
-    - プール数・MCTSダイジェスト変更時のみ `cargo test --test m6_verified_pool` と `cargo test --lib mcts::tests::sample_game_distribution_digest_is_stable` を追加する。通常はローカル全件再実行を求めない。
+    - ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
     - PR本文にレビュー対象HEADのActionsチェック名・結論・run URLを記録する。Rustジョブは変更パスにより省略・限定される。レビュー・マージ時は同じSHAの必須チェック成功を確認し、失敗時はログを調べて修正・pushする。main統合時の大量検証は[第13項](docs/agents/ai-experiments.md)に従う。
 
 19. **カード実装供給・レビュー・作業単位の運用方針（Issue #530）**：詳細は [`docs/agents/operations-policy.md`](docs/agents/operations-policy.md) を参照。新規のカード実装 Issue・Kanban カードは仕組み単位の複数カードバッチを既定とし、**1枚だけの実装カードを新規に切らない**（即時適用）。補充・優先順位・復帰の決定スクリプト化と、仕様・テスト契約・CI を主役にするレビューへの移行は別セッションで実施する。移行が統合されるまでは現行の独立レビューとマージゲートを維持する。
