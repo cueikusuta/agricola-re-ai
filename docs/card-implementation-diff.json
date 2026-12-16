@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 323,
-    "default_registry_cards": 307,
-    "code_definitions": 329,
+    "code_cards": 324,
+    "default_registry_cards": 308,
+    "code_definitions": 330,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 292,
+    "cards_with_findings": 293,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 273,
+    "cards_with_informational_findings_only": 274,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 272,
+      "preliminary-says-unimplemented": 273,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
@@ -241,6 +241,7 @@
       "D026",
       "D030",
       "D032",
+      "D033",
       "D034",
       "D035",
       "D036",
@@ -14327,6 +14328,77 @@
         4
       ],
       "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D033",
+      "name_ja": "避暑地の別荘",
+      "name_en": "Summer House",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "stone",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "stone",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "end_scoring",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "HouseIs"
+      ],
       "registered_pools": [
         "verified_band_d_cards"
       ],
