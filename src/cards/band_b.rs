@@ -2711,11 +2711,11 @@ mod verified_b_afterworker_simple_tests {
             .collect();
         minors.sort();
         occs.sort();
-        let mut p0_hand = vec!["B067".to_owned()];
-        p0_hand.extend(minors.iter().take(6).cloned());
+        let mut p0_hand = vec!["B075".to_owned(), "B067".to_owned()];
+        p0_hand.extend(minors.iter().take(5).cloned());
         p0_hand.extend(occs.iter().take(7).cloned());
         let mut p1_hand = Vec::new();
-        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(minors.iter().skip(5).take(7).cloned());
         p1_hand.extend(occs.iter().skip(7).take(7).cloned());
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
@@ -2728,13 +2728,28 @@ mod verified_b_afterworker_simple_tests {
         )
         .unwrap();
 
-        // Seat 0 already has B075 played, 0 wood, and B067 (cost 1 wood) in hand.
-        game.public.players[0].played_cards.push("B075".into());
+        // Seat 0 plays B075 first (cost 1 clay), then with 0 wood plays B067 (cost 1 wood)
+        // and builds Well (cost 1 wood + 3 stone).
+        game.public.players[0].family = 3;
+        game.public.players[0].supply.set(Good::Clay, 1);
         game.public.players[0].supply.set(Good::Wood, 0);
         game.public.players[0].supply.set(Good::Stone, 3);
 
         game.apply(Action {
             space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B075".into(),
+            },
+        })
+        .expect("playing B075 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Play B067 via MajorImprovement (which also allows playing a minor improvement).
+        game.apply(Action {
+            space: Space::MajorImprovement,
             detail: Detail::PlayMinor {
                 card_id: "B067".into(),
             },
@@ -2745,12 +2760,18 @@ mod verified_b_afterworker_simple_tests {
             .contains(&"B067".to_owned()));
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
 
-        // Seat 1 takes a turn so Seat 0 can buy Well (cost 1 wood + 3 stone) with 0 wood.
+        // Advance to round 2 so MajorImprovement is free again, then buy Well with 0 wood.
         game.apply(Action {
-            space: Space::Forest,
+            space: Space::ClayPit,
             detail: Detail::None,
         })
         .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 0);
         game.apply(Action {
             space: Space::MajorImprovement,
             detail: Detail::Buy {
@@ -2791,11 +2812,11 @@ mod verified_b_afterworker_simple_tests {
             .collect();
         minors.sort();
         occs.sort();
-        let mut p0_hand = Vec::new();
-        p0_hand.extend(minors.iter().take(7).cloned());
+        let mut p0_hand = vec!["B067".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
         p0_hand.extend(occs.iter().take(7).cloned());
         let mut p1_hand = Vec::new();
-        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
         p1_hand.extend(occs.iter().skip(7).take(7).cloned());
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config::default(),
@@ -2806,14 +2827,28 @@ mod verified_b_afterworker_simple_tests {
         .unwrap();
 
         game.public.round = 4;
-        game.public.players[0].family = 3;
-        game.public.players[0].played_cards.push("B067".into());
+        game.public.players[0].family = 4;
+        game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0]
             .improvements
             .push(Improvement::Fireplace2);
         game.public.players[0].supply.set(Good::Grain, 0);
-        let food_before = game.public.players[0].supply.get(Good::Food);
 
+        // Play B067 via MeetingPlace first so card state stays consistent.
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B067".into(),
+            },
+        })
+        .expect("playing B067 succeeds");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        let food_before = game.public.players[0].supply.get(Good::Food);
         // Place 2 of Seat 0's workers on accumulation spaces (Forest, ClayPit).
         game.apply(Action {
             space: Space::Forest,
@@ -2827,11 +2862,6 @@ mod verified_b_afterworker_simple_tests {
         .unwrap();
         game.apply(Action {
             space: Space::ClayPit,
-            detail: Detail::None,
-        })
-        .unwrap();
-        game.apply(Action {
-            space: Space::Fishing,
             detail: Detail::None,
         })
         .unwrap();
