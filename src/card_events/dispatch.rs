@@ -1570,6 +1570,7 @@ pub fn dispatch_start_round_with_accumulations(
             revealed_round_cards: revealed_round_cards.to_vec(),
             c066_take_food_instead: false,
             sow_detail: None,
+            worker_gain: None,
             all_accumulated_animals_accommodated: false,
         };
 
