@@ -118,6 +118,7 @@ pub mod score;
 pub mod seat_rotation_eval;
 pub mod sow_hooks;
 pub mod sow_lifecycle_hooks;
+pub mod space_accum;
 pub mod space_resource_transfer_ops;
 pub mod space_subaction_triggers;
 pub mod space_transfer_group_a_ops;
