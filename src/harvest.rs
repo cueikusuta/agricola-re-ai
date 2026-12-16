@@ -103,6 +103,14 @@ pub struct FeedingPlan {
     /// payment) when the owner cannot cover the 1 stone.
     #[serde(default)]
     pub e153_stone_exchange: bool,
+    /// C109 シュナップス蒸留者 (Schnapps Distiller): during the feeding
+    /// phase of each harvest the owner may cook 1 vegetable into 5 food.
+    #[serde(default)]
+    pub c109_cook: bool,
+    /// D108 石工 (Stone Carver): during the feeding phase of each harvest
+    /// the owner may exchange exactly 1 stone for 3 food.
+    #[serde(default)]
+    pub d108_exchange: bool,
     /// D070 わら肥料 (Straw Manure): before the harvest field phase begins,
     /// optionally pay 1 grain from supply to choose up to 2 distinct fields
     /// currently planted with vegetables and place 1 vegetable on each
@@ -134,6 +142,8 @@ impl Default for FeedingPlan {
             d084_animal: None,
             a166_cattle_buy: None,
             e153_stone_exchange: false,
+            c109_cook: false,
+            d108_exchange: false,
             d070_fields: vec![],
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
@@ -176,6 +186,17 @@ impl FeedingPlan {
         if !self.d070_fields.is_empty() {
             crate::field_crop_batch3_ops::STRAW_FERTILIZER
                 .validate_targets(&self.d070_fields, FARM_CELLS)?;
+        }
+        // D071 植え替え (Replanting): the plan names each replanted field at
+        // most once and only inside the farmyard, like every other plan-driven
+        // field route. The exactly-one-good condition is checked at execution.
+        {
+            let cells: BTreeSet<usize> = self.d071_replants.iter().map(|entry| entry.0).collect();
+            if cells.len() != self.d071_replants.len()
+                || self.d071_replants.iter().any(|entry| entry.0 >= FARM_CELLS)
+            {
+                return Err("d071 replant fields must be distinct in-range cells".into());
+            }
         }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
             if cattle_plan.animal != Animal::Cattle {
@@ -831,11 +852,30 @@ impl Game {
             {
                 return Ok(());
             }
+            // E083 牧人の笛: judge the breeding-phase-start condition (an unfenced
+            // stable without an animal) BEFORE births, at the printed timing. The
+            // gained animals are placed AFTER the breeding plan applies (see
+            // below) so the pre-computed breeding plan's births are not disrupted
+            // by a capacity the gained animal would take.
+            let e083_grants = crate::card_events::breeding_phase_start_grants(
+                &self.card_set,
+                &self.public.players,
+            );
             for (player, plan) in self.public.players.iter_mut().zip(breeding) {
                 if player.c108_next_harvest_skip.armed {
                     continue;
                 }
                 plan.apply(player)?;
+            }
+            // E083 牧人の笛: place the granted animals after births, following
+            // normal animal-acquisition priority. Done before
+            // `award_animal_acquisition_bonuses` so A153/B154 threshold bonuses
+            // see the gained animal too.
+            if !e083_grants.is_empty() {
+                crate::card_events::apply_breeding_phase_start_grants(
+                    &mut self.public.players,
+                    &e083_grants,
+                )?;
             }
             // A153/B154: breeding births are animal acquisitions too — the spec
             // trigger `after_animal_acquisition` evaluates after every birth
@@ -987,6 +1027,7 @@ impl Game {
                     if frozen.a118_wood_buys != plan.a118_wood_buys
                         || frozen.a166_cattle_buy != plan.a166_cattle_buy
                         || frozen.d070_fields != plan.d070_fields
+                        || frozen.d071_replants != plan.d071_replants
                         || frozen.c063_brew != plan.c063_brew
                     {
                         return Err("feeding cannot change already resolved field choices".into());
@@ -1451,6 +1492,19 @@ fn execute_harvest_feeding_exchanges(
                 .bonus_points
                 .checked_add(1)
                 .ok_or("bonus points overflow")?;
+        }
+
+        // C109 シュナップス蒸留者 (Schnapps Distiller): cook 1 vegetable
+        // into 5 food.
+        if plan.c109_cook && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
+            player.supply.vegetable -= 1;
+            player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
+        }
+
+        // D108 石工 (Stone Carver): exchange exactly 1 stone for 3 food.
+        if plan.d108_exchange && owns("D108", &player.played_cards) && player.supply.stone >= 1 {
+            player.supply.stone -= 1;
+            player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
         }
     }
     Ok(())
@@ -2236,5 +2290,45 @@ mod harvest_feeding_tests {
         assert_eq!(p.supply.stone, 2);
         assert_eq!(p.supply.food, 0);
         assert_eq!(p.bonus_points, 0);
+    }
+}
+
+#[cfg(test)]
+mod d071_replant_plan_tests {
+    use super::*;
+    use crate::model::Crop;
+
+    fn replant(cell: usize, crop: Crop) -> (usize, Crop) {
+        (cell, crop)
+    }
+
+    // D071 植え替え plan hygiene: each field is named at most once and only
+    // inside the farmyard, mirroring the D070 target validation. The
+    // exactly-one-good and seed-payment conditions are execution checks.
+    #[test]
+    fn d071_plan_accepts_distinct_in_range_cells() {
+        let plan = FeedingPlan {
+            d071_replants: vec![replant(1, Crop::Grain), replant(4, Crop::Vegetable)],
+            ..Default::default()
+        };
+        plan.validate().unwrap();
+    }
+
+    #[test]
+    fn d071_plan_rejects_duplicate_cells() {
+        let plan = FeedingPlan {
+            d071_replants: vec![replant(2, Crop::Grain), replant(2, Crop::Vegetable)],
+            ..Default::default()
+        };
+        assert!(plan.validate().is_err());
+    }
+
+    #[test]
+    fn d071_plan_rejects_out_of_range_cells() {
+        let plan = FeedingPlan {
+            d071_replants: vec![replant(FARM_CELLS, Crop::Grain)],
+            ..Default::default()
+        };
+        assert!(plan.validate().is_err());
     }
 }

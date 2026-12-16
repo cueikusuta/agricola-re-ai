@@ -82,6 +82,7 @@ pub(super) fn resolve_effect(
         // scan for improvements owns it.
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
         // B049 天秤: never fires via the generic phase scan;
         // dispatch_play's two after-play scans own it.
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -373,6 +374,32 @@ pub(super) fn resolve_effect(
             *stone_food_cost,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerOptionalBuyAnimalFromTable {
+            space,
+            sheep_food,
+            boar_food,
+            cattle_food,
+        } => handle_after_worker_optional_buy_animal_from_table(
+            ctx,
+            card_id,
+            space,
+            *sheep_food,
+            *boar_food,
+            *cattle_food,
+            trigger_data,
+        )?,
+        CardEffect::AfterAnimalMarketOptionalBuySameAnimal { food_cost } => {
+            handle_after_animal_market_optional_buy_same_animal(
+                ctx,
+                card_id,
+                *food_cost,
+                trigger_data,
+            )?
+        }
+        CardEffect::AfterBuildRoomOptionalFamilyGrowth {
+            wood_cost,
+            grain_cost,
+        } => handle_after_build_room_optional_family_growth(ctx, card_id, *wood_cost, *grain_cost)?,
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?
         }
@@ -437,6 +464,15 @@ pub(super) fn resolve_effect(
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+        }
+        // A095 釣り師
+        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, max_food } => {
+            handle_after_worker_accumulation_at_most_grant_improvement_action(
+                ctx,
+                *space,
+                *max_food,
+                trigger_data,
+            )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
@@ -993,6 +1029,11 @@ pub(super) fn resolve_effect(
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+        // Dormant: E083 牧人の笛 is executed directly by the engine's
+        // harvest step, not via the phase scan.
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
+            EffectResult::Resolved
+        }
         CardEffect::EndGameBonus { .. } => {
             // Scoring is handled separately in evaluation; no runtime effect.
             EffectResult::Resolved
@@ -1518,7 +1559,9 @@ pub(super) fn resolve_effect(
             amount,
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
+        CardEffect::OtherPlayerReactionCard { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
+        CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::OnPlayGainBySpace {
             space,
             good,
@@ -1533,7 +1576,8 @@ pub(super) fn resolve_effect(
             handle_on_play_gain(ctx, player, good, amount)?
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
-        | CardEffect::HarvestFieldBonusExchange { .. } => EffectResult::Resolved,
+        | CardEffect::HarvestFieldBonusExchange { .. }
+        | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {
             ctx.player.c108_next_harvest_skip.arm();
             EffectResult::Resolved
