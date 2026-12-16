@@ -1611,6 +1611,7 @@ CARDS = {
         ],
     },
     "C074": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1703,6 +1704,7 @@ CARDS = {
         ],
     },
     "C077": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -1723,6 +1725,7 @@ CARDS = {
         ],
     },
     "C078": {
+        "implementation_status": "tested",
         "post": "played_area",
         "checked_on": "2026-12-11",
         "effects": [
@@ -1737,10 +1740,6 @@ CARDS = {
                    notes="At the start of each marked round take the reed this card placed."),
         ],
         "notes": "On play: place 1 reed on the round spaces 5, 7, 9, 11 and 13 rounds ahead of the current round (rounds past 14 discarded); at the start of those rounds you take the reed.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects: V09 schedule (offsets 5/7/9/11/13, rounds past 14 discarded) is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed",
-        ],
         "tests": [
             case("C078-normal", {"current_round": 1, "food": 1}, {"play": "C078"},
                  {"food_delta": -1,
@@ -1755,6 +1754,7 @@ CARDS = {
         ],
     },
     "C079": {
+        "implementation_status": "tested",
         "post": "played_area",
         "effects": [
             effect("on_play",
