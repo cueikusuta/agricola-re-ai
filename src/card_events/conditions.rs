@@ -401,6 +401,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
             crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(player), tiers) > 0
         }
+        CardEffect::OnPlayGainByAnimalTiers { animal, tiers, .. } => {
+            crate::cards::animal_threshold_gain(player, *animal, tiers) > 0
+        }
         // A135 家畜官: only the table row matching the owner's current
         // remaining rounds (including current round) exactly resolves.
         CardEffect::OnPlayGainIfRemainingRounds {
