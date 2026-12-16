@@ -2769,11 +2769,20 @@ mod verified_band_c_tests {
         })
         .unwrap();
         // Seat 0 builds Fireplace2 via MajorImprovement (C043 places 1 food on R2..=R4).
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::MajorImprovement)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::MajorImprovement);
+        }
         game.apply(Action {
             space: Space::MajorImprovement,
-            detail: Detail::BuildMajor {
+            detail: Detail::Buy {
                 improvement: Improvement::Fireplace2,
-                minor_card_id: None,
+                instant_bake: 0,
             },
         })
         .unwrap();
