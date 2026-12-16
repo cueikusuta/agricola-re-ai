@@ -1615,7 +1615,6 @@ fn card_priority(
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. }
                                 | CardEffect::HarvestFinalBonusExchange { .. } => 0,
-                                | CardEffect::HarvestFieldBonusExchange { .. } => 0,
                                 CardEffect::AfterWorkerOptionalMultiExchange {
                                     give,
                                     give_amount,
