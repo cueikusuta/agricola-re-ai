@@ -622,17 +622,32 @@ pub(super) fn handle_after_room_build_place_on_card(
         return Ok(EffectResult::Resolved);
     }
     let rooms = room_count_in_detail(trigger_data.sow_detail.as_ref());
-    let total = rooms
-        .checked_mul(amount)
-        .ok_or("room-build card bonus overflow")?;
-    add_card_counter(
+    apply_room_build_counter(
         ctx.card_accumulations,
         ctx.card_owner,
         card_id,
         *good,
-        total,
-    );
+        amount,
+        rooms,
+    )?;
     Ok(EffectResult::Resolved)
+}
+
+/// The shared E052 counter payment: ordinary Farm Expansion keeps its
+/// historical dispatch order; a granted room can supply its real room count.
+pub(crate) fn apply_room_build_counter(
+    counters: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    owner: usize,
+    card_id: &str,
+    good: Good,
+    amount: u32,
+    rooms: u32,
+) -> Result<(), String> {
+    let total = rooms
+        .checked_mul(amount)
+        .ok_or("room-build card bonus overflow")?;
+    add_card_counter(counters, owner, card_id, good, total);
+    Ok(())
 }
 
 /// C075 薪 (Firewood): before a cooking improvement is built, move up to `max`
