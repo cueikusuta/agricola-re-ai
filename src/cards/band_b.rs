@@ -2821,6 +2821,9 @@ mod verified_b_afterworker_simple_tests {
         .unwrap();
 
         game.public.players[0].supply.set(Good::Wood, 1);
+        game.public
+            .improvement_market
+            .retain(|&imp| imp != Improvement::Fireplace2);
         game.public.players[0]
             .improvements
             .push(Improvement::Fireplace2);
