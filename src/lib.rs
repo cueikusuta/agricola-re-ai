@@ -223,6 +223,7 @@ pub mod counting {
 }
 
 pub mod d_round_and_cooking_ops;
+pub mod d_well_and_truffle_ops;
 pub mod special_rule_cards_ops;
 pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;

@@ -1737,6 +1737,20 @@ pub enum CardEffect {
     AfterSowExtraCropOnPastureAdjacent {
         amount: u32,
     },
+    /// Additional printed play cost, applied only in the specified rounds.
+    AdditionalPlayCostInRounds {
+        rounds: RoundFilter,
+        goods: Vec<(Good, u32)>,
+    },
+    /// Maximum permitted fields. Only a transient action projection has sites.
+    OnPlayPlowUpTo {
+        maximum: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sites: Option<Vec<usize>>,
+    },
+    /// D095: mandatory immediate major purchase when payable, with each
+    /// building material replaceable by one food once for this purchase.
+    OnPlaySiteManagerPurchase,
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -1767,6 +1781,9 @@ pub enum PlowFieldTrigger {
     /// accommodates all of them on their farm (`trigger: after_animal_accommodation`,
     /// `predicate: all_accumulated_animals_accommodated`; e.g., A017 Reclamation Plow).
     AfterAccumulatedAnimalsAccommodated,
+    /// A subsequent minor improvement from this owner's hand, including a
+    /// traveling card that has already left the player's tableau.
+    AfterMinorFromHand,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -2007,6 +2024,8 @@ impl CardEffect {
             CardEffect::AfterWorkerGain { .. } => "after_worker_gain",
             CardEffect::EndGameBonus { .. } => "end_game_bonus",
             CardEffect::Prerequisite { .. } => "prerequisite",
+            CardEffect::AdditionalPlayCostInRounds { .. } => "additional_play_cost_in_rounds",
+            CardEffect::OnPlayPlowUpTo { .. } => "on_play_plow_up_to",
             CardEffect::OnPlayGainPerStored { .. } => "on_play_gain_per_stored",
             CardEffect::OnPlayGainIfHouse { .. } => "on_play_gain_if_house",
             CardEffect::StartRoundGain { .. } => "start_round_gain",
@@ -2140,6 +2159,7 @@ impl CardEffect {
             CardEffect::OnPlayPlowField { .. } => "on_play_plow_field",
             CardEffect::OnPlayBuildStable { .. } => "on_play_build_stable",
             CardEffect::OnPlayBuildFireplace => "on_play_build_fireplace",
+            CardEffect::OnPlaySiteManagerPurchase => "on_play_site_manager_purchase",
             CardEffect::OnPlayFurrows => "on_play_furrows",
             CardEffect::OnPlayRenovate { .. } => "on_play_renovate",
             CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => "after_worker_gain_if_owns_animal",
@@ -2564,6 +2584,8 @@ pub enum PassiveRule {
     ForbidOccupationPlay,
     /// The owner can explicitly replace the 1–2 reed due per room or renovation with one wood.
     ConstructionReedForWood,
+    /// A physical field tile gained by the player who already owns this card.
+    OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -3024,6 +3046,12 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes
     /// are unchanged.
     CattlePerTwo,
+    /// D033 避暑地の別荘 (Summer House): at end-game scoring, if living in a
+    /// stone house (`House::Stone`), gain 2 bonus points per unused farm space
+    /// (`Tile::Empty && !stable`) orthogonally adjacent to a room (`Tile::Room`).
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation and saved-game bytes are unchanged.
+    UnusedAdjacentToStoneHouse,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -3143,6 +3171,22 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::AdditionalPlayCostInRounds { rounds, goods } => {
+                            if rounds.rounds.is_empty()
+                                || rounds.rounds.iter().any(|r| !(1..=14).contains(r))
+                                || goods.is_empty()
+                                || goods.iter().any(|(_, n)| *n == 0 || *n > 30)
+                            {
+                                return true;
+                            }
+                            1
+                        }
+                        CardEffect::OnPlayPlowUpTo { maximum, sites } => {
+                            if !(1..=2).contains(maximum) || sites.is_some() {
+                                return true;
+                            }
+                            u32::from(*maximum)
+                        }
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::OnPlayGainAnimal { amount, .. }
@@ -3242,6 +3286,7 @@ impl CardSet {
                         }
                         CardEffect::OnPlayBuildStable { amount, .. } => *amount,
                         CardEffect::OnPlayBuildFireplace
+                        | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayRenovate { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
@@ -3964,12 +4009,23 @@ pub(crate) fn card_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: Option<u8>,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
     // Discounts apply to the total, which can exceed u32 before discounting.
     let mut amounts = std::collections::BTreeMap::<Good, u64>::new();
     for &(good, amount) in &card.cost {
         let total = amounts.entry(good).or_default();
         *total = total.checked_add(u64::from(amount))?;
+    }
+    for effect in &card.effects {
+        if let CardEffect::AdditionalPlayCostInRounds { rounds, goods } = effect {
+            if rounds.matches(round?) {
+                for &(good, amount) in goods {
+                    let total = amounts.entry(good).or_default();
+                    *total = total.checked_add(u64::from(amount))?;
+                }
+            }
+        }
     }
     if card.kind == CardKind::MinorImprovement {
         for (good, discount) in [
@@ -3993,14 +4049,15 @@ pub(crate) fn payable_costs_with_plan(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: Option<u8>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<std::collections::BTreeMap<Good, u32>, String> {
     let scope = match card.kind {
         CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
     };
-    let costs =
-        card_costs(card, player, extra_food).ok_or_else(|| "cannot pay card costs".to_string())?;
+    let costs = card_costs(card, player, extra_food, round)
+        .ok_or_else(|| "cannot pay card costs".to_string())?;
     player.resolve_cost_with_substitution_plan(scope, &costs, plan)
 }
 
@@ -4008,14 +4065,15 @@ pub(crate) fn payable_costs(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: Option<u8>,
 ) -> Option<std::collections::BTreeMap<Good, u32>> {
-    payable_costs_with_plan(card, player, extra_food, None).ok()
+    payable_costs_with_plan(card, player, extra_food, round, None).ok()
 }
 
 /// Raw affordability without a card set. Use `can_play` for an actual play,
 /// including effects from cards already in front of the owner.
 pub fn affordable(card: &CardDefinition, player: &Player, extra_food: u32) -> bool {
-    payable_costs(card, player, extra_food).is_some()
+    payable_costs(card, player, extra_food, None).is_some()
 }
 
 pub(crate) enum BeforeCardCostError {
@@ -4084,11 +4142,12 @@ pub(crate) fn projected_card_supply(
     card: &CardDefinition,
     player: &Player,
     extra_food: u32,
+    round: u8,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
     let payer = payer_before_card_cost(definitions, card, player)?;
     let mut supply = payer.supply.clone();
-    for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, plan)? {
+    for (good, amount) in payable_costs_with_plan(card, &payer, extra_food, Some(round), plan)? {
         supply.pay(good, amount)?;
     }
     Ok(supply)
@@ -4272,7 +4331,7 @@ pub fn can_play(
     round: u8,
     extra_food: u32,
 ) -> bool {
-    projected_card_supply(&set.definitions, card, player, extra_food, None).is_ok()
+    projected_card_supply(&set.definitions, card, player, extra_food, round, None).is_ok()
         && prerequisites_met(set, card, player, round)
 }
 
@@ -4441,6 +4500,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         card,
         player,
         extra_food,
+        round,
         substitution_plan,
     )?;
     Ok(())
@@ -4761,6 +4821,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::AllowMajorViaMinorScoped { .. }
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
+                | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood => {}
@@ -5250,6 +5311,25 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     0
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
+                ScoreBonusRule::UnusedAdjacentToStoneHouse => {
+                    if matches!(player.house, House::Stone) {
+                        let adjacent_unused = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter(|(idx, cell)| {
+                                matches!(cell.tile, Tile::Empty)
+                                    && !cell.stable
+                                    && crate::model::neighbors(*idx)
+                                        .into_iter()
+                                        .any(|n| matches!(player.farm[n].tile, Tile::Room))
+                            })
+                            .count();
+                        (adjacent_unused as i32) * 2
+                    } else {
+                        0
+                    }
+                }
             },
             _ => 0,
         })

@@ -2,7 +2,7 @@
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule, RenovateCost,
-    ScoreBonusRule,
+    RoundFilter, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Good, House, Improvement, Space};
 
@@ -17,6 +17,28 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A020 畝立て鋤 (Double-Turn Plow): experimental pool only.
+        CardDefinition {
+            use_limit: None,
+            id: "A020".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Grain, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(RoundFilter::range(1, 5)),
+                },
+                CardEffect::AdditionalPlayCostInRounds {
+                    rounds: RoundFilter::range(4, 5),
+                    goods: vec![(Good::Food, 1)],
+                },
+                CardEffect::OnPlayPlowUpTo {
+                    maximum: 2,
+                    sites: None,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A031 担保 (Debt Security), data/bga-card-specs/A031.json.
         CardDefinition {
             use_limit: None,
@@ -136,6 +158,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A105 猫車押し (Barrow Pusher): 1 clay and 1 food per new field tile,
+        // not per action and not for a card that merely functions as a field.
+        CardDefinition {
+            use_limit: None,
+            id: "A105".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::OwnFieldGain(
+                    crate::field_sow_special_ops::AfterFieldGainedRule::a105_barrow_pusher(),
+                ),
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A106 液肥散布人 (Slurry Spreader): per field whose last grain is
