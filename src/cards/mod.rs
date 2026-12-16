@@ -869,9 +869,8 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
-    /// E050 野草: after a sow action, gain `amount` food per distinct crop type sown
-    /// in that action. Fired from the after-worker scan when the action space is
-    /// a sow space.
+    /// Historical E050: only the worker-space scan paid for a sow.
+    /// Keep this variant intact for embedded card sets in v5 saves.
     AfterSowGainPerDistinctCrop {
         amount: u32,
     },
@@ -1709,6 +1708,28 @@ pub enum CardEffect {
     HarvestFieldBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
     },
+    /// A111 Wall Builder: after building at least one room, place `amount` of
+    /// `good` on each of the next `rounds` round spaces (stacking across events).
+    AfterRoomBuildPlaceOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
+    /// C043 Farm Building: after building a major improvement, place `amount` of
+    /// `good` on each of the next `rounds` round spaces.
+    AfterMajorImprovementPlaceOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
+    /// C045 Stew: after using `space`, place `amount` of `good` on each of the
+    /// next `rounds` round spaces.
+    AfterWorkerSpacePlaceOnRoundSpaces {
+        space: Space,
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
     /// E079 土起こしシャベル (Field Spade): after a sow in at least
     /// `min_fields` fields, gain `amount` of `good` (printed: 1 stone when
     /// at least 1 field was sown). Fired from the after-sow dispatcher
@@ -1764,6 +1785,22 @@ pub enum CardEffect {
     /// Records the real play round; the final harvest stage offers the exchange.
     HarvestFinalBonusExchange {
         rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
+    /// Non-cumulative on-play animal-count tiers for a single species.
+    OnPlayGainByAnimalTiers {
+        animal: Animal,
+        good: Good,
+        tiers: Vec<(u8, u32)>,
+    },
+    /// A077: resolve the owner’s immediate Pig Market gain before actor choices can pause.
+    AfterAnyWorkerPigMarketGain {
+        good: Good,
+        amount: u32,
+    },
+    /// E050 野草: one payment per crop kind, including a sow without a
+    /// worker space. A distinct effect keeps old saves' outcomes reproducible.
+    AfterSowGainPerDistinctCropIncludingGrants {
+        amount: u32,
     },
 }
 
@@ -1828,6 +1865,10 @@ pub fn resolve_threshold_tier(count: usize, tiers: &[(u8, u32)]) -> u32 {
         .max_by_key(|(min, _)| *min)
         .map(|(_, amount)| *amount)
         .unwrap_or(0)
+}
+
+pub(crate) fn animal_threshold_gain(player: &Player, animal: Animal, tiers: &[(u8, u32)]) -> u32 {
+    resolve_threshold_tier(player.animal_count(animal) as usize, tiers)
 }
 
 impl RoundFilter {
@@ -2079,6 +2120,7 @@ impl CardEffect {
                 "on_play_gain_if_harvests_equal_occupations"
             }
             CardEffect::AfterAnyWorkerGain { .. } => "after_any_worker_gain",
+            CardEffect::AfterAnyWorkerPigMarketGain { .. } => "after_any_worker_pig_market_gain",
             CardEffect::OnPlayChoiceGain { .. } => "on_play_choice_gain",
             CardEffect::OnPlayAddStoneToEmptyFields { .. } => "on_play_add_stone_to_empty_fields",
             CardEffect::PostPlayPassLeft => "post_play_pass_left",
@@ -2166,6 +2208,7 @@ impl CardEffect {
             }
             CardEffect::OnPlayGainIfRoomCount { .. } => "on_play_gain_if_room_count",
             CardEffect::OnPlayGainByEmptyFields { .. } => "on_play_gain_by_empty_fields",
+            CardEffect::OnPlayGainByAnimalTiers { .. } => "on_play_gain_by_animal_tiers",
             CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => {
                 "after_worker_gain_other_accumulation_food"
             }
@@ -2199,6 +2242,9 @@ impl CardEffect {
             }
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
+            CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
+                "after_sow_gain_per_distinct_crop_including_grants"
+            }
             CardEffect::PlaceClayOnUnusedFarmyard => "place_clay_on_unused_farmyard",
             CardEffect::FreePlayRoundOneLaborStart => "free_play_round_one_labor_start",
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
@@ -2363,6 +2409,15 @@ impl CardEffect {
                 "after_renovation_place_on_round_spaces_repeating"
             }
             CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
+            CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
+                "after_room_build_place_on_round_spaces"
+            }
+            CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
+                "after_major_improvement_place_on_round_spaces"
+            }
+            CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
+                "after_worker_space_place_on_round_spaces"
+            }
         }
     }
 }
@@ -2924,6 +2979,8 @@ pub enum CardRequirement {
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
+    /// Unused farm spaces: neither a tile nor a stable.
+    MinimumUnusedFarmSpaces(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -3305,7 +3362,8 @@ impl CardSet {
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. } => *amount,
-                        CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+                        CardEffect::OnPlayGainByEmptyFields { tiers, .. }
+                        | CardEffect::OnPlayGainByAnimalTiers { tiers, .. } => {
                             if tiers.is_empty() || tiers.iter().any(|(_, a)| *a == 0) {
                                 0
                             } else {
@@ -3360,6 +3418,7 @@ impl CardSet {
                         }
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. } => *amount,
@@ -3411,7 +3470,10 @@ impl CardSet {
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
-                        | CardEffect::AfterSowGainPerDistinctCrop { amount } => *amount,
+                        | CardEffect::AfterSowGainPerDistinctCrop { amount }
+                        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
+                            *amount
+                        }
                         // Round-space placement (A019/A044/A047/B020/D043):
                         // the payoff is per payload, so the largest payload
                         // amount bounds the sanity check; a field-tile
@@ -3467,7 +3529,10 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
-                        CardEffect::HarvestFeedingGain { amount, .. } => *amount,
+                        CardEffect::HarvestFeedingGain { amount, .. }
+                        | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
+                        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {
@@ -4278,6 +4343,13 @@ pub fn future_site_locked(p: &Player, i: usize) -> bool {
         .any(|(j, cell)| j != i && matches!(cell.tile, Tile::Empty) && !cell.stable)
 }
 
+pub(crate) fn unused_farm_spaces(p: &Player) -> usize {
+    p.farm
+        .iter()
+        .filter(|cell| matches!(cell.tile, Tile::Empty) && !cell.stable)
+        .count()
+}
+
 pub(crate) fn unused_scoring_spaces(p: &Player) -> usize {
     p.farm
         .iter()
@@ -4402,6 +4474,9 @@ fn prerequisites_met(set: &CardSet, card: &CardDefinition, player: &Player, roun
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::MinimumUnusedFarmSpaces(min) => {
+                unused_farm_spaces(player) >= usize::from(*min)
+            }
             CardRequirement::MinimumFences(min) => player.fences.len() >= usize::from(*min),
             CardRequirement::MinimumPlayers(_) => true,
             CardRequirement::MaximumPlayers(_) => true,
@@ -4615,6 +4690,14 @@ pub(crate) fn apply_on_play_effects_at_round(
                 if amount > 0 {
                     safe_gain(player, *good, amount)?;
                 }
+            }
+            CardEffect::OnPlayGainByAnimalTiers {
+                animal,
+                good,
+                tiers,
+            } => {
+                let amount = animal_threshold_gain(player, *animal, tiers);
+                safe_gain(player, *good, amount)?;
             }
             // A001/C002/E001: free (or card-priced) stable builds; sites are
             // picked deterministically from the legal candidates (A001: the
@@ -7162,9 +7245,10 @@ mod p1_2_repro_tests {
         // A121 の ExtraLessons 発火追加後と、B050 の印刷点・B061 の職業前提の修正後に再計測。
         let preset = verified_basic_card_set(2).unwrap();
         // PR #671 merge (A040/B030/B038/B100: 55 -> 59 defs) 後に再計測。
+        // #782: A042/A077の効果を印刷どおりに修正。59枚のIDと順序は不変。
         assert_eq!(
             preset.content_hash(),
-            "6aedb36b40b653b3b16ff0406283c3bee435d17efbe3ffe7fde73ce7f25d43dd",
+            "58491e865725a8362f89cb5dbc9dd5b71f2a9e9579a2d4e26b0c72e7f4619e83",
             "2-player preset content hash"
         );
 

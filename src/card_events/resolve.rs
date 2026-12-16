@@ -138,6 +138,14 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
             handle_on_play_gain_by_empty_fields(ctx, player, good, tiers)?
         }
+        CardEffect::OnPlayGainByAnimalTiers {
+            animal,
+            good,
+            tiers,
+        } => {
+            let amount = crate::cards::animal_threshold_gain(ctx.player, *animal, tiers);
+            handle_on_play_gain(ctx, player, good, amount)?
+        }
         CardEffect::OnPlayExchange {
             give,
             receive,
@@ -514,7 +522,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterSowGain { good, amount } => {
             handle_after_sow_gain(ctx, player, good, *amount, trigger_data)?
         }
-        CardEffect::AfterSowGainPerDistinctCrop { amount } => {
+        CardEffect::AfterSowGainPerDistinctCrop { amount }
+        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
             handle_after_sow_gain_per_distinct_crop(ctx, player, *amount, trigger_data)?
         }
         // A068 アスパラガスの贈り物: the fence-count condition needs the
@@ -649,6 +658,35 @@ pub(super) fn resolve_effect(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterRoomBuildPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        }
+        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        }
+        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+            ..
+        } => {
+            let current = ctx.round;
+            for offset in 1..=*rounds {
+                ctx.player.schedule_round_space_delivery(
+                    current + offset,
+                    card_id,
+                    crate::model::RoundSpacePayload::Good {
+                        good: *good,
+                        amount: *amount,
+                    },
+                );
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,
@@ -783,6 +821,7 @@ pub(super) fn resolve_effect(
         // dispatch_after_worker_any_player, not the generic phase scan.
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::AfterAnyWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(

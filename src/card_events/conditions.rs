@@ -185,7 +185,8 @@ pub(super) fn effect_condition_holds(
         // AfterAnyWorkerGain and AfterAnyWorkerOthersGain are handled in
         // dispatch_after_worker_any_player, not the generic phase scan.
         // Return false here to prevent double-triggering.
-        CardEffect::AfterAnyWorkerGain { .. } => false,
+        CardEffect::AfterAnyWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGain { .. } => false,
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
@@ -343,7 +344,17 @@ pub(super) fn effect_condition_holds(
                 && is_sow_space(trigger.space)
                 && is_unconditional_sow(trigger.sow_detail.as_ref())
         }
-        CardEffect::AfterSowGainPerDistinctCrop { .. } => {
+        // Ordinary and reserved sow actions have a work-space dispatch of
+        // their own. Only space-free grants such as D003 need the payload.
+        CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
+            if trigger.site == EventKind::AfterSow =>
+        {
+            player.last_sow_payload.as_ref().is_some_and(|sow| {
+                sow.action_space.is_none() && sow.distinct_crop_types > 0
+            })
+        }
+        CardEffect::AfterSowGainPerDistinctCrop { .. }
+        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && is_sow_space(trigger.space)
                 && trigger.sow_detail.is_some()
@@ -401,6 +412,9 @@ pub(super) fn effect_condition_holds(
         // tile count meets at least one threshold tier.
         CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
             crate::cards::resolve_threshold_tier(crate::cards::empty_field_count(player), tiers) > 0
+        }
+        CardEffect::OnPlayGainByAnimalTiers { animal, tiers, .. } => {
+            crate::cards::animal_threshold_gain(player, *animal, tiers) > 0
         }
         // A135 家畜官: only the table row matching the owner's current
         // remaining rounds (including current round) exactly resolves.
@@ -678,10 +692,17 @@ pub(super) fn effect_condition_holds(
         CardEffect::MajorImprovementFreeFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
-        CardEffect::AfterRoomBuildPlaceOnCard { .. } => {
+        CardEffect::AfterRoomBuildPlaceOnCard { .. }
+        | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space == Some(Space::FarmExpansion)
                 && room_count_in_detail(trigger.sow_detail.as_ref()) > 0
+        }
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::BeforeCookingImprovementMoveFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction
