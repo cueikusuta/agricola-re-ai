@@ -396,6 +396,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainByEmptyFields { .. }
+                | crate::cards::CardEffect::OnPlayGainByAnimalTiers { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
                 | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                 | crate::cards::CardEffect::OnPlayUnstartedStageBonus
@@ -851,7 +852,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => {
                             *amount
                         }
-                        crate::cards::CardEffect::OnPlayGainByEmptyFields { tiers, .. } => {
+                        crate::cards::CardEffect::OnPlayGainByEmptyFields { tiers, .. }
+                        | crate::cards::CardEffect::OnPlayGainByAnimalTiers { tiers, .. } => {
                             if tiers.is_empty() || tiers.iter().any(|(_, a)| *a == 0) {
                                 0
                             } else {
