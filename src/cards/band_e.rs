@@ -507,9 +507,9 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // card or Major Improvement that converts a building resource to food,
         // gain 1 of that building resource and 1 Reed.
         CardDefinition {
+            use_limit: None,
             id: "E144".into(),
             kind: CardKind::Occupation,
-            prereqs: vec![],
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnAnyPlayerBuildingResourceConverterPlayed],
@@ -1707,9 +1707,9 @@ mod verified_band_e_tests {
         }
         // Synthetic converter card (Clay -> Food) to verify card-play hook.
         set.definitions.push(CardDefinition {
+            use_limit: None,
             id: "TEST_CLAY_CONV".into(),
             kind: CardKind::Minor,
-            prereqs: vec![],
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::OnPlayExchange {

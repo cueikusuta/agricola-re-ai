@@ -830,15 +830,18 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
         // D092 児童相談員 (Child Ombudsman): from round 5 onward, after any own
         // worker action, if you have an empty room, you may grow your family at
         // the cost of -2 bonus points.
-        card(
-            "D092",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty {
+        CardDefinition {
+            use_limit: None,
+            id: "D092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty {
                 min_round: 5,
                 bonus_point_delta: -2,
             }],
-        ),
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

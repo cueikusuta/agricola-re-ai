@@ -12,7 +12,7 @@ pub fn building_resources_converted_to_food_by_improvement(
     match imp {
         Improvement::Joinery => &[Good::Wood],
         Improvement::Pottery => &[Good::Clay],
-        Improvement::BasketmakersWorkshop => &[Good::Reed],
+        Improvement::Basketry => &[Good::Reed],
         _ => &[],
     }
 }
