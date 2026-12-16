@@ -1,0 +1,619 @@
+//! `V01_TRIGGER_PHASE` foundation: phase/event trigger kinds, snapshot timing,
+//! actor scopes (`owner_only` / `any_player` / `other_player_only`),
+//! frequency caps (`once_per_work_phase` / `once_per_harvest` / etc.), and
+//! deterministic trigger matching & usage tracking.
+//!
+//! Covers all 15 new V01 triggers plus cross-player `after_renovation` /
+//! `after_improvement` scoping defined in `docs/bga-card-effect-vocabulary.md`
+//! without altering `LOG_VERSION=5` `state_hash()`.
+
+use crate::model::{Animal, Good, House, Space};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Snapshot timing rule for evaluating trigger conditions/effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerSnapshotTiming {
+    /// Capture state/values immediately before the triggering event mutates them
+    /// (e.g., `after_take_from_accumulation` pre-take stock, `before_final_harvest`).
+    BeforeEvent,
+    /// Evaluate against live state at the exact point the phase starts
+    /// (e.g., `harvest_feeding_start`).
+    LiveState,
+    /// Evaluate after the triggering event has finalized its state changes
+    /// (e.g., `after_field_phase`, `harvest_breeding_phase`, `after_field_plowed`).
+    AfterEvent,
+}
+
+/// Canonical V01 trigger points (15 new triggers + cross-player extensions).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum V01TriggerKind {
+    /// End of harvest field phase, before feeding (`C054, C110`).
+    AfterFieldPhase,
+    /// Start of harvest feeding phase (`E052, C109`).
+    HarvestFeedingStart,
+    /// End of harvest feeding phase (`D076`).
+    HarvestFeedingEnd,
+    /// After harvest breeding results are finalized (`C071, D115`).
+    HarvestBreedingPhase,
+    /// After Round 14 work phase, before final harvest (`D098`).
+    BeforeFinalHarvest,
+    /// After returning-home phase, including non-harvest rounds (`D018`).
+    AfterReturningHome,
+    /// End of owner's turn, with turn-event conditions (`B027, D027`).
+    OnTurnEnd,
+    /// Immediately before placing a worker (`C158, E062`).
+    BeforeWorkerPlacement,
+    /// Immediately before renovating (`D014`).
+    BeforeRenovation,
+    /// After renovating, supporting `any_player` / `other_player_only` (`C149, D077, E154`).
+    AfterRenovation,
+    /// Immediately before playing a major or minor improvement (`C075`).
+    BeforeImprovement,
+    /// After playing an improvement, supporting `any_player` / `other_player_only` (`C153, D163, E156`).
+    AfterImprovement,
+    /// After taking goods/animals from an accumulation space (`C081, C163, D140, D143, D146`).
+    AfterTakeFromAccumulation,
+    /// After converting goods/animals into food via a cooking improvement (`C053`).
+    AfterCookingConversion,
+    /// After gaining a good, with optional source exclusions (`C120, E053, E103`).
+    AfterGoodGain,
+    /// Before paying the food cost of an occupation (`D152, E060`).
+    BeforePayOccupationCost,
+    /// After plowing a field (distinct from `after_field_gained`; `E164, D104`).
+    AfterFieldPlowed,
+}
+
+impl V01TriggerKind {
+    /// Default snapshot timing documented in `docs/bga-card-effect-vocabulary.md`.
+    pub const fn default_snapshot_timing(self) -> TriggerSnapshotTiming {
+        match self {
+            Self::BeforeFinalHarvest
+            | Self::BeforeWorkerPlacement
+            | Self::BeforeRenovation
+            | Self::BeforeImprovement
+            | Self::AfterTakeFromAccumulation
+            | Self::BeforePayOccupationCost => TriggerSnapshotTiming::BeforeEvent,
+            Self::HarvestFeedingStart => TriggerSnapshotTiming::LiveState,
+            Self::AfterFieldPhase
+            | Self::HarvestFeedingEnd
+            | Self::HarvestBreedingPhase
+            | Self::AfterReturningHome
+            | Self::OnTurnEnd
+            | Self::AfterRenovation
+            | Self::AfterImprovement
+            | Self::AfterCookingConversion
+            | Self::AfterGoodGain
+            | Self::AfterFieldPlowed => TriggerSnapshotTiming::AfterEvent,
+        }
+    }
+}
+
+/// Who may perform the triggering action relative to the card's owner.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ActorScope {
+    /// Only triggers when the card owner performs the action.
+    #[default]
+    OwnerOnly,
+    /// Triggers when any player (including the owner) performs the action.
+    AnyPlayer,
+    /// Triggers only when a player other than the owner performs the action.
+    OtherPlayerOnly,
+}
+
+impl ActorScope {
+    pub const fn matches(self, owner: usize, actor: usize) -> bool {
+        match self {
+            Self::OwnerOnly => owner == actor,
+            Self::AnyPlayer => true,
+            Self::OtherPlayerOnly => owner != actor,
+        }
+    }
+}
+
+/// Frequency limit for a V01 trigger effect.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerFrequency {
+    /// No per-window cap.
+    #[default]
+    Unlimited,
+    /// At most once per turn.
+    OncePerTurn,
+    /// At most once per work phase (`B124, D093`).
+    OncePerWorkPhase,
+    /// At most once per round.
+    OncePerRound,
+    /// At most once per harvest (`C124, D133, D155, E109, E153`).
+    OncePerHarvest,
+    /// At most once across the entire game.
+    OncePerGame,
+}
+
+/// Filter on improvement kind for `before_improvement` / `after_improvement`.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ImprovementKindFilter {
+    #[default]
+    Any,
+    MajorOnly,
+    MinorOnly,
+}
+
+impl ImprovementKindFilter {
+    pub const fn matches(self, is_major: bool) -> bool {
+        match self {
+            Self::Any => true,
+            Self::MajorOnly => is_major,
+            Self::MinorOnly => !is_major,
+        }
+    }
+}
+
+/// Provenance of a good gain for `after_good_gain` (`exclude_sources` filtering).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GainSource {
+    AccumulationSpace,
+    ActionSpace,
+    CardEffect,
+    HarvestField,
+    HarvestBreeding,
+    CookingConversion,
+    Other,
+}
+
+/// Item converted during `after_cooking_conversion` (`C053`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CookingItem {
+    Good(Good),
+    Animal(Animal),
+}
+
+/// Summary of events that occurred during a player's turn for `on_turn_end`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnEventSummary {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spaces_used: Vec<Space>,
+    #[serde(default)]
+    pub played_occupation: bool,
+    #[serde(default)]
+    pub played_improvement: bool,
+    #[serde(default)]
+    pub plowed_fields: u32,
+    #[serde(default)]
+    pub renovated: bool,
+    #[serde(default)]
+    pub baked_bread: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub gained_goods: BTreeMap<Good, u32>,
+}
+
+/// Concrete payload emitted when a V01 phase/event occurs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum PhaseEvent {
+    AfterFieldPhase {
+        round: u8,
+        harvested_grain: u32,
+        harvested_vegetable: u32,
+    },
+    HarvestFeedingStart {
+        round: u8,
+        food_needed: u32,
+        current_food: u32,
+    },
+    HarvestFeedingEnd {
+        round: u8,
+        begging_gained: u32,
+        food_remaining: u32,
+    },
+    HarvestBreedingPhase {
+        round: u8,
+        bred_sheep: u32,
+        bred_boar: u32,
+        bred_cattle: u32,
+    },
+    BeforeFinalHarvest {
+        round: u8,
+    },
+    AfterReturningHome {
+        round: u8,
+        is_harvest_round: bool,
+    },
+    OnTurnEnd {
+        round: u8,
+        summary: TurnEventSummary,
+    },
+    BeforeWorkerPlacement {
+        round: u8,
+        space: Space,
+        person_index: u8,
+    },
+    BeforeRenovation {
+        from: House,
+        to: House,
+    },
+    AfterRenovation {
+        from: House,
+        to: House,
+    },
+    BeforeImprovement {
+        is_major: bool,
+        improvement_id: String,
+    },
+    AfterImprovement {
+        is_major: bool,
+        improvement_id: String,
+    },
+    AfterTakeFromAccumulation {
+        space: Space,
+        good: Option<Good>,
+        animal: Option<Animal>,
+        /// Stock on the space immediately before the take (`snapshot=before_event`).
+        stock_before_take: u32,
+        amount_taken: u32,
+    },
+    AfterCookingConversion {
+        converted: Vec<(CookingItem, u32)>,
+        food_gained: u32,
+    },
+    AfterGoodGain {
+        good: Good,
+        amount: u32,
+        source: GainSource,
+    },
+    BeforePayOccupationCost {
+        card_id: String,
+        base_food_cost: u32,
+    },
+    AfterFieldPlowed {
+        fields_plowed: u32,
+        via_card: bool,
+    },
+}
+
+impl PhaseEvent {
+    pub const fn kind(&self) -> V01TriggerKind {
+        match self {
+            Self::AfterFieldPhase { .. } => V01TriggerKind::AfterFieldPhase,
+            Self::HarvestFeedingStart { .. } => V01TriggerKind::HarvestFeedingStart,
+            Self::HarvestFeedingEnd { .. } => V01TriggerKind::HarvestFeedingEnd,
+            Self::HarvestBreedingPhase { .. } => V01TriggerKind::HarvestBreedingPhase,
+            Self::BeforeFinalHarvest { .. } => V01TriggerKind::BeforeFinalHarvest,
+            Self::AfterReturningHome { .. } => V01TriggerKind::AfterReturningHome,
+            Self::OnTurnEnd { .. } => V01TriggerKind::OnTurnEnd,
+            Self::BeforeWorkerPlacement { .. } => V01TriggerKind::BeforeWorkerPlacement,
+            Self::BeforeRenovation { .. } => V01TriggerKind::BeforeRenovation,
+            Self::AfterRenovation { .. } => V01TriggerKind::AfterRenovation,
+            Self::BeforeImprovement { .. } => V01TriggerKind::BeforeImprovement,
+            Self::AfterImprovement { .. } => V01TriggerKind::AfterImprovement,
+            Self::AfterTakeFromAccumulation { .. } => V01TriggerKind::AfterTakeFromAccumulation,
+            Self::AfterCookingConversion { .. } => V01TriggerKind::AfterCookingConversion,
+            Self::AfterGoodGain { .. } => V01TriggerKind::AfterGoodGain,
+            Self::BeforePayOccupationCost { .. } => V01TriggerKind::BeforePayOccupationCost,
+            Self::AfterFieldPlowed { .. } => V01TriggerKind::AfterFieldPlowed,
+        }
+    }
+}
+
+/// Optional event-specific condition attached to a `PhaseTriggerSpec`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhaseTriggerCondition {
+    /// Required target house material for `before_renovation` / `after_renovation` (`D014`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renovation_target: Option<House>,
+    /// Required improvement kind (`major_only` / `minor_only` / `any`) (`C075`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub improvement_kind: Option<ImprovementKindFilter>,
+    /// Allowed improvement IDs/names (`C075`); empty means any improvement.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub improvement_ids: Vec<String>,
+    /// Allowed spaces (`before_worker_placement`, `after_take_from_accumulation`, `on_turn_end`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spaces: Vec<Space>,
+    /// Minimum pre-take stock on the accumulation space (`C081, C163, D140, D143, D146`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_stock_before_take: Option<u32>,
+    /// Required good (`after_take_from_accumulation`, `after_good_gain`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub good: Option<Good>,
+    /// Required animal (`after_take_from_accumulation`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animal: Option<Animal>,
+    /// Excluded gain sources for `after_good_gain` (e.g. `[HarvestBreeding]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude_sources: Vec<GainSource>,
+    /// Required cooking conversion items (`C053`); if non-empty, at least one must match.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cooking_items: Vec<CookingItem>,
+    /// If `Some(true)`, requires harvest round; if `Some(false)`, requires non-harvest round.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_harvest_round: Option<bool>,
+    /// If `Some(true)`, requires `via_card == false` (action-space plow only) for `after_field_plowed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude_card_plow: Option<bool>,
+    /// Minimum base food cost for `before_pay_occupation_cost` (`D152, E060`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_occupation_cost: Option<u32>,
+    /// Require at least one animal bred in `harvest_breeding_phase`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub require_any_bred: Option<bool>,
+    /// Require zero begging markers gained in `harvest_feeding_end`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub require_no_begging: Option<bool>,
+}
+
+impl PhaseTriggerCondition {
+    /// Evaluate whether `event` satisfies every configured constraint.
+    pub fn matches(&self, event: &PhaseEvent) -> bool {
+        match event {
+            PhaseEvent::BeforeRenovation { to, .. } | PhaseEvent::AfterRenovation { to, .. } => {
+                self.renovation_target.is_none_or(|target| target == *to)
+            }
+            PhaseEvent::BeforeImprovement {
+                is_major,
+                improvement_id,
+            }
+            | PhaseEvent::AfterImprovement {
+                is_major,
+                improvement_id,
+            } => {
+                let kind_ok = self
+                    .improvement_kind
+                    .is_none_or(|filter| filter.matches(*is_major));
+                let id_ok = self.improvement_ids.is_empty()
+                    || self.improvement_ids.iter().any(|id| id == improvement_id);
+                kind_ok && id_ok
+            }
+            PhaseEvent::BeforeWorkerPlacement { space, .. } => {
+                self.spaces.is_empty() || self.spaces.contains(space)
+            }
+            PhaseEvent::AfterTakeFromAccumulation {
+                space,
+                good,
+                animal,
+                stock_before_take,
+                ..
+            } => {
+                let space_ok = self.spaces.is_empty() || self.spaces.contains(space);
+                let stock_ok = self
+                    .min_stock_before_take
+                    .is_none_or(|min| *stock_before_take >= min);
+                let good_ok = self.good.is_none_or(|req| *good == Some(req));
+                let animal_ok = self.animal.is_none_or(|req| *animal == Some(req));
+                space_ok && stock_ok && good_ok && animal_ok
+            }
+            PhaseEvent::AfterCookingConversion { converted, .. } => {
+                self.cooking_items.is_empty()
+                    || converted
+                        .iter()
+                        .any(|(item, qty)| *qty > 0 && self.cooking_items.contains(item))
+            }
+            PhaseEvent::AfterGoodGain {
+                good,
+                amount,
+                source,
+            } => {
+                *amount > 0
+                    && self.good.is_none_or(|req| req == *good)
+                    && !self.exclude_sources.contains(source)
+            }
+            PhaseEvent::AfterReturningHome {
+                is_harvest_round, ..
+            } => self
+                .is_harvest_round
+                .is_none_or(|req| req == *is_harvest_round),
+            PhaseEvent::AfterFieldPlowed {
+                fields_plowed,
+                via_card,
+            } => {
+                *fields_plowed > 0
+                    && !matches!((self.exclude_card_plow, *via_card), (Some(true), true))
+            }
+            PhaseEvent::BeforePayOccupationCost { base_food_cost, .. } => self
+                .min_occupation_cost
+                .is_none_or(|min| *base_food_cost >= min),
+            PhaseEvent::HarvestBreedingPhase {
+                bred_sheep,
+                bred_boar,
+                bred_cattle,
+                ..
+            } => {
+                let total_bred = bred_sheep + bred_boar + bred_cattle;
+                !matches!((self.require_any_bred, total_bred), (Some(true), 0))
+            }
+            PhaseEvent::HarvestFeedingEnd { begging_gained, .. } => {
+                !matches!((self.require_no_begging, *begging_gained), (Some(true), n) if n > 0)
+            }
+            PhaseEvent::OnTurnEnd { summary, .. } => {
+                self.spaces.is_empty()
+                    || self.spaces.iter().any(|s| summary.spaces_used.contains(s))
+            }
+            PhaseEvent::AfterFieldPhase { .. }
+            | PhaseEvent::HarvestFeedingStart { .. }
+            | PhaseEvent::BeforeFinalHarvest { .. } => true,
+        }
+    }
+}
+
+/// Complete V01 trigger specification attached to a card effect.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhaseTriggerSpec {
+    pub kind: V01TriggerKind,
+    #[serde(default)]
+    pub actor_scope: ActorScope,
+    #[serde(default)]
+    pub frequency: TriggerFrequency,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_timing: Option<TriggerSnapshotTiming>,
+    #[serde(default)]
+    pub condition: PhaseTriggerCondition,
+}
+
+impl PhaseTriggerSpec {
+    pub fn new(kind: V01TriggerKind) -> Self {
+        Self {
+            kind,
+            actor_scope: ActorScope::OwnerOnly,
+            frequency: TriggerFrequency::Unlimited,
+            snapshot_timing: None,
+            condition: PhaseTriggerCondition::default(),
+        }
+    }
+
+    pub const fn effective_snapshot_timing(&self) -> TriggerSnapshotTiming {
+        match self.snapshot_timing {
+            Some(timing) => timing,
+            None => self.kind.default_snapshot_timing(),
+        }
+    }
+
+    pub fn matches_event(&self, owner: usize, actor: usize, event: &PhaseEvent) -> bool {
+        self.kind == event.kind()
+            && self.actor_scope.matches(owner, actor)
+            && self.condition.matches(event)
+    }
+}
+
+/// Unique identifier for a specific triggered effect instance owned by a player.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct TriggerUseKey {
+    pub owner: usize,
+    pub card_id: String,
+    pub effect_index: usize,
+}
+
+impl TriggerUseKey {
+    pub fn new(owner: usize, card_id: impl Into<String>, effect_index: usize) -> Self {
+        Self {
+            owner,
+            card_id: card_id.into(),
+            effect_index,
+        }
+    }
+}
+
+/// Deterministic ledger tracking V01 frequency limits across turn, work phase,
+/// round, harvest, and game windows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TriggerUseLedger {
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub used_this_turn: BTreeSet<TriggerUseKey>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub used_this_work_phase: BTreeSet<TriggerUseKey>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub used_this_round: BTreeSet<TriggerUseKey>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub used_this_harvest: BTreeSet<TriggerUseKey>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub used_this_game: BTreeSet<TriggerUseKey>,
+}
+
+impl TriggerUseLedger {
+    pub fn is_empty(&self) -> bool {
+        self.used_this_turn.is_empty()
+            && self.used_this_work_phase.is_empty()
+            && self.used_this_round.is_empty()
+            && self.used_this_harvest.is_empty()
+            && self.used_this_game.is_empty()
+    }
+
+    pub fn can_fire(&self, key: &TriggerUseKey, frequency: TriggerFrequency) -> bool {
+        match frequency {
+            TriggerFrequency::Unlimited => true,
+            TriggerFrequency::OncePerTurn => !self.used_this_turn.contains(key),
+            TriggerFrequency::OncePerWorkPhase => !self.used_this_work_phase.contains(key),
+            TriggerFrequency::OncePerRound => !self.used_this_round.contains(key),
+            TriggerFrequency::OncePerHarvest => !self.used_this_harvest.contains(key),
+            TriggerFrequency::OncePerGame => !self.used_this_game.contains(key),
+        }
+    }
+
+    /// Record a trigger firing. Returns `true` if allowed and newly recorded.
+    pub fn record_fire(&mut self, key: TriggerUseKey, frequency: TriggerFrequency) -> bool {
+        if !self.can_fire(&key, frequency) {
+            return false;
+        }
+        match frequency {
+            TriggerFrequency::Unlimited => true,
+            TriggerFrequency::OncePerTurn => self.used_this_turn.insert(key),
+            TriggerFrequency::OncePerWorkPhase => self.used_this_work_phase.insert(key),
+            TriggerFrequency::OncePerRound => self.used_this_round.insert(key),
+            TriggerFrequency::OncePerHarvest => self.used_this_harvest.insert(key),
+            TriggerFrequency::OncePerGame => self.used_this_game.insert(key),
+        }
+    }
+
+    pub fn reset_turn(&mut self) {
+        self.used_this_turn.clear();
+    }
+
+    pub fn reset_work_phase(&mut self) {
+        self.used_this_turn.clear();
+        self.used_this_work_phase.clear();
+    }
+
+    pub fn reset_round(&mut self) {
+        self.used_this_turn.clear();
+        self.used_this_work_phase.clear();
+        self.used_this_round.clear();
+    }
+
+    pub fn reset_harvest(&mut self) {
+        self.used_this_harvest.clear();
+    }
+}
+
+/// Candidate registered effect evaluated against a `PhaseEvent`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegisteredPhaseTrigger {
+    pub key: TriggerUseKey,
+    pub play_order: usize,
+    pub spec: PhaseTriggerSpec,
+}
+
+/// Match and order all eligible triggers for `event` performed by `actor`.
+///
+/// Ordering follows official Agricola clockwise seat order starting from `actor`,
+/// then `play_order` (and `effect_index` as tie-breaker) within each seat.
+pub fn collect_matching_triggers<'a>(
+    player_count: usize,
+    actor: usize,
+    event: &PhaseEvent,
+    candidates: &'a [RegisteredPhaseTrigger],
+    ledger: &TriggerUseLedger,
+) -> Vec<&'a RegisteredPhaseTrigger> {
+    let mut matched: Vec<&'a RegisteredPhaseTrigger> = candidates
+        .iter()
+        .filter(|cand| {
+            cand.spec.matches_event(cand.key.owner, actor, event)
+                && ledger.can_fire(&cand.key, cand.spec.frequency)
+        })
+        .collect();
+
+    matched.sort_by_key(|cand| {
+        let seat_offset = if player_count == 0 {
+            cand.key.owner
+        } else {
+            (cand.key.owner + player_count - (actor % player_count)) % player_count
+        };
+        (
+            seat_offset,
+            cand.play_order,
+            cand.key.effect_index,
+            cand.key.card_id.as_str(),
+        )
+    });
+    matched
+}
