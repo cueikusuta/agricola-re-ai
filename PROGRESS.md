@@ -36,13 +36,16 @@
 
 作業現在地の記録。各タスクの進捗・コミット・次の作業を残す。
 
-## E017 地ならし鋤（PR #900・`origin/main` 取り込みでコンフリクト解消）
+## arena/b8f51706-agricola-re-ai — PR #913 置換: A帯カード仕様確定（A055）（2026-12-15）
 
-- E017 地ならし鋤（木1・職業2・小改善）: 「畑」か「耕作」のアクションスペースを使うたび畑2を耕せ、種まきのたび各畑へ置く品物を1減らす。
-- 畑2は汎用語彙 `CardEffect::PlowField { trigger: AfterWorkerSpaces { spaces: [Farmland, Cultivation] }, amount: 1, optional: true, once_per_game: false, cost: None }`（追加1枚＝既定1枚の代替）で表現。A018 の「1ゲーム1回」「ラウンド先頭プレイヤー」制約は掛けない。
-- 播種ペナルティは新 `PassiveRule::SowFieldGoodsReduction { per_field: 1 }`（列挙子の末尾に追加し既存variantのシリアライズを不変に保持）を3つの排他match（`cards::apply_on_play_effects`・`card_events::handle_passive`・`card_events::apply_on_play_effects_legacy`）に配線し、`Player::sow_yield_delta` を減らす。`engine::sow` は既存の `sow_yield_per_field` 経由で穀物3→2・野菜2→1（最低1にクランプ）とする。種まきの支払いは従来通り1品物／畑。
-- テスト: `tests/e017_skimmer_plow.rs` 11件（登録・形状、畑／耕作の発動と辞退、非先頭プレイヤー発動、繰り返し発動、他スペース無反応、穀物3→2・野菜2→1、Cultivation 播種、通常播種の対照）。仕様JSONと台帳の E017 `implementation_status` を `implemented` に同期。
-- 本記録は `origin/main` を `git merge` で取り込んだ際のコンフリクト解消に合わせて追記（旧ブランチの語彙 `AfterWorkerSpaceOptionalPlow` は現在の汎用 `PlowField` へ、播種減算は現在の `sow_yield_delta` 基盤へ寄せた）。
+- **目的**: PR #913 の仕様変更を最新 `origin/main`（`1157fe8`）上へクリーンに移植する。A005 はすでに main で `bga_checked` 化済みのため変更せず、未反映だった A055 の仕様確定のみを差分として再構築する。実装（Rustコード）は行わない。
+- **対象と外した理由**: この置換PRの差分対象は A055 だけ。PR #913 の元調査では、A004/A009/A060/A064（PR #662・#710・Hermes記録）、A071（PR #681）、A089/A092/A094/A097/A103（PR #812・#809）は重複するため対象外としていた。
+- **A005 粘土積み場**: 費用 食料1、前提なし、印刷勝利点0、効果は「手元のレンガ2につきレンガ1を獲得」、プレイ後は左隣の手札へ。BGA Wiki・AgricolaDB（公式日本語カード本文の転記）・Compendium v4.1（Cost 1F）の3系統が一致。台帳行も `food:1` / 0点。
+- **A055 物置**: 費用 木材1かつ粘土1（選択ではなく両方）、前提なし、印刷勝利点0、効果は「自分の大進歩・小進歩の建設後（このカード自身を含む）に食料1」。Issue #91 が保留していた支払い資源を、AgricolaDB掲載の公式日本語カード本文の転記・BGA Wiki・Compendium v4.1（Cost 1W 1C）で確定。印刷カード原本は直接確認しておらず、公式照合（`verified`）は別軸のため未実施。
+- **この置換PRの変更**: `scripts/build_bga_card_specs.py` の A055 エントリ（source of truth）と `data/bga-card-specs/A055.json`（`--force` 再生成）。A005 の仕様JSON・テスト契約は最新 main の既存内容を維持し、このPRでは変更しない。
+- **触っていない範囲**: Rustコード、`data/bga-card-base-ledger.csv`、`docs/card-catalog-ae-audit.csv`、`docs/card-verification-blockers.json`（公式照合軸の台帳で、A005 は引き続き未確認）。
+- **申し送り**: `src/cards/presets.rs` の A005 定義は費用・得点・効果が仕様と一致するが `post_play` が `PlayedArea` で、確定した「左隣の手札へ」と食い違う。実装側の修正は本依頼の範囲外。
+- **main からの再構築**: A005 は Lane-C Batch C0（2026-12-14）で `bga_checked` 化済みで、公式Appendix参照とテストケース3件を含む main 版を維持（旧PR内容への巻き戻しなし）。A055 は main 上で未確定だったため、ビルダー変更と再生成JSONだけを移植した。保護パス（`.github/workflows/`、`Cargo.toml`、`tests/`）は変更しない。
 
 ## DeepAI — 台帳×コード実装状態の同期（ブランチ `research/deepai-ledger-code-sync`）
 
@@ -146,3 +149,11 @@
 - **検証**: `cargo` は未実行。Markdown リンク・コード参照、静的呼び出し棚卸し、`git diff --check`、Python の spec / catalog / blockers / status consistency ゲートはすべて合格。
 - **PR・現在地**: [PR #1148](https://github.com/cueikusuta/agricola-re-ai/pull/1148) 作成済み（マージしない）。実装担当の非 Rust 検証と PR HEAD の必須 Actions 確認を行い、結果は PR 本文へ記録する。設計・秘匿・保存/AI 境界に関わるため、次は別セッションの独立レビュー待ち。
 - **次の作業**: 後続実装 PR で `standings_for_game` / `ActionProjection` へ全呼び出し元を移行し、`Player.hand_size` を廃止する。C035 の Registry 配線・残りの印刷効果・5ケース契約はプール不変の移行と分けた複数カードバッチで完成させる。#699 / #726 / #778 / #1128 との統合順に注意する。
+
+## E017 地ならし鋤（PR #900・`origin/main` 取り込みでコンフリクト解消）
+
+- E017 地ならし鋤（木1・職業2・小改善）: 「畑」か「耕作」のアクションスペースを使うたび畑2を耕せ、種まきのたび各畑へ置く品物を1減らす。
+- 畑2は汎用語彙 `CardEffect::PlowField { trigger: AfterWorkerSpaces { spaces: [Farmland, Cultivation] }, amount: 1, optional: true, once_per_game: false, cost: None }`（追加1枚＝既定1枚の代替）で表現。A018 の「1ゲーム1回」「ラウンド先頭プレイヤー」制約は掛けない。
+- 播種ペナルティは新 `PassiveRule::SowFieldGoodsReduction { per_field: 1 }`（列挙子の末尾に追加し既存variantのシリアライズを不変に保持）を3つの排他match（`cards::apply_on_play_effects`・`card_events::handle_passive`・`card_events::apply_on_play_effects_legacy`）に配線し、`Player::sow_yield_delta` を減らす。`engine::sow` は既存の `sow_yield_per_field` 経由で穀物3→2・野菜2→1（最低1にクランプ）とする。種まきの支払いは従来通り1品物／畑。
+- テスト: `tests/e017_skimmer_plow.rs` 11件（登録・形状、畑／耕作の発動と辞退、非先頭プレイヤー発動、繰り返し発動、他スペース無反応、穀物3→2・野菜2→1、Cultivation 播種、通常播種の対照）。仕様JSONと台帳の E017 `implementation_status` を `implemented` に同期。
+- 本記録は `origin/main` を `git merge` で取り込んだ際のコンフリクト解消に合わせて追記（旧ブランチの語彙 `AfterWorkerSpaceOptionalPlow` は現在の汎用 `PlowField` へ、播種減算は現在の `sow_yield_delta` 基盤へ寄せた）。
