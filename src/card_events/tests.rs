@@ -95,6 +95,7 @@ fn resolution_routes_preserve_special_cases() {
             effect,
             &trigger,
             2,
+            &[],
             ResolutionRoute::ChosenOrder,
         )
         .unwrap();
@@ -108,6 +109,7 @@ fn resolution_routes_preserve_special_cases() {
             effect,
             &trigger,
             2,
+            &[],
             ResolutionRoute::PhaseScan,
         )
         .unwrap();
@@ -121,6 +123,7 @@ fn resolution_routes_preserve_special_cases() {
         &effects[2],
         &trigger,
         2,
+        &[],
         ResolutionRoute::PhaseScan
     )
     .is_err());
