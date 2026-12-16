@@ -1051,7 +1051,6 @@ pub fn apply_after_worker_optional_decision_with_board(
             player.supply.set(receive_good, next);
             Ok(())
         }
-<<<<<<< HEAD
         (_, "space_return_or_place_exchange") => {
             let (cost_good, cost_amount) = get_cost()?;
             let space: Space = payload
@@ -2047,7 +2046,6 @@ pub(super) fn handle_after_fence_build_stable(
     Ok(EffectResult::Pending(decision))
 }
 
-<<<<<<< HEAD
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_after_worker_space_return_or_place_exchange(
     ctx: &mut DispatchContext<'_>,
@@ -2079,7 +2077,35 @@ pub(super) fn handle_after_worker_space_return_or_place_exchange(
         }
     }
     if plow_fields > 0 && !crate::engine::available_field(ctx.player) {
-=======
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "space_return_or_place_exchange",
+                "space": space,
+                "cost_good": give_good,
+                "cost_amount": give_amount,
+                "place_on_space": place_on_space,
+                "place_only_if_min_players": place_only_if_min_players,
+                "is_extra_good": is_extra_good,
+                "gain_goods": gain_goods,
+                "gain_animal": gain_animal,
+                "gain_bonus_points": gain_bonus_points,
+                "plow_fields": plow_fields,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(decision))
+}
+
 /// After building 1 or more fences in a single action, the owner may optionally
 /// pay `wood_amount` wood and `fence_amount` fence(s) from their 15-fence
 /// supply to gain `food_amount` food and `points` bonus points.
@@ -2102,7 +2128,6 @@ pub(super) fn handle_after_fence_build_exchange(
         wood_amount,
         fence_amount,
     ) {
->>>>>>> origin/main
         return Ok(EffectResult::Resolved);
     }
     let decision = PendingDecision::new(
@@ -2113,19 +2138,6 @@ pub(super) fn handle_after_fence_build_exchange(
             payload: serde_json::json!({
                 "type": "after_worker_optional",
                 "card": card_id,
-<<<<<<< HEAD
-                "action": "space_return_or_place_exchange",
-                "space": space,
-                "cost_good": give_good,
-                "cost_amount": give_amount,
-                "place_on_space": place_on_space,
-                "place_only_if_min_players": place_only_if_min_players,
-                "is_extra_good": is_extra_good,
-                "gain_goods": gain_goods,
-                "gain_animal": gain_animal,
-                "gain_bonus_points": gain_bonus_points,
-                "plow_fields": plow_fields,
-=======
                 "space": trigger_space,
                 "action": "after_fence_build_exchange",
                 "cost_good": Good::Wood,
@@ -2133,7 +2145,6 @@ pub(super) fn handle_after_fence_build_exchange(
                 "fence_amount": fence_amount,
                 "food_amount": food_amount,
                 "points": points,
->>>>>>> origin/main
             }),
         },
         String::new(),
@@ -2142,7 +2153,6 @@ pub(super) fn handle_after_fence_build_exchange(
     Ok(EffectResult::Pending(decision))
 }
 
-<<<<<<< HEAD
 pub(super) fn handle_after_worker_space_place_on_other_and_extra_worker(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -2483,7 +2493,8 @@ pub(super) fn handle_after_worker_pair_move_food_gain_cattle(
         serde_json::json!({}),
     );
     Ok(EffectResult::Pending(decision))
-=======
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2527,5 +2538,4 @@ mod tests {
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));
     }
->>>>>>> origin/main
 }
