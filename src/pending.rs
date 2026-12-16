@@ -86,6 +86,20 @@ pub struct PlacementSnapshot {
     pub animal_accumulations: BTreeMap<crate::model::Space, u32>,
 }
 
+// The internally tagged Continuation buffers the player's map keys as
+// strings. Let JSON decode the snapshot again so numeric keys (notably
+// round_space_deliveries) get the same validation as on the live board.
+fn deserialize_previous_player<'de, D>(deserializer: D) -> Result<Player, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    if !deserializer.is_human_readable() {
+        return Player::deserialize(deserializer);
+    }
+    let snapshot = serde_json::Value::deserialize(deserializer)?;
+    serde_json::from_value(snapshot).map_err(serde::de::Error::custom)
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -96,6 +110,7 @@ pub struct WorkCompletion {
     pub action: Action,
     /// Pre-action snapshot of the acting player. The clay-construction
     /// trigger compares against it, so it must survive the pause.
+    #[serde(deserialize_with = "deserialize_previous_player")]
     pub previous_player: Player,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<PlacementSnapshot>,
@@ -319,7 +334,9 @@ pub enum PendingKind {
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
     /// D003: legal choices for one optional planting.
-    FurrowsSow { options: Vec<crate::engine::Plant> },
+    FurrowsSow {
+        options: Vec<crate::engine::Plant>,
+    },
     /// A wood-for-reed option is affordable. Never spend wood as a default.
     RenovationPayment {
         source_card: String,
@@ -332,7 +349,13 @@ pub enum PendingKind {
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
     /// D095: the purchase is required when an option exists.
-    SiteManagerPurchase { options: Vec<SiteManagerOption> },
+    SiteManagerPurchase {
+        options: Vec<SiteManagerOption>,
+    },
+    FinalHarvestBonus {
+        card_id: String,
+        maximum: u32,
+    },
 }
 
 /// A single gain option.
@@ -485,6 +508,9 @@ pub enum PendingResolution {
         option_index: usize,
         baking: Vec<crate::engine::BakeAllocation>,
     },
+    FinalHarvestBonus {
+        count: u32,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -622,6 +648,9 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::FinalHarvestBonus { .. } => {
+                Some(PendingResolution::FinalHarvestBonus { count: 0 })
+            }
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
@@ -827,6 +856,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::FinalHarvestBonus { maximum, .. },
+                PendingResolution::FinalHarvestBonus { count },
+            ) if count <= maximum => Ok(()),
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
