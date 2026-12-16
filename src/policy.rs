@@ -297,6 +297,20 @@ fn choice_gain_value(
 /// Index of the best on-play choice option for the owner.
 /// Build a deterministic, legal round-space selection from the player's
 /// observation. Selection policy lives here, outside the rules engine.
+fn policy_card_field_sites(player: &Player, maximum: u8) -> Vec<usize> {
+    let mut farm = player.clone();
+    let mut cells = Vec::new();
+    for _ in 0..maximum {
+        let Some(cell) = (0..farm.farm.len())
+            .find(|&cell| crate::engine::plow_at(&mut farm, cell, true).is_ok())
+        else {
+            break;
+        };
+        cells.push(cell);
+    }
+    cells
+}
+
 fn card_play_detail(
     obs: &Observation,
     card_id: String,
@@ -321,8 +335,24 @@ fn card_play_detail(
             });
         }
     }
-    let mut supply =
-        crate::cards::projected_card_supply(&obs.card_definitions, card, player, fee, None).ok()?;
+    let mut supply = crate::cards::projected_card_supply(
+        &obs.card_definitions,
+        card,
+        player,
+        fee,
+        obs.public.round,
+        None,
+    )
+    .ok()?;
+    if !occupation {
+        if let Some(maximum) = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlowUpTo { maximum, .. } => Some(*maximum),
+            _ => None,
+        }) {
+            let cells = policy_card_field_sites(player, maximum);
+            return Some(Detail::PlayMinorWithPlow { card_id, cells });
+        }
+    }
     let mut selected = None;
     for effect in &card.effects {
         let CardEffect::OnPlayPlaceOnRoundSpaces {
@@ -772,6 +802,7 @@ fn card_priority(
                                 // exactly by the cards::play projection above.
                                 | CardEffect::OnPlayGainPerMatchingImprovement { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::AdditionalPlayCostInRounds { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                                 // t_45273004: conditional before/after-worker
                                 // gains are not simulated by the projection
@@ -1522,6 +1553,8 @@ fn card_priority(
                                 CardEffect::OnPlayGainBySpace {
                                     good, other_amount, ..
                                 } => card_good_value(*good) * i64::from(*other_amount),
+                                CardEffect::OnPlayPlowUpTo { maximum, .. } =>
+                                    policy_card_field_sites(player, *maximum).len() as i64 * 9,
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
@@ -1696,10 +1729,11 @@ impl DetailPolicy for CardChoiceDetails {
                     preferred_card(obs, CardKind::MinorImprovement, 0)
                 {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: Detail::GrowWithMinor { card_id },
-                        });
+                        let detail = match card_play_detail(obs, card_id.clone(), false, 0) {
+                            Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
+                            _ => Detail::GrowWithMinor { card_id },
+                        };
+                        return Some(Action { space, detail });
                     }
                 }
             }
