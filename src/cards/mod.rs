@@ -1792,11 +1792,6 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
-    /// Award the first matching tier using the board before worker placement.
-    /// The inspected accumulation may be on a different space.
-    AfterWorkerGainByOtherAccumulation {
-        tiers: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
-    },
     /// B052 成育農場 (Growing Farm): on play, gain good equal to the current round.
     OnPlayGainAmountEqualRound {
         good: Good,
@@ -1805,6 +1800,11 @@ pub enum CardEffect {
     OnPlayGainEachOtherPlayer {
         good: Good,
         amount: u32,
+    },
+    /// Award the first matching tier using the board before worker placement.
+    /// The inspected accumulation may be on a different space.
+    AfterWorkerGainByOtherAccumulation {
+        tiers: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
     },
 }
 
