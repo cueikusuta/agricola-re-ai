@@ -28,6 +28,12 @@
     "language": "en",
     "checked_on": "2026-11-14",
     "note": "English list page row used to cross-check the card id and name"
+   },
+   {
+    "url": "https://agricola.cloudfree.jp/wp-content/uploads/B134.jpg",
+    "language": "ja",
+    "checked_on": "2026-12-16",
+    "note": "印刷カード画像。3人以上、先に職業を出してから石の家に改築したとき、ラウンド別に食料とボーナス点を得る。"
    }
   ]
  },
@@ -188,9 +194,9 @@
    "B134-round14",
    "B134-clay-renovation"
   ],
-  "checked_by": "BGA wiki cross-check (JA and EN pages)",
-  "checked_on": "2026-11-14",
-  "implementation_status": "in_progress",
-  "notes": "Renovate to stone by round ≤11 → 3 food/3 pts; round 12 → 2/2; round 13 → 1/1. After playing the card; non-retroactive. Third-party BGA wiki check only; not official Lookout verification."
+  "checked_by": "Printed card and BGA wiki source comparison",
+  "checked_on": "2026-12-16",
+  "implementation_status": "tested",
+  "notes": "Renovate to stone by round ≤11 → 3 food/3 pts; round 12 → 2/2; round 13 → 1/1. After playing the card; non-retroactive. Printed card checked; the test suite verifies 3- and 4-player games from the initial deal through both renovations and save/replay."
  }
 }
