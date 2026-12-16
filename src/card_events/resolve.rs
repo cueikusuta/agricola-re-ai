@@ -138,6 +138,14 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
             handle_on_play_gain_by_empty_fields(ctx, player, good, tiers)?
         }
+        CardEffect::OnPlayGainByAnimalTiers {
+            animal,
+            good,
+            tiers,
+        } => {
+            let amount = crate::cards::animal_threshold_gain(ctx.player, *animal, tiers);
+            handle_on_play_gain(ctx, player, good, amount)?
+        }
         CardEffect::OnPlayExchange {
             give,
             receive,
@@ -190,6 +198,10 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayGainIfRound { good, amount, .. } => {
             handle_on_play_gain(ctx, player, good, *amount)?
         }
+        CardEffect::OnPlayGainAmountEqualRound { good } => {
+            handle_on_play_gain(ctx, player, good, u32::from(ctx.round))?
+        }
+        CardEffect::OnPlayGainEachOtherPlayer { .. } => EffectResult::Resolved,
         // A001/C002/E001: free stable builds (A001: one-cell pasture
         // only); sites picked deterministically inside the handler.
         CardEffect::OnPlayBuildStable {
@@ -453,6 +465,16 @@ pub(super) fn resolve_effect(
             *bonus_same_good,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => {
+            if let Some(tier) = trigger_data
+                .space
+                .zip(ctx.previous_accumulations)
+                .and_then(|(space, prior)| tiers.iter().find(|tier| tier.matches(space, prior)))
+            {
+                grant_goods(ctx, &[(tier.reward_good, tier.reward_amount)])?;
+            }
+            EffectResult::Resolved
+        }
         // B161 軟弱者: unused >= min accumulation exists.
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { min, gains } => {
             handle_after_worker_unused_accumulation_at_least_gain(ctx, *min, gains, trigger_data)?
@@ -514,7 +536,8 @@ pub(super) fn resolve_effect(
         CardEffect::AfterSowGain { good, amount } => {
             handle_after_sow_gain(ctx, player, good, *amount, trigger_data)?
         }
-        CardEffect::AfterSowGainPerDistinctCrop { amount } => {
+        CardEffect::AfterSowGainPerDistinctCrop { amount }
+        | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
             handle_after_sow_gain_per_distinct_crop(ctx, player, *amount, trigger_data)?
         }
         // A068 アスパラガスの贈り物: the fence-count condition needs the
@@ -617,6 +640,16 @@ pub(super) fn resolve_effect(
         } => handle_harvest_field_gain_if_grain_harvested_at_least(
             ctx, player, *threshold, good, *amount,
         )?,
+        CardEffect::AfterRoomBuildGain {
+            house,
+            good,
+            amount,
+        } => {
+            if let Some(previous) = &trigger_data.previous_player {
+                award_room_build_gain(previous, ctx.player, *house, *good, *amount)?;
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -637,6 +670,47 @@ pub(super) fn resolve_effect(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
+            good,
+            amount,
+            rounds,
+        } => handle_after_renovation_place_on_round_spaces_repeating(
+            ctx,
+            card_id,
+            good,
+            *amount,
+            *rounds,
+            trigger_data,
+        )?,
+        CardEffect::AfterRoomBuildPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        }
+        | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+        }
+        | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+            good,
+            amount,
+            rounds,
+            ..
+        } => {
+            let current = ctx.round;
+            for offset in 1..=*rounds {
+                ctx.player.schedule_round_space_delivery(
+                    current + offset,
+                    card_id,
+                    crate::model::RoundSpacePayload::Good {
+                        good: *good,
+                        amount: *amount,
+                    },
+                );
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterRenovationInRounds {
             rounds,
             house,
@@ -771,7 +845,11 @@ pub(super) fn resolve_effect(
         // dispatch_after_worker_any_player, not the generic phase scan.
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
         CardEffect::AfterAnyWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
+        | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterOtherPlayerWorkerGain { .. }
+        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
@@ -962,6 +1040,7 @@ pub(super) fn resolve_effect(
             gain,
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
+        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
             good,
@@ -1020,6 +1099,16 @@ pub(super) fn resolve_effect(
             *require_good,
             *require_amount,
         )?,
+        CardEffect::WorkPhaseStartGain {
+            good,
+            amount,
+            house,
+            rooms,
+        } => handle_work_phase_start_gain(ctx, *good, *amount, house, rooms)?,
+        CardEffect::WorkPhaseStartGainPointsIfResources {
+            required_goods,
+            points,
+        } => handle_work_phase_start_gain_points_if_resources(ctx, required_goods, *points)?,
         CardEffect::SpecialBreed {
             grain,
             allow_field_grain,
@@ -1217,9 +1306,60 @@ pub(super) fn resolve_effect(
             *cost,
             trigger_data,
         )?,
+        CardEffect::AfterImprovementGain { good, amount, .. } => {
+            if trigger_data.site == EventKind::ClayConstruction
+                && trigger_data.improvement.is_some()
+            {
+                let p = &mut ctx.player;
+                let next = p
+                    .supply
+                    .get(*good)
+                    .checked_add(*amount)
+                    .ok_or("resource overflow")?;
+                p.supply.set(*good, next);
+            }
+            EffectResult::Resolved
+        }
+        CardEffect::AfterImprovementChooseGain { options } => {
+            if trigger_data.site == EventKind::ClayConstruction
+                && trigger_data.improvement.is_some()
+            {
+                let kind = crate::pending::PendingKind::ChooseGain {
+                    source_card: card_id.to_string(),
+                    options: options
+                        .iter()
+                        .map(|&(good, amount)| crate::pending::GainOption { good, amount })
+                        .collect(),
+                };
+                let decision = crate::pending::PendingDecision::new(
+                    0,
+                    player,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                );
+                EffectResult::Pending(decision)
+            } else {
+                EffectResult::Resolved
+            }
+        }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
         }
+        CardEffect::AfterFenceBuildExchange {
+            wood_amount,
+            fence_amount,
+            food_amount,
+            points,
+        } => handle_after_fence_build_exchange(
+            ctx,
+            card_id,
+            *wood_amount,
+            *fence_amount,
+            *food_amount,
+            *points,
+            trigger_data,
+        )?,
         CardEffect::AfterFencePlaceSheepOnLargePasture { min_spaces, amount } => {
             if let Some(prev) = trigger_data.previous_player.as_ref() {
                 let prev_cells: std::collections::BTreeSet<usize> = prev
@@ -1329,6 +1469,13 @@ pub(super) fn resolve_effect(
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
+        CardEffect::HarvestFinalBonusExchange { .. } => {
+            if !(1..=14).contains(&ctx.round) {
+                return Err("final bonus exchange requires a real play round".into());
+            }
+            crate::bonus_scoring_ops::record_card_play_round(ctx.player, card_id, ctx.round);
+            EffectResult::Resolved
+        }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => EffectResult::Resolved,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => {
             let animal = match ctx.player.house {

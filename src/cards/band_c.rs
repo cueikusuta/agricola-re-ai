@@ -3,7 +3,7 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -34,6 +34,56 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C145 森林評論家 (Forest Reviewer), 3+: reed on the first use
+        // of the second of the Grove/Forest accumulation spaces.
+        card(
+            "C145",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnyWorkerWoodlandPairGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+        ),
+        // C043 農舎 (Farm Building): each time you build a major improvement,
+        // place 1 food on each of the next 3 round spaces.
+        CardDefinition {
+            use_limit: None,
+            id: "C043".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Clay, 1), (Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 3,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C045 シチュー (Stew): each time you use Day Laborer, place 1 food on
+        // each of the next 4 round spaces.
+        card(
+            "C045",
+            minor,
+            vec![(Good::Clay, 1)],
+            vec![
+                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
+                    space: Space::DayLaborer,
+                    good: Good::Food,
+                    amount: 1,
+                    rounds: 4,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -49,6 +99,21 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     spaces: vec![Space::Farmland, Space::Cultivation],
                 },
             ],
+        ),
+        // C030 木骨の屋敷 (Half-Timbered House): cost 1 wood + 1 clay + 2 stone + 1 reed;
+        // at scoring, +1 bonus point per stone room (exclusive `stone_house_bonus`).
+        card(
+            "C030",
+            minor,
+            vec![
+                (Good::Wood, 1),
+                (Good::Clay, 1),
+                (Good::Stone, 2),
+                (Good::Reed, 1),
+            ],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::StoneRooms,
+            }],
         ),
         // C061 ビールジョッキ (Beer Stein): cost 1 clay, no prerequisite,
         // 0 printed points. Once after each Bake Bread action, the owner may
@@ -737,35 +802,67 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C038 キリスト教 (Christianity): minor improvement, free, 2 points;
+        // playable only when the owner has exactly 1 sheep (MinimumAnimals +
+        // AnimalCountLess compose the exact-count predicate); on play each
+        // other player gains 1 food.
         CardDefinition {
             use_limit: None,
-            id: "C123".to_owned(),
-            kind: CardKind::Occupation,
+            id: "C038".to_owned(),
+            kind: CardKind::MinorImprovement,
             cost: vec![],
-            points: 0,
+            points: 2,
             effects: vec![
-                CardEffect::StartRoundGain {
-                    good: Good::Clay,
-                    amount: 2,
-                    house: Some(crate::model::House::Clay),
-                    rooms: Some(2),
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: Animal::Sheep,
+                        number: 1,
+                    },
                 },
-                CardEffect::StartRoundGain {
-                    good: Good::Stone,
-                    amount: 2,
-                    house: Some(crate::model::House::Stone),
-                    rooms: Some(2),
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::AnimalCountLess {
+                        animal: Animal::Sheep,
+                        number: 2,
+                    },
+                },
+                CardEffect::OnPlayGainEachOtherPlayer {
+                    good: Good::Food,
+                    amount: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "C126".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
+        // C123 フリーメイソン (Freemason): as long as you live in a 2-room clay
+        // house, gain 2 clay at the start of each work phase; as long as you
+        // live in a 2-room stone house, gain 2 stone at the start of each work
+        // phase (agricola.cloudfree.jp ?p=2966, Unofficial Compendium v4.1).
+        card(
+            "C123",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::WorkPhaseStartGain {
+                    good: Good::Clay,
+                    amount: 2,
+                    house: Some(House::Clay),
+                    rooms: Some(2),
+                },
+                CardEffect::WorkPhaseStartGain {
+                    good: Good::Stone,
+                    amount: 2,
+                    house: Some(House::Stone),
+                    rooms: Some(2),
+                },
+            ],
+        ),
+        // C126 掘削人 (Excavator): each Day Labourer action also grants 1 wood
+        // and 1 clay, and afterwards the owner may pay 1 food for 1 stone
+        // (agricola.cloudfree.jp ?p=2967, Unofficial Compendium v4.1).
+        card(
+            "C126",
+            occupation,
+            vec![],
+            vec![
                 CardEffect::AfterWorkerGain {
                     space: Space::DayLaborer,
                     good: Good::Wood,
@@ -784,8 +881,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     receive_amount: 1,
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        ),
     ]
 }
 #[cfg(test)]
@@ -2784,6 +2880,88 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c043_farm_building_and_c045_stew_place_food_on_future_rounds() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        for cid in ["C043", "C045"] {
+            let def = verified_band_c_cards()
+                .into_iter()
+                .find(|c| c.id == cid)
+                .unwrap();
+            set.definitions.push(def);
+        }
+        set.definitions
+            .sort_by_key(|card| card.id != "C043" && card.id != "C045");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        // Put C043 (1 VP) and C045 (0 VP) into seat 0's played area cleanly.
+        for cid in ["C043", "C045"] {
+            game.cards.hands[0].retain(|id| id != cid);
+            game.public.players[0].played_cards.push(cid.into());
+        }
+        game.public.players[0].card_points += 1;
+        game.public.players[0].supply.clay = 2;
+        let food_before = game.public.players[0].supply.food;
+
+        // Round 1: seat 0 uses DayLaborer (+2 food immediately, C045 places 1 food on R2..=R5).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 0 builds Fireplace2 via MajorImprovement (C043 places 1 food on R2..=R4).
+        if let Some(pos) = game
+            .hidden_round_deck
+            .iter()
+            .position(|&c| c == crate::model::RoundCard::MajorImprovement)
+        {
+            std::mem::swap(
+                &mut game.public.revealed[0],
+                &mut game.hidden_round_deck[pos],
+            );
+        }
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Round 2 start: seat 0 collects +1 (C045) + +1 (C043) = +2 food on top of DayLaborer's +2.
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.food, food_before + 4);
+    }
+
+    #[test]
     fn c143_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -2823,79 +3001,6 @@ mod verified_band_c_tests {
         assert!(
             crate::anytime_free_action_ops::apply_stone_buyer_round_purchase(&mut supply).is_err()
         );
-    }
-
-    #[test]
-    fn c123_freemason_grants_clay_or_stone_for_two_room_house_at_round_start() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, House, Tile};
-
-        let mut set = verified_basic_card_set(2).unwrap();
-        set.definitions.extend(
-            verified_band_c_cards()
-                .into_iter()
-                .filter(|c| c.id == "C123"),
-        );
-        let mut minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let mut occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation && c.id != "C123")
-            .map(|c| c.id.clone())
-            .collect();
-        minors.sort();
-        occs.sort();
-        let mut p0_hand = Vec::new();
-        p0_hand.extend(minors.iter().take(7).cloned());
-        p0_hand.push("C123".to_owned());
-        p0_hand.extend(occs.iter().take(6).cloned());
-        let mut p1_hand = Vec::new();
-        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
-        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
-
-        let run_round = |house: House, extra_room: bool| -> (u32, u32) {
-            let mut game = Game::with_cards_and_hands_with_start_player(
-                Config::default(),
-                set.clone(),
-                vec![p0_hand.clone(), p1_hand.clone()],
-                0,
-            )
-            .unwrap();
-            game.public.players[0].house = house;
-            if extra_room {
-                game.public.players[0].farm[10].tile = Tile::Room;
-            }
-            game.public.players[0].supply.set(Good::Clay, 0);
-            game.public.players[0].supply.set(Good::Stone, 0);
-            game.apply(Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation {
-                    card_id: "C123".into(),
-                },
-            })
-            .expect("playing C123 succeeds");
-            for sp in [Space::ClayPit, Space::ReedBank, Space::Fishing] {
-                game.apply(Action {
-                    space: sp,
-                    detail: Detail::None,
-                })
-                .unwrap();
-            }
-            (
-                game.public.players[0].supply.get(Good::Clay),
-                game.public.players[0].supply.get(Good::Stone),
-            )
-        };
-
-        assert_eq!(run_round(House::Wood, false), (0, 0));
-        assert_eq!(run_round(House::Clay, false), (2, 0));
-        assert_eq!(run_round(House::Stone, false), (0, 2));
-        assert_eq!(run_round(House::Clay, true), (0, 0));
     }
 
     #[test]

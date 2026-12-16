@@ -16,6 +16,38 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // E029: no cost and no resolving effect beyond the two printed points.
+        CardDefinition {
+            use_limit: None,
+            id: "E029".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 2,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::WorkerOnSpace(Space::DayLaborer),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E066 穀物小屋 (Barn Shed): cost 2 wood, prereq 3 occupations, 0 VP;
+        // whenever another player (or self in solo) uses Forest, owner gains 1 grain.
+        CardDefinition {
+            use_limit: None,
+            id: "E066".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterOtherPlayerWorkerGain {
+                    space: Space::Forest,
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E061: two grain fields are required only when playing the card.
         CardDefinition {
             use_limit: None,
@@ -226,7 +258,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }],
+            effects: vec![CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount: 1 }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E071 牛糞 (Cow Patty): cost none, 1 printed point, prerequisite
@@ -372,6 +404,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E100 博物館の館長 (Museum Caretaker): at the start of each work phase,
+        // if your supply holds at least 1 each of wood, clay, reed, stone,
+        // grain and vegetable, gain 1 bonus point (agricola.cloudfree.jp
+        // ?p=2653 and English list).
+        CardDefinition {
+            use_limit: None,
+            id: "E100".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseStartGainPointsIfResources {
+                required_goods: vec![
+                    (Good::Wood, 1),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Stone, 1),
+                    (Good::Grain, 1),
+                    (Good::Vegetable, 1),
+                ],
+                points: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E135 ピクルス作り (Pickler): occupation, no cost, 0 printed points.
         // On play: gain wood by the number of complete rounds remaining
         // (rounds not yet started): 1+ -> 1 wood, 3+ -> 2 wood, 6+ -> 3 wood,
@@ -466,6 +521,20 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     rule: ScoreBonusRule::MostTotalVegetables,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E122 小作農 (Cottar): occupation, cost 0, 0 points.
+        // Each time you play or build a major or minor improvement, after paying
+        // its cost, choose to gain 1 wood or 1 clay.
+        CardDefinition {
+            use_limit: None,
+            id: "E122".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterImprovementChooseGain {
+                options: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E076 材木の山 (Lumber Pile): when you play this card, immediately
@@ -1121,10 +1190,10 @@ mod verified_band_e_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.effects.len(), 1);
-        matches!(
+        assert!(matches!(
             card.effects[0],
-            CardEffect::AfterSowGainPerDistinctCrop { amount: 1 }
-        );
+            CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount: 1 }
+        ));
     }
 
     /// 境界（単一種）: two plantings of the SAME crop still count one distinct
@@ -1800,6 +1869,229 @@ mod verified_band_e_tests {
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     }
 
+    fn e122_test_game() -> crate::model::Game {
+        use crate::model::{Config, Game};
+        let mut definitions: Vec<_> = verified_band_e_cards()
+            .into_iter()
+            .filter(|c| c.id == "E122")
+            .collect();
+        let mut seat0_hand = vec!["E122".to_owned()];
+        let mut seat1_hand = Vec::new();
+        for i in 0..14 {
+            let id = format!("M_E122_{i}");
+            // Give M_E122_0 a cost of 1 wood so we can verify "after paying its cost".
+            let cost = if i == 0 {
+                vec![(Good::Wood, 1)]
+            } else {
+                vec![]
+            };
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::MinorImprovement,
+                cost,
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            if i < 7 {
+                seat0_hand.push(id);
+            } else {
+                seat1_hand.push(id);
+            }
+        }
+        for i in 0..13 {
+            let id = format!("O_E122_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            if i < 6 {
+                seat0_hand.push(id);
+            } else {
+                seat1_hand.push(id);
+            }
+        }
+        Game::with_cards_and_hands(
+            Config {
+                seed: 7, // round 1 reveals MajorImprovement
+                ..Config::default()
+            },
+            CardSet { definitions },
+            vec![seat0_hand, seat1_hand],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn e122_minor_improvement_pauses_after_cost_and_grants_wood_or_clay() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::pending::{GainOption, PendingKind, PendingResolution, Transition};
+
+        let mut game = e122_test_game();
+        game.public.players[0].supply.wood = 1;
+        game.public.players[0].supply.clay = 0;
+
+        // Play E122 itself: Occupation does NOT trigger E122.
+        let t = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "E122".into(),
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert_eq!(t, Transition::Completed);
+
+        // Opponent acts.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Seat 0 plays M_E122_0 (cost 1 wood): pauses AFTER paying cost!
+        let t = game
+            .apply_with_plans(
+                Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: "M_E122_0".into(),
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        match t {
+            Transition::Paused(dec) => match &dec.kind {
+                PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } => {
+                    assert_eq!(source_card, "E122");
+                    assert_eq!(
+                        options,
+                        &vec![
+                            GainOption {
+                                good: Good::Wood,
+                                amount: 1
+                            },
+                            GainOption {
+                                good: Good::Clay,
+                                amount: 1
+                            },
+                        ]
+                    );
+                }
+                other => panic!("expected ChooseGain, got {other:?}"),
+            },
+            Transition::Completed => panic!("expected pause on E122"),
+        }
+        // Cost (1 wood) was already deducted before the pause.
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+
+        // Choose 1 wood.
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::ChooseGain {
+                chosen: GainOption {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+    }
+
+    #[test]
+    fn e122_major_improvement_pauses_after_cost_and_survives_save_load() {
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Game, Improvement};
+        use crate::pending::{GainOption, PendingKind, PendingResolution, Transition};
+
+        let mut game = e122_test_game();
+        game.public.players[0].supply.wood = 0;
+        game.public.players[0].supply.clay = 2;
+
+        // Play E122.
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E122".into(),
+            },
+        })
+        .unwrap();
+
+        // Opponent plays a MinorImprovement: must NOT trigger seat 0's E122.
+        let t = game
+            .apply_with_plans(
+                Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: "M_E122_7".into(),
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert_eq!(t, Transition::Completed);
+
+        // Seat 0 builds Fireplace2 (cost 2 clay): pauses AFTER paying 2 clay!
+        let t = game
+            .apply_with_plans(
+                Action {
+                    space: Space::MajorImprovement,
+                    detail: Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                },
+                None,
+                None,
+                &SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(
+            t,
+            Transition::Paused(ref dec) if matches!(dec.kind, PendingKind::ChooseGain { .. })
+        ));
+        assert_eq!(game.public.players[0].supply.clay, 0);
+
+        // Save/load mid-pause preserves state_hash and resolves cleanly to 1 clay.
+        let saved = serde_json::to_string(&game).unwrap();
+        let mut reloaded: Game = serde_json::from_str(&saved).unwrap();
+        assert_eq!(reloaded.state_hash(), game.state_hash());
+
+        let done = reloaded
+            .resolve_pending_and_resume(PendingResolution::ChooseGain {
+                chosen: GainOption {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        assert_eq!(reloaded.public.players[0].supply.clay, 1);
+        assert_eq!(reloaded.public.players[0].supply.wood, 0);
+    }
     fn e076_game() -> crate::model::Game {
         use crate::model::{Config, Game};
 
@@ -2011,5 +2303,199 @@ mod verified_band_e_tests {
         assert!(!owner.farm[2].stable);
         assert!(owner.farm[10].stable);
         assert_eq!(owner.animal_count(Animal::Sheep), 4);
+    }
+
+    #[test]
+    fn e066_barn_shed_grants_grain_only_when_other_player_uses_forest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let def = verified_band_e_cards()
+            .into_iter()
+            .find(|c| c.id == "E066")
+            .unwrap();
+        set.definitions.push(def);
+        set.definitions.sort_by_key(|card| card.id != "E066");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
+            for hand in &mut hands {
+                hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+
+        // Seat 0 already has E066 in play.
+        game.cards.hands[0].retain(|id| id != "E066");
+        game.public.players[0].played_cards.push("E066".into());
+
+        // Round 1: seat 0 uses Forest -> own use does NOT trigger E066 in 2p.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+
+        // Seat 1 uses ClayPit -> wrong space, no grain.
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+
+        // Finish Round 1.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 2);
+
+        // Round 2: seat 0 takes DayLaborer, then seat 1 uses Forest -> seat 0 gains +1 grain.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[1].supply.grain, 0);
+    }
+
+    #[test]
+    fn e066_pays_once_across_a_forest_order_pause_and_harvest() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let set = card_set_for_game(2, true);
+        // A real deal: three occupations and 2 wood for the owner, two Forest triggers for the actor.
+        let mut hands = vec![Vec::new(), Vec::new()];
+        for (kind, owner, actor) in [
+            (
+                CardKind::Occupation,
+                vec!["D143", "A085", "E098"],
+                vec!["B121"],
+            ),
+            (CardKind::MinorImprovement, vec!["E066"], vec!["A042"]),
+        ] {
+            let mut extra = set
+                .definitions
+                .iter()
+                .filter(|d| {
+                    d.kind == kind
+                        && !owner.contains(&d.id.as_str())
+                        && !actor.contains(&d.id.as_str())
+                })
+                .map(|d| d.id.as_str());
+            for (hand, priority) in hands.iter_mut().zip([&owner, &actor]) {
+                hand.extend(
+                    priority
+                        .iter()
+                        .copied()
+                        .chain(extra.by_ref())
+                        .take(7)
+                        .map(str::to_owned),
+                );
+            }
+        }
+        let mut g = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 1,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let take = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        let lesson = |card: &str| Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: card.into(),
+            },
+        };
+        let minor = |card: &str| Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: card.into(),
+            },
+        };
+        // R2: the actor buys A042. R3: the owner takes starting player back.
+        // R4: the last worker uses Forest with A042 and B121 in play.
+        let sequence = [
+            lesson("D143"),
+            take(Space::ClayPit),
+            take(Space::Forest),
+            take(Space::DayLaborer),
+            lesson("A085"),
+            take(Space::ClayPit),
+            take(Space::DayLaborer),
+            minor("A042"),
+            lesson("B121"),
+            take(Space::MeetingPlace),
+            take(Space::ReedBank),
+            take(Space::Fishing),
+            lesson("E098"),
+            take(Space::DayLaborer),
+            minor("E066"),
+        ];
+        for (step, a) in sequence.into_iter().enumerate() {
+            g.apply(a).unwrap_or_else(|e| panic!("step {step}: {e}"));
+        }
+        assert_eq!(g.public.round, 4);
+        assert_eq!(g.public.active_player, 1);
+        assert_eq!(g.public.players[0].supply.grain, 0);
+        let Transition::Paused(order) = g.apply_with_decisions(take(Space::Forest)).unwrap() else {
+            panic!("no order");
+        };
+        let PendingKind::ChooseTriggerOrder { triggers, .. } = order.kind else {
+            panic!("wrong decision");
+        };
+        assert_eq!(triggers.len(), 2);
+        let saved = g.save_json().unwrap();
+        assert_eq!(g.public.players[0].supply.grain, 1);
+        for chosen_order in [vec![0, 1], vec![1, 0]] {
+            let mut game = Game::load_json(&saved).unwrap();
+            assert_eq!(
+                game.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order
+                })
+                .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(game.public.round, 5);
+            let end = game.save_json().unwrap();
+            assert_eq!(Game::load_json(&end).unwrap().save_json().unwrap(), end);
+            assert_eq!(game.public.players[0].supply.grain, 1);
+            assert_eq!(game.public.players[1].supply.grain, 0);
+        }
     }
 }

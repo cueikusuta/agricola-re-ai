@@ -567,15 +567,19 @@ pub fn apply_granted_action(
     }
     match action {
         GrantedTimingAction::FamilyGrowthIfRoom => {
-            let player = &mut game.public.players[player_idx];
+            let player = &game.public.players[player_idx];
             let capacity = player.rooms() + usize::from(player.extra_housing);
             if player.family >= 5 || usize::from(player.family) >= capacity {
                 return Err("no room available for family growth".into());
             }
-            player.family += 1;
-            player.newborns += 1;
+            let previous = player.family;
+            let mut next = game.clone();
+            next.public.players[player_idx].family += 1;
+            next.public.players[player_idx].newborns += 1;
+            crate::card_events::settle_family_growth(&mut next, player_idx, previous)?;
+            *game = next;
             Ok(GrantedActionOutcome::FamilyGrown {
-                new_family: player.family,
+                new_family: previous + 1,
             })
         }
         GrantedTimingAction::AdditionalWorkerPlacement => {
