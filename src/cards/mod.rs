@@ -3222,6 +3222,8 @@ pub enum ScoreBonusRule {
     StoneRooms,
     /// D157: the owner is the only seat with five people.
     SoleFivePeople,
+    /// D029: one point per species with exactly one single-animal unfenced stable.
+    UniqueSingleAnimalStables,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
@@ -5311,6 +5313,24 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     .iter()
                     .filter(|cell| cell.stable && !matches!(cell.tile, Tile::Pasture { .. }))
                     .count() as i32,
+                ScoreBonusRule::UniqueSingleAnimalStables => {
+                    [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                        .into_iter()
+                        .filter(|&species| {
+                            player
+                                .farm
+                                .iter()
+                                .filter(|cell| {
+                                    cell.stable
+                                        && matches!(cell.tile, Tile::Empty)
+                                        && cell.stable_animal == Some(species)
+                                        && cell.stable_extra == 0
+                                })
+                                .count()
+                                == 1
+                        })
+                        .count() as i32
+                }
                 ScoreBonusRule::ImprovementCount => {
                     let minor = player
                         .played_cards
