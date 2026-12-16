@@ -795,14 +795,8 @@ pub(super) fn resolve_effect(
             };
             if let Some(animal) = animal {
                 let plan = crate::card_events::auto_animal_plan(ctx.player, animal, 1);
-                if !plan.is_empty() {
-                    let _ = crate::engine::place_animals(
-                        ctx.player,
-                        &plan,
-                        1,
-                        &ctx.card_set.definitions,
-                    );
-                }
+                let _ =
+                    crate::engine::place_animals(ctx.player, &plan, 1, &ctx.card_set.definitions);
             }
             EffectResult::Resolved
         }

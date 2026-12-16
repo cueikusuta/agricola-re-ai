@@ -5275,11 +5275,11 @@ fn buy_improvement(
             .expect("validated exchange");
         p.improvements.remove(index);
         market.push(old);
-        for (good, amount) in crate::cards::before_play_improvement_gains(card_defs, p) {
+        for (good, amount) in crate::cards::before_play_improvement_gains_from_defs(card_defs, p) {
             p.supply.set(good, p.supply.get(good) + amount);
         }
     } else {
-        let before_gains = crate::cards::before_play_improvement_gains(card_defs, p);
+        let before_gains = crate::cards::before_play_improvement_gains_from_defs(card_defs, p);
         let costs = if before_gains.is_empty() {
             payable_major_cost_with_plan(card_defs, p, item, via_minor, substitution_plan)?
         } else {
