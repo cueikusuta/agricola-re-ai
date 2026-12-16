@@ -1699,11 +1699,33 @@ mod verified_band_d_tests {
         );
     }
 
+    // ---------------- D071 植え替え (Replanting): post-field replant ----------------
+
+    /// D071 植え替え (Replanting): minor improvement, no cost, no
+    /// prerequisite, printed points 0. The replant itself is plan-driven via
+    /// `FeedingPlan::d071_replants` (see `src/harvest.rs` and
+    /// `field_crop_batch3_ops::apply_d071_replanting`), so the definition
+    /// carries the `ReplantLastCropAfterHarvest` vocabulary effect and no
+    /// automatic on-play behaviour. Not a traveling card (Issue #715): the
+    /// official appendix restricts the pass-left move to per-deck cards
+    /// 001-009, so the post-play destination stays PlayedArea.
+    #[test]
+    fn d071_definition_replant_last_crop_after_harvest() {
+        let set = set();
+        let card = set.definition("D071").unwrap();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        assert_eq!(card.effects[0], CardEffect::ReplantLastCropAfterHarvest);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    }
+
     #[test]
     fn band_d_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         for id in [
-            "D100", "D105", "D109", "D032", "D034", "D038", "D065", "D030", "D007",
+            "D100", "D105", "D109", "D032", "D034", "D038", "D065", "D030", "D007", "D071",
         ] {
             assert!(
                 preset.definition(id).is_none(),

@@ -288,6 +288,99 @@ pub(super) fn handle_after_worker_optional_family_growth_for_penalty(
     Ok(EffectResult::Pending(decision))
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_optional_buy_animal_from_table(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    sheep_food: u32,
+    boar_food: u32,
+    cattle_food: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let min_cost = sheep_food.min(boar_food).min(cattle_food);
+    if ctx.player.supply.get(Good::Food) < min_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "optional_buy_animal",
+        "card": card_id,
+        "mode": "table",
+        "sheep_food": sheep_food,
+        "boar_food": boar_food,
+        "cattle_food": cattle_food,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_animal_market_optional_buy_same_animal(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let animal = match trigger.space {
+        Some(Space::SheepMarket) => "sheep",
+        Some(Space::PigMarket) => "boar",
+        Some(Space::CattleMarket) => "cattle",
+        _ => return Ok(EffectResult::Resolved),
+    };
+    if ctx.player.supply.get(Good::Food) < food_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "optional_buy_animal",
+        "card": card_id,
+        "mode": "same",
+        "animal": animal,
+        "food_cost": food_cost,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(decision))
+}
+
+pub(super) fn handle_after_build_room_optional_family_growth(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    wood_cost: u32,
+    grain_cost: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.family >= 5
+        || usize::from(ctx.player.family) >= ctx.player.rooms()
+        || ctx.player.supply.get(Good::Wood) < wood_cost
+        || ctx.player.supply.get(Good::Grain) < grain_cost
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "optional_family_growth_after_room",
+        "card": card_id,
+        "wood_cost": wood_cost,
+        "grain_cost": grain_cost,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(decision))
+}
+
 // A052 手投げ斧 (Throwing Axe): after the owner uses `space` (Forest /
 // Copse / Grove), if the `accumulation` animal market (pig_market) holds at
 // least `min` standing animals, grant `amount` of `good` (printed: 2 food)

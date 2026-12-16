@@ -332,6 +332,26 @@ pub enum CardEffect {
     /// card or improvement that converts a building resource (Wood/Clay/Reed/
     /// Stone) to food, the owner receives 1 of that building resource and 1 Reed.
     OnAnyPlayerBuildingResourceConverterPlayed,
+    /// A168 動物訓練士 (Animal Trainer): after using `space` (Lessons),
+    /// optionally buy 1 sheep/boar/cattle for `sheep_food`/`boar_food`/`cattle_food` food.
+    AfterWorkerOptionalBuyAnimalFromTable {
+        space: Space,
+        sheep_food: u32,
+        boar_food: u32,
+        cattle_food: u32,
+    },
+    /// A147 家畜追い (Animal Dealer): after using any animal market space,
+    /// optionally pay `food_cost` food to buy 1 more animal of the same type.
+    AfterAnimalMarketOptionalBuySameAnimal {
+        food_cost: u32,
+    },
+    /// A093 ベッド造り (Bed Maker): after building at least 1 room, optionally
+    /// pay `wood_cost` wood + `grain_cost` grain to take a room-requiring
+    /// Family Growth action.
+    AfterBuildRoomOptionalFamilyGrowth {
+        wood_cost: u32,
+        grain_cost: u32,
+    },
 
     /// B051 採掘シャベル: after using the trigger space, gain food equal to the
     /// number of wild boars on your farm.
@@ -2281,6 +2301,15 @@ impl CardEffect {
             CardEffect::AfterWorkerGainAnimal { .. } => "after_worker_gain_animal",
             CardEffect::AfterWorkerSpendPlowField { .. } => "after_worker_spend_plow_field",
             CardEffect::AfterWorkerScheduleFood { .. } => "after_worker_schedule_food",
+            CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                "after_worker_optional_buy_animal_from_table"
+            }
+            CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
+                "after_animal_market_optional_buy_same_animal"
+            }
+            CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => {
+                "after_build_room_optional_family_growth"
+            }
             CardEffect::AfterWorkerGainPerAnimal { .. } => "after_worker_gain_per_animal",
             CardEffect::AfterWorkerPayToScheduleFood { .. } => "after_worker_pay_to_schedule_food",
             CardEffect::AfterWorkerOptionalExchange { .. } => "after_worker_optional_exchange",
@@ -3497,6 +3526,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerBonusPoints { .. }
                         | CardEffect::OpenAirFarmer
                         | CardEffect::AfterWorkerScheduleFood { .. }
+                        | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+                        | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
+                        | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
