@@ -4459,6 +4459,16 @@ impl Game {
                                             | crate::cards::CardEffect::OnPlayReturnStablesForGood {
                                                 ..
                                             }
+                                            | crate::cards::CardEffect::OnPlayPayAlternativeCost {
+                                                ..
+                                            }
+                                            | crate::cards::CardEffect::OnPlayBuyAnimalWithFood {
+                                                ..
+                                            }
+                                            | crate::cards::CardEffect::OnPlayExchangeUpTo { .. }
+                                            | crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals {
+                                                ..
+                                            }
                                     )
                                 })
                                 .count();
@@ -4542,6 +4552,12 @@ impl Game {
                             if *option > self.public.players[id].occupied_stables() {
                                 return Err("not enough stables on farm to return".into());
                             }
+                        } else if crate::cards::has_minor_choice(card) {
+                            crate::cards::validate_minor_choice(
+                                card,
+                                &self.public.players[id],
+                                *option,
+                            )?;
                         } else {
                             return Err("card does not offer an on-play choice".into());
                         }
@@ -4595,6 +4611,15 @@ impl Game {
                                 amount_per_stable,
                                 *option,
                             )?;
+                        } else if let Some(card) = self.card_set.definition(card_id).cloned() {
+                            if crate::cards::has_minor_choice(&card) {
+                                crate::cards::apply_minor_choice(
+                                    &self.card_set.definitions,
+                                    &card,
+                                    &mut self.public.players[id],
+                                    *option,
+                                )?;
+                            }
                         }
                     }
                     Detail::Buy {
@@ -5068,6 +5093,16 @@ impl Game {
                                         | crate::cards::CardEffect::OnPlayReturnStablesForGood {
                                             ..
                                         }
+                                        | crate::cards::CardEffect::OnPlayPayAlternativeCost {
+                                            ..
+                                        }
+                                        | crate::cards::CardEffect::OnPlayBuyAnimalWithFood {
+                                            ..
+                                        }
+                                        | crate::cards::CardEffect::OnPlayExchangeUpTo { .. }
+                                        | crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals {
+                                            ..
+                                        }
                                 )
                                 })
                                 .count();
@@ -5152,6 +5187,12 @@ impl Game {
                         if *option > self.public.players[id].occupied_stables() {
                             return Err("not enough stables on farm to return".into());
                         }
+                    } else if crate::cards::has_minor_choice(card) {
+                        crate::cards::validate_minor_choice(
+                            card,
+                            &self.public.players[id],
+                            *option,
+                        )?;
                     } else {
                         return Err("card does not offer an on-play choice".into());
                     }
@@ -5206,6 +5247,15 @@ impl Game {
                             amount_per_stable,
                             *option,
                         )?;
+                    } else if let Some(card) = self.card_set.definition(card_id).cloned() {
+                        if crate::cards::has_minor_choice(&card) {
+                            crate::cards::apply_minor_choice(
+                                &self.card_set.definitions,
+                                &card,
+                                &mut self.public.players[id],
+                                *option,
+                            )?;
+                        }
                     }
                 }
                 Detail::Buy {
