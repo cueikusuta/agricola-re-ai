@@ -1950,6 +1950,22 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
+    /// accumulation space), if that space held AT MOST `max_food` food in its
+    /// PRE-placement snapshot (printed: 食料2以下しかない — the accumulation is
+    /// judged before the action collects it, spec `snapshot: before_event`),
+    /// grant one "Major or Minor Improvement" action: either buy a market
+    /// major improvement or play a minor improvement from hand. A missing
+    /// pre-placement snapshot fails closed (grants nothing) rather than
+    /// guessing a zero. See `docs/bga-card-effect-vocabulary.md`'s
+    /// `accumulation_at_most` row and `grant_action` row
+    /// (`major_or_minor_improvement`). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical.
+    AfterWorkerAccumulationAtMostGrantImprovementAction {
+        space: Space,
+        max_food: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2707,6 +2723,10 @@ impl CardEffect {
             }
             CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => {
                 "after_worker_space_place_on_round_spaces"
+            }
+            // A095 釣り師: a granted "Major or Minor Improvement" action.
+            CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
+                "after_worker_accumulation_at_most_grant_improvement_action"
             }
         }
     }
@@ -3875,6 +3895,12 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        // A095 釣り師: the granted action grants no good by
+                        // itself, so the resource-amount sanity check has
+                        // nothing to measure and reports the neutral unit.
+                        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                            ..
+                        } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
@@ -5061,7 +5087,6 @@ pub(crate) struct PlayValidatePayArgs<'a> {
 }
 
 /// Boardless low-level helper for card-effect fixtures.
-#[cfg(test)]
 pub(crate) fn play_validate_pay(
     set: &CardSet,
     hand: &mut [String],
