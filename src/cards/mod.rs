@@ -1829,9 +1829,21 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// Award the first matching tier using the board before worker placement.
+    /// The inspected accumulation may be on a different space.
+    AfterWorkerGainByOtherAccumulation {
+        tiers: Vec<crate::vocab_ext_ops::AccumulationThresholdRule>,
+    },
     /// Any seat newly occupies Grove or Forest while the other of the
     /// two woodland accumulation spaces is already occupied.
     AfterAnyWorkerWoodlandPairGain {
+        good: Good,
+        amount: u32,
+    },
+    /// At the end of work, only the card owner's completed placements
+    /// in the given spaces qualify. A space used by a different seat does not.
+    EndOfWorkPhaseGainIfOwnerUsedSpaces {
+        spaces: Vec<Space>,
         good: Good,
         amount: u32,
     },
@@ -2311,6 +2323,9 @@ impl CardEffect {
             CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
                 "after_worker_unused_accumulation_at_least_gain"
             }
+            CardEffect::AfterWorkerGainByOtherAccumulation { .. } => {
+                "after_worker_gain_by_other_accumulation"
+            }
             CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. } => {
                 "after_worker_gain_animal_if_home_empty"
             }
@@ -2323,6 +2338,9 @@ impl CardEffect {
             }
             CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. } => {
                 "after_work_phase_gain_if_resource_greater_than"
+            }
+            CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => {
+                "end_of_work_phase_gain_if_owner_used_spaces"
             }
             CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                 "end_of_work_phase_gain_if_spaces_occupied"
@@ -3358,6 +3376,11 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
                         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
                         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => 1,
+                        CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => tiers
+                            .iter()
+                            .map(|tier| tier.reward_amount)
+                            .max()
+                            .unwrap_or(0),
                         // Choice-based single grants: option lists are bounded,
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
@@ -3446,6 +3469,7 @@ impl CardSet {
                         // chapter-1 remaining-effect variants.
                         CardEffect::AfterSowGainPerStable { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. } => *amount,
                         // E071/E079: fixed printed amounts (1) on the
                         // after-sow variants (E071 places crop tokens, not
