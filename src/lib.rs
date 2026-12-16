@@ -130,6 +130,7 @@ pub mod space_transfer_group_de_ops;
 pub mod special_field_unified_ops;
 pub mod stock_threshold_ops;
 pub mod stone_house_bonus_ops;
+pub mod strict_budget_guard;
 pub mod synergy_eval;
 pub mod trigger_phase;
 pub mod turn_flow_ops;
