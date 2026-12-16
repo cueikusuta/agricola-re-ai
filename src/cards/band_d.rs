@@ -803,6 +803,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+        // D033 避暑地の別荘 (Summer House): cost 3 wood + 1 stone, 0 points.
+        // Prerequisite: currently living in a wood house.
+        // End-game bonus: if living in a stone house, gain 2 bonus points per
+        // unused farm space orthogonally adjacent to a room.
+        card(
+            "D033",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 3), (Good::Stone, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIs(crate::model::House::Wood),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedAdjacentToStoneHouse,
+                },
+            ],
+        ),
         // D014 ハンマー破砕機 (Hammer Crusher): 1 wood, 0 VP, no prerequisites.
         // Immediately before renovating from Clay to Stone, gain 2 clay and 1 reed and may take a
         // Build Rooms action (modeled atomically in
@@ -3006,6 +3023,38 @@ mod verified_band_d_tests {
             ),
             Err(HardworkingManError::MinorImprovementForbidden)
         );
+    }
+
+    #[test]
+    fn d033_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D033"),
+            "D033 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
+    fn d033_summer_house_stone_house_adjacent_unused_bonus() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("D033".into());
+        // Default rooms at 0 (0,0) and 5 (0,1): orthogonal unused neighbors are 1, 6, 10 (3 cells).
+        p.house = crate::model::House::Wood;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.house = crate::model::House::Clay;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+        p.house = crate::model::House::Stone;
+        assert_eq!(end_game_bonus(&set, &p), 6);
+
+        // Stables and fields are not unused spaces.
+        p.farm[1].stable = true;
+        assert_eq!(end_game_bonus(&set, &p), 4);
+        p.farm[6].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        assert_eq!(end_game_bonus(&set, &p), 2);
     }
 
     #[test]

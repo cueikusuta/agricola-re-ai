@@ -1,4 +1,4 @@
-//! A paid plow belongs to the human who played the improvement. The offer
+//! An optional plow belongs to the human who earned the offer. The offer
 //! only holds the work and the legal cells; adopting a working copy is always
 //! the last step, after the player chooses a cell or explicitly declines.
 use super::*;
@@ -9,20 +9,22 @@ use crate::pending::PendingDecision;
 pub(super) struct PaidPlowOffer {
     work: Option<Box<HarvestWork>>,
     cells: Vec<usize>,
+    source: OwnerPlowSource,
     pub(super) id: Option<u64>,
 }
 
 pub(super) fn plow_sites(pending: &PendingDecision) -> Option<&[usize]> {
-    match &pending.kind {
-        PendingKind::PlowFields {
-            source_card,
-            valid_sites,
-            amount: 1,
-            once_per_game: false,
-            cost: Some(SEED_ALMANAC_PAYMENT),
-            ..
-        } if source_card == "E018" && !valid_sites.is_empty() => Some(valid_sites),
-        _ => None,
+    OwnerPlowSource::offer(pending).map(|(_, cells)| cells)
+}
+
+impl PendingHarvest {
+    pub(super) fn plow_source(&self) -> Option<OwnerPlowSource> {
+        match self {
+            Self::PaidPlow(offer) => Some(offer.source),
+            Self::Feeding(HarvestWork::PaidPlow { source, .. })
+            | Self::Breeding(HarvestWork::PaidPlow { source, .. }, _) => Some(*source),
+            _ => None,
+        }
     }
 }
 
@@ -34,8 +36,10 @@ impl PaidPlowOffer {
         if pending.player != 0 {
             return None;
         }
+        let (source, cells) = OwnerPlowSource::offer(pending)?;
         Some(Self {
-            cells: plow_sites(pending)?.to_vec(),
+            cells: cells.to_vec(),
+            source,
             work: work.map(Box::new),
             id: None,
         })
@@ -43,9 +47,14 @@ impl PaidPlowOffer {
 
     pub(super) fn view(&self) -> Option<Value> {
         self.id.map(|id| {
+            let (kind, card, cost) = match self.source {
+                OwnerPlowSource::SeedAlmanac => ("paid_plow", "E018", SEED_ALMANAC_PAYMENT.1),
+                OwnerPlowSource::MolePlow => ("additional_plow", "C020", 0),
+                OwnerPlowSource::ReclamationPlow => ("additional_plow", "A017", 0),
+            };
             json!({
-                "type":"paid_plow", "decision_id": id, "player":0, "source_card":"E018",
-                "valid_sites":self.cells, "food_cost":SEED_ALMANAC_PAYMENT.1,
+                "type":kind, "decision_id": id, "player":0, "source_card":card,
+                "valid_sites":self.cells, "food_cost":cost,
             })
         })
     }
@@ -90,12 +99,15 @@ impl HarvestWork {
                 })
             }
             Self::PaidPlow {
-                prior, position, ..
+                prior,
+                source,
+                position,
+                ..
             } => {
                 let step = prior.answer_cards(game, step)?;
-                if !matches!(&step, Transition::Paused(p) if p.player==0 && plow_sites(p).is_some())
+                if !matches!(&step, Transition::Paused(p) if p.player==0 && OwnerPlowSource::offer(p).is_some_and(|(offered, _)| offered==*source))
                 {
-                    return Err("種子図鑑の選択を再現できません。".into());
+                    return Err("追加の耕作選択を再現できません。".into());
                 }
                 game.resolve_pending_and_resume(PendingResolution::PlowFields {
                     site_indices: position.as_slice().to_vec(),
@@ -155,7 +167,11 @@ impl Session {
     }
 
     pub(super) fn resolve_paid_plow(&mut self, input: &Value) -> Result<(), String> {
-        let err = "現在の種子図鑑の選択を指定してください。";
+        let err = match self.pending.as_ref().and_then(PendingHarvest::plow_source) {
+            Some(OwnerPlowSource::MolePlow) => "現在のもぐら鋤の選択を指定してください。",
+            Some(OwnerPlowSource::ReclamationPlow) => "現在の開墾鋤の選択を指定してください。",
+            _ => "現在の種子図鑑の選択を指定してください。",
+        };
         let id = input
             .get("decision_id")
             .and_then(Value::as_u64)
@@ -200,6 +216,7 @@ impl Session {
         if let Some(prior) = &offer.work {
             return self.after_card_answer(HarvestWork::PaidPlow {
                 prior: prior.clone(),
+                source: offer.source,
                 position,
                 id,
             });
@@ -207,11 +224,10 @@ impl Session {
         // A loaded real pending (including a reserved minor already played)
         // cannot cancel its committed parent. The player still owns the choice.
         let mut next = self.clone();
-        if !next
-            .game
-            .pending()
-            .is_some_and(|p| p.player == 0 && plow_sites(p) == Some(offer.cells.as_slice()))
-        {
+        if !next.game.pending().is_some_and(|p| {
+            p.player == 0
+                && OwnerPlowSource::offer(p) == Some((offer.source, offer.cells.as_slice()))
+        }) {
             return Err(err.into());
         }
         next.game
