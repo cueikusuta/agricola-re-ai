@@ -803,16 +803,42 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::GrainSeeds, Good::Grain, 1),
             ],
         ),
+    ]
+}
+
+/// Player-count-restricted D deck. D141 remains in the base band only.
+pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
+    vec![
+        CardDefinition {
+            use_limit: None,
+            id: "D152".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BeforeOccupationCost(
+                        crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
+                    ),
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D157 パーティー主催者 (Party Organizer): 4p occupation, no cost,
         // 0 printed points. Non-retroactively, the next time another player
         // reaches 5 family members, immediately gain 8 food (once per game).
         // At end-game scoring, if you are the only player with 5 family
         // members, gain 3 bonus points.
-        card(
-            "D157",
-            CardKind::Occupation,
-            vec![],
-            vec![
+        CardDefinition {
+            use_limit: None,
+            id: "D157".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
@@ -820,30 +846,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: ScoreBonusRule::SoleFivePeople,
                 },
             ],
-        ),
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
-}
-
-/// Player-count-restricted D deck. D141 remains in the base band only.
-pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
-    vec![CardDefinition {
-        use_limit: None,
-        id: "D152".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(4),
-            },
-            CardEffect::Passive {
-                rule: PassiveRule::BeforeOccupationCost(
-                    crate::field_sow_occ_ops::BeforePayOccupationCostRule::d152_patron(),
-                ),
-            },
-        ],
-        post_play: super::PostPlayDestination::PlayedArea,
-    }]
 }
 
 #[cfg(test)]
@@ -2830,7 +2835,7 @@ mod verified_band_d_tests {
 
     #[test]
     fn d157_sole_five_people_cross_player_scoring() {
-        let defs = verified_band_d_cards();
+        let defs = verified_band_d_three_plus_player_cards();
         let mut p0 = Player::new(0, 0);
         let mut p1 = Player::new(1, 0);
         let mut p2 = Player::new(2, 0);

@@ -15915,10 +15915,10 @@
         "MinimumPlayers"
       ],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_d_three_plus_player_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "verified_band_d_three_plus_player_cards"
       ],
       "implemented": true,
       "files": [
