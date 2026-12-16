@@ -231,4 +231,5 @@ pub mod post_action_purchase_ops;
 pub mod scoring_and_pair_ops;
 pub mod space_use_extra_action_ops;
 pub mod stone_house_and_alt_ops;
+pub mod threshold_and_cache_ops;
 pub mod trigger_bonus_ops;
