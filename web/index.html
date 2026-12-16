@@ -854,14 +854,19 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
+const cancelPaidPlowId=state.cancel_paid_plow_id;
+const choosingPaidPlow=decision?.type==="paid_plow"||typeof cancelPaidPlowId==="number";
 const cancelRoomId=state.cancel_room_build_id;
 const cancelDwellingPlanId=state.cancel_dwelling_plan_id??cancelRoomId;
 const choosingDwellingPlan=cancelDwellingPlanId!==undefined;
+const cancelFireplaceId=state.cancel_fireplace_id;
+const choosingFireplace=typeof cancelFireplaceId==="number";
 const cubeCutterId=state.cube_cutter_id;
 const choosingCubeCutter=typeof cubeCutterId==="number";
-$("saveGame").disabled=choosingFurrows||choosingDwellingPlan||choosingCubeCutter;
-$("quickSave").disabled=choosingFurrows||choosingDwellingPlan||choosingCubeCutter;
-$("saveGame").title=choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
+$("saveGame").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingCubeCutter;
+$("quickSave").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingCubeCutter;
+$("saveGame").title=choosingPaidPlow?"種子図鑑の選択と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
+ choosingFireplace?"窪地のみはりの選択を確定してから保存してください":
  choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
 $("turn").textContent=p.finished?"対戦終了":decision?"追加アクションの選択":harvest?"収穫の詳細を決めてください":"ラウンド "+p.round+"/14・"+(p.active_player+1)+"Pの手番";
 $("summary").textContent=p.players.length+"人戦 / 追加タイル "+(p.additional_action_space_enabled?"ON":"OFF")+" / "+(state.card_enabled?"カードあり":"カードなし");
@@ -880,9 +885,18 @@ $("hand").textContent=viewPlayer===0?"手札: "+state.hand.length+"枚（カー�
 renderCardHelp(pl);renderCardBrowser(pl);renderOpponentBoards(shown.players,p,scores);$("history").textContent=state.last_actions.slice(0,3).map(e=>(e.player===null?"-":e.player+1)+"P: "+(names[e.space]||e.kind)).join(" / ");
 $("actions").replaceChildren();$("actionNav").replaceChildren();$("usedActions").replaceChildren();$("boardSummary").textContent="";$("free").disabled=busy||!!harvest||!!decision||p.finished||!!(state.draft&&!state.draft.game_started);
 if(p.finished){$("notice").textContent="最終順位: "+scores.rank.map((r,i)=>(i+1)+"P "+r+"位").join("、");return;}
+if(typeof cancelPaidPlowId==="number"){
+ const b=document.createElement("button");b.id="cancelPaidPlow";b.type="button";b.textContent="この手を取り消す";
+ b.onclick=()=>request("/api/decision",{paid_plow:true,decision_id:cancelPaidPlowId,cancel:true});
+ $("actions").append(b);
+}
 if(choosingDwellingPlan){
  const b=document.createElement("button");b.id="cancelDwellingPlan";b.textContent=cancelRoomId===undefined?"住居計画の手を取り消す":"増築の手を取り消す";
  b.onclick=()=>request("/api/decision",{decision_id:cancelDwellingPlanId,cancel:true});$("actions").append(b);
+}
+if(choosingFireplace){
+ const b=document.createElement("button");b.type="button";b.id="cancelFireplace";b.textContent="窪地のみはりの手を取り消す";
+ b.onclick=()=>request("/api/decision",{decision_id:cancelFireplaceId,cancel:true});$("actions").append(b);
 }
 if(choosingCubeCutter){
  const b=document.createElement("button");b.id="cancelCubeCutter";b.type="button";
@@ -903,9 +917,16 @@ if(decision){
  }else if(decision.type==="build_rooms"){
   $("notice").textContent="旅芸人の追加アクション：部屋を建てるか、辞退できます。";
   const b=document.createElement("button");b.textContent="塗装美術家：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
+ }else if(decision.type==="paid_plow"){
+  $("notice").textContent="種子図鑑：食料1を払って畑1枚を耕すか、支払わずに辞退してください。";
+  const b=document.createElement("button");b.id="paidPlowDecision";b.textContent="種子図鑑：畑を選ぶ";b.onclick=openPaidPlow;
+  $("actions").append(b);
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);
+ }else if(decision.type==="hollow_warden_fireplace"){
+  $("notice").textContent="窪地のみはり：買うかまどを選んでください。確定までは職業もかまども出していません。";
+  const b=document.createElement("button");b.type="button";b.id="fireplaceDecision";b.textContent="窪地のみはり：かまどを選ぶ";b.onclick=openFireplace;$("actions").append(b);
  }else if(decision.type==="dwelling_plan_renovation"){
   $("notice").textContent="住居計画：改築するか、辞退してカードを渡してください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="dwellingPlanDecision";b.textContent="住居計画：改築を選ぶ";b.onclick=openDwellingPlan;$("actions").append(b);
@@ -1041,6 +1062,13 @@ let editorRestoreFocus=null;
 function openEditor(title,hint,what,space){editorRestoreFocus=document.activeElement;mode=what;selectedSpace=space;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
+function openPaidPlow(){
+ const decision=state?.decision;
+ if(decision?.type!=="paid_plow"||decision.player!==0)return;
+ openEditor("種子図鑑：畑1枚を耕す","農場のマスを選んで食料1を支払うか、辞退してください。閉じるだけでは確定しません。","paid_plow",null);
+ const choices=decision.valid_sites.map(n=>[String(n),"マス "+n+" を耕す（食料1）"]);
+ select("耕す場所","paidPlowCell",[["","マスを選ぶ"],...choices,["decline","辞退する（支払いなし）"]],"").focus();
+}
 function openFurrows(){
  const decision=state?.decision;
  if(decision?.type!=="furrows_sow"||decision.player!==0)return;
@@ -1048,6 +1076,16 @@ function openFurrows(){
  const choices=decision.options.map((plant,index)=>[String(index),
   "畑 "+plant.cell+"：" +(plant.crop==="grain"?"小麦":"野菜")+(plant.extra?"（追加の種も使用）":"")]);
  select("種まき","furrowsPlant",[["","畑と作物を選ぶ"],...choices,["decline","辞退してカードを渡す"]],"").focus();
+}
+function openFireplace(){
+ const decision=state?.decision;
+ if(decision?.type!=="hollow_warden_fireplace"||decision.player!==0)return;
+ openEditor("窪地のみはり：かまどを買う","費用を確認して、かまどを一つ選んでください。","hollow_warden_fireplace",null);
+ const options=decision.options.map(({improvement_id:id,cost})=>{
+  const label=Object.entries(cost).map(([good,amount])=>(goods[good]||good)+amount).join("・");
+  return [id,(improvements[id.toLowerCase()]||id)+"（"+(label||"費用なし")+"）"];
+ });
+ select("かまどと費用","fireplaceChoice",[["","かまどを選ぶ"],...options],"").focus();
 }
 function openDwellingPlan(){
  const decision=state?.decision;
@@ -1311,11 +1349,22 @@ function editorPayload(){
     const id=state.decision.decision_id;
     return {sites:roomBuildSelection,...(id!==undefined?{decision_id:id}:{}),...(woodRoomSites.size?{wood_sites:[...woodRoomSites]}:{})};
   }
+  if(mode==="paid_plow"){
+    const decision=state?.decision,value=val("paidPlowCell");
+    const cell=value==="decline"?null:Number(value);
+    if(decision?.type!=="paid_plow"||!value||(cell!==null&&!decision.valid_sites.includes(cell)))throw Error("畑を選ぶか、辞退してください。");
+    return {paid_plow:true,decision_id:decision.decision_id,cell};
+  }
   if(mode==="furrows_sow"){
     const decision=state?.decision,value=val("furrowsPlant");
     const planting=value==="decline"?null:decision?.options[Number(value)];
     if(decision?.type!=="furrows_sow"||!value||planting===undefined)throw Error("畑と作物を選ぶか、辞退してください。");
     return {decision_id:decision.decision_id,planting};
+  }
+  if(mode==="hollow_warden_fireplace"){
+    const decision=state?.decision,value=val("fireplaceChoice");
+    if(decision?.type!=="hollow_warden_fireplace"||!decision.options.some(o=>o.improvement_id===value))throw Error("買うかまどを選んでください。");
+    return {decision_id:decision.decision_id,improvement_id:value};
   }
   if(mode==="dwelling_plan_renovation"){
     const decision=state?.decision,value=val("dwellingPlanChoice");
@@ -1391,7 +1440,7 @@ $("turnActions").textContent=p.finished?"":decision?"追加アクションの選
 $("turnView").textContent="表示中: "+(viewPlayer+1)+"P"+(viewPlayer===0?"（あなた）":"（公開情報のみ）");
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","paid_plow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
