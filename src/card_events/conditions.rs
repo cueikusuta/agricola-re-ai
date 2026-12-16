@@ -247,7 +247,8 @@ pub(super) fn effect_condition_holds(
         // B071 収穫小屋 fires only from dispatch_play's dedicated handler
         // (needs round and card set), never from the generic phase scan.
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
-        CardEffect::OnPlayGainChoice { .. } => false,
+        CardEffect::OnPlayGainChoice { .. } | CardEffect::AdditionalPlayCostInRounds { .. } => false,
+        CardEffect::OnPlayPlowUpTo { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
@@ -575,6 +576,26 @@ pub(super) fn effect_condition_holds(
                     .as_ref()
                     .is_none_or(|sow| sow.is_unconditional)
         }
+        // E079 土起こしシャベル: fires from the after-sow dispatch when at
+        // least `min_fields` fields were sown (printed: 1). Unlike B054 it
+        // does not require an unconditional sow; the payload-less legacy
+        // dispatch keeps B054's fallback so direct probes still fire.
+        CardEffect::AfterSowGainIfSownAtLeast { min_fields, .. } => {
+            trigger.site == EventKind::AfterSow
+                && player.last_sow_payload.as_ref().is_none_or(|sow| {
+                    sow.sown_field_count >= *min_fields as usize
+                })
+        }
+        // E071 牛糞: fires from the after-sow dispatch only when the rich
+        // payload records at least one pasture-adjacent sown field; the
+        // handler then pays per such field.
+        CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_some_and(|sow| sow.sown_adjacent_to_pasture)
+        }
         // B117 情報屋: end of each work phase, strictly more `good` than
         // `than` in supply. The strict inequality is judged here so the
         // handler stays an unconditional gain.
@@ -694,7 +715,10 @@ pub(super) fn effect_condition_holds(
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.all_accumulated_animals_accommodated
                 }
-                crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
+                // The post-play chain owns this choice after the minor's
+                // immediate effects have fully resolved.
+                crate::cards::PlowFieldTrigger::AfterMinorFromHand
+                | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => false,
             }
         }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {

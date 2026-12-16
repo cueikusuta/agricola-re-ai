@@ -89,6 +89,20 @@ pub(super) fn resolve_effect(
         CardEffect::PendingProbe { options } => {
             handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
         }
+        CardEffect::AdditionalPlayCostInRounds { .. } => EffectResult::Resolved,
+        CardEffect::OnPlayPlowUpTo { maximum, sites } => {
+            let sites = sites
+                .as_deref()
+                .ok_or("choose the fields to plow, or decline")?;
+            if sites.len() > usize::from(*maximum) {
+                return Err("too many fields chosen".into());
+            }
+            for &site in sites {
+                crate::engine::plow_at(ctx.player, site, true)?;
+            }
+            EffectResult::Resolved
+        }
+
         CardEffect::Prerequisite { rule } => {
             handle_prerequisite(ctx, player, card_id, rule, trigger_data)?
         }
@@ -929,6 +943,16 @@ pub(super) fn resolve_effect(
         // B-band ch01 remaining effects (B054/B117/B160)
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?
+        }
+        // E071/E079: the after-sow handlers read the rich `SowPayload`
+        // recorded on the player by the after-sow dispatcher.
+        CardEffect::AfterSowGainIfSownAtLeast {
+            good,
+            amount,
+            min_fields,
+        } => handle_after_sow_gain_if_sown_at_least(ctx, good, *amount, *min_fields)?,
+        CardEffect::AfterSowExtraCropOnPastureAdjacent { amount } => {
+            handle_after_sow_extra_crop_on_pasture_adjacent(ctx, *amount)?
         }
         CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
             good,
