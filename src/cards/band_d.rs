@@ -2845,7 +2845,7 @@ mod verified_band_d_tests {
         assert_eq!(end_game_bonus(&set, &p), 4);
         p.farm[6].tile = Tile::Field {
             crop: None,
-            count: 0,
+            remaining: 0,
         };
         assert_eq!(end_game_bonus(&set, &p), 2);
     }
