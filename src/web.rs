@@ -1732,6 +1732,11 @@ impl Session {
                 ]
                 .iter()
                 .any(|key| input.get(*key).is_some())
+                    || (self
+                        .pending
+                        .as_ref()
+                        .is_some_and(PendingHarvest::site_manager)
+                        && (input.get("option").is_some() || input.get("baking").is_some()))
                     || self.game.public.active_player != 0
                     || self.game.public.finished
                 {

@@ -71,6 +71,12 @@ test("D095: the owner chooses an affordable major and its payment", async t => {
         assert.deepEqual(frozen(waiting), frozen(initial));
         assert.ok(await page.locator("#saveGame").isDisabled());
         assert.equal((await send(page, "/api/save", {})).ok(), false);
+        assert.equal((await send(page, "/api/decision", {
+          decision_id: oldId, cancel: true, option: 0, baking: [],
+        })).ok(), false);
+        const stillWaiting = await (await page.request.get(endpoint("/api/state"))).json();
+        assert.equal(stillWaiting.decision.decision_id, oldId);
+        assert.deepEqual(frozen(stillWaiting), frozen(initial));
         const cancelled = post(page, "/api/decision");
         await page.locator("#cancelSiteManager").click();
         assert.ok((await cancelled).ok());
