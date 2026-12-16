@@ -35,6 +35,7 @@ fn card_accumulations_field_exists_and_serializes() {
         // (both serde(default), cleared at round start).
         space_used_by: std::collections::BTreeMap::new(),
         farmyard_placements: std::collections::BTreeMap::new(),
+        c129_urgent_wish_first_worker: None,
         players: vec![],
         improvement_market: vec![],
         work_quota: vec![2, 2],
