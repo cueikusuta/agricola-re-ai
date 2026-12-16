@@ -2831,6 +2831,14 @@ pub enum PassiveRule {
         material_to: Good,
         max_per_action: Option<u32>,
     },
+    /// C129 二人目の配偶者 (Second Spouse): the owner may use the Urgent Wish
+    /// for Children space (FamilyGrowthNoRoom, rounds 12-13) even when it is
+    /// occupied by exactly one other player's FIRST person placed that round,
+    /// provided the owner has no person there and no 2nd/3rd+ person occupies
+    /// it. Read live from played card definitions by the engine's action gates
+    /// (`passive_shared_space_allowed` / `legal_spaces`); no Player state.
+    /// Appended at the enum tail for serde stability.
+    SecondSpouseUrgentWishForChildren,
     /// D-1 (`docs/vocab-design/housing-and-renovation-exceptions.md`): forbids
     /// all further house renovations (`forbid_renovation`, e.g. A010 Wooden Shed,
     /// B033 Mantlepiece). Does not forbid building new rooms. Appended at the
@@ -5453,6 +5461,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 // (`engine::passive_shared_space_allowed`), so the play-time
                 // projection has nothing to accumulate.
                 PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+                // C129 Second Spouse: occupancy-sharing gate read live by
+                // engine `passive_shared_space_allowed`; nothing to set on
+                // play.
+                PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }

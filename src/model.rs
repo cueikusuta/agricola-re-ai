@@ -1876,6 +1876,10 @@ pub struct PublicState {
     /// pre-A025 saves byte-identical (PR #327 pattern).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_occupant_owner: BTreeMap<Space, usize>,
+    /// C129: player whose first placement of the round opened Urgent Wish
+    /// for sharing. Later placements on other spaces do not change this fact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c129_urgent_wish_first_worker: Option<usize>,
     pub players: Vec<Player>,
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
@@ -2421,6 +2425,7 @@ impl Game {
             animal_accumulations: BTreeMap::new(),
             space_occupants: BTreeMap::new(),
             space_occupant_owner: BTreeMap::new(),
+            c129_urgent_wish_first_worker: None,
             first_non_accum_space_used: None,
             players,
             improvement_market: Improvement::ALL.to_vec(),
@@ -3041,6 +3046,11 @@ impl Game {
         if replayed.state_hash() != result.state_hash() {
             return Err("saved game differs from logged action replay".into());
         }
+        if replayed.public.c129_urgent_wish_first_worker
+            != result.public.c129_urgent_wish_first_worker
+        {
+            return Err("saved game C129 placement order differs from logged action replay".into());
+        }
         // Worker positions are omitted from the v5 hash. In sets where
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
@@ -3232,6 +3242,7 @@ impl Game {
         // first-occupant identities).
         self.public.space_occupants.clear();
         self.public.space_occupant_owner.clear();
+        self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
