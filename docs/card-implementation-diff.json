@@ -2,21 +2,21 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 364,
-    "default_registry_cards": 348,
-    "code_definitions": 370,
+    "code_cards": 369,
+    "default_registry_cards": 353,
+    "code_definitions": 375,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 51,
-    "cards_with_findings": 333,
+    "cards_with_findings": 338,
     "cards_with_hard_findings": 18,
-    "cards_with_informational_findings_only": 314,
+    "cards_with_informational_findings_only": 319,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 1,
       "duplicate-id-across-builders": 4,
-      "effect-hook-differs-from-spec": 111,
+      "effect-hook-differs-from-spec": 116,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
-      "preliminary-says-unimplemented": 313,
+      "preliminary-says-unimplemented": 318,
       "spec-cost-not-comparable": 1,
       "spec-cost-unrecorded": 1
     },
@@ -270,6 +270,7 @@
       "D041",
       "D042",
       "D043",
+      "D047",
       "D049",
       "D054",
       "D055",
@@ -281,6 +282,7 @@
       "D070",
       "D071",
       "D072",
+      "D078",
       "D081",
       "D084",
       "D086",
@@ -293,6 +295,7 @@
       "D110",
       "D111",
       "D117",
+      "D120",
       "D123",
       "D127",
       "D140",
@@ -322,6 +325,8 @@
       "E034",
       "E035",
       "E036",
+      "E041",
+      "E046",
       "E050",
       "E055",
       "E059",
@@ -16216,6 +16221,79 @@
       }
     },
     {
+      "card_id": "D047",
+      "name_ja": "教会墓地",
+      "name_en": "Churchyard",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "reed",
+          "amount": 1
+        },
+        {
+          "good": "stone",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "reed",
+          "amount": 1
+        },
+        {
+          "good": "stone",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D049",
       "name_ja": "本棚",
       "name_en": "Bookshelf",
@@ -16836,6 +16914,61 @@
       "requirements": [
         "MaximumOccupations"
       ],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D078",
+      "name_ja": "葦の池",
+      "name_en": "Reed Pond",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
       "registered_pools": [
         "verified_band_d_cards"
       ],
@@ -17566,6 +17699,61 @@
       "finding_class": {
         "hard": [],
         "informational": [
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D120",
+      "name_ja": "粘土配達人",
+      "name_en": "Clay Deliveryman",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -19371,6 +19559,108 @@
           "points-differ-from-spec"
         ],
         "informational": [
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E041",
+      "name_ja": "泥水",
+      "name_en": "Muddy Waters",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E046",
+      "name_ja": "睡蓮の池",
+      "name_en": "Waterlily Pond",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
