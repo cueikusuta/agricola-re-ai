@@ -742,8 +742,7 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
                     good: Good::Clay,
                     amount: 1,
                 },
-                CardEffect::AfterAnyWorkerGain {
-                    space: Space::PigMarket,
+                CardEffect::AfterAnyWorkerPigMarketGain {
                     good: Good::Clay,
                     amount: 2,
                 },

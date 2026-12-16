@@ -2,21 +2,27 @@
 use agricola_re_ai::cards::{card_set_for_game, CardEffect, CardKind, CardSet};
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
 use agricola_re_ai::model::{Animal, Good, Space};
+use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 use agricola_re_ai::{Config, Game};
 
 fn play(game: &mut Game, space: Space, detail: Detail) {
     game.apply(Action { space, detail }).unwrap();
 }
 
-fn new_game(id: &str, set: CardSet) -> Game {
-    let mut hands = vec![vec![id.to_owned()], vec![], vec![], vec![]];
+fn new_game(id: &str, set: CardSet, opponent_minor: Option<&str>) -> Game {
+    let mut hands = vec![
+        vec![id.to_owned()],
+        opponent_minor.into_iter().map(String::from).collect(),
+        vec![],
+        vec![],
+    ];
     for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-        let mut rest = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == kind && card.id != id);
+        let mut rest = set.definitions.iter().filter(|card| {
+            card.kind == kind && card.id != id && opponent_minor != Some(card.id.as_str())
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = 7 - usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+            let preselected = seat == 0 || (seat == 1 && opponent_minor.is_some());
+            let count = 7 - usize::from(preselected && kind == CardKind::MinorImprovement);
             hand.extend(rest.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
@@ -88,7 +94,7 @@ fn a042_rewards_fishing_and_forest_but_not_similarly_named_wood_spaces() {
 }
 
 fn check_a042(set: CardSet, other_woods: u32) {
-    let mut game = new_game("A042", set);
+    let mut game = new_game("A042", set, None);
     until(&mut game, 0, Space::ClayPit);
     play(&mut game, Space::ClayPit, Detail::None);
     until(&mut game, 0, Space::ClayPit);
@@ -117,7 +123,7 @@ fn a077_gives_clay_only_to_its_owner_for_own_and_other_pig_market_placements() {
 }
 
 fn check_a077(set: CardSet, pig_market_clay: u32) {
-    let mut game = new_game("A077", set);
+    let mut game = new_game("A077", set, None);
     play(&mut game, Space::Forest, Detail::None);
     minor(&mut game, "A077");
     assert_eq!(game.public.players[0].supply.clay, 1);
@@ -167,7 +173,58 @@ fn v5_replays_the_historical_definitions_embedded_in_the_save() {
     }
     let hod = old.definitions.iter_mut().find(|c| c.id == "A077").unwrap();
     hod.effects
-        .retain(|e| !matches!(e, CardEffect::AfterAnyWorkerGain { .. }));
+        .retain(|e| !matches!(e, CardEffect::AfterAnyWorkerPigMarketGain { .. }));
     check_a042(old.clone(), 1);
     check_a077(old, 0);
+}
+
+#[test]
+fn a077_gains_once_even_when_the_actor_pauses_to_plow_with_a017() {
+    let mut game = new_game("A077", card_set_for_game(4, true), Some("A017"));
+    play(&mut game, Space::Forest, Detail::None);
+    minor(&mut game, "A077");
+    until(&mut game, 1, Space::Forest);
+    play(&mut game, Space::Forest, Detail::None);
+    until(&mut game, 1, Space::MeetingPlace);
+    play(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "A017".into(),
+        },
+    );
+    until(&mut game, 1, Space::PigMarket);
+    assert_eq!(game.public.animal_accumulations[&Space::PigMarket], 1);
+    let clay = game.public.players[0].supply.clay;
+    let Transition::Paused(pending) = game
+        .apply_with_decisions(Action {
+            space: Space::PigMarket,
+            detail: Detail::Animals(AnimalPlan {
+                animal: Animal::Boar,
+                to_pastures: vec![],
+                to_stables: vec![],
+                pet: true,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
+        })
+        .unwrap()
+    else {
+        panic!("A017 must offer the actor an optional field");
+    };
+    assert!(matches!(pending.kind, PendingKind::PlowFields { .. }));
+    assert_eq!(pending.player, 1);
+    assert_eq!(game.public.players[0].supply.clay, clay + 2);
+    let saved = game.save_json().unwrap();
+    for site_indices in [vec![], vec![0]] {
+        let mut revived = Game::load_json(&saved).unwrap();
+        assert_eq!(revived.save_json().unwrap(), saved);
+        let action = PendingResolution::PlowFields { site_indices };
+        revived.resolve_pending_and_resume(action.clone()).unwrap();
+        assert_eq!(revived.public.players[0].supply.clay, clay + 2);
+        assert!(revived.resolve_pending_and_resume(action).is_err());
+        assert_eq!(revived.public.players[0].supply.clay, clay + 2);
+        assert_replays(&revived);
+    }
 }
