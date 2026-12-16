@@ -3,7 +3,7 @@
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
     "code_cards": 374,
-    "default_registry_cards": 352,
+    "default_registry_cards": 358,
     "code_definitions": 380,
     "ledger_rows": 840,
     "preliminary_rows": 840,
@@ -22,7 +22,7 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 22,
+      "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
       "preliminary-says-unimplemented": 323,
@@ -382,15 +382,9 @@
       "D009",
       "D036",
       "E016",
-      "E017",
-      "E018",
       "E033",
       "E036",
-      "E065",
-      "E096",
-      "E114",
-      "E145",
-      "E157"
+      "E096"
     ],
     "two_player_ab_only": [
       "A040",
@@ -19411,9 +19405,13 @@
       "requirements": [
         "MinimumOccupations"
       ],
-      "registered_pools": [],
-      "enclosing_functions": [],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
       "files": [
         "src/cards/band_e.rs"
       ],
@@ -19422,14 +19420,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -19476,9 +19472,13 @@
       "requirements": [
         "MinimumOccupations"
       ],
-      "registered_pools": [],
-      "enclosing_functions": [],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
       "files": [
         "src/cards/band_e.rs"
       ],
@@ -19487,14 +19487,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -20590,9 +20588,13 @@
       "requirements": [
         "MaximumOccupations"
       ],
-      "registered_pools": [],
-      "enclosing_functions": [],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
       "files": [
         "src/cards/band_e.rs"
       ],
@@ -20600,14 +20602,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -21517,9 +21517,13 @@
       "players_code": null,
       "players_spec": null,
       "requirements": [],
-      "registered_pools": [],
-      "enclosing_functions": [],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
       "files": [
         "src/cards/band_e.rs"
       ],
@@ -21528,14 +21532,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -21911,9 +21913,13 @@
       "players_code": null,
       "players_spec": null,
       "requirements": [],
-      "registered_pools": [],
-      "enclosing_functions": [],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
       "files": [
         "src/cards/band_e.rs"
       ],
@@ -21921,14 +21927,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -22007,9 +22011,13 @@
       "players_code": null,
       "players_spec": null,
       "requirements": [],
-      "registered_pools": [],
-      "enclosing_functions": [],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
       "files": [
         "src/cards/band_e.rs"
       ],
@@ -22017,14 +22025,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
