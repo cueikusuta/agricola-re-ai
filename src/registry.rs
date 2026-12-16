@@ -377,12 +377,28 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // t_45273004 action-space trigger chapter 2: the after-worker
+                // round-card/choice rows scan the same worker-placement site;
+                // the before-worker rows are indexed here too so their cards
+                // register against WorkerPlaced (their dedicated dispatcher
+                // ships with the follow-up before-worker chapter).
+                crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
+                | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+                | crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                | crate::cards::CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                | crate::cards::CardEffect::AfterWorkerRoundGatedGain { .. }
+                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::OnPlayGain { .. }
                 | crate::cards::CardEffect::OnPlayGainPerStored { .. }
                 | crate::cards::CardEffect::OnPlayGainIfHouse { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRoomCount { .. }
                 | crate::cards::CardEffect::OnPlayGainByEmptyFields { .. }
                 | crate::cards::CardEffect::OnPlayGainIfRemainingRounds { .. }
+                | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
+                | crate::cards::CardEffect::OnPlayUnstartedStageBonus
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -515,7 +531,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayReturnStablesForGood { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::OnPlayBuildFireplace
+                | crate::cards::CardEffect::OnPlayFurrows
+                | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerSpendPlowField { .. } => {
                     EventKind::WorkerPlaced
@@ -665,6 +683,7 @@ impl CardRegistryBuilder {
                         EventKind::WorkerPlaced
                     }
                 },
+                crate::cards::CardEffect::AfterFenceBuildStable { .. } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -675,6 +694,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
                     EventKind::Harvest
                 }
+                crate::cards::CardEffect::HarvestFieldOptionalAddCrop { .. }
+                | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => EventKind::Harvest,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -766,7 +787,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::FreePlayRoundOneLaborStart
                         | crate::cards::CardEffect::OpenAirFarmer
                         | crate::cards::CardEffect::AfterWorkerScheduleFood { .. }
-                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => 1,
+                        | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+                        | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::HarvestFieldBonusExchange { .. } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -776,6 +800,16 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                // t_45273004: fixed-amount before/after rows carry their
+                                                // printed amount; choice rows are bounded option
+                                                // lists reported as one unit.
+                                                | crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds { amount, .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainIfRevealedInRounds { amount, .. }
+                                                | crate::cards::CardEffect::BeforeWorkerGainIfMostRecentRoundCard { amount, .. }
+                                                | crate::cards::CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { amount, .. } => *amount,
+                                                crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                                                | crate::cards::CardEffect::AfterWorkerRoundGatedGain { .. }
+                                                | crate::cards::CardEffect::AfterWorkerChoiceGain { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. } => 1,
@@ -949,7 +983,9 @@ impl CardRegistryBuilder {
                         // A001/C002/E001: the on-play stable build carries its
                         // stable amount in the effect params.
                         crate::cards::CardEffect::OnPlayBuildStable { amount, .. } => *amount,
-                        crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
+                        crate::cards::CardEffect::OnPlayBuildFireplace
+                        | crate::cards::CardEffect::OnPlayFurrows
+                        | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
                         crate::cards::CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
@@ -1116,7 +1152,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnyImprovementPlaceOnCard {
                             amount, ..
                         }
-                        | crate::cards::CardEffect::PlowField { amount, .. } => *amount,
+                        | crate::cards::CardEffect::PlowField { amount, .. }
+                        | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        crate::cards::CardEffect::HarvestFieldOptionalAddCrop { rule } => u32::from(rule.amount_per_field) * u32::from(rule.max_fields),
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
                             amount,
                             bonus_points,
@@ -1531,9 +1569,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_round_start_phase_cards(),
         crate::cards::verified_band_c_cards(),
         crate::cards::verified_band_d_cards(),
-        // D141 (3+ players only) lives outside verified_band_d_cards so
-        // that pool stays projectable whole at two players; its
-        // MinimumPlayers(3) guard still derives 3+/4+ eligibility below.
+        // D152 is restricted to four players by its own prerequisite.
+        // D141 remains in verified_band_d_cards only.
         crate::cards::verified_band_d_three_plus_player_cards(),
         crate::cards::verified_band_e_cards(),
         crate::cards::verified_band_a_cards(),

@@ -24,6 +24,8 @@ use crate::pending::{Continuation, PendingDecision, PendingKind};
 #[serde(rename_all = "snake_case")]
 pub enum HarvestSubStage {
     FieldPhase,
+    /// Field income is complete. Feeding has not begun.
+    FieldPhaseAfterFields,
     FeedingPhaseBeforeFeed,
     FeedingPhaseAfterFeed,
     BreedingPhase,
@@ -86,6 +88,8 @@ pub enum HarvestFollowUpAction {
     BuildStables,
     Sow,
     Custom(String),
+    /// A single resource-for-point exchange from the owner's played card.
+    BonusPointExchange,
 }
 
 /// An individual harvest-phase decision offer queued for a player.

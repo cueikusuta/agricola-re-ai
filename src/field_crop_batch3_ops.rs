@@ -52,47 +52,69 @@ pub enum D072TargetPolicy {
     AllowSameFieldMultiple,
 }
 
-/// D070 わら肥料 (Straw Fertilizer):
-/// Immediately before the field-harvest phase, pay 1 grain from `supply` to add
-/// +1 vegetable onto 1 or 2 distinct planted vegetable fields.
+/// Before harvest, make a single payment for one increment on each selected
+/// planted field. Validate the whole selection before taking the payment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaidCropAddition {
+    pub cost_good: Good,
+    pub cost_amount: u32,
+    pub crop: Crop,
+    pub amount_per_field: u8,
+    pub max_fields: u8,
+}
+
+pub const STRAW_FERTILIZER: PaidCropAddition = PaidCropAddition {
+    cost_good: Good::Grain,
+    cost_amount: 1,
+    crop: Crop::Vegetable,
+    amount_per_field: 1,
+    max_fields: 2,
+};
+
+impl PaidCropAddition {
+    pub(crate) fn validate_targets(self, fields: &[usize], size: usize) -> Result<(), String> {
+        if fields.is_empty() || fields.len() > usize::from(self.max_fields) {
+            return Err(format!("expected 1 to {} planted fields", self.max_fields));
+        }
+        let mut seen = BTreeSet::new();
+        for &idx in fields {
+            if idx >= size || !seen.insert(idx) {
+                return Err(format!("invalid or duplicate field {idx}"));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(
+        self,
+        farm: &mut [Cell],
+        supply: &mut Supply,
+        fields: &[usize],
+    ) -> Result<usize, String> {
+        self.validate_targets(fields, farm.len())?;
+        // Keep payment provisional until the same atomic addition used by
+        // farm geometry has checked every selected crop and stack size.
+        let mut paid = supply.clone();
+        paid.pay(self.cost_good, self.cost_amount)?;
+        crate::farm_geometry::add_crop_to_matching_cells(
+            farm,
+            fields,
+            self.crop,
+            self.amount_per_field,
+        )?;
+        *supply = paid;
+        Ok(fields.len())
+    }
+}
+
+/// D070 わら肥料: pay 1 grain from supply for one vegetable on each
+/// selected field before the regular field harvest.
 pub fn apply_d070_straw_fertilizer(
     farm: &mut [Cell],
     supply: &mut Supply,
     veg_field_indices: &[usize],
 ) -> Result<usize, String> {
-    if veg_field_indices.is_empty() || veg_field_indices.len() > 2 {
-        return Err(format!(
-            "D070 requires 1 or 2 distinct vegetable fields (got {})",
-            veg_field_indices.len()
-        ));
-    }
-    let mut seen = BTreeSet::new();
-    for &idx in veg_field_indices {
-        if !seen.insert(idx) {
-            return Err(format!(
-                "D070 requires distinct fields (duplicate cell {idx})"
-            ));
-        }
-        let cell = farm
-            .get(idx)
-            .ok_or_else(|| format!("cell_index {idx} out of bounds"))?;
-        match cell.tile {
-            Tile::Field {
-                crop: Some(Crop::Vegetable),
-                remaining,
-            } if remaining >= 1 => {}
-            _ => return Err(format!("cell {idx} is not a planted vegetable field")),
-        }
-    }
-    supply.pay(Good::Grain, 1)?;
-    for &idx in veg_field_indices {
-        if let Tile::Field { remaining, .. } = &mut farm[idx].tile {
-            *remaining = remaining
-                .checked_add(1)
-                .ok_or_else(|| format!("field {idx} crop count overflow"))?;
-        }
-    }
-    Ok(veg_field_indices.len())
+    STRAW_FERTILIZER.apply(farm, supply, veg_field_indices)
 }
 
 /// D071 植え替え (Replanting):
@@ -283,6 +305,21 @@ mod tests {
         skip.arm();
         assert!(skip.consume_on_harvest());
         assert!(!skip.consume_on_harvest());
+    }
+
+    #[test]
+    fn d070_overflow_on_second_target_leaves_payment_and_first_field_untouched() {
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, Some(Crop::Vegetable), 1);
+        set_field(&mut farm, 2, Some(Crop::Vegetable), u8::MAX);
+        let before = farm.clone();
+        let mut supply = Supply {
+            grain: 1,
+            ..Supply::default()
+        };
+        assert!(apply_d070_straw_fertilizer(&mut farm, &mut supply, &[1, 2]).is_err());
+        assert_eq!(supply.grain, 1);
+        assert_eq!(farm, before);
     }
 
     #[test]
