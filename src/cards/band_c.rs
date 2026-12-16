@@ -685,6 +685,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C039 アトリエボート (Studio Boat): minor improvement costing 1 wood,
+        // 0 printed points, prerequisite 1 occupation. Each use of Traveling
+        // Players grants 1 bonus point; in 1-3 player games this card also acts
+        // as a Traveling Players accumulation space (see `StudioBoatSpaceState`).
+        CardDefinition {
+            use_limit: None,
+            id: "C039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerBonusPoints {
+                    space: Some(Space::TravelingPlayers),
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -2680,5 +2701,47 @@ mod verified_band_c_tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.stone, 1);
         assert_eq!(game.public.players[0].supply.wood, 4);
+    }
+
+    #[test]
+    fn c039_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C039"),
+            "C039 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c039_studio_boat_traveling_players_bonus_and_virtual_space() {
+        use crate::anytime_free_action_ops::StudioBoatSpaceState;
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C039")
+            .expect("C039 must exist");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Wood, 1)]);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerBonusPoints {
+                space: Some(Space::TravelingPlayers),
+                amount: 1,
+            }
+        )));
+
+        let mut space = StudioBoatSpaceState::default();
+        space.replenish(2);
+        space.replenish(3);
+        assert_eq!(space.accumulated_food, 2);
+        let mut supply = crate::model::Supply::default();
+        let (food, bp) = space.use_space(2, &mut supply).unwrap();
+        assert_eq!((food, bp), (2, 1));
+        assert_eq!(supply.get(Good::Food), 2);
+        assert_eq!(space.accumulated_food, 0);
+        // 4-player games do not activate the virtual space.
+        space.replenish(4);
+        assert_eq!(space.accumulated_food, 0);
+        assert!(space.use_space(4, &mut supply).is_err());
     }
 }

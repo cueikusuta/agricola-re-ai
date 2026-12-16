@@ -342,3 +342,37 @@ pub fn apply_whisky_distiller_action(
         })
     }
 }
+
+/// State of the virtual Traveling Players ("小劇場") accumulation space provided
+/// by C039 Studio Boat (アトリエボート) in 1-3 player games.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudioBoatSpaceState {
+    pub accumulated_food: u32,
+}
+
+impl StudioBoatSpaceState {
+    /// Replenishes 1 food at the start of a round (active only in 1-3 player games).
+    pub fn replenish(&mut self, player_count: usize) {
+        if player_count <= 3 {
+            self.accumulated_food = self.accumulated_food.saturating_add(1);
+        }
+    }
+
+    /// Uses the virtual Traveling Players space in a 1-3 player game:
+    /// collects all accumulated food and returns `(food_gained, bonus_points_for_owner)`.
+    pub fn use_space(
+        &mut self,
+        player_count: usize,
+        supply: &mut Supply,
+    ) -> Result<(u32, i32), String> {
+        if player_count > 3 {
+            return Err(
+                "C039 virtual Traveling Players space is only active in 1-3 player games".into(),
+            );
+        }
+        let food = self.accumulated_food;
+        self.accumulated_food = 0;
+        supply.set(Good::Food, supply.get(Good::Food).saturating_add(food));
+        Ok((food, 1))
+    }
+}
