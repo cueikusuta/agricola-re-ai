@@ -5761,10 +5761,26 @@ pub fn validate_player_state(
                 None if remaining != 0 => {
                     return Err("empty field carries crops".into());
                 }
-                Some(Crop::Grain) if remaining == 0 || remaining > 3 => {
+                Some(Crop::Grain)
+                    if remaining == 0
+                        || remaining
+                            > if player.played_cards.iter().any(|id| id == "E071") {
+                                4
+                            } else {
+                                3
+                            } =>
+                {
                     return Err("invalid grain stack".into());
                 }
-                Some(Crop::Vegetable) if remaining == 0 || remaining > 2 => {
+                Some(Crop::Vegetable)
+                    if remaining == 0
+                        || remaining
+                            > if player.played_cards.iter().any(|id| id == "E071") {
+                                3
+                            } else {
+                                2
+                            } =>
+                {
                     return Err("invalid vegetable stack".into());
                 }
                 _ => (),

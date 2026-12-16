@@ -352,6 +352,17 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterOccupationPlayOrderReward { .. } => TriggerPhase::After, // fired by the dedicated after-play scan
         CardEffect::OnPlayGainBySpace { .. } => TriggerPhase::Before,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => TriggerPhase::After,
+        CardEffect::AfterUnusedSpacesUsedGrantSow { .. }
+        | CardEffect::AfterUnconditionalSowVegetableGain { .. }
+        | CardEffect::AfterFieldGainedPerField { .. }
+        | CardEffect::OnFieldPlacedPayCost { .. }
+        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+        | CardEffect::AfterUnconditionalSowRoundGatedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+        | CardEffect::AfterSowVegetableGainPerVegField { .. }
+        | CardEffect::AfterFieldGainedOnce { .. }
+        | CardEffect::AfterSowPastureAdjacentBonusCrop { .. }
+        | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => TriggerPhase::After,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. } => TriggerPhase::Interrupt,

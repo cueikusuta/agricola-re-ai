@@ -1498,6 +1498,17 @@ fn card_priority(
                                     good, other_amount, ..
                                 } => card_good_value(*good) * i64::from(*other_amount),
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
+                                CardEffect::AfterUnusedSpacesUsedGrantSow { .. }
+                                | CardEffect::AfterUnconditionalSowVegetableGain { .. }
+                                | CardEffect::AfterFieldGainedPerField { .. }
+                                | CardEffect::OnFieldPlacedPayCost { .. }
+                                | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                                | CardEffect::AfterUnconditionalSowRoundGatedGain { .. }
+                                | CardEffect::AfterFieldGainedOptionalExchange { .. }
+                                | CardEffect::AfterSowVegetableGainPerVegField { .. }
+                                | CardEffect::AfterFieldGainedOnce { .. }
+                                | CardEffect::AfterSowPastureAdjacentBonusCrop { .. }
+                                | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..
                                 } => 2,
