@@ -1182,23 +1182,36 @@ pub(crate) fn settle_field_gains(
     if added.is_empty() {
         return Ok(());
     }
+    // Only a card in play before this placement can reward the gainer.
+    // Use the same physical-tile events as the other players' listeners.
+    let mut own_rewards = Vec::new();
     let mut rules = Vec::new();
-    for owner in players.iter().filter(|p| p.id != gainer) {
+    for owner in std::iter::once(before).chain(players.iter().filter(|p| p.id != gainer)) {
         for id in &owner.played_cards {
             let Some(card) = set.definition(id) else {
                 continue;
             };
             for effect in &card.effects {
-                if let CardEffect::Passive {
-                    rule: PassiveRule::OtherFieldGain(rule),
-                } = effect
-                {
-                    rules.push((owner.id, rule.clone()));
+                let CardEffect::Passive { rule } = effect else {
+                    continue;
+                };
+                match rule {
+                    PassiveRule::OwnFieldGain(rule) if owner.id == gainer => {
+                        own_rewards.extend(
+                            rule.per_field_rewards
+                                .iter()
+                                .map(|(&good, &n)| (gainer, good, n)),
+                        );
+                    }
+                    PassiveRule::OtherFieldGain(rule) if owner.id != gainer => {
+                        rules.push((owner.id, rule.clone()));
+                    }
+                    _ => {}
                 }
             }
         }
     }
-    if rules.is_empty() {
+    if rules.is_empty() && own_rewards.is_empty() {
         return Ok(());
     }
     // For simultaneous automatic deliveries the same deterministic selector is
@@ -1228,6 +1241,7 @@ pub(crate) fn settle_field_gains(
             is_plow: source.is_plow(),
             adjacent_to_existing_field: neighbors(cell).iter().any(|&i| existing[i]),
         };
+        rewards.extend_from_slice(&own_rewards);
         rewards.extend(collect_other_player_field_gain_rewards(
             players.len(),
             &event,

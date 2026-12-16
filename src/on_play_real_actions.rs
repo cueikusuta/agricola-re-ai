@@ -189,11 +189,21 @@ fn hollow_warden_pending_options<'a>(
     player: usize,
     grant: &OnPlayRealActionGrant,
 ) -> Option<&'a [crate::pending::ImprovementOption]> {
+    if !matches!(grant, OnPlayRealActionGrant::MajorImprovement(g)
+        if *g == OnPlayMajorGrant::hollow_warden_a139())
+    {
+        return None;
+    }
+    hollow_warden_work_options(game, player)
+}
+
+pub(crate) fn hollow_warden_work_options(
+    game: &Game,
+    player: usize,
+) -> Option<&[crate::pending::ImprovementOption]> {
     let pending = game.pending()?;
     if pending.player != player
         || game.public.active_player != player
-        || !matches!(grant, OnPlayRealActionGrant::MajorImprovement(g)
-            if *g == OnPlayMajorGrant::hollow_warden_a139())
         || !matches!(&pending.continuation, Continuation::PostWork { player: owner, resume, .. }
             if *owner == player && resume.step == ChainStep::AfterCardPlay)
     {

@@ -234,6 +234,26 @@ pub(crate) fn field_bonus_exchange_rule<'a>(
         })
 }
 
+pub(crate) fn final_bonus_exchange_rule<'a>(
+    set: &'a crate::cards::CardSet,
+    card_id: &str,
+) -> Option<&'a crate::bonus_scoring_ops::HarvestBonusExchangeRule> {
+    use crate::bonus_scoring_ops::{HarvestBonusPhase, HarvestExchangeCap};
+    set.definition(card_id)?
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            CardEffect::HarvestFinalBonusExchange { rule }
+                if rule.card_id == card_id
+                    && rule.phase == HarvestBonusPhase::AfterFinalHarvest
+                    && rule.cap == HarvestExchangeCap::UpToFamilySize =>
+            {
+                Some(rule)
+            }
+            _ => None,
+        })
+}
+
 impl Game {
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
@@ -417,21 +437,39 @@ impl Game {
         use crate::harvest_window_and_adjacency::{
             HarvestDecisionOffer, HarvestFollowUpAction, HarvestSubStage, QueuedHarvestOffer,
         };
-        // These exchanges are derived from the actual seated owners once,
-        // after field gains. Do not accept a second externally queued copy.
+        // Bonus exchanges are derived from the actual seated owners in
+        // the appropriate window. Never accept externally queued copies.
+        let is_bonus = |action: &HarvestFollowUpAction| {
+            matches!(
+                action,
+                HarvestFollowUpAction::BonusPointExchange
+                    | HarvestFollowUpAction::FinalBonusPointExchange
+            )
+        };
         if due.iter().any(|offer| {
-            offer.offer.follow_up == Some(HarvestFollowUpAction::BonusPointExchange)
-                || offer
-                    .follow_up_choices
-                    .contains(&HarvestFollowUpAction::BonusPointExchange)
+            offer.offer.follow_up.as_ref().is_some_and(is_bonus)
+                || offer.follow_up_choices.iter().any(is_bonus)
         }) {
             return Err("bonus-point offers must come from played cards".into());
         }
-        if stage == HarvestSubStage::FieldPhaseAfterFields {
-            let round = self.public.round;
+        let round = self.public.round;
+        if stage == HarvestSubStage::FieldPhaseAfterFields
+            || (stage == HarvestSubStage::EndOfHarvest && round == 14)
+        {
             for player in &self.public.players {
                 for card_id in &player.played_cards {
-                    let Some(rule) = field_bonus_exchange_rule(&self.card_set, card_id) else {
+                    let (rule, follow_up) = if stage == HarvestSubStage::FieldPhaseAfterFields {
+                        (
+                            field_bonus_exchange_rule(&self.card_set, card_id),
+                            HarvestFollowUpAction::BonusPointExchange,
+                        )
+                    } else {
+                        (
+                            final_bonus_exchange_rule(&self.card_set, card_id),
+                            HarvestFollowUpAction::FinalBonusPointExchange,
+                        )
+                    };
+                    let Some(rule) = rule else {
                         continue;
                     };
                     if crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule) == 0
@@ -445,7 +483,7 @@ impl Game {
                             player: player.id,
                             stage,
                             discard_down_to: vec![],
-                            follow_up: Some(HarvestFollowUpAction::BonusPointExchange),
+                            follow_up: Some(follow_up),
                             optional: true,
                         },
                         follow_up_choices: vec![],
@@ -462,7 +500,10 @@ impl Game {
             self.public.players.len(),
         );
         let first = due.remove(0);
-        let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields {
+        let decision_id = if stage == HarvestSubStage::FieldPhaseAfterFields
+            || std::iter::once(&first).chain(&due).any(|queued| {
+                queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+            }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
             next
@@ -867,6 +908,9 @@ impl Game {
             cont.next_decision_id = decision_id.saturating_add(1);
             if cont.paused_stage
                 == crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
+                || next_offer.offer.follow_up == Some(
+                    crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
+                )
             {
                 self.next_decision_id = cont.next_decision_id;
             }

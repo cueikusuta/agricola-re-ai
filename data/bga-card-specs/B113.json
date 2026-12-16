@@ -47,8 +47,24 @@
           "target": "owner",
           "params": {
             "options": [
-              { "cost": { "food": 1 }, "gain": { "good": "grain", "amount": 1 } },
-              { "cost": { "food": 3 }, "gain": { "good": "vegetable", "amount": 1 } }
+              {
+                "cost": {
+                  "food": 1
+                },
+                "gain": {
+                  "good": "grain",
+                  "amount": 1
+                }
+              },
+              {
+                "cost": {
+                  "food": 3
+                },
+                "gain": {
+                  "good": "vegetable",
+                  "amount": 1
+                }
+              }
             ],
             "choose": 1,
             "description": "gain_resource_choice"
@@ -81,7 +97,9 @@
     "test_case_ids": [
       "B113-on-play-buy-grain",
       "B113-on-play-buy-vegetable",
-      "B113-counts-as-field"
+      "B113-counts-as-field",
+      "B113-buy-decline",
+      "B113-insufficient-food-cheapest-only"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",

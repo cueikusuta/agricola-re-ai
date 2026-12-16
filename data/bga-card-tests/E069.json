@@ -3,17 +3,55 @@
   "card_id": "E069",
   "cases": [
     {
-      "id": "E069-plant-harvest",
+      "id": "E069-nonlast-vegetable-no-plow",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "vegetables_on_card_field": 2
+      },
       "action": {
-        "play": "E069",
-        "sow_vegetable": 1,
-        "harvest": true
+        "harvest": 1,
+        "from_card_field": "Melon Patch"
       },
       "expected": {
-        "vegetable_delta": 1,
-        "fields_plowed": 1
+        "vegetables_remaining": 1,
+        "fields_plowed": 0
+      }
+    },
+    {
+      "id": "E069-last-vegetable-plow-optional",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "vegetables_on_card_field": 1
+      },
+      "action": {
+        "harvest": "last_vegetable",
+        "choose_plow": true
+      },
+      "expected": {
+        "fields_plowed": 1,
+        "optional": true,
+        "decision_owner": "owner",
+        "choice_decline_allowed": true
+      }
+    },
+    {
+      "id": "E069-decline-optional-plow",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "vegetables_on_card_field": 1
+      },
+      "action": {
+        "harvest": "last_vegetable",
+        "choose_plow": false
+      },
+      "expected": {
+        "fields_plowed": 0,
+        "optional": true,
+        "decision_owner": "owner",
+        "decline_is_valid": true
       }
     }
   ]

@@ -90,6 +90,7 @@ pub enum HarvestFollowUpAction {
     Custom(String),
     /// A single resource-for-point exchange from the owner's played card.
     BonusPointExchange,
+    FinalBonusPointExchange,
 }
 
 /// An individual harvest-phase decision offer queued for a player.
@@ -286,6 +287,25 @@ pub fn build_harvest_window_pending_decision(
     decision_id: u64,
 ) -> PendingDecision {
     let player = &game.public.players[queued.offer.player];
+    if queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange) {
+        let maximum =
+            crate::harvest::final_bonus_exchange_rule(&game.card_set, &queued.offer.card_id)
+                .map_or(0, |rule| {
+                    crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule)
+                });
+        let mut pending = PendingDecision::new(
+            decision_id,
+            queued.offer.player,
+            PendingKind::FinalHarvestBonus {
+                card_id: queued.offer.card_id.clone(),
+                maximum,
+            },
+            game.state_hash(),
+            serde_json::Value::Null,
+        );
+        pending.continuation = Continuation::HarvestWindow(Box::new(cont));
+        return pending;
+    }
     let valid_room_sites = if offers_follow_up(queued, &HarvestFollowUpAction::BuildRoom) {
         crate::engine::room_build_candidates(player)
     } else {

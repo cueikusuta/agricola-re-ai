@@ -456,10 +456,12 @@ pub(crate) fn free_stable_site_candidates(
 
 pub(super) fn can_build(p: &Player) -> bool {
     let reed_cost = crate::persistent_effects::effective_room_reed_cost(p, 0);
+    let has_c056 = p.played_cards.iter().any(|id| id == "C056");
     (p.supply.reed >= reed_cost
         && p.supply.get(room_material(p)) >= room_build_cost(p)
         && available_room(p))
-        || (p.supply.wood >= 2 && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
+        || ((p.supply.wood >= 2 || (has_c056 && p.supply.clay >= 1))
+            && (0..FARM_CELLS).any(|i| stable_site_available(p, i)))
 }
 
 pub(super) fn build_room(p: &mut Player, i: usize) -> Result<()> {
@@ -504,6 +506,18 @@ pub(crate) fn build_stable_with_wood(p: &mut Player, i: usize, wood: u32) -> Res
         return Err("future building site locks this space".into());
     }
     p.supply.pay(Good::Wood, wood)?;
+    p.farm[i].stable = true;
+    take_clay_from_cells(p, &[i]);
+    Ok(())
+}
+pub(crate) fn build_stable_with_clay(p: &mut Player, i: usize, clay: u32) -> Result<()> {
+    if !stable_site_available(p, i) {
+        return Err("stable location illegal".into());
+    }
+    if crate::cards::future_site_locked(p, i) {
+        return Err("future building site locks this space".into());
+    }
+    p.supply.pay(Good::Clay, clay)?;
     p.farm[i].stable = true;
     take_clay_from_cells(p, &[i]);
     Ok(())
