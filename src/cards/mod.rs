@@ -1773,6 +1773,10 @@ pub enum CardEffect {
     /// D095: mandatory immediate major purchase when payable, with each
     /// building material replaceable by one food once for this purchase.
     OnPlaySiteManagerPurchase,
+    /// Records the real play round; the final harvest stage offers the exchange.
+    HarvestFinalBonusExchange {
+        rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2367,6 +2371,7 @@ impl CardEffect {
             }
             CardEffect::HarvestFieldOptionalAddCrop { .. } => "harvest_field_optional_add_crop",
             CardEffect::HarvestFieldBonusExchange { .. } => "harvest_field_bonus_exchange",
+            CardEffect::HarvestFinalBonusExchange { .. } => "harvest_final_bonus_exchange",
             CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => {
                 "after_room_build_place_on_round_spaces"
             }
@@ -3247,6 +3252,7 @@ impl CardSet {
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
                         | CardEffect::HarvestFieldBonusExchange { .. }
+                        | CardEffect::HarvestFinalBonusExchange { .. }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -4557,14 +4563,24 @@ pub(crate) fn apply_on_play_effects_at_round(
 ) -> Result<(), String> {
     let card = set.definition(id).ok_or("unknown card")?;
     if round.is_none()
-        && card
-            .effects
-            .contains(&CardEffect::OnPlayUnstartedStageBonus)
+        && card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::OnPlayUnstartedStageBonus
+                    | CardEffect::HarvestFinalBonusExchange { .. }
+            )
+        })
     {
         return Err("on-play effect requires the current round".into());
     }
     for effect in &card.effects {
         match effect {
+            CardEffect::HarvestFinalBonusExchange { .. } => {
+                let round = round
+                    .filter(|round| (1..=14).contains(round))
+                    .ok_or("final bonus exchange requires a real play round")?;
+                crate::bonus_scoring_ops::record_card_play_round(player, id, round);
+            }
             CardEffect::OnPlayGain { good, amount } => {
                 safe_gain(player, *good, *amount)?;
             }

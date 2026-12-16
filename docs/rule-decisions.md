@@ -2650,3 +2650,8 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
   - **確定した解釈**：コスト木材1、印刷点0、前提は職業1（仕様JSONの非標準 `occupations_played_count` を `occupation_count(n=1)` へ正規化）。所有者が累積スペース「小劇場（`small_theater`）」を使用するたびにボーナス1点を得る（トリガーも `after_worker_space` + `worker_space_used` + `every_use` へ正規化）。1〜3人戦では、PlayAgricola `id=9380` の Lookout 確認および Compendium v4.1 注釈（fn. 23）により、このカード自体が**全プレイヤーが使用できる公開の「小劇場」（毎ラウンド食料+1累積、漁と同効果）アクションスペース**となることが確定。
   - **残存ブロッカー（`needs_resolution` 維持）**：(1) エンジン `Space` 列挙型への `small_theater` 未登録（G-06）、(2) 1〜3人戦限定でカード自体を公開の累積アクションスペースとする V13/B3 語彙および人数条件述語の未整備。
   - **出典**：Compendium v4.1（C039 項・fn. 23）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 / PlayAgricola (`id=9380`, Lookout 確認引用): http://playagricola.com/Agricola/Cards/index.php?id=9380 / BGA wiki（`?p=3050`）: https://agricola.cloudfree.jp/?p=3050
+
+## D099 土器作り：最終収穫終了後の任意支払い（#345）
+
+- [印刷カードの画像](https://agricola.cloudfree.jp/wp-content/uploads/D099.jpg)に従い、ラウンド4までにこの職業を出した本人だけが対象。最後の繁殖の後、対戦を終了する前にレンガ1につきボーナス1点を買える。上限はその時点の人物数と手持ちレンガの少ない方で、0は辞退。印刷点には加えない。
+- 実際に出したラウンドと選択を既存の履歴から再現する。給餌・繁殖や既存の先行効果を繰り返さず、変更範囲は実験用2〜4人プールだけ。BGAの人数別実配布、C099・A100の処理は対象外。
