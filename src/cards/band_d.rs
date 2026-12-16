@@ -182,6 +182,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 gain(Space::Cultivation, Good::Food, 2),
             ],
         ),
+        // D110 養魚家 (Fish Farmer), spec D110: exclusive fishing tiers.
+        card(
+            "D110",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerGainByOtherAccumulation {
+                tiers: crate::vocab_ext_ops::AccumulationThresholdRule::d110_fish_farmer_rules(),
+            }],
+        ),
         // D005 畑の粘土 (Clay from Fields): cost 1 food; on play gain 1 clay per sown field.
         card(
             "D005",
