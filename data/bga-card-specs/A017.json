@@ -81,7 +81,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field."
+    "implementation_status": "tested",
+    "notes": "Once: after accommodating all animals taken from an accumulation space, plow 1 field. Live play is verified by tests/plow_field_foundation.rs and the Web cases in #1737: all accumulated animals must be accommodated before this owner’s once-only optional plow."
   }
 }
