@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2979",
         "language": "ja",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-23",
+        "checked_on": "2026-12-13",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 (p.34, C110 Home Brewer): confirms after the field phase of each harvest, optional conversion of exactly 1 grain into 3 food or 1 bonus point"
       }
     ]
   },
@@ -87,7 +93,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "Resolved timing is strictly after the field phase of each harvest and before the feeding phase (so newly harvested grain is eligible and gained 3 food can be used to feed the family), at most once per harvest ('exactly 1 grain'). Approximated with trigger='harvest_feeding' per C054 precedent until V01 after_field_phase is registered and implemented."
     }
   ],
   "post_play": {
@@ -96,15 +103,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects.0.trigger: 「各収穫の畑フェイズの後」を表す trigger は語彙外（doc で after_field_phase は使用禁止、C054 と同一状況）。C054 の先例に従い harvest_feeding で近似し、phase 確定まで未解決"
+      "vocabulary/engine blocker (V01): 'after_field_phase' trigger (between harvest field phase and feeding phase) is only in the V01 draft proposal and not yet registered/implemented in the active engine (same blocker as C054); currently approximated as harvest_feeding"
     ],
     "test_case_ids": [
       "C110-normal",
-      "C110-edge"
+      "C110-edge",
+      "C110-declined",
+      "C110-harvested-grain-usable-for-feeding"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-23",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "After the field phase of each harvest, you can use this card to turn exactly 1 grain into your choice of 3 food or 1 bonus point."
+    "notes": "Rule semantics resolved via Compendium v4.1 (p.34) and BGA wiki (?p=2979): after the field phase of each harvest (before feeding), optionally convert exactly 1 grain from the player's supply (including grain just harvested in that field phase) into either 3 food (usable in that harvest's feeding phase) or 1 bonus point, at most once per harvest. Kept needs_resolution solely due to V01 after_field_phase trigger not yet being registered/implemented in the active engine (approximated as harvest_feeding per C054 precedent)."
   }
 }

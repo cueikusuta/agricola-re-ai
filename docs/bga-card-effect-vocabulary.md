@@ -346,7 +346,7 @@
 | `build_stable_alternate_cost` | `pay_good, pay_amount, once_per_build`。厩建設時に指定資源で代替支払い（1回の建設アクションで1棟まで）。C056 で使用。 |
 
 ### 未解決・保留
-- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは、2026-12-11追補（本ファイル末尾）で語彙を整理したが、受付窓の境界は未確定である。ただしエンジン側のフリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）は未実装のため、いずれも `review.status: needs_resolution` / `implementation_status: not_started` のまま実装しない。
+- `A071` と `C018` と `C057` の「いつでも（anytime）」トリガーは、2026-12-11追補（本ファイル末尾）で語彙（`window: "anytime"` などの窓パラメタを含む）を整理したが、受付窓の境界は未確定であり、エンジン側の窓境界APIも未実装である。エンジン側のフリーアクションAPI（手番境界・連続実行・取消・再演ハッシュ）は未実装のため、いずれも `review.status: needs_resolution` / `implementation_status: not_started` のまま実装しない。
 - `C020` のラウンド依存プレイ制限（ラウンド9以降）、`C054` の柵支払いと after_field_phase トリガー、`C056` の last-stable 判定と per-build 代替支払い、`C003` の未配置人物前提、`C009` の購入時間窓は語彙外のため `needs_resolution` 保持。推測で確定しない。`C054` の厩返却コストは V08 の `play.cost_expr`（`return_stable`）で記録済み。
 
 ## 2026-11-22追補：ラウンド開始時獲得カード7枚（A090/A151/A152/B097/B106/B135/C064）
@@ -773,3 +773,23 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 |---|---|
 | `gain_corresponding_building_resource` | `amount`, `choice_when_multiple`：トリガー元カードが変換対象とする建築資材を `amount` 個得る。`choice_when_multiple: true` の場合、複数資材対応カードでは所有者が対象資材からちょうど1種を選択する。E144 で使用。 |
 | `gain_improvement_printed_cost` | `source`, `includes_food_cost`, `cooking_hearth_upgrade_grants_clay_cost`：直前にプレイ／建設した進歩の印刷コストを一般ストックから得る（調理場のかまど返却アップグレード時はレンガ4/5、食料コストも対象）。E146 で使用。 |
+## 2026-12-11追補：カード畑のデータ語彙（Phase 3 非Rust契約）
+本節は仕様データとJSONスキーマの契約であり、**Rustエンジンでの実装完了を意味しない**。この差分はカード効果コードやRustテストを追加せず、対象カードの `review.implementation_status` は `not_started` のままとする。
+### カード畑の軸を分離する
+- カード畑は `FarmGrid` の `Tile::Field` ではなく、カードに結び付いた別の畑として表現する。`counts_as_fields`（通常の畑数/得点に寄与する枚数）と `plants_as_fields`（播種時に何畑相当として扱うか）は別の値であり、片方からもう片方を推定しない。
+- `sowable` はそのカードで播ける品目、`sown_like` / `harvested_like` は原文上の播種・収穫ルール類似を記録する。類似ルールだけから、収穫品の `Good` 型、得点カテゴリ、既存カードの閾値判定を推定しない。
+- `card_fields` の値を既存の全畑ルールへ自動的に合算する契約はまだない。隣接・耕作合法性、`FieldCountThresholds`、`HasWheatField`、収穫スナップショット、Web表示などは各呼び出し元の明示的な対応が必要であり、本差分ではRust側を変更しない。
+### 追加した操作・判定語彙
+| operation / predicate | params・意味 |
+| `modify_capacity` / `kind=add_field_like` | `sowable`, `counts_as_fields`, `plants_as_fields`, `sown_like`, `harvested_like`。カード畑のソース上の属性を別々に保持する。Rustランタイムの実装完了を意味しない。 |
+| `other` / `kind=b072_pasture_sowing` | `eligible_pasture_space_counts`, `also_counts_as_field`, `animal_capacity_reduction_per_space`。B072の牧場サイズ・畑扱い・減容量を構造化する。ボーナス容量/既存家畜との相互作用とRust写像は未決。 |
+| `add_occupation` | `name`。複合カードが職業の役割も持つことをデータ化する。D025。 |
+| `add_major_improvement` | `improvement`, `has_effect`。市場の大進歩を消費するかどうかを含む仮想役割の記述。D025 の `Fireplace2` は「効果なし」と記録するが、調理・改築・カウント規則は未決。 |
+| `sow_on_card_field` | `card_field_name`, `crop`。所有者が選択した場合に指定カード畑へ作物を直接播く。E070 の `opposite_of_removed_type` は除去された最後の作物から決め、手元への作物獲得を追加しない。 |
+| `field_is` | `name`。カード畑を指定する判定。 |
+| `harvested_last_grain` / `harvested_last_vegetable` / `harvested_last_wood` | 当該カード畑から対応品目の最後の1個を収穫したイベント。 |
+| `harvested_any` | 当該カード畑からその収穫の畑フェイズ中に1個以上収穫した判定。E072 はカード畑・収穫フェイズごとに最大1回の食料効果を意図する。 |
+### カード別の未決事項（推測で確定しない）
+- **B072**: 1または2農場スペースの牧場へ播種し、畑としても扱い、サイズに応じて家畜収容数を減らす仕様までは記録する。牧場ボーナス容量との順序・適用範囲、および播種後に既存家畜が容量超過となる場合の扱いは未決で、コードへの写像は本差分に含めない。
+- **D075 / E080**: 「木を小麦のように」「石を野菜のように」播種・収穫する原文を保持する。収穫資源型、得点/収穫条件への算入、`counts_as_fields` と `plants_as_fields` の既存ルールへの伝播は未決。
+- **E069 / E070**: E069 の耕作は任意（所有者判断）。E070 は最後の作物を取り除くたびの任意再播種であり、収穫限定ではなく、播種作物を手元へ別途獲得しない。これらの選択・イベント経路をRust側で実行可能にする作業は別途必要。
