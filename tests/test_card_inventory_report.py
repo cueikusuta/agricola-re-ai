@@ -1,5 +1,7 @@
 """Unit tests for the A-1 card inventory (ledger presence and Rust coverage)."""
+import csv
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from scripts.card_inventory_report import (
@@ -16,6 +18,35 @@ from scripts.card_inventory_report import (
 )
 
 LEDGER = Path("docs/card-catalog-ae-preliminary.csv")
+
+# Independent reference classification from the literal CSV column values.
+CSV_IMPLEMENTED = {
+    "コード内に定義あり（配布対象要照合）",
+    "コード内に定義あり・2人戦プリセット外",
+}
+CSV_UNIMPLEMENTED = "未実装または未照合"
+CSV_TYPES = {
+    "職業": "職業",
+    "小進歩": "小進歩",
+    "小進歩  大進歩": "multi_type",
+    "小進歩・大進歩・職業（複合）": "multi_type",
+}
+
+
+def ledger_oracle():
+    with LEDGER.open(encoding="utf-8", newline="") as file:
+        for entry in csv.DictReader(file):
+            reference = entry["implementation_reference"]
+            if reference not in CSV_IMPLEMENTED and reference != CSV_UNIMPLEMENTED:
+                raise AssertionError(
+                    f"{entry['card_id']}: unknown CSV classification {reference!r}"
+                )
+            yield (
+                entry["card_id"],
+                CSV_TYPES[entry["card_type"]],
+                reference in CSV_IMPLEMENTED,
+                int(entry["difficulty_1_to_5_preliminary"]),
+            )
 
 
 def row(card_id="A001", card_type="小進歩", difficulty="3",
@@ -46,7 +77,12 @@ class LedgerShapeTests(unittest.TestCase):
     def test_the_real_ledger_separates_implemented_from_unimplemented(self):
         report = inventory(load_rows(LEDGER))
         totals = report["totals"]
-        self.assertEqual(totals["implemented_total"], 35)
+        oracle = list(ledger_oracle())
+        self.assertEqual(len({card_id for card_id, *_ in oracle}), 840)
+        for key, implemented in (("implemented", True), ("unimplemented", False)):
+            expected = Counter(kind for _, kind, value, _ in oracle if value == implemented)
+            self.assertEqual(totals[key], dict(expected))
+            self.assertEqual(totals[f"{key}_total"], sum(expected.values()))
         self.assertEqual(
             totals["implemented_total"] + totals["unimplemented_total"], 840)
         # Every ledger row is classified exactly once.
@@ -62,9 +98,16 @@ class LedgerShapeTests(unittest.TestCase):
     def test_implemented_share_is_reported_per_type(self):
         report = inventory(load_rows(LEDGER))
         share = report["implemented_share_by_type"]
-        self.assertAlmostEqual(share["職業"], 18 / 420)
-        self.assertAlmostEqual(share["小進歩"], 17 / 416)
-        self.assertEqual(share["multi_type"], 0.0)
+        by_type = Counter()
+        implemented_by_type = Counter()
+        for _, kind, implemented, _ in ledger_oracle():
+            by_type[kind] += 1
+            if implemented:
+                implemented_by_type[kind] += 1
+        self.assertEqual(set(share), set(by_type))
+        for kind, total in by_type.items():
+            with self.subTest(kind=kind):
+                self.assertAlmostEqual(share[kind], implemented_by_type[kind] / total)
 
     def test_shared_mechanism_candidates_are_ranked_descending(self):
         report = inventory(load_rows(LEDGER))
@@ -193,10 +236,18 @@ class VerificationQueueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "max_difficulty"):
             verification_queue(rows, max_difficulty=6)
 
-    def test_the_real_ledger_queue_is_large_and_unverified(self):
-        rows = load_rows(LEDGER)
-        queue = verification_queue(rows)
-        self.assertEqual(len(queue), 558)
+    def test_the_real_ledger_queue_matches_eligible_rows_and_is_unverified(self):
+        queue = verification_queue(load_rows(LEDGER))
+        expected = sorted(
+            (level, card_id)
+            for card_id, _, implemented, level in ledger_oracle()
+            if not implemented and 1 <= level <= 3
+        )
+        actual = [
+            (int(entry["difficulty_1_to_5_preliminary"]), entry["card_id"]) for entry in queue
+        ]
+        self.assertEqual(actual, expected)
+        self.assertTrue(all(entry["implementation_state"] == "unimplemented" for entry in queue))
         self.assertTrue(all(entry["official_review_required"] for entry in queue))
         self.assertTrue(all(not entry["distributable_now"] for entry in queue))
         self.assertTrue(all(
