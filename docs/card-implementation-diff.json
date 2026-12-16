@@ -26,8 +26,7 @@
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
       "preliminary-says-unimplemented": 331,
-      "spec-cost-not-comparable": 2,
-      "spec-cost-unrecorded": 1
+      "spec-cost-not-comparable": 3
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 9,
@@ -36,8 +35,7 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "points-differ-from-spec": 5,
-      "spec-cost-unrecorded": 1
+      "points-differ-from-spec": 5
     }
   },
   "consistency": {
@@ -6536,7 +6534,9 @@
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "on_play"
+      ],
       "players_code": null,
       "players_spec": [
         2,
@@ -7820,7 +7820,7 @@
         }
       ],
       "cost_spec": null,
-      "cost_spec_comparable": true,
+      "cost_spec_comparable": false,
       "points_code": 0,
       "points_spec": 1,
       "hooks_code": [
@@ -7855,15 +7855,16 @@
       "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "spec-cost-unrecorded",
+        "spec-cost-not-comparable",
         "points-differ-from-spec"
       ],
       "finding_class": {
         "hard": [
-          "spec-cost-unrecorded",
           "points-differ-from-spec"
         ],
-        "informational": [],
+        "informational": [
+          "spec-cost-not-comparable"
+        ],
         "parser_gap": []
       }
     },

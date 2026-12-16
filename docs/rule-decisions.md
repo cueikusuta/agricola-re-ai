@@ -948,6 +948,53 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 
 以後 A109 の `implementation_status` を変えるときは、仕様JSONと台帳の両方を同時に更新すること。
 
+## 2026-12-13 Lane-C Batch C1-1（B004/B028/B034/B048/B052）出典調査・仕様整理
+
+未着手の `needs_resolution` 5枚（`B004`・`B028`・`B034`・`B048`・`B052`）について、Lookout 公式ルールブック・公式付録、Unofficial Compendium v4.1、BGA アグリコラカード情報 wiki、BGA フォーラムを照合し、解釈確定事項と残存する語彙・エンジン基盤ブロッカーを分離した。`AGENTS.md` §6 に従いカード原文の逐語転記は行わず、自分の言葉による要約と出典 URL のみを記録する。5枚ともルール意味論は確定した一方、語彙または Rust エンジン基盤が未整備のため、フェイルクローズ原則に従い全5枚とも `review.status: "needs_resolution"` を維持した。
+
+### B004 薪の山（Wood Pile、小進歩）
+- **確定した解釈**：コストなし・前提なし・印刷0点。プレイした時点で累積スペースに配置されている自分の人物1人につき木材1を即座に得る。解決後、自分の前に置かず左隣のプレイヤーの手札へ渡す（`left_neighbor_hand`、2人戦は相手・ソロはゲームから除外。公式付録のパスカード規則に準拠）。非累積スペースに置かれた人物は数えない。
+- **仕様JSON・テストの扱い**：既存語彙（`on_play` / `gain_resource` / `per(count("person_on_accumulation_space"), 1)`、`snapshot: "before_effect"`）で構造化効果を記述し、`scripts/build_bga_card_specs.py` と同期した。`data/bga-card-tests/B004.json` に非累積スペース除外ケースを追加。
+- **残存ブロッカー（`needs_resolution` 維持）**：`PublicState` / `DispatchContext` に自分の累積スペース配置人数（`person_on_accumulation_space`）が露出していない（Issue #347）。
+- **出典**：
+  - Lookout 公式付録（パスカード・累積スペース定義）: https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf
+  - Unofficial Compendium v4.1（B004 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（B004）: https://agricola.cloudfree.jp/?p=3253
+
+### B028 林学教育（Forestry Studies、小進歩）
+- **確定した解釈**：コスト食料2・前提なし・印刷0点。対象は累積スペース「森林（Forest）」のみ（林・雑木林は対象外）。森林の使用後（`after_worker_space`）に任意で木材2を森林スペースへ戻せば、職業コスト（0/1/2食料）を支払わずに手札から職業を1枚プレイできる（職業カード固有の追加コストは免除されない）。
+- **補足（エッジケース）**：森林に木材1しか残っていない状態で手元ストックの木材と合わせて2木戻せるかについて、B028 固有の公式 FAQ・BGA 裁定は未取得だが、同種の文言を持つ B017（Forest Plow）の Compendium 注釈と整合する形で「使用後に手元から2木戻せるなら発動可」と整理している（将来 BGA 実機で「森林から取った木のみ」と確認された場合は再改定する）。
+- **仕様JSON・テストの扱い**：非標準だった `on_use_forest_accumulation`・`duration: "instant"` を標準語彙 `after_worker_space` + `worker_space_used(space="forest")`・`duration: "permanent"` に修正し、辞退・他木材スペース（Copse）・木材不足のテストケースを追加。
+- **残存ブロッカー（`needs_resolution` 維持）**：V03 累積スペースへの資源返却（`return_to: "accumulation_space"` / `add_good_to_accumulation`）および `after_worker_space` での無料職業プレイ付与の Rust エンジン基盤が未実装。
+- **出典**：
+  - Unofficial Compendium v4.1（B028 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA フォーラム（`t=27938`、開発者 Tisaac による森林使用後タイミング言及）: https://ca.boardgamearena.com/forum/viewtopic.php?t=27938
+  - BGA アグリコラカード情報 wiki（B028）: https://agricola.cloudfree.jp/?p=3229
+
+### B034 特別な餌（Special Food、小進歩）
+- **確定した解釈**：コストなし・印刷0点・前提は「農場に家畜が1頭もいないこと」（ペット枠・カード上収容を含む）。プレイ以降、ゲーム中1回限り、累積スペースから取得した家畜をすべて農場に収容できた最初の機会に、その取得・収容した家畜の頭数と同数のボーナス点を強制的に得る。累積スペースから家畜を取得しても全頭を収容しなかった場合（収容可能でもかまど等で調理して意図的に回避した場合を含む）、効果は発動せず消費もされない（次回以降へ持ち越し）。
+- **仕様JSON・テストの扱い**：非標準だった `first_time_all_livestock_fed_from_accumulation` / `gain_resource(bonus_points)` / `frequency: "once"` を標準語彙 `after_animal_accommodation` + `all_accumulated_animals_accommodated` / `gain_points` / `frequency: "once_per_game"` / `duration: "permanent"` へ修正し、前提述語を V02 の `no_livestock_on_farm` に統一。テスト契約を単一種累積・部分収容持ち越し・2回目不発・前提不成立の4ケースへ刷新。
+- **残存ブロッカー（`needs_resolution` 維持）**：V02 `no_livestock_on_farm` 前提述語、イベント単位の収容頭数カウント源（`animals_accommodated_this_event`）、および `after_animal_accommodation` / `all_accumulated_animals_accommodated` の Rust エンジン配線が未実装。
+- **出典**：
+  - Unofficial Compendium v4.1（B034 項・調理による意図的非収容の注釈）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（B034）: https://agricola.cloudfree.jp/?p=3223
+
+### B048 森の石（Forest Stone、小進歩）
+- **確定した解釈**：印刷1点・前提職業1・コストは「木材2 または 石材1」の択一（OR コスト）。プレイ時に一般ストックからカード上へ食料2を置く。木材の累積スペース（森林・林・雑木林）を使うたびにカード上の食料1を自分のストックへ移し（カード上が0なら変化なし）、石材の累積スペース（西の石切場・東の石切場）を使うたびに一般ストックからカード上へ食料2を追加する（上限なし）。
+- **仕様JSON・テストの扱い**：2026-12-04 記録済みの石材スペース範囲に加えて、V08 閉じた語彙で `play.cost_expr`（`one_of`: `wood: 2` / `stone: 1`）を追記し、3効果の `order`（0/1/2）と `effects[2].notes` の西石切場限定誤記を修正。テスト契約にカード上食料0時の木材使用・東の石切場ケースを追加。
+- **残存ブロッカー（`needs_resolution` 維持）**：台帳 `cost: unknown`（`alternative_cost_notes: "2 木/1 石"`）および V08 `cost_expr`・V07 カード上食料保管（Issue #595）の Rust エンジン基盤が未実装。
+- **出典**：
+  - Unofficial Compendium v4.1（B048 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA アグリコラカード情報 wiki（B048）: https://agricola.cloudfree.jp/?p=3209
+
+### B052 成育農場（Growing Farm、小進歩）
+- **確定した解釈**：コスト粘土2＋葦1・印刷2点。前提条件は「牧場スペースの数（牧場の個数ではなく、柵で囲まれた農場マス総数）が終了済みラウンド数（`current_round - 1`、ラウンド1では0）以上であること」。プレイ時に現在のラウンド番号（1〜14）と同数の食料を即座に得る。
+- **仕様JSON・テストの扱い**：`snapshot` を `"before_effect"` に整え、前提の「牧場マス総数 >= 終了済みラウンド数」を明記。テスト契約にラウンド1（牧場0マスで合法・食料1）および単一4マス牧場（ラウンド5で合法・食料5）ケースを追加。
+- **残存ブロッカー（`needs_resolution` 維持）**：V02 述語 `pasture_spaces_at_least_completed_rounds`（牧場マス総数と `current_round - 1` の比較）およびカウント源 `current_round` が語彙正本・Rust エンジンに未登録。
+- **出典**：
+  - Unofficial Compendium v4.1（B052 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
+  - BGA フォーラム（`t=29192`、牧場スペースが囲い内マス総数であることの確認）: https://ca.boardgamearena.com/forum/viewtopic.php?t=29192
+  - BGA アグリコラカード情報 wiki（B052）: https://agricola.cloudfree.jp/?p=3205
 ## 2026-12-14 Lane-C Batch C0：高リスクブロッカー6枚（A005・D159・A060・D025・D059・D060）および未解決ルール論点3件の一次出典調査
 
 `docs/card-verification-blockers.json` に登録された高リスク6枚および関連する未解決ルール論点3件について、2016年改訂版 Lookout 公式PDF（Appendix EN / Farmers of the Moor RE Rules EN）、Unofficial Compendium v4.1、PlayAgricola カードDB、Lookout 開発者 BGG 裁定、BGA フォーラム／バグ報告、および BGA wiki を照合した。**本記録は仕様JSON・テスト契約の確定と残課題の分離を目的とし、`docs/card-catalog-ae-audit.csv`（公式印刷カード実物照合台帳）・`docs/card-verification-blockers.json`（fail-closed 不変条件）・Rust ソース（`*.rs`）は変更しない。**
