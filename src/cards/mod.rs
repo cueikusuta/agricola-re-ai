@@ -3592,8 +3592,6 @@ pub enum CardRequirement {
     /// Prerequisite `field_count`: the player must have at least `n` field
     /// tiles on the farm (sown and unsown both count, e.g., D040 Cesspit).
     MinimumFields(u8),
-    /// The player must currently have a person on this public action space.
-    WorkerOnSpace(Space),
     /// Unused farm spaces: neither a tile nor a stable.
     MinimumUnusedFarmSpaces(u8),
     /// B052 成育農場 (Growing Farm): pasture spaces >= completed rounds (round - 1).
@@ -5612,7 +5610,6 @@ fn prerequisites_met_in_context(
             CardRequirement::HasLShapedFields(_) => {
                 crate::pass_left_special_ops::has_l_shaped_three_fields(player)
             }
-            CardRequirement::WorkerOnSpace(_) => true,
             CardRequirement::MinimumGrainFields(min) => {
                 crate::pass_left_special_ops::sown_grain_field_count(player) >= usize::from(*min)
             }
