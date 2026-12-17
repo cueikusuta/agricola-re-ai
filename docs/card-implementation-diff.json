@@ -4,18 +4,18 @@
   "counts": {
     "code_cards": 424,
     "default_registry_cards": 408,
-    "code_definitions": 431,
+    "code_definitions": 430,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 393,
-    "cards_with_hard_findings": 21,
-    "cards_with_informational_findings_only": 371,
+    "cards_with_hard_findings": 20,
+    "cards_with_informational_findings_only": 372,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 11,
       "cost-modelled-as-requirement": 2,
-      "duplicate-id-across-builders": 5,
+      "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 132,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
@@ -30,7 +30,7 @@
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 11,
-      "duplicate-id-across-builders": 5,
+      "duplicate-id-across-builders": 4,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -9439,10 +9439,10 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_b_afterworker_simple_cards"
+        "verified_band_b_cards"
       ],
       "enclosing_functions": [
-        "verified_b_afterworker_simple_cards"
+        "verified_band_b_cards"
       ],
       "implemented": true,
       "files": [
@@ -15784,34 +15784,35 @@
       "hooks_spec": [
         "passive"
       ],
-      "players_code": null,
+      "players_code": [
+        3,
+        4
+      ],
       "players_spec": [
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
-        "verified_band_c_cards"
+        "verified_multiplayer_passive_cards"
       ],
       "enclosing_functions": [
-        "verified_band_c_cards"
+        "verified_multiplayer_passive_cards"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_c.rs",
         "src/cards/presets.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "duplicate-id-across-builders"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "duplicate-id-across-builders"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
