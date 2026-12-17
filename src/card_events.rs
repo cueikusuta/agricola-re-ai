@@ -196,6 +196,8 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterWorkerGainPerAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerPayToScheduleFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalExchange { .. } => TriggerPhase::After,
+        // B147 緑衣の狩人: after-worker optional pay-for-animal — After phase.
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerOptionalBundleGain { .. } => TriggerPhase::After,
         CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => TriggerPhase::After,

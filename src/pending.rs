@@ -779,7 +779,7 @@ impl PendingKind {
                     source_card.as_str(),
                     payload.get("type").and_then(serde_json::Value::as_str)
                 ),
-                ("B017" | "B060", Some("after_worker_optional"))
+                ("B017" | "B060" | "B147", Some("after_worker_optional"))
                     | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
             ) =>
