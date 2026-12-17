@@ -1723,7 +1723,7 @@ fn card_priority(
                                 CardEffect::PlowFieldIfSpaceOccupied { amount, cost, .. } => {
                                     let cost_value = cost
                                         .map(|(good, units)| {
-                                            card_good_value(*good) * i64::from(*units)
+                                            card_good_value(good) * i64::from(units)
                                         })
                                         .unwrap_or(0);
                                     (card_good_value(Good::Food)
