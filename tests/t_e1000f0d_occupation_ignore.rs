@@ -41,7 +41,11 @@ fn a028_ignores_lessons_occupation_and_substitutes_wood_for_occupation_food() {
     g.public.players[0].supply.wood = 2;
     g.public.players[0].supply.food = 0;
     g.cards.hands[0].push("E150".to_owned());
-    g.public.players[0].played_cards.push("C129".to_owned());
+    // C129 は2人用カードセットに存在しない（仕様 2p=no、presets 側は
+    // MinimumPlayers(3)）。092112e0f の C129 一本化後、未定義カードを
+    // played_cards に入れても職業カウントに数えられず修練場の追加食料が
+    // 発生しないため、2p で定義済みの本PR対象職業 E129 を既プレイ職業とする。
+    g.public.players[0].played_cards.push("E129".to_owned());
 
     g.public.active_player = 1;
     let p1_occ = g.cards.hands[1]
