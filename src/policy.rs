@@ -2262,6 +2262,26 @@ pub(crate) fn apply_policy_action(
                             .ok_or("policy action needs a player decision")?;
                         PendingResolution::ChoosePayment { chosen }
                     }
+                    PendingKind::Custom { payload, .. }
+                        if decision.player == actor
+                            && matches!(
+                                payload.get("type").and_then(|v| v.as_str()),
+                                Some(
+                                    "after_worker_optional"
+                                        | "optional_family_growth_after_room"
+                                        | "optional_buy_animal"
+                                )
+                            ) =>
+                    {
+                        let decline = if payload.get("type").and_then(|v| v.as_str())
+                            == Some("optional_buy_animal")
+                        {
+                            serde_json::json!({})
+                        } else {
+                            serde_json::json!({ "confirmed": false })
+                        };
+                        PendingResolution::Custom { payload: decline }
+                    }
                     _ => decision
                         .headless_default_resolution()
                         .ok_or("policy action needs a player decision")?,
