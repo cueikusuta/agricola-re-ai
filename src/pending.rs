@@ -663,7 +663,34 @@ impl PendingDecision {
     /// The batch policy may decline C142's voluntary bundle. Check both the
     /// source and the dispatch context; an unrelated custom choice still has
     /// no default. Interactive callers continue to receive the decision.
+    pub(crate) fn b166_purchase(&self) -> Option<(u32, Vec<crate::engine::AnimalPlan>)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card != "B166" || payload.get("type")?.as_str()? != "b166_cattle_purchase" {
+            return None;
+        }
+        let cost = u32::try_from(payload.get("cost")?.as_u64()?).ok()?;
+        let options = serde_json::from_value(payload.get("options")?.clone()).ok()?;
+        Some((cost, options))
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.b166_purchase().is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"option":null}),
+            });
+        }
+
+        if crate::round_boundary::acquirer_offer(self).is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "choice": "decline" }),
+            });
+        }
         if self.is_b109_occupation_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "confirmed": false }),

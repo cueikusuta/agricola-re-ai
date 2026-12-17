@@ -176,6 +176,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerGainBundle { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|space| spaces.contains(&space))
+        }
         CardEffect::AfterWorkerGainPerNewAnimal { spaces, animal, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -246,6 +250,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterAnyWorkerOthersGain { .. } => false,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
@@ -582,6 +587,10 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerScheduleFood { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerOptionalBuySpecificAnimal { space, animal, food_cost } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+                && !worker::fixed_animal_purchase_options(player, *animal, *food_cost, ctx.card_set).is_empty()
+        }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -866,7 +875,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterCardPlayGainFromCard { .. } => trigger.site == EventKind::CardPlayed,
         // The purchase boundary has more accurate acquisition data than
         // the worker scan (a Fireplace exchange does not change the count).
-        CardEffect::AfterImprovementGainAnimalIfMajor { .. } => false,
+        CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+        | CardEffect::AfterBakeBreadGainIfAnimal { .. } => false,
         CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
