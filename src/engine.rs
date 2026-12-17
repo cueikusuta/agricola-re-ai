@@ -2599,6 +2599,7 @@ impl Game {
                 &mut self.public.improvement_market,
                 &mut self.public.well_food_schedule,
                 self.public.round,
+                &self.public.accumulations,
                 &self.public.used,
                 &mut self.event_budget,
                 &mut self.public.card_uses,

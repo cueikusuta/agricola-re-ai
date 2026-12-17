@@ -473,6 +473,7 @@ fn resolve_phase_scan(
                 ctx.actor,
                 ctx.used_spaces,
                 ctx.round,
+                ctx.accumulations,
                 card_id,
             ) {
                 effect_index += 1;
@@ -721,6 +722,7 @@ fn resolve_phase_scan(
                 ctx.actor,
                 ctx.used_spaces,
                 ctx.round,
+                ctx.accumulations,
                 card_id,
             ) {
                 effect_index += 1;
@@ -1868,6 +1870,7 @@ fn a068_fence_count_reaches_round(trigger: &PhaseTriggerData, player: &Player, r
 /// Check if an effect's trigger condition holds, without consuming budget or card uses.
 /// This is the "condition evaluation first" pass (EventTrigger integration / Issue #270).
 /// Only effects whose condition holds proceed to budget/use consumption and execution.
+#[allow(clippy::too_many_arguments)]
 fn effect_condition_holds(
     effect: &CardEffect,
     trigger: &PhaseTriggerData,
@@ -1875,6 +1878,7 @@ fn effect_condition_holds(
     _actor: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     round: u8,
+    accumulations: Option<&BTreeMap<Space, u32>>,
     _card_id: &str,
 ) -> bool {
     match effect {
@@ -2102,6 +2106,17 @@ fn effect_condition_holds(
                 }
                 crate::cards::RoundEndCondition::SpacesOccupied { spaces } => {
                     spaces.iter().all(|space| used_spaces.contains(space))
+                }
+                crate::cards::RoundEndCondition::BoardWoodEmpty { rounds } => {
+                    trigger.site == EventKind::RoundEnd
+                        && rounds.contains(&round)
+                        && accumulations.is_some_and(|board| {
+                            board.iter().all(|(space, amount)| {
+                                *amount == 0
+                                    || space.accumulation().map(|(good, _)| good)
+                                        != Some(Good::Wood)
+                            })
+                        })
                 }
             }
         }
@@ -2928,6 +2943,7 @@ pub fn execute_chosen_triggers(
             ctx.actor,
             ctx.used_spaces,
             ctx.round,
+            ctx.accumulations,
             &trigger.card_id,
         ) {
             continue;
@@ -9840,6 +9856,7 @@ pub fn dispatch_round_end(
     improvement_market: &mut Vec<crate::model::Improvement>,
     well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
+    accumulations: &BTreeMap<Space, u32>,
     used_spaces: &std::collections::BTreeSet<Space>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
@@ -9873,7 +9890,7 @@ pub fn dispatch_round_end(
             round,
             start_player: player,
             used_spaces,
-            accumulations: None,
+            accumulations: Some(accumulations),
             animal_accumulations: None,
             event_budget,
             card_uses,
@@ -16943,6 +16960,7 @@ mod e026_e087_round_gate_tests {
             0,
             &BTreeSet::new(),
             round,
+            None,
             card_id,
         )
     }

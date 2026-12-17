@@ -94,6 +94,9 @@ pub enum RoundEndCondition {
     ClayGreaterThanWood,
     /// Grant only when every listed action space has an occupant this round.
     SpacesOccupied { spaces: Vec<Space> },
+    /// B139 森林科学者: grant only when no wood is accumulated on any board
+    /// accumulation space and the current round is in `rounds`.
+    BoardWoodEmpty { rounds: Vec<u8> },
 }
 
 /// Dynamic farm-state count source for [`RoundSpaceSchedule::DynamicNextRounds`].

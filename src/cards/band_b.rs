@@ -2,6 +2,7 @@
 use super::{
     CardCounterTake, CardCounterWhen, CardDefinition, CardEffect, CardKind, CardRequirement,
     CountKind, HarvestFieldRule, PostPlayDestination, ScoreBonusRule,
+    RoundEndCondition,
 };
 use crate::model::{Animal, Good, House, Space};
 
@@ -221,6 +222,33 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumPlayers(3),
                 },
                 gain(Space::GrainSeeds, Good::Vegetable, 1),
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B139 森林科学者 (Forest Scientist): occupation, cost 0, 0 points.
+        // Each returning-home phase, if no wood is accumulated on any board
+        // accumulation space, grant food 1 in rounds 1-4 and food 2 from
+        // round 5. Only available at 3+ players (MinimumPlayers prerequisite).
+        CardDefinition {
+            use_limit: None,
+            id: "B139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::RoundEndGain {
+                    good: Good::Food,
+                    amount: 1,
+                    condition: RoundEndCondition::BoardWoodEmpty { rounds: vec![1, 2, 3, 4] },
+                },
+                CardEffect::RoundEndGain {
+                    good: Good::Food,
+                    amount: 2,
+                    condition: RoundEndCondition::BoardWoodEmpty { rounds: vec![5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
