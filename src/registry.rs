@@ -801,6 +801,10 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
                 | crate::cards::CardEffect::StableFertilizerExtraHarvest => EventKind::Harvest,
+                crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                    ..
+                } => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                     ..
                 } => EventKind::WorkerPlaced,
@@ -913,6 +917,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFieldBonusExchange { .. }
                         | crate::cards::CardEffect::EndScoringGainVegetablesByCardSets
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
+                        | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                            ..
+                        } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
                                                 // grants one unit (or one animal), so the ceiling is 1.
                                                 | crate::cards::CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
