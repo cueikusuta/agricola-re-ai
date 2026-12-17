@@ -1337,6 +1337,14 @@ fn card_priority(
                                 }
                                 CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
                                 CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
+                                // D163 旅する壁職人: both halves watch another
+                                // player's stone construction; the estimate is the
+                                // same conservative horizon share as the generic
+                                // other-player renovation reward above.
+                                CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount }
+                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 3
+                                }
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }

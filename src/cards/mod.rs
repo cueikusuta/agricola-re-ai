@@ -2212,6 +2212,34 @@ pub enum CardEffect {
         minimum: u32,
         food: u32,
     },
+    /// D163 旅する壁職人 (Journeyman Bricklayer): each time ANOTHER player
+    /// renovates their house TO `house` (printed: the stone house), the owner
+    /// gains `amount` of `good` (printed: 1 stone) once for that renovation.
+    /// A direct wood -> stone renovation also counts (the C149 資材再生業者
+    /// Compendium reading); the owner's own renovation and a clay renovation
+    /// never fire. Fired from the same other-player clay-construction scan as
+    /// [`CardEffect::AfterOtherPlayerRenovationGain`]. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
+    AfterOtherPlayerRenovationToHouseGain {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
+    /// D163 旅する壁職人 (Journeyman Bricklayer), room half: for each room of
+    /// material `house` (printed: a stone room) ANOTHER player builds in one
+    /// action, the owner gains `amount` of `good` (printed: 1 stone per
+    /// room). The per-room unit follows the Revised edition printed wording
+    /// "builds a stone room" (Compendium v4.1; docs/rule-decisions.md
+    /// 2026-12-14 D162-D166 batch, plan A) — the same granularity the engine's
+    /// [`CardEffect::AfterRoomBuildGain`] uses for D123 改築準備's identical
+    /// wording family. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterOtherPlayerRoomBuildGain {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2828,6 +2856,12 @@ impl CardEffect {
             CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
             CardEffect::AfterOtherPlayerRenovationGain { .. } => {
                 "after_other_player_renovation_gain"
+            }
+            CardEffect::AfterOtherPlayerRenovationToHouseGain { .. } => {
+                "after_other_player_renovation_to_house_gain"
+            }
+            CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {
+                "after_other_player_room_build_gain"
             }
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
@@ -4126,6 +4160,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfRound { amount, .. }
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
