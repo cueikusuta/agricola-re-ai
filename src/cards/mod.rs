@@ -1893,11 +1893,23 @@ pub enum CardEffect {
     /// (printed: 0). Fired from `dispatch_play`'s occupation-play scan using
     /// the existing `engine::free_stable_site_candidates` /
     /// `engine::build_free_stable` foundation. Appended at the enum tail so
-    /// existing serde variants and saved-game bytes are unchanged.
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash` stay byte-identical.
     AfterOccupationBuildStableAtCounts {
         counts: Vec<u8>,
         wood_cost: u32,
     },
+    /// E139 ウサギ飼い (Bunny Breeder): on play, choose a single future round
+    /// space (`current_round < target_round <= 14`) and place
+    /// `(target_round - current_round)` food on it; gain that food at the
+    /// start of that round. The amount depends on the chosen round, so the
+    /// action layer converts this metadata into
+    /// [`CardEffect::OnPlayPlaceOnRoundSpaces`] (payload amount = chosen
+    /// offset) before dispatch via `Detail::PlayOccupationWithRoundSpaces`,
+    /// mirroring `OnPlayPlaceAlternatingPayloads`. Round-start collection is
+    /// the sibling `StartRoundCollectOwnRoundSpace`.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` stay byte-identical.
+    OnPlayPlaceFoodOnChosenFutureRound,
     /// A111 Wall Builder: after building at least one room, place `amount` of
     /// `good` on each of the next `rounds` round spaces (stacking across events).
     AfterRoomBuildPlaceOnRoundSpaces {
@@ -2878,6 +2890,9 @@ impl CardEffect {
             // A095 釣り師: a granted "Major or Minor Improvement" action.
             CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
                 "after_worker_accumulation_at_most_grant_improvement_action"
+            }
+            CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
+                "on_play_place_food_on_chosen_future_round"
             }
         }
     }
@@ -4059,6 +4074,9 @@ impl CardSet {
                             })
                             .max()
                             .unwrap_or(1),
+                        // E139: the placed food amount is the chosen round
+                        // offset, at most 13 (round 1 -> round 14).
+                        CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
                         CardEffect::AfterRenovationInRounds { goods, points, .. }
                         | CardEffect::OnPlayGainInRounds { goods, points, .. }
