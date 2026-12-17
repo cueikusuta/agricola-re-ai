@@ -3187,6 +3187,7 @@ mod tests {
                         .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
                         .unwrap();
                     session.pending = None;
+                    session.advance_cpu().unwrap();
                 }
                 PendingHarvest::Feeding(_) => session
                     .harvest(&json!({"feeding": FeedingPlan::default()}))
