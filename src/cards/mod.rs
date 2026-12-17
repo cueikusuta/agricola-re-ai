@@ -2306,6 +2306,8 @@ pub enum AnytimeActionKind {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         extra_cost: Vec<(Good, u32)>,
     },
+    /// Trade an animal kept on the farm, with explicit housing for any replacement.
+    ExchangeFarmAnimal(crate::action_timing_ops::FarmAnimalExchangeRule),
 }
 
 /// V10 anytime free-action specification attached to a card via

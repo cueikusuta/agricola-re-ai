@@ -930,7 +930,8 @@ impl Session {
                     matches!(
                         action,
                         FreeAction::CardAnytime {
-                            payload: crate::engine::AnytimePayload::RateMix(_),
+                            payload: crate::engine::AnytimePayload::RateMix(_)
+                                | crate::engine::AnytimePayload::FarmAnimalExchange(_),
                             ..
                         }
                     )
