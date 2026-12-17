@@ -136,11 +136,13 @@
     "test_case_ids": [
       "A057-normal",
       "A057-boundary",
+      "A057-four-unused",
+      "A057-three-unused",
       "A057-zero"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food."
+    "implementation_status": "tested",
+    "notes": "1/3/4+ sheep give 2/3/4 food and 1/2/3+ cattle give 2/3/4 food. Apply only the highest tier for each species. A space with a stable is not unused."
   }
 }

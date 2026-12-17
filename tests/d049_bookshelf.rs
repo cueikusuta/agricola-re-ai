@@ -87,12 +87,20 @@ fn before_bookshelf(players: usize, patron: bool, wood: bool, marker: bool) -> G
         }
         ids
     };
-    let third = if patron { "D152" } else { "D144" };
+    let first = if players == 2 { "A085" } else { "D143" };
+    let second = if players == 4 { "D164" } else { "A105" };
+    let third = if patron {
+        "D152"
+    } else if players == 2 {
+        "E110"
+    } else {
+        "D144"
+    };
+    let later = if players == 2 { "E118" } else { "D146" };
+    let fourth = if players == 2 { "E098" } else { "D141" };
     let occupations = deal(
         CardKind::Occupation,
-        &[
-            "D143", "D164", third, "D141", "D146", "E107", "E117", "D100",
-        ],
+        &[first, second, third, fourth, later, "E107", "E117", "D100"],
     );
     let minors = deal(
         CardKind::MinorImprovement,
@@ -119,7 +127,7 @@ fn before_bookshelf(players: usize, patron: bool, wood: bool, marker: bool) -> G
         0,
     )
     .unwrap();
-    g.apply(occupation(Space::Lessons, "D143")).unwrap();
+    g.apply(occupation(Space::Lessons, first)).unwrap();
     other_seats(&mut g, false);
     let source = match (wood, players) {
         (true, 4) => Space::Copse,
@@ -128,7 +136,7 @@ fn before_bookshelf(players: usize, patron: bool, wood: bool, marker: bool) -> G
     };
     g.apply(collect(source)).unwrap();
     other_seats(&mut g, true);
-    g.apply(occupation(Space::Lessons, "D164")).unwrap();
+    g.apply(occupation(Space::Lessons, second)).unwrap();
     other_seats(&mut g, false);
     if wood {
         assert!(g.public.players[0].supply.wood > 0);
@@ -168,7 +176,8 @@ fn bookshelf_requires_three_occupations_and_one_wood() {
         other_seats(&mut g, true);
         assert_eq!((g.public.round, g.public.active_player), (4, 0));
         assert!(g.legal_spaces().contains(&Space::Lessons));
-        g.apply(occupation(Space::Lessons, "D146")).unwrap();
+        let job = if n == 2 { "E118" } else { "D146" };
+        g.apply(occupation(Space::Lessons, job)).unwrap();
         assert_eq!(g.public.players[0].supply.food, 2);
         replay(&g);
     }
