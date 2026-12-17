@@ -1318,6 +1318,41 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B033 暖炉 (Mantlepiece): minor improvement, cost 1 stone, printed -3
+        // VP, prerequisite 「レンガか石の家」 (clay or stone house; the
+        // negated-house `HouseIsNot(Wood)` requirement). On play, immediately
+        // gain 1 bonus point per complete round not yet started (`14 - round`,
+        // the shared A033 新しい土地 `OnPlayGainPerRemainingRound` mechanism
+        // with the resource half at amount 0), and the owner may no longer
+        // renovate for the rest of the game (the shared A010 板張りの小屋
+        // `PassiveRule::ForbidRenovation` / D-1 mechanism: the engine's
+        // renovation gate excludes HouseRedevelopment and FarmRedevelopment
+        // while still allowing room building). Spec:
+        // data/bga-card-specs/B033.json, tests: data/bga-card-tests/B033.json,
+        // wiki: agricola.cloudfree.jp/?p=3224.
+        CardDefinition {
+            use_limit: None,
+            id: "B033".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: -3,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HouseIsNot(crate::model::House::Wood),
+                },
+                CardEffect::OnPlayGainPerRemainingRound {
+                    // The printed card grants only bonus points; the resource
+                    // half stays at amount 0 and the handler skips it.
+                    good: Good::Stone,
+                    amount: 0,
+                    bonus_points: 1,
+                },
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::ForbidRenovation,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
         // First time all livestock gained from an accumulation space are accommodated on the farm,
         // gain bonus points equal to the number of animals (modeled in
@@ -3101,5 +3136,238 @@ mod verified_b_afterworker_simple_tests {
         p.played_cards.push(occs[0].clone());
         let s2 = score_with_cards(&p, &set);
         assert_eq!(s2.categories["vegetables"], 2);
+    }
+
+    // ------------------------------------------------------------------
+    // B033 暖炉 (Mantlepiece) — contract mirrors data/bga-card-specs/B033.json
+    // and data/bga-card-tests/B033.json (B033-normal / B033-boundary /
+    // B033-renovation).
+    // ------------------------------------------------------------------
+
+    /// Two-player engine game with B033 in seat 0's hand at `round`, a clay
+    /// house (the printed prerequisite) and affordable stone.
+    fn b033_game_at_round(round: u8) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        let b033 = verified_b_afterworker_simple_cards()
+            .into_iter()
+            .find(|c| c.id == "B033")
+            .expect("B033 must be registered in band B");
+        set.definitions.push(b033);
+
+        let mut hand0: Vec<String> = vec!["B033".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "B033" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3322,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("B033 test game");
+        game.public.round = round;
+        // The printed 「レンガか石の家」 prerequisite: the A/B deal starts in a
+        // wooden house, so give seat 0 a clay one. Also fund the stone cost.
+        game.public.players[0].house = crate::model::House::Clay;
+        game.public.players[0].supply.stone += 3;
+        game
+    }
+
+    #[test]
+    fn b033_definition_matches_spec() {
+        let b033 = verified_b_afterworker_simple_cards()
+            .into_iter()
+            .find(|c| c.id == "B033")
+            .expect("B033 must be registered in band B");
+        assert_eq!(b033.kind, CardKind::MinorImprovement);
+        assert_eq!(b033.cost, vec![(Good::Stone, 1)]);
+        assert_eq!(b033.points, -3);
+        assert_eq!(b033.post_play, PostPlayDestination::PlayedArea);
+        assert!(b033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::HouseIsNot(crate::model::House::Wood)
+            }
+        )));
+        assert!(b033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::OnPlayGainPerRemainingRound {
+                amount: 0,
+                bonus_points: 1,
+                ..
+            }
+        )));
+        assert!(b033.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Passive {
+                rule: crate::cards::PassiveRule::ForbidRenovation
+            }
+        )));
+        // B033 stays out of verified_basic_card_set(2) so baseline preset
+        // hashes stay stable (the A033 precedent).
+        let mut preset = verified_basic_card_set(2).expect("verified basic preset");
+        assert!(preset.definition("B033").is_none());
+        preset.definitions.push(b033);
+        assert!(
+            preset.validate(2).is_ok(),
+            "B033 must pass CardSet::validate inside a full card pool"
+        );
+    }
+
+    #[test]
+    fn b033_prerequisite_requires_clay_or_stone_house() {
+        let set = CardSet {
+            definitions: verified_b_afterworker_simple_cards(),
+        };
+        let b033 = set.definition("B033").expect("B033");
+        // Wooden house: the printed 「レンガか石の家」 prerequisite blocks play.
+        let mut p = Player::new(0, 0);
+        p.supply.stone = 1;
+        assert!(!prerequisites_met(&set, b033, &p, 9));
+        // Clay and stone houses both satisfy it.
+        p.house = crate::model::House::Clay;
+        assert!(prerequisites_met(&set, b033, &p, 9));
+        p.house = crate::model::House::Stone;
+        assert!(prerequisites_met(&set, b033, &p, 9));
+        // The canonical play validator agrees; the stone cost is funded so the
+        // house material is the only varying condition.
+        assert!(!can_play(&set, b033, &Player::new(0, 0), 9, 0));
+        let mut clay = Player::new(0, 0);
+        clay.supply.stone = 1;
+        clay.house = crate::model::House::Clay;
+        assert!(can_play(&set, b033, &clay, 9, 0));
+    }
+
+    #[test]
+    fn b033_grants_bonus_points_per_remaining_round() {
+        use crate::engine::{Action, Detail};
+
+        // data/bga-card-tests/B033.json: B033-normal (remaining 4 -> +4) and
+        // B033-boundary (remaining 0 -> +0); +1 bonus point per complete round
+        // not yet started (14 - round), the shared A033 mechanism.
+        for (round, expected_vp) in [(10u8, 4i32), (13, 1), (14, 0)] {
+            let mut game = b033_game_at_round(round);
+            let stone_before = game.public.players[0].supply.stone;
+            let score_before = crate::score::score(&game.public.players[0]).total;
+
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "B033".to_owned(),
+                },
+            })
+            .unwrap_or_else(|e| panic!("B033 play at round {round} failed: {e}"));
+
+            let p0 = &game.public.players[0];
+            assert!(p0.played_cards.iter().any(|id| id == "B033"));
+            // Cost paid, and the amount-0 resource half grants nothing.
+            assert_eq!(p0.supply.stone, stone_before - 1);
+            assert_eq!(
+                p0.bonus_points, expected_vp,
+                "round {round} bonus_points mismatch"
+            );
+            let score_after = crate::score::score(p0);
+            assert_eq!(
+                score_after.categories.get("bonus_points"),
+                Some(&expected_vp)
+            );
+            // Printed -3 (card_points) plus the remaining-rounds bonus.
+            assert_eq!(
+                score_after.total,
+                score_before - 3 + expected_vp,
+                "round {round} total score delta mismatch"
+            );
+        }
+    }
+
+    #[test]
+    fn b033_renovation_allowed_before_play_and_forbidden_after() {
+        use crate::engine::{Action, Detail};
+
+        let mut game = b033_game_at_round(10);
+        // Fund a clay -> stone renovation (stone per room + reed).
+        game.public.players[0].supply.stone += 10;
+        game.public.players[0].supply.reed += 5;
+        // Reveal HouseRedevelopment so the renovation space is on the board.
+        let redevelopment = crate::model::RoundCard::HouseRedevelopment;
+        if !game.public.revealed.contains(&redevelopment) {
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|&c| c == redevelopment)
+            {
+                let displaced = game.public.revealed[0];
+                game.public.revealed[0] = redevelopment;
+                game.hidden_round_deck[pos] = displaced;
+            }
+        }
+
+        // できる場合: before playing B033, renovating is legal.
+        assert!(
+            game.legal_spaces().contains(&Space::HouseRedevelopment),
+            "renovation must be possible before B033 is played"
+        );
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B033".to_owned(),
+            },
+        })
+        .expect("B033 play");
+        assert!(game.public.players[0].renovation_forbidden);
+
+        // できない場合: after playing B033, HouseRedevelopment leaves the legal
+        // spaces and the Renovate action is rejected (B033-renovation contract:
+        // renovation_allowed = false).
+        game.public.active_player = 0;
+        assert!(
+            !game.legal_spaces().contains(&Space::HouseRedevelopment),
+            "HouseRedevelopment must be excluded once B033 forbids renovation"
+        );
+        let err = game
+            .apply(Action {
+                space: Space::HouseRedevelopment,
+                detail: Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                },
+            })
+            .expect_err("renovation must be forbidden after B033");
+        assert!(
+            err.contains("renovat") || err.contains("legal") || err.contains("forbid"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(game.public.players[0].house, crate::model::House::Clay);
     }
 }
