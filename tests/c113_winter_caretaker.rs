@@ -89,7 +89,12 @@ fn seat_c113_in_hand(game: &mut Game) {
 /// food stock only moves through feeding and the card under test.
 fn fill_until(game: &mut Game, next_round: u8) {
     assert!((1..=14).contains(&next_round));
-    let fillers = [Space::Forest, Space::ClayPit, Space::ReedBank];
+    let fillers = [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+    ];
     let mut steps = 0;
     while game.public.round < next_round {
         steps += 1;
