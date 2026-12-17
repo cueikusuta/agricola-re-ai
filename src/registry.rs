@@ -779,6 +779,7 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::BuildDiscountBatchCard { .. } => {
                     EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::OtherPlayerReactionCard { .. } => {
                     EventKind::WorkerPlaced
                 }
