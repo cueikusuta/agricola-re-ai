@@ -223,9 +223,12 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         // HarvestStartGainIfFields is handled in dispatch_harvest_field via the generic scan.
-        CardEffect::HarvestStartGainIfFields { .. } | CardEffect::HarvestStartGain { .. } => {
+        CardEffect::HarvestStartGainIfFields { .. }
+        | CardEffect::HarvestStartGain { .. }
+        | CardEffect::HarvestStartGainAnimalByFencedStables => {
             trigger.site == EventKind::Harvest
         }
+        CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => false,
         CardEffect::StartRoundGain { house, rooms, .. } => {
             trigger.site == EventKind::RoundStart && {
                 let house_ok = house.is_none_or(|h| player.house == h);
