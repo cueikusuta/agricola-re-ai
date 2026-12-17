@@ -1039,6 +1039,43 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D082 狩りの記念品 (Hunting Trophy): cost return/cook 1 boar, 1 VP;
+        // -1 building resource on HouseRedevelopment improvements, -3 wood on FarmRedevelopment fences.
+        CardDefinition {
+            use_limit: None,
+            id: "D082".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 1,
+            effects: vec![CardEffect::Passive {
+                rule: PassiveRule::HuntingTrophy,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D088 石臼職人 (Millwright): on play +1 grain; substitute up to 2 building resources with 1 grain each.
+        card(
+            "D088",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::Millwright,
+                },
+            ],
+        ),
+        // D121 左官 (Clay Plasterer): clay renovation costs 1 clay + 1 reed, clay room costs 3 clay + 2 reed.
+        card(
+            "D121",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ClayPlasterer,
+            }],
+        ),
         // D092 児童相談員 (Child Ombudsman): from round 5 onward, after any own
         // worker action, if you have an empty room, you may grow your family at
         // the cost of -2 bonus points.
@@ -1233,6 +1270,23 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D154 煙突掃除人 (Chimney Sweep, 4+): stone renovation -2 stone, +1 VP per other player in stone house.
+        CardDefinition {
+            use_limit: None,
+            id: "D154".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::ChimneySweep,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D127 稼ぎ頭 (Hardworking Man): 3+ players occupation.
         // Owner-only personal action space usable when every other player has strictly more rooms;
         // grants Day Laborer (+2 food, no Day Laborer combos) + optional Build Room + optional
@@ -1270,6 +1324,46 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::SoleFivePeople,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D064 焼き菓子教室 (Baking Course): minor improvement, free, prereq 1 occupation, 0 VP.
+        // At the end of each non-harvest round, take 1 Bake Bread action.
+        CardDefinition {
+            use_limit: None,
+            id: "D064".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::NonHarvestRoundEndBakeBread,
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D167 純血種の育成者 (Pure Breeder): occupation (4p+), free, 0 VP.
+        // On play: +1 wood. At the end of each non-harvest round, breed 1 eligible
+        // animal type for free (not a breeding phase).
+        CardDefinition {
+            use_limit: None,
+            id: "D167".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::SpecialBreed {
+                    grain: 0,
+                    allow_field_grain: false,
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
