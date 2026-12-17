@@ -1529,7 +1529,7 @@ impl Session {
                 ..
             } = &pending.kind
             {
-                if pending.player == 0 && !valid_sites.is_empty() {
+                if pending.player == 0 && !valid_sites.is_empty() && source_card == "B090" {
                     self.pending = Some(PendingHarvest::PlowFields {
                         decision_id: pending.id,
                         valid_sites: valid_sites.clone(),
