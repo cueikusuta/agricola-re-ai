@@ -700,7 +700,7 @@ pub(crate) fn check_stock_protector_followup(
     // Validate everything else against the ordinary rotation. This exception
     // is reachable only from the resolved, actor-owned B094 continuation.
     let mut ordinary = post.clone();
-    ordinary.public.active_player = expected_active_player(
+    ordinary.public.active_player = crate::engine::expected_active_player(
         actor,
         &ordinary.public.workers_placed,
         &ordinary.public.work_quota,

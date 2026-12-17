@@ -2008,7 +2008,6 @@ pub(super) fn handle_after_worker_accumulation_at_most_grant_improvement_action(
         serde_json::json!({ "card": "A095", "space": space, "max_food": max_food }),
     );
     Ok(EffectResult::Pending(decision))
-
 }
 
 // A050 (others half): each time ANY player uses the specified space,
