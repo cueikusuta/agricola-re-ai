@@ -824,6 +824,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::RoundStartPlaceFoodOnTravelingPlayersPlayMinor => {
                     EventKind::RoundStart
                 }
+                crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                    ..
+                } => EventKind::CardPlayed,
                 crate::cards::CardEffect::SkipNextHarvest
                 | crate::cards::CardEffect::SowYieldDelta { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::ReplantLastCropAfterHarvest
@@ -946,6 +949,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::HarvestFinalBonusExchange { .. } => 1,
                         | crate::cards::CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                             ..
                         } => 1,
                                                 // t_128d1f02 action-space trigger chapter: every tier row
