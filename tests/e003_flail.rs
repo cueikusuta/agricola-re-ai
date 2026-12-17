@@ -158,3 +158,46 @@ fn missing_worker_and_inconsistent_return_bookkeeping_still_fail() {
     post.public.used.remove(&Space::ClayPit);
     assert!(matches!(check_incremental(&post, &pre), Verdict::Fail(_)));
 }
+
+#[test]
+fn flail_defers_harvest_until_the_retrieved_worker_is_placed_again() {
+    let mut game = round_two(0);
+    for action in [
+        plain(Space::Forest),
+        plain(Space::ReedBank),
+        plain(Space::ClayPit),
+        plain(Space::Fishing),
+        plain(Space::Forest),
+        plain(Space::MeetingPlace),
+        plain(Space::ClayPit),
+        plain(Space::ReedBank),
+    ] {
+        game.apply(action).unwrap();
+    }
+    assert_eq!((game.public.round, game.public.active_player), (4, 1));
+    game.apply(plain(Space::Forest)).unwrap();
+    game.apply(Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![Plant {
+                cell: 1,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+            bake: 0,
+        },
+    })
+    .unwrap();
+    game.apply(plain(Space::ReedBank)).unwrap();
+    assert!(game.will_harvest_after_work());
+    game.apply(play(Space::MajorImprovement)).unwrap();
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    let saved = game.save_json().unwrap();
+    let mut game = Game::load_json(&saved).unwrap();
+    assert_eq!(game.save_json().unwrap(), saved);
+    game.apply(plain(Space::ClayPit)).unwrap();
+    assert_eq!(game.public.round, 5);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+}

@@ -92,7 +92,8 @@ pub(super) fn resolve_effect(
         CardEffect::PendingProbe { options } => {
             handle_pending_probe(ctx, player, card_id, options.clone(), trigger_data)?
         }
-        CardEffect::AdditionalPlayCostInRounds { .. } => EffectResult::Resolved,
+        CardEffect::AdditionalPlayCostInRounds { .. }
+        | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::OnPlayPlowUpTo { maximum, sites } => {
             let sites = sites
                 .as_deref()
@@ -999,6 +1000,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnyWorkerPigMarketGain { .. }
         | CardEffect::AfterAnyWorkerOthersGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
