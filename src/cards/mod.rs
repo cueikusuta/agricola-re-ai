@@ -2219,6 +2219,15 @@ pub enum CardEffect {
         space: Space,
         max_food: u32,
     },
+    OnPlayGainIfPlayerCount {
+        players: u8,
+        good: Good,
+        amount: u32,
+    },
+    AfterOtherPlayerRenovationGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2830,6 +2839,10 @@ impl CardEffect {
             CardEffect::AfterWorkerBonusPoints { .. } => "after_worker_bonus_points",
             CardEffect::OpenAirFarmer => "open_air_farmer",
             CardEffect::OnPlayGainIfRound { .. } => "on_play_gain_if_round",
+            CardEffect::OnPlayGainIfPlayerCount { .. } => "on_play_gain_if_player_count",
+            CardEffect::AfterOtherPlayerRenovationGain { .. } => {
+                "after_other_player_renovation_gain"
+            }
             CardEffect::OnPlayGainIfRemainingRounds { .. } => "on_play_gain_if_remaining_rounds",
             // B-band ch01 remaining effects (B054/B117/B160)
             CardEffect::AfterSowGainPerStable { .. } => "after_sow_gain_per_stable",
@@ -4135,6 +4148,8 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfHarvestsEqualOccupations { amount, .. }
                         | CardEffect::AfterImprovementPlayedGain { amount, .. }
                         | CardEffect::OnPlayGainIfRound { amount, .. }
+                        | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
+                        | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
@@ -5627,6 +5642,7 @@ fn accommodate_one_animal(player: &mut Player, card_id: &str, animal: Animal, se
 pub(crate) struct CardPlayContext<'a> {
     round: u8,
     worker_spaces: Option<&'a BTreeSet<Space>>,
+    player_count: Option<usize>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -5641,11 +5657,15 @@ impl<'a> CardPlayContext<'a> {
         Self {
             round,
             worker_spaces,
+            player_count: None,
         }
     }
 
     pub(crate) fn for_seat(public: &'a crate::model::PublicState, seat: usize) -> Self {
-        Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
+        Self {
+            player_count: Some(public.players.len()),
+            ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
+        }
     }
 
     pub(crate) fn round(self) -> u8 {
@@ -5888,6 +5908,9 @@ pub(crate) fn play_in_context(
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
     apply_on_play_effects_at_round(set, player, id, Some(context.round))?;
+    if let Some(player_count) = context.player_count {
+        apply_player_count_play_gains(set, player, id, player_count)?;
+    }
     // Move card from hand to played via the single canonical implementation
     crate::card_zones::hand_to_played(hand, player, id).map_err(|e| e.to_string())?;
     update_card_points_on_play(player, card.points)
@@ -8092,20 +8115,44 @@ pub fn improvement_count_in_front(set: &CardSet, player: &Player) -> u32 {
     minor + player.improvements.len() as u32
 }
 
-/// E098: normal dispatch and B003 have moved the occupation into play;
-/// policy projection has not. Exclude the new occupation in either case.
-pub(crate) fn award_first_occupation_improvement_bonus(
+/// Apply only player-count-dependent play gains on the static play paths
+/// (policy projection and B003). Normal play resolves these through dispatch.
+pub(crate) fn apply_player_count_play_gains(
     set: &CardSet,
     player: &mut Player,
-    source: &str,
+    card_id: &str,
+    player_count: usize,
 ) -> Result<(), String> {
+    let card = set.definition(card_id).ok_or("unknown card")?;
+    for effect in &card.effects {
+        if let CardEffect::OnPlayGainIfPlayerCount {
+            players,
+            good,
+            amount,
+        } = *effect
+        {
+            if usize::from(players) == player_count {
+                safe_gain(player, good, amount)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// E098: normal dispatch and B003 have moved the occupation into play;
+/// policy projection has not. Exclude the new occupation in either case.
+pub(crate) fn first_occupation_improvement_bonus(
+    set: &CardSet,
+    player: &Player,
+    source: &str,
+) -> usize {
     let mut count = player.improvements.len();
     for id in &player.played_cards {
         let Some(card) = set.definition(id) else {
             continue;
         };
         match card.kind {
-            CardKind::Occupation if id != source => return Ok(()),
+            CardKind::Occupation if id != source => return 0,
             // A traveling improvement is not owned, even during its own
             // resolution while it is provisionally in the played zone (B003).
             CardKind::MinorImprovement
@@ -8117,14 +8164,27 @@ pub(crate) fn award_first_occupation_improvement_bonus(
             _ => {}
         }
     }
-    award_play_bonus(player, count)
+    count
+}
+
+pub(crate) fn award_first_occupation_improvement_bonus(
+    set: &CardSet,
+    player: &mut Player,
+    source: &str,
+) -> Result<(), String> {
+    let amount = first_occupation_improvement_bonus(set, player, source);
+    award_play_bonus(player, amount)
+}
+
+pub(crate) fn unstarted_stage_bonus(round: u8) -> usize {
+    // Every stage ends at a harvest, including the current, already-started stage.
+    crate::model::HARVEST_ROUNDS
+        .len()
+        .saturating_sub(completed_harvest_count(round) as usize + 1)
 }
 
 pub(crate) fn award_unstarted_stage_bonus(player: &mut Player, round: u8) -> Result<(), String> {
-    // Every stage ends at a harvest, including the current, already-started stage.
-    let unstarted = (crate::model::HARVEST_ROUNDS.len() as u32)
-        .saturating_sub(completed_harvest_count(round) + 1);
-    award_play_bonus(player, unstarted as usize)
+    award_play_bonus(player, unstarted_stage_bonus(round))
 }
 
 fn award_play_bonus(player: &mut Player, amount: usize) -> Result<(), String> {
