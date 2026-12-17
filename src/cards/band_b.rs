@@ -3813,7 +3813,7 @@ mod b091_assistant_tiller_tests {
     use super::super::*;
     use crate::card_events::dispatch_after_worker_with_previous;
     use crate::model::{Config, Game};
-    use crate::pending::{PendingDecision, PendingExt, PendingKind, PendingResolution};
+    use crate::pending::{PendingDecision, PendingKind, PendingResolution};
     use std::collections::BTreeMap;
 
     fn b091_dispatch(
@@ -3922,7 +3922,7 @@ mod b091_assistant_tiller_tests {
     #[test]
     fn b091_day_laborer_offers_a_free_plow() {
         let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |_| {});
-        let mut decision = pending.expect("B091 offers the free plow on Day Laborer");
+        let decision = pending.expect("B091 offers the free plow on Day Laborer");
         let PendingKind::PlowFields { cost, .. } = &decision.kind else {
             panic!("unexpected pending kind: {:?}", decision.kind)
         };
@@ -3931,7 +3931,9 @@ mod b091_assistant_tiller_tests {
         let owner = resolve_on_game(
             p,
             decision,
-            PendingResolution::PlowFields { site_indices: vec![0] },
+            PendingResolution::PlowFields {
+                site_indices: vec![0],
+            },
         );
         assert_eq!(owner.fields(), fields_before + 1, "one extra field");
         assert_eq!(owner.supply.food, 5, "the plow is free");
@@ -3946,7 +3948,9 @@ mod b091_assistant_tiller_tests {
         let owner = resolve_on_game(
             p,
             decision,
-            PendingResolution::PlowFields { site_indices: vec![] },
+            PendingResolution::PlowFields {
+                site_indices: vec![],
+            },
         );
         assert_eq!(owner.fields(), fields_before, "no extra field");
     }

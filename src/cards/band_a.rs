@@ -3889,7 +3889,7 @@ mod a091_shifting_cultivator_tests {
     use super::super::*;
     use crate::card_events::dispatch_after_worker_with_previous;
     use crate::model::{Config, Game};
-    use crate::pending::{PendingDecision, PendingExt, PendingKind, PendingResolution};
+    use crate::pending::{PendingDecision, PendingKind, PendingResolution};
     use std::collections::BTreeMap;
 
     fn a091_dispatch(
@@ -3991,7 +3991,10 @@ mod a091_shifting_cultivator_tests {
         let crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } = trigger else {
             panic!("unexpected trigger: {trigger:?}")
         };
-        assert_eq!(spaces.as_slice(), [Space::Forest, Space::Copse, Space::Grove]);
+        assert_eq!(
+            spaces.as_slice(),
+            [Space::Forest, Space::Copse, Space::Grove]
+        );
     }
 
     /// Using Forest offers the paid plow; accepting pays 3 food and plows
@@ -3999,7 +4002,7 @@ mod a091_shifting_cultivator_tests {
     #[test]
     fn a091_accept_pays_three_food_and_plows_one_field() {
         let (p, pending) = a091_dispatch(Space::Forest, 5, |_| {});
-        let mut decision = pending.expect("A091 offers the paid plow on Forest");
+        let decision = pending.expect("A091 offers the paid plow on Forest");
         let PendingKind::PlowFields { cost, .. } = &decision.kind else {
             panic!("unexpected pending kind: {:?}", decision.kind)
         };
@@ -4008,7 +4011,9 @@ mod a091_shifting_cultivator_tests {
         let owner = resolve_on_game(
             p,
             decision,
-            PendingResolution::PlowFields { site_indices: vec![0] },
+            PendingResolution::PlowFields {
+                site_indices: vec![0],
+            },
         );
         assert_eq!(owner.fields(), fields_before + 1, "one extra field");
         assert_eq!(owner.supply.food, 2, "5 food - 3 paid");
@@ -4023,7 +4028,9 @@ mod a091_shifting_cultivator_tests {
         let owner = resolve_on_game(
             p,
             decision,
-            PendingResolution::PlowFields { site_indices: vec![] },
+            PendingResolution::PlowFields {
+                site_indices: vec![],
+            },
         );
         assert_eq!(owner.fields(), fields_before, "no extra field");
         assert_eq!(owner.supply.food, 5, "nothing paid");
