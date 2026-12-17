@@ -3611,7 +3611,7 @@ CARDS = {
                            optional=True, freq="every_use", dur="permanent", snap="live_state", decision="owner",
                            notes="At any time while no PendingDecision is open (V10 anytime free action): with at least 3 cultivated fields, discard every good on one of those cultivated fields and plow 1 field.")
                 ],
-                "notes": "Cost: 2 wood. Printed points: 0. Any-time free action: with 3+ cultivated fields, discard all goods on one field and plow 1 field. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3, Issue #714).",
+                "notes": "Cost: 2 wood. Printed points: 0. Implemented in src/cards/band_c.rs as CardEffect::Anytime (AnytimeActionKind::ClearFieldAndPlow, own-turn windows) and wired through the V10 free-action engine (legal_anytime_actions / apply_free): with 3+ planted fields, the owner discards the whole crop stack of one planted field and plows one adjacent empty farm space. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time action during the harvest stays open (PR #681 review P1-3, Issue #714).",
                 "tests": [
                     case("C018-normal", {"card_played": True, "cultivated_fields": 3, "field_goods": [{"field": 0, "good": "grain", "amount": 2}], "empty_spaces": 1},
                          {"free_action": "card_effect", "card_id": "C018", "discard_field": 0, "plow": 1},
@@ -3623,11 +3623,9 @@ CARDS = {
                          notes="With fewer than 3 cultivated fields the effect is rejected."),
                 ],
                 "status": "needs_resolution",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
                 "unresolved": [
-                    "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714)",
-                    "engine: execute_card_free_action is not atomic when the effect is called directly (PR #681 review P2-6)",
-                    "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)",
+                    "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714); the card is wired only for the own-turn windows (OwnTurnBeforeWork / OwnTurnAfterWork)",
                 ],
             },
             "C020": {
