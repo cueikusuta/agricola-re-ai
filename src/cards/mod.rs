@@ -2215,6 +2215,14 @@ pub enum CardEffect {
         bonus_good: Good,
         bonus_amount: u32,
     },
+    /// B109 Paper Maker: whenever you play another occupation, optionally pay
+    /// `give_amount` of `give` to gain `food_per_occupation` food per
+    /// occupation already in play.
+    AfterOccupationPlayOptionalPayForFoodPerOccupation {
+        give: Good,
+        give_amount: u32,
+        food_per_occupation: u32,
+    },
     /// A095 釣り師 (Angler): after the owner uses `space` (printed: the Fishing
     /// accumulation space), if that space held AT MOST `max_food` food in its
     /// PRE-placement snapshot (printed: 食料2以下しかない — the accumulation is
@@ -3093,6 +3101,9 @@ impl CardEffect {
             CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => {
                 "after_worker_optional_pay_for_food_per_person_and_good"
             }
+            CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => {
+                "after_occupation_play_optional_pay_for_food_per_occupation"
+            }
             // A095 釣り師: a granted "Major or Minor Improvement" action.
             CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => {
                 "after_worker_accumulation_at_most_grant_improvement_action"
@@ -3658,6 +3669,12 @@ pub enum CardRequirement {
     /// field tiles, so a minimum would let the card fire one field early or
     /// late). Field tiles only; sown and unsown both count.
     ExactFieldCount(u8),
+    /// Owner must have at most `max` units of `good` in stock (e.g. C029 Beer
+    /// Table requires 0 grain in stock).
+    MaxGood {
+        good: Good,
+        max: u32,
+    },
     /// A068 アスパラガスの贈り物 (Asparagus Gift): the player must have at
     /// least `n` EMPTY fields — plowed `Tile::Field { crop: None }` cells with
     /// no C006 stone planted on them (`field_stones == 0`; a stone field
@@ -4088,6 +4105,9 @@ impl CardSet {
                         | CardEffect::HarvestFinalBonusExchange { .. }
                         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
                         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
+                        | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                            ..
+                        }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => 1,
@@ -5774,6 +5794,7 @@ fn prerequisites_met_in_context(
                 sown_field_count(player) >= usize::from(*min)
             }
             CardRequirement::ExactFieldCount(n) => player.fields() == usize::from(*n),
+            CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
             CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
             CardRequirement::HasLShapedFields(_) => {
                 crate::pass_left_special_ops::has_l_shaped_three_fields(player)
