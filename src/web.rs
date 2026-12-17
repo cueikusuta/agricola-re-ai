@@ -1507,7 +1507,7 @@ impl Session {
                 });
                 return Ok(());
             }
-            if let PendingKind::FurrowsSow { options } = pending.kind {
+            if let PendingKind::FurrowsSow { ref options } = pending.kind {
                 if pending.player == 0 {
                     if self.game.will_harvest_after_work() || self.owns_almanac() {
                         self.pending = Some(PendingHarvest::Furrows {
@@ -1689,6 +1689,9 @@ impl Session {
             }
             PendingHarvest::Construction { .. } => {
                 return Err("先に建築・改築の選択を確定してください。".into())
+            }
+            PendingHarvest::PlowFields { .. } => {
+                return Err("先に追加の耕作を確定してください。".into())
             }
             PendingHarvest::Feeding(action) => {
                 let plan: FeedingPlan = serde_json::from_value(
@@ -2728,8 +2731,8 @@ mod tests {
                     panic!("no card-specific Web choice in this fixture")
                 }
                 PendingHarvest::PlowFields {
-                    decision_id,
-                    valid_sites,
+                    _decision_id,
+                    _valid_sites,
                     amount,
                     ..
                 } => {
@@ -2737,9 +2740,7 @@ mod tests {
                     let site_indices: Vec<usize> = (0..amount as usize).collect();
                     session
                         .game
-                        .resolve_pending_and_resume(PendingResolution::PlowFields {
-                            site_indices,
-                        })
+                        .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
                         .unwrap();
                     session.pending = None;
                 }
@@ -3278,7 +3279,8 @@ mod tests {
                     PendingHarvest::PaidPlow(_)
                     | PendingHarvest::Furrows { .. }
                     | PendingHarvest::Construction { .. }
-                    | PendingHarvest::CubeCutter(_) => {
+                    | PendingHarvest::CubeCutter(_)
+                    | PendingHarvest::PlowFields { .. } => {
                         panic!("no card-specific Web choice in this fixture")
                     }
                     PendingHarvest::Feeding(_) => session
