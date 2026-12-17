@@ -464,6 +464,7 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
         "notes": "Each Bake Bread: may exchange exactly 1 grain for 2 food and 1 point.",
+        "implementation_status": "tested",
         "tests": [
             case("A030-normal", {"grain": 1}, {"use_card": True},
                  {"grain_delta": -1, "food_delta": 2, "points_delta": 1}),
