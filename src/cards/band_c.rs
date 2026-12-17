@@ -40,6 +40,39 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             vec![(Good::Wood, 2)],
             vec![CardEffect::EndGameBonus { rule: ScoreBonusRule::OffsetNegativePoints }],
         ),
+        // C034 ナピアグラス培養機 (Elephantgrass Plant): minor improvement
+        // costing 2 clay + 1 stone, 0 printed points, prerequisite 2
+        // occupations (docs/rule-decisions.md, PR #654 primary sources).
+        // Immediately after each harvest the owner may exchange exactly
+        // 1 reed for 1 bonus point. The optional
+        // `HarvestFeedingOptionalExchange` marker records the printed
+        // exchange (and feeds the policy valuation), while the engine
+        // resolves it plan-driven right after the harvest completes
+        // (FeedingPlan::c034_reed_exchange in src/harvest.rs), so the
+        // dispatcher phase scan stays dormant. Spec:
+        // data/bga-card-specs/C034.json.
+        CardDefinition {
+            use_limit: None,
+            id: "C034".to_owned(),
+            kind: minor,
+            cost: vec![(Good::Clay, 2), (Good::Stone, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Reed, 1)],
+                        take_field_grain: false,
+                        receive_food: 0,
+                        receive_points: 1,
+                        receive_animal: false,
+                    }],
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         card(
             "C158",
             occupation,
@@ -3526,6 +3559,76 @@ mod verified_band_c_tests {
                     && options[0].give == vec![(Good::Vegetable, 1)]
                     && options[0].receive_food == 5
         )));
+    }
+
+    /// C034 ナピアグラス培養機 (Elephantgrass Plant): shape per
+    /// data/bga-card-specs/C034.json — minor improvement, 2 clay + 1 stone,
+    /// 0 printed points, prerequisite 2 occupations, one optional
+    /// reed-1 -> 1 bonus point exchange after each harvest.
+    #[test]
+    fn c034_definition_matches_the_printed_cost_points_and_prerequisite() {
+        let set = set();
+        let def = set.definition("C034").expect("C034 missing from band_c");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Clay, 2), (Good::Stone, 1)]);
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2)
+            }
+        )));
+        assert!(def.effects.iter().any(|e| matches!(e,
+            CardEffect::HarvestFeedingOptionalExchange { options }
+                if options.len() == 1
+                    && options[0].give == vec![(Good::Reed, 1)]
+                    && options[0].take_field_grain == false
+                    && options[0].receive_food == 0
+                    && options[0].receive_points == 1
+                    && options[0].receive_animal == false
+        )));
+    }
+
+    /// Spec case C034-legal-play: playable with two played occupations and
+    /// the full cost, and unplayable without either.
+    #[test]
+    fn c034_requires_two_occupations_and_the_full_cost() {
+        let mut set = set();
+        set.definitions.extend([
+            CardDefinition {
+                use_limit: None,
+                id: "occ1".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "occ2".into(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            },
+        ]);
+        let card = set.definition("C034").unwrap();
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 2;
+        p.supply.stone = 1;
+        // No occupation played yet.
+        assert!(!can_play(&set, card, &p, 1, 0));
+        // One occupation is still short of the printed two.
+        p.played_cards.push("occ1".into());
+        assert!(!can_play(&set, card, &p, 1, 0));
+        // Two occupations and the full cost.
+        p.played_cards.push("occ2".into());
+        assert!(can_play(&set, card, &p, 1, 0));
+        // Missing the stone half of the cost.
+        p.supply.stone = 0;
+        assert!(!can_play(&set, card, &p, 1, 0));
     }
 
     #[test]
