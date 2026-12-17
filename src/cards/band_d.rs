@@ -33,6 +33,17 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "D037".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 2,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::RemainingRoundsExceedUnusedFarmSpaces,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D099 Earthenware Potter: a real early play gates the final offer.
         card(
             "D099",
