@@ -3103,6 +3103,18 @@ impl Game {
         {
             return Err("saved game C129 placement order differs from logged action replay".into());
         }
+        // Virtual card fields are not in the state hash. Restore only the
+        // per-seat fields, including their rules and crops, that normal play
+        // reproduced from the recorded actions.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| saved.card_fields != actual.card_fields)
+        {
+            return Err("saved card fields differ from logged action replay".into());
+        }
         // Worker positions are omitted from the v5 hash. In sets where
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
