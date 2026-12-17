@@ -3387,6 +3387,8 @@ pub enum PassiveRule {
     HardworkingManPersonalSpace,
     /// Credit the amount of food on the played card without consuming markers.
     BeforeOccupationCostCopyFoodCounter,
+    /// Discount the total cost of two or more rooms built in the same action.
+    CarpentersHammer,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -6454,6 +6456,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::BeforeImprovementCostGain { .. }
                 | PassiveRule::ForbidOccupationPlay
                 | PassiveRule::ConstructionReedForWood
+                | PassiveRule::CarpentersHammer
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
                 PassiveRule::FirstRenovationStoneDiscount {
