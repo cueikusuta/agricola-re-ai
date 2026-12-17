@@ -6,15 +6,15 @@
       "id": "C087-normal",
       "scope": "effect_only",
       "setup": {
+        "occupation_in_play": [
+          "C087"
+        ],
         "stone_room_on_card": 1,
         "house": "stone",
         "rooms": 4,
         "adjacent_unused_space": true,
         "stone": 0,
-        "reed": 0,
-        "occupation_in_play": [
-          "C087"
-        ]
+        "reed": 0
       },
       "action": {
         "use_card_anytime": "C087"
@@ -31,13 +31,13 @@
       "id": "C087-under-4-rooms-blocked",
       "scope": "legal_play",
       "setup": {
+        "occupation_in_play": [
+          "C087"
+        ],
         "stone_room_on_card": 1,
         "house": "stone",
         "rooms": 3,
-        "adjacent_unused_space": true,
-        "occupation_in_play": [
-          "C087"
-        ]
+        "adjacent_unused_space": true
       },
       "action": {
         "use_card_anytime": "C087"
@@ -51,13 +51,13 @@
       "id": "C087-once-only",
       "scope": "legal_play",
       "setup": {
+        "occupation_in_play": [
+          "C087"
+        ],
         "stone_room_on_card": 0,
         "house": "stone",
         "rooms": 5,
-        "adjacent_unused_space": true,
-        "occupation_in_play": [
-          "C087"
-        ]
+        "adjacent_unused_space": true
       },
       "action": {
         "use_card_anytime": "C087"
