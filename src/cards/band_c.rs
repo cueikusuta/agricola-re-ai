@@ -72,6 +72,28 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C166 牛使い (Cattle Whisperer), four players: collect one cattle
+        // at each of the two printed offsets that still falls in the game.
+        card(
+            "C166",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![5, 8]),
+                    payloads: vec![crate::model::RoundSpacePayload::Animal {
+                        animal: Animal::Cattle,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+        ),
         // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
         card(
             "C144",
