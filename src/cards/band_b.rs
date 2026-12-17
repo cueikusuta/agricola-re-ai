@@ -1042,6 +1042,33 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B091 鋤手助手 (Assistant Tiller): no cost, no prerequisite, 0
+        // printed points. Each time the owner uses the 「日雇い労働者」 (Day
+        // Laborer) action space, they may plow 1 additional field
+        // (agricola.cloudfree.jp ?p=3166; ledger card_text: 「日雇い労働者」の
+        // アクションスペースを使うたびに、追加で畑を1つ耕すことができる。). The
+        // printed 「できる」 wording is optional (spec `optional: true`); the
+        // effect rides the same shared CardEffect::PlowField +
+        // PendingKind::PlowFields route as A091, with no cost, replacing the
+        // out-of-vocabulary `on_use_day_laborer` spec trigger the PR #558
+        // review flagged.
+        CardDefinition {
+            use_limit: None,
+            id: "B091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::DayLaborer],
+                },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
 
     ]
 }
@@ -3690,5 +3717,173 @@ mod verified_b_afterworker_simple_tests {
     fn b056_without_a_revealed_list_the_round1_row_stays_silent() {
         let p = b056_after_worker_dispatch(Space::Fencing, &[], 1);
         assert_eq!(p.supply.food, 0);
+    }
+}
+
+/// B091 鋤手助手 (Assistant Tiller) lib tests: the free optional plow after
+/// each Day Laborer use, through the same shared PlowField pending route.
+#[cfg(test)]
+mod b091_assistant_tiller_tests {
+    use super::super::*;
+    use crate::card_events::dispatch_after_worker_with_previous;
+    use crate::model::{Config, Game};
+    use crate::pending::{PendingDecision, PendingExt, PendingKind, PendingResolution};
+    use std::collections::BTreeMap;
+
+    fn b091_dispatch(
+        space: Space,
+        owner_food: u32,
+        prepare: impl FnOnce(&mut Player),
+    ) -> (Player, Option<PendingDecision>) {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut players = vec![Player::new(0, owner_food)];
+        prepare(&mut players[0]);
+        players[0].played_cards.push("B091".to_owned());
+        let mut cards = crate::cards::CardState::default();
+        let mut market = Vec::new();
+        let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        let used = std::collections::BTreeSet::new();
+        let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses: BTreeMap<String, u32> = BTreeMap::new();
+        let mut uses_game: BTreeMap<String, u32> = BTreeMap::new();
+        let limits: BTreeMap<String, u32> = BTreeMap::new();
+        let mut pending = None;
+        let mut well_schedule: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        dispatch_after_worker_with_previous(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            1,
+            0,
+            &used,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+            false,
+            &mut well_schedule,
+            None,
+            None,
+            None,
+            0,
+            vec![],
+        )
+        .expect("after-worker dispatch resolves");
+        (players.remove(0), pending)
+    }
+
+    /// Resolves `decision` on a fresh two-player game whose player 0 owns the
+    /// card, with the state hash stamped so the typed resolution accepts it.
+    fn resolve_on_game(
+        p: Player,
+        mut decision: PendingDecision,
+        resolution: PendingResolution,
+    ) -> Player {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0] = p;
+        decision.state_hash_before = game.state_hash();
+        game.pending = Some(decision);
+        game.resolve_pending(resolution)
+            .expect("the typed resolution applies");
+        game.public.players.remove(0)
+    }
+
+    /// Definition shape: occupation, no cost, 0 points, one optional free
+    /// plow on the Day Laborer space.
+    #[test]
+    fn b091_definition_shape_matches_the_printed_card() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B091").expect("B091 defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "no printed cost");
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        let effect = card.effects.first().expect("B091 carries one effect");
+        assert!(matches!(effect, CardEffect::PlowField { .. }));
+        let CardEffect::PlowField { cost, .. } = effect else {
+            panic!("not a plow effect")
+        };
+        assert_eq!(*cost, None, "no printed payment");
+        let CardEffect::PlowField { trigger, .. } = effect else {
+            unreachable!()
+        };
+        let crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } = trigger else {
+            panic!("unexpected trigger: {trigger:?}")
+        };
+        assert_eq!(spaces.as_slice(), [Space::DayLaborer]);
+    }
+
+    /// Using Day Laborer offers the free plow; accepting plows 1 field and
+    /// pays nothing.
+    #[test]
+    fn b091_day_laborer_offers_a_free_plow() {
+        let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |_| {});
+        let mut decision = pending.expect("B091 offers the free plow on Day Laborer");
+        let PendingKind::PlowFields { cost, .. } = &decision.kind else {
+            panic!("unexpected pending kind: {:?}", decision.kind)
+        };
+        assert_eq!(*cost, None);
+        let fields_before = p.fields();
+        let owner = resolve_on_game(
+            p,
+            decision,
+            PendingResolution::PlowFields { site_indices: vec![0] },
+        );
+        assert_eq!(owner.fields(), fields_before + 1, "one extra field");
+        assert_eq!(owner.supply.food, 5, "the plow is free");
+    }
+
+    /// Declining the offer changes nothing.
+    #[test]
+    fn b091_decline_plows_nothing() {
+        let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |_| {});
+        let decision = pending.expect("B091 offers the free plow");
+        let fields_before = p.fields();
+        let owner = resolve_on_game(
+            p,
+            decision,
+            PendingResolution::PlowFields { site_indices: vec![] },
+        );
+        assert_eq!(owner.fields(), fields_before, "no extra field");
+    }
+
+    /// Only Day Laborer triggers the card.
+    #[test]
+    fn b091_not_triggered_by_other_spaces() {
+        for space in [Space::Forest, Space::Fishing, Space::Lessons] {
+            let (p, pending) = b091_dispatch(space, 5, |_| {});
+            assert!(pending.is_none(), "{space:?} must not offer the B091 plow");
+            assert_eq!(p.fields(), 0, "{space:?} must not plow");
+        }
+    }
+
+    /// A farm without a legal plow site offers nothing.
+    #[test]
+    fn b091_without_a_legal_field_site_no_offer() {
+        let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |player| {
+            for cell in player.farm.iter_mut() {
+                cell.tile = Tile::Room;
+            }
+        });
+        assert!(pending.is_none(), "no legal plow site means no offer");
+        assert_eq!(p.fields(), 0);
     }
 }

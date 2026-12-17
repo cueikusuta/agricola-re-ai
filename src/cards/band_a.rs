@@ -475,6 +475,34 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A091 焼畑農家 (Shifting Cultivator): no cost, no prerequisite, 0
+        // printed points. Each time the owner uses a wood accumulation space
+        // (森林 Forest, 林 Copse, 小さな森 Grove — the same set A015/A052 already
+        // use for 「木材の累積スペース」; Grove exists only on the 3/4-player
+        // boards, so a 2-player game can never trigger it), they may pay 3
+        // food to plow 1 additional field (agricola.cloudfree.jp ?p=3334;
+        // ledger card_text: 木材の累積スペースを使うたびに、追加で食料3を払えば
+        // 畑1を耕せる。). The optional paid plow rides the shared
+        // CardEffect::PlowField + PendingKind::PlowFields route (A017/E018
+        // precedent): the cost is charged only when the owner accepts, and a
+        // decline or an unaffordable cost grants nothing.
+        CardDefinition {
+            use_limit: None,
+            id: "A091".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::PlowField {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: Some((Good::Food, 3)),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A095 釣り師 (Angler): an occupation with no cost, no prerequisite and
         // 0 printed points. Each time the owner uses the Fishing accumulation
         // space while it holds at most 2 food, they get a "Major or Minor
@@ -3805,5 +3833,202 @@ mod a084_silage_tests {
         assert_eq!(game.public.players[0].supply.grain, 0);
         assert_eq!(game.public.players[0].supply.food, 4);
         assert_eq!(game.public.players[0].bonus_points, 0);
+    }
+}
+
+/// A091 焼畑農家 (Shifting Cultivator) lib tests: the shared optional paid-plow
+/// route (CardEffect::PlowField + AfterWorkerSpaces + PendingKind::PlowFields)
+/// exercised through the engine's after-worker dispatch and the typed pending
+/// resolution (accept / decline / unaffordable / no legal site).
+#[cfg(test)]
+mod a091_shifting_cultivator_tests {
+    use super::super::*;
+    use crate::card_events::dispatch_after_worker_with_previous;
+    use crate::model::{Config, Game};
+    use crate::pending::{PendingDecision, PendingExt, PendingKind, PendingResolution};
+    use std::collections::BTreeMap;
+
+    fn a091_dispatch(
+        space: Space,
+        owner_food: u32,
+        prepare: impl FnOnce(&mut Player),
+    ) -> (Player, Option<PendingDecision>) {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut players = vec![Player::new(0, owner_food)];
+        prepare(&mut players[0]);
+        players[0].played_cards.push("A091".to_owned());
+        let mut cards = crate::cards::CardState::default();
+        let mut market = Vec::new();
+        let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        let used = std::collections::BTreeSet::new();
+        let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses: BTreeMap<String, u32> = BTreeMap::new();
+        let mut uses_game: BTreeMap<String, u32> = BTreeMap::new();
+        let limits: BTreeMap<String, u32> = BTreeMap::new();
+        let mut pending = None;
+        let mut well_schedule: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+        dispatch_after_worker_with_previous(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            1,
+            0,
+            &used,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut uses,
+            &mut uses_game,
+            &limits,
+            &mut pending,
+            false,
+            &mut well_schedule,
+            None,
+            None,
+            None,
+            0,
+            vec![],
+        )
+        .expect("after-worker dispatch resolves");
+        (players.remove(0), pending)
+    }
+
+    /// Resolves `decision` on a fresh two-player game whose player 0 owns the
+    /// card, with the state hash stamped so the typed resolution accepts it.
+    fn resolve_on_game(
+        p: Player,
+        mut decision: PendingDecision,
+        resolution: PendingResolution,
+    ) -> Player {
+        let mut game = Game::new(Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0] = p;
+        decision.state_hash_before = game.state_hash();
+        game.pending = Some(decision);
+        game.resolve_pending(resolution)
+            .expect("the typed resolution applies");
+        game.public.players.remove(0)
+    }
+
+    /// Definition shape: occupation, no cost, 0 points, one optional paid
+    /// plow on the wood accumulation spaces. The behavioral halves (trigger
+    /// spaces, cost, optionality) are proven by the dispatch tests below.
+    #[test]
+    fn a091_definition_shape_matches_the_printed_card() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition("A091").expect("A091 defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "no printed cost");
+        assert_eq!(card.points, 0);
+        assert_eq!(card.effects.len(), 1);
+        let effect = card.effects.first().expect("A091 carries one effect");
+        assert!(matches!(effect, CardEffect::PlowField { .. }));
+        let CardEffect::PlowField { cost, .. } = effect else {
+            panic!("not a plow effect")
+        };
+        assert_eq!(*cost, Some((Good::Food, 3)));
+        let CardEffect::PlowField { trigger, .. } = effect else {
+            unreachable!()
+        };
+        let crate::cards::PlowFieldTrigger::AfterWorkerSpaces { spaces } = trigger else {
+            panic!("unexpected trigger: {trigger:?}")
+        };
+        assert_eq!(spaces.as_slice(), [Space::Forest, Space::Copse, Space::Grove]);
+    }
+
+    /// Using Forest offers the paid plow; accepting pays 3 food and plows
+    /// exactly 1 field through the engine's typed resolution.
+    #[test]
+    fn a091_accept_pays_three_food_and_plows_one_field() {
+        let (p, pending) = a091_dispatch(Space::Forest, 5, |_| {});
+        let mut decision = pending.expect("A091 offers the paid plow on Forest");
+        let PendingKind::PlowFields { cost, .. } = &decision.kind else {
+            panic!("unexpected pending kind: {:?}", decision.kind)
+        };
+        assert_eq!(*cost, Some((Good::Food, 3)));
+        let fields_before = p.fields();
+        let owner = resolve_on_game(
+            p,
+            decision,
+            PendingResolution::PlowFields { site_indices: vec![0] },
+        );
+        assert_eq!(owner.fields(), fields_before + 1, "one extra field");
+        assert_eq!(owner.supply.food, 2, "5 food - 3 paid");
+    }
+
+    /// Declining the offer changes nothing: no field, no payment.
+    #[test]
+    fn a091_decline_pays_nothing_and_plows_nothing() {
+        let (p, pending) = a091_dispatch(Space::Forest, 5, |_| {});
+        let decision = pending.expect("A091 offers the paid plow");
+        let fields_before = p.fields();
+        let owner = resolve_on_game(
+            p,
+            decision,
+            PendingResolution::PlowFields { site_indices: vec![] },
+        );
+        assert_eq!(owner.fields(), fields_before, "no extra field");
+        assert_eq!(owner.supply.food, 5, "nothing paid");
+    }
+
+    /// Non-wood spaces never trigger the card.
+    #[test]
+    fn a091_not_triggered_by_other_spaces() {
+        for space in [Space::ClayPit, Space::DayLaborer, Space::Fishing] {
+            let (p, pending) = a091_dispatch(space, 5, |_| {});
+            assert!(pending.is_none(), "{space:?} must not offer the A091 plow");
+            assert_eq!(p.supply.food, 5, "{space:?} must not charge food");
+            assert_eq!(p.fields(), 0, "{space:?} must not plow");
+        }
+    }
+
+    /// Boundary: with fewer than 3 food the plow is unavailable (no offer).
+    #[test]
+    fn a091_without_three_food_no_offer() {
+        let (p, pending) = a091_dispatch(Space::Forest, 2, |_| {});
+        assert!(pending.is_none(), "an unaffordable cost offers nothing");
+        assert_eq!(p.supply.food, 2);
+        assert_eq!(p.fields(), 0);
+    }
+
+    /// A farm without a legal plow site offers nothing even when affordable.
+    #[test]
+    fn a091_without_a_legal_field_site_no_offer() {
+        let (p, pending) = a091_dispatch(Space::Forest, 5, |player| {
+            for cell in player.farm.iter_mut() {
+                cell.tile = Tile::Room;
+            }
+        });
+        assert!(pending.is_none(), "no legal plow site means no offer");
+        assert_eq!(p.supply.food, 5);
+    }
+
+    /// Grove (小さな森) is a wood accumulation space on the 3/4-player boards,
+    /// so it belongs to the trigger row together with Forest and Copse; Copse
+    /// is the 2-player additional wood space.
+    #[test]
+    fn a091_grove_and_copse_count_as_wood_accumulation_spaces() {
+        for space in [Space::Grove, Space::Copse] {
+            let (_p, pending) = a091_dispatch(space, 5, |_| {});
+            let decision = pending.expect("the wood space offers the paid plow");
+            let PendingKind::PlowFields { cost, .. } = &decision.kind else {
+                panic!("unexpected pending kind: {:?}", decision.kind)
+            };
+            assert_eq!(*cost, Some((Good::Food, 3)));
+        }
     }
 }
