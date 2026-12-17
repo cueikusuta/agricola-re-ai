@@ -1789,6 +1789,7 @@ pub(super) fn resolve_effect(
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. }
+        | CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {
             ctx.player.c108_next_harvest_skip.arm();
