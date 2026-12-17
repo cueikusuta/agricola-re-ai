@@ -1251,6 +1251,20 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D001 ジグザグ鍬 (Zigzag Plow): cost wood1, prereq 3 fields in an L-shape;
+        // optionally plow 1 empty cell completing a 4-field S/Z zigzag. Pass left.
+        card(
+            "D001",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasLShapedFields(3),
+                },
+                CardEffect::OnPlayPlowZigzagField,
+                CardEffect::PostPlayPassLeft,
+            ],
+        ),
     ]
 }
 
