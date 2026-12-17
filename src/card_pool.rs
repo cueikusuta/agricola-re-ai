@@ -243,8 +243,18 @@ pub fn pool_gate_report(set: &CardSet, registry: &[CardReview], players: usize) 
 
 /// Build a PoolGateReport from the new CardRegistry and CardPool (official mode).
 pub fn pool_gate_report_new(registry: &CardRegistry, pool: &CardPool) -> PoolGateReport {
-    let occupations = pool.occupation_count(registry);
-    let minors = pool.minor_improvement_count(registry);
+    let count = |kind| {
+        pool.eligible_kind(registry, kind)
+            .iter()
+            .filter(|id| {
+                registry
+                    .get(**id)
+                    .is_some_and(|card| card.review.review_status == ReviewStatus::Verified)
+            })
+            .count()
+    };
+    let occupations = count(CardKind::Occupation);
+    let minors = count(CardKind::MinorImprovement);
     let registry_verified = registry
         .iter()
         .filter(|c| c.review.review_status == ReviewStatus::Verified)
@@ -259,24 +269,6 @@ pub fn pool_gate_report_new(registry: &CardRegistry, pool: &CardPool) -> PoolGat
         registry_verified,
         registry_not_verified: registry.len() - registry_verified,
     }
-}
-
-/// Get the official pool as CardIds (new API).
-pub fn official_pool_card_ids(
-    registry: &CardRegistry,
-    players: usize,
-) -> Vec<crate::registry::CardId> {
-    let pool = CardPool::new(registry, players, false);
-    pool.eligible().to_vec()
-}
-
-/// Get the experimental pool as CardIds (new API).
-pub fn experimental_pool_card_ids(
-    registry: &CardRegistry,
-    players: usize,
-) -> Vec<crate::registry::CardId> {
-    let pool = CardPool::new(registry, players, true);
-    pool.eligible().to_vec()
 }
 
 #[cfg(test)]
@@ -550,7 +542,7 @@ mod tests {
     #[test]
     fn new_api_pool_gate_report_matches_legacy() {
         let registry = crate::registry::build_default_registry().unwrap();
-        let pool = crate::registry::CardPool::new(&registry, 2, false);
+        let pool = crate::registry::CardPool::new(&registry, 2);
         let report_new = pool_gate_report_new(&registry, &pool);
 
         // Also test with legacy
@@ -567,18 +559,5 @@ mod tests {
             report_new.verified_minor_improvements,
             report_legacy.verified_minor_improvements
         );
-    }
-
-    #[test]
-    fn official_pool_card_ids_subset_of_experimental() {
-        let registry = crate::registry::build_default_registry().unwrap();
-        let official = official_pool_card_ids(&registry, 2);
-        let experimental = experimental_pool_card_ids(&registry, 2);
-        for id in &official {
-            assert!(
-                experimental.contains(id),
-                "official id {id:?} missing from experimental"
-            );
-        }
     }
 }
