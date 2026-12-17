@@ -933,6 +933,28 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C082 よろず屋 (General Store): cost 1 wood + 1 clay; 1 point;
+        // after using Day Laborer, may pay 2 food to gain 1 wood, 1 clay,
+        // 1 reed, and 1 stone.
+        CardDefinition {
+            use_limit: None,
+            id: "C082".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerOptionalMultiExchange {
+                space: Space::DayLaborer,
+                give: Good::Food,
+                give_amount: 2,
+                gains: vec![
+                    (Good::Wood, 1),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Stone, 1),
+                ],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C009 自動水受け皿 (Automatic Water Trough): cost 1 wood; if able to hold animals, buy sheep/boar/cattle for 0/1/2 food; pass left.
         CardDefinition {
             use_limit: None,
@@ -3134,6 +3156,166 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c082_general_store_offers_optional_multi_exchange_after_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c082 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C082")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::MinorImprovement)
+            .unwrap();
+        set.definitions[replace_idx] = c082;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C082")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["C082".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("playing C082 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 0 uses Day Laborer (gains 2 food -> total 4 food) and triggers C082 pending decision
+        game.apply_with_decisions(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("DayLaborer pauses for C082 optional exchange");
+        assert!(game.pending.is_some());
+        let pending = game.pending.clone().unwrap();
+        crate::card_events::apply_after_worker_optional_decision(
+            &pending,
+            &mut game.public.players[0],
+            &mut game.delayed_well,
+            &mut game.public.well_food_schedule,
+            None,
+            game.public.round,
+            true,
+        )
+        .expect("confirming C082 succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
+    }
+
+    #[test]
+    fn c109_schnapps_distiller_definition_and_feeding_exchange() {
+        let set = set();
+        let def = set.definition("C109").expect("C109 missing from band_c");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::HarvestFeedingOptionalExchange { options }
+                if options.len() == 1
+                    && options[0].give == vec![(Good::Vegetable, 1)]
+                    && options[0].receive_food == 5
+        )));
+    }
+
+    #[test]
+    fn c126_excavator_grants_wood_clay_and_optional_stone_after_day_laborer() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|c| c.id == "C126"),
+        );
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "C126")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        occs.sort();
+        let mut p0_hand = Vec::new();
+        p0_hand.extend(minors.iter().take(7).cloned());
+        p0_hand.push("C126".to_owned());
+        p0_hand.extend(occs.iter().take(6).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C126".into(),
+            },
+        })
+        .expect("playing C126 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        // Day Laborer triggers C126's optional 1 food -> 1 stone exchange interrupt.
+        let err = game
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .expect_err("Day Laborer with C126 pauses for optional stone exchange");
+        assert!(
+            err.contains("pending decision"),
+            "unexpected error from C126 Day Laborer: {err}"
+        );
+    }
+
+    #[test]
     fn c040_canvas_sack_on_play_grain_and_reed_paths() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
@@ -3246,88 +3428,6 @@ mod verified_band_c_tests {
         assert!(
             err.contains("prerequisites are unmet"),
             "unexpected error: {err}"
-        );
-    }
-
-    #[test]
-    fn c109_schnapps_distiller_definition_and_feeding_exchange() {
-        let set = set();
-        let def = set.definition("C109").expect("C109 missing from band_c");
-        assert_eq!(def.kind, CardKind::Occupation);
-        assert!(def.cost.is_empty());
-        assert_eq!(def.points, 0);
-        assert!(def.effects.iter().any(|e| matches!(
-            e,
-            CardEffect::HarvestFeedingOptionalExchange { options }
-                if options.len() == 1
-                    && options[0].give == vec![(Good::Vegetable, 1)]
-                    && options[0].receive_food == 5
-        )));
-    }
-
-    #[test]
-    fn c126_excavator_grants_wood_clay_and_optional_stone_after_day_laborer() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game};
-
-        let mut set = verified_basic_card_set(2).unwrap();
-        set.definitions.extend(
-            verified_band_c_cards()
-                .into_iter()
-                .filter(|c| c.id == "C126"),
-        );
-        let mut minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement)
-            .map(|c| c.id.clone())
-            .collect();
-        let mut occs: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation && c.id != "C126")
-            .map(|c| c.id.clone())
-            .collect();
-        minors.sort();
-        occs.sort();
-        let mut p0_hand = Vec::new();
-        p0_hand.extend(minors.iter().take(7).cloned());
-        p0_hand.push("C126".to_owned());
-        p0_hand.extend(occs.iter().take(6).cloned());
-        let mut p1_hand = Vec::new();
-        p1_hand.extend(minors.iter().skip(7).take(7).cloned());
-        p1_hand.extend(occs.iter().skip(6).take(7).cloned());
-
-        let mut game = Game::with_cards_and_hands_with_start_player(
-            Config::default(),
-            set,
-            vec![p0_hand, p1_hand],
-            0,
-        )
-        .unwrap();
-        game.apply(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: "C126".into(),
-            },
-        })
-        .expect("playing C126 succeeds");
-        game.apply(Action {
-            space: Space::Forest,
-            detail: Detail::None,
-        })
-        .unwrap();
-
-        // Day Laborer triggers C126's optional 1 food -> 1 stone exchange interrupt.
-        let err = game
-            .apply(Action {
-                space: Space::DayLaborer,
-                detail: Detail::None,
-            })
-            .expect_err("Day Laborer with C126 pauses for optional stone exchange");
-        assert!(
-            err.contains("pending decision"),
-            "unexpected error from C126 Day Laborer: {err}"
         );
     }
 }
