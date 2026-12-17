@@ -5199,6 +5199,37 @@ impl Game {
                             &[],
                         )
                     });
+                    if *bake > 0 {
+                        let acc_workers = self
+                            .public
+                            .used_by_player
+                            .get(id)
+                            .map(|spaces| {
+                                spaces
+                                    .iter()
+                                    .filter(|&&sp| {
+                                        crate::bonus_scoring_ops::is_accumulation_space(sp)
+                                    })
+                                    .count() as u32
+                            })
+                            .unwrap_or(0);
+                        if acc_workers > 0 {
+                            for cid in &p.played_cards {
+                                if let Some(def) = self.card_set.definition(cid) {
+                                    for eff in &def.effects {
+                                        if let crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                            good,
+                                            amount,
+                                        } = eff
+                                        {
+                                            let bonus = amount.saturating_mul(acc_workers);
+                                            p.supply.set(*good, p.supply.get(*good) + bonus);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     bake_bread(p, *bake)?;
                     // After-sow trigger fires once the sow resolved (official timing:
                     // after each Sow). An action that only baked never sowed and never fires it.
@@ -5221,6 +5252,37 @@ impl Game {
                             &[],
                         )
                     });
+                    if !baking.is_empty() {
+                        let acc_workers = self
+                            .public
+                            .used_by_player
+                            .get(id)
+                            .map(|spaces| {
+                                spaces
+                                    .iter()
+                                    .filter(|&&sp| {
+                                        crate::bonus_scoring_ops::is_accumulation_space(sp)
+                                    })
+                                    .count() as u32
+                            })
+                            .unwrap_or(0);
+                        if acc_workers > 0 {
+                            for cid in &p.played_cards {
+                                if let Some(def) = self.card_set.definition(cid) {
+                                    for eff in &def.effects {
+                                        if let crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                            good,
+                                            amount,
+                                        } = eff
+                                        {
+                                            let bonus = amount.saturating_mul(acc_workers);
+                                            p.supply.set(*good, p.supply.get(*good) + bonus);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     bake_allocated(p, baking)?;
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
