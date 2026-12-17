@@ -429,6 +429,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
             crate::cards::PlowFieldTrigger::OnPlay => TriggerPhase::Before,
             crate::cards::PlowFieldTrigger::AfterMinorFromHand
             | crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+            | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
             | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
             | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                 TriggerPhase::After
