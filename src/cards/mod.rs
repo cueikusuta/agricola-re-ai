@@ -2354,6 +2354,15 @@ pub enum AnytimeActionKind {
     },
     /// Trade an animal kept on the farm, with explicit housing for any replacement.
     ExchangeFarmAnimal(crate::action_timing_ops::FarmAnimalExchangeRule),
+    /// C018 回転鋤 (Roll-Over Plow): with at least `requires_cultivated_fields`
+    /// planted fields, discard the whole crop stack of one field and plow
+    /// `plow_amount` field(s). Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    ClearFieldAndPlow {
+        requires_cultivated_fields: u8,
+        fields_to_clear: u8,
+        plow_amount: u8,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
