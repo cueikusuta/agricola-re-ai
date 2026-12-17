@@ -1872,8 +1872,14 @@ impl Game {
                 }
             }
         }
-        if matches!(mode, PostWorkMode::Commit(_)) {
-            if let Some(offer) = self.stock_protector_offer(player, action.space, false) {
+        if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
+                if !order_is_interactive {
+                    // This offer follows the entire After phase. Preserve the
+                    // mode of that phase even when none of its effects paused.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
                 return Ok((
                     Transition::Paused(Box::new(offer)),
                     Some(crate::pending::ChainStep::FinishPlacement),
@@ -2782,9 +2788,18 @@ impl Game {
     /// deterministic splits the default policy already finds. The engine still
     /// validates any submitted construction.
     pub fn fence_hints(&self) -> crate::hints::FenceHints {
+        self.fence_hints_for(Space::Fencing)
+    }
+
+    pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
         use crate::hints::{FenceHints, FenceProposal};
         let owner = &self.public.players[self.public.active_player];
-        let Some(payer) = fencing_payer(&self.card_set.definitions, owner) else {
+        let payer = if space == Space::Fencing {
+            fencing_payer(&self.card_set.definitions, owner)
+        } else {
+            Some(std::borrow::Cow::Borrowed(owner))
+        };
+        let Some(payer) = payer else {
             return FenceHints {
                 available_wood: owner.supply.wood,
                 free_fence_wood: owner.free_fence_wood,

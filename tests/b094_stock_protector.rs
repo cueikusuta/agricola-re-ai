@@ -198,3 +198,133 @@ fn web_offers_same_turn_and_rejects_stale_answer() {
         .is_err());
     assert_eq!(restored.export_save().unwrap(), resolved);
 }
+
+#[test]
+fn fencing_with_two_other_effects_keeps_web_order_and_headless_replay() {
+    let set = card_set_for_game(2, true);
+    let cards = ["B094", "B056", "A068"];
+    let mut hands = vec![
+        cards
+            .iter()
+            .map(|card| (*card).to_owned())
+            .collect::<Vec<_>>(),
+        Vec::new(),
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut candidates = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !cards.contains(&card.id.as_str()));
+        let already = if kind == CardKind::Occupation { 1 } else { 2 };
+        hands[0].extend(
+            candidates
+                .by_ref()
+                .take(7 - already)
+                .map(|card| card.id.clone()),
+        );
+        hands[1].extend(candidates.take(7).map(|card| card.id.clone()));
+    }
+    let mut game = (1..200)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    ..Config::default()
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            (game.public.revealed == vec![RoundCard::Fencing]).then_some(game)
+        })
+        .unwrap();
+    for (space, detail) in [
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "B094".into(),
+            },
+        ),
+        (Space::Farmland, Detail::Plow { cell: 2 }),
+        (Space::Fishing, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "B056".into(),
+            },
+        ),
+        (Space::Forest, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "A068".into(),
+            },
+        ),
+    ] {
+        assert_eq!(game.public.active_player, 0);
+        game.apply(Action { space, detail }).unwrap();
+        while game.public.active_player != 0 {
+            // Leave the owner's reserved Fishing action and Forest accumulation
+            // untouched in this deterministic replay fixture.
+            let legal = game.legal_spaces();
+            let next = [
+                Space::DayLaborer,
+                Space::ReedBank,
+                Space::ClayPit,
+                Space::GrainSeeds,
+            ]
+            .into_iter()
+            .find(|space| legal.contains(space))
+            .unwrap();
+            game.apply(simple(next)).unwrap();
+        }
+    }
+    assert_eq!(game.public.round, 4);
+    let action = fencing(&game);
+
+    let mut headless = game.clone();
+    headless.apply(action.clone()).unwrap();
+    assert_eq!(headless.public.active_player, 1);
+    assert_eq!(headless.public.players[0].supply.vegetable, 1);
+    let headless_save = headless.save_json().unwrap();
+    assert_eq!(
+        Game::load_json(&headless_save)
+            .unwrap()
+            .save_json()
+            .unwrap(),
+        headless_save
+    );
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    let mut save = session.export_save().unwrap();
+    save["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
+    session.import_save(&save).unwrap();
+    session
+        .play(&json!({"space":action.space, "detail":action.detail}))
+        .unwrap();
+    let first = session.view()["decision"].clone();
+    assert_eq!(first["type"], "b094_trigger_order");
+    assert_eq!(first["cards"], json!(["B056", "A068"]));
+
+    for order in [[0, 1], [1, 0]] {
+        let mut restored = Session::new(game.config.clone()).unwrap();
+        restored
+            .import_save(&session.export_save().unwrap())
+            .unwrap();
+        assert_eq!(restored.view()["decision"], first);
+        restored
+            .resolve_decision(&json!({"decision_id":first["decision_id"],"order":order}))
+            .unwrap();
+        let followup = restored.view()["decision"].clone();
+        assert_eq!(followup["type"], "b094_followup");
+        restored
+            .resolve_decision(&json!({"decision_id":followup["decision_id"],"b094_continue":true}))
+            .unwrap();
+        let resolved = restored.export_save().unwrap();
+        let loaded = Game::load_json(&resolved["game"].to_string()).unwrap();
+        assert_eq!(loaded.public.active_player, 0);
+        assert_eq!(loaded.public.players[0].supply.vegetable, 1);
+    }
+}
