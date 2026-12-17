@@ -1833,8 +1833,13 @@ impl Session {
             } = &pending.kind
             {
                 if pending.player == 0 && !valid_sites.is_empty() && source_card == "B090" {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(committed) = staged.apply_with_decisions(action)? else {
+                        return Err("B090 PlowFields pause missing after staging action.".into());
+                    };
+                    self.game = staged;
                     self.pending = Some(PendingHarvest::PlowFields {
-                        decision_id: pending.id,
+                        decision_id: committed.id,
                         valid_sites: valid_sites.clone(),
                         amount: *amount,
                         source_card: source_card.clone(),
@@ -3169,9 +3174,14 @@ mod tests {
                 | PendingHarvest::CubeCutter(_) => {
                     panic!("no card-specific Web choice in this fixture")
                 }
-                PendingHarvest::PlowFields { amount, .. } => {
-                    // Headless default: take the first `amount` sites.
-                    let site_indices: Vec<usize> = (0..amount as usize).collect();
+                PendingHarvest::PlowFields {
+                    amount,
+                    valid_sites,
+                    ..
+                } => {
+                    // Headless default: take the first `amount` valid sites.
+                    let site_indices: Vec<usize> =
+                        valid_sites.into_iter().take(amount as usize).collect();
                     session
                         .game
                         .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
