@@ -41,7 +41,7 @@ fn resolve(space: Space, played: &[&str]) -> Player {
 /// acting round: B112's pre-harvest predicate and D144's round-4 row read
 /// both.
 fn resolve_revealed(space: Space, played: &[&str], revealed: &[RoundCard], round: u8) -> Player {
-    let (transition, pending, player) = dispatch_raw(space, played, revealed, round);
+    let (transition, pending, player) = dispatch_raw(space, played, revealed, round, false);
     assert_eq!(transition, Transition::Completed);
     assert!(pending.is_none(), "simple gains must not pause");
     player
@@ -54,6 +54,7 @@ fn dispatch_raw(
     played: &[&str],
     revealed: &[RoundCard],
     round: u8,
+    offer_trigger_order: bool,
 ) -> (Transition, Option<PendingDecision>, Player) {
     let set = batch_set();
     let mut players = vec![Player::new(0, 0)];
@@ -89,7 +90,7 @@ fn dispatch_raw(
         &mut uses_game,
         &limits,
         &mut pending,
-        false,
+        offer_trigger_order,
         &mut well_schedule,
         None,
         None,
@@ -113,12 +114,45 @@ fn b040_fishing_and_reed_bank_pay_grain_and_wood() {
         let player = resolve(space, &["B040"]);
         assert_eq!(gain_of(&player, Good::Grain), 1, "{space:?} grain");
         assert_eq!(gain_of(&player, Good::Wood), 1, "{space:?} wood");
-        // Nothing else leaks from the four (space, good) rows.
+        // The paired payout gives only grain and wood.
         assert_eq!(gain_of(&player, Good::Food), 0);
         assert_eq!(gain_of(&player, Good::Clay), 0);
         assert_eq!(gain_of(&player, Good::Reed), 0);
         assert_eq!(gain_of(&player, Good::Stone), 0);
     }
+}
+
+#[test]
+fn b040_paired_gain_does_not_offer_a_fake_resolution_order() {
+    for space in [Space::Fishing, Space::ReedBank] {
+        let (transition, pending, owner) = dispatch_raw(space, &["B040"], &[], 13, true);
+        assert_eq!(
+            transition,
+            Transition::Completed,
+            "one printed effect on {space:?}"
+        );
+        assert!(pending.is_none());
+        assert_eq!((owner.supply.grain, owner.supply.wood), (1, 1));
+    }
+}
+
+#[test]
+fn b040_keeps_a_real_order_choice_with_another_printed_card() {
+    let (transition, _, _) = dispatch_raw(Space::Fishing, &["B040", "D144"], &[], 13, true);
+    let Transition::Paused(decision) = transition else {
+        panic!("two cards are two separate effects")
+    };
+    let agricola_re_ai::pending::PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind
+    else {
+        panic!("expected optional order with D144")
+    };
+    assert_eq!(
+        triggers
+            .iter()
+            .map(|(card, _, _)| card.as_str())
+            .collect::<Vec<_>>(),
+        ["B040", "D144"]
+    );
 }
 
 #[test]
@@ -575,7 +609,7 @@ fn b112_follows_the_latest_completed_harvest() {
 
 #[test]
 fn b156_resource_market_pauses_with_clay_or_grain_choice() {
-    let (transition, _, _) = dispatch_raw(Space::ResourceMarket, &["B156"], &[], 1);
+    let (transition, _, _) = dispatch_raw(Space::ResourceMarket, &["B156"], &[], 1, false);
     let Transition::Paused(decision) = transition else {
         panic!("B156 must pause on the Resource Market, got {transition:?}");
     };
@@ -599,7 +633,7 @@ fn b156_resource_market_pauses_with_clay_or_grain_choice() {
 #[test]
 fn b156_other_spaces_do_not_pause() {
     for space in [Space::Fishing, Space::SheepMarket, Space::DayLaborer] {
-        let (transition, pending, player) = dispatch_raw(space, &["B156"], &[], 1);
+        let (transition, pending, player) = dispatch_raw(space, &["B156"], &[], 1, false);
         assert_eq!(transition, Transition::Completed, "{space:?}");
         assert!(pending.is_none(), "{space:?}");
         assert_eq!(gain_of(&player, Good::Clay), 0);
