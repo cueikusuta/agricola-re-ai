@@ -461,11 +461,23 @@ impl Game {
             c063_field_cell,
             &self.card_set.definitions,
         )?;
-        self.feed_after_fields(feeding)
+        self.pay_feeding_costs(feeding)
     }
 
-    /// Used by the legacy preview and by the canonical feeding phase.
+    /// Breeding previews must see automatic gains before deciding whether an
+    /// animal is needed for food. The live path already grants them before
+    /// optional exchanges; do not grant them again when paying for meals.
     pub(crate) fn feed_after_fields(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        if plans.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        for player in &mut self.public.players {
+            apply_automatic_feeding_gains(player, &self.card_set.definitions);
+        }
+        self.pay_feeding_costs(plans)
+    }
+
+    fn pay_feeding_costs(&mut self, plans: &[FeedingPlan]) -> Result<()> {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
@@ -1281,6 +1293,23 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     Ok(())
 }
 
+fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinition]) {
+    for id in &player.played_cards {
+        let Some(card) = definitions.iter().find(|card| card.id == *id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            if let CardEffect::HarvestFeedingGain {
+                good: Some(good),
+                amount,
+            } = effect
+            {
+                player.supply.gain(*good, *amount);
+            }
+        }
+    }
+}
+
 /// Resolve the feeding-phase effects granted during this harvest: automatic
 /// gains (D012) and the owner-chosen exchanges (A062, C055, C059, C063,
 /// D062, D084). Called from [`Game::harvest`] before [`feed`] so converted
@@ -1299,33 +1328,10 @@ fn execute_harvest_feeding_exchanges(
     c063_field_cell: &[Option<usize>],
     card_definitions: &[CardDefinition],
 ) -> Result<()> {
-    // Build a map from card_id to its effects for quick lookup.
-    let card_effects: std::collections::HashMap<&str, &Vec<CardEffect>> = card_definitions
-        .iter()
-        .map(|c| (c.id.as_str(), &c.effects))
-        .collect();
-
     for (id, (player, plan)) in players.iter_mut().zip(plans.iter()).enumerate() {
         let owns =
             |card_id: &str, played_cards: &[String]| played_cards.iter().any(|c| c == card_id);
-        // Collect automatic harvest feeding gains (D012 food) first
-        // to avoid borrowing player while mutating it.
-        let mut auto_gains = Vec::new();
-        for cid in &player.played_cards {
-            if let Some(effects) = card_effects.get(cid.as_str()) {
-                for effect in effects.iter() {
-                    if let CardEffect::HarvestFeedingGain { good, amount } = effect {
-                        auto_gains.push((*good, *amount));
-                    }
-                }
-            }
-        }
-        // Apply collected automatic gains
-        for (good, amount) in auto_gains {
-            if let Some(good) = good {
-                player.supply.gain(good, amount);
-            }
-        }
+        apply_automatic_feeding_gains(player, card_definitions);
 
         // A062 樽詰ビール (Beer Keg): exchange n grain (1..=3) for exactly
         // 3 food and n - 1 bonus points.
@@ -2092,6 +2098,35 @@ mod harvest_feeding_tests {
         execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
         let p = &mut players[0];
         assert_eq!(p.supply.food, 1);
+    }
+
+    #[test]
+    fn d012_preview_and_feeding_preserve_the_same_breeding_pair() {
+        let mut actual = Game::new(Config::default());
+        actual.card_set = std::sync::Arc::new(crate::cards::CardSet {
+            definitions: card_defs(),
+        });
+        let owner = &mut actual.public.players[0];
+        owner.played_cards.push("D012".to_owned());
+        owner.supply.food = 3;
+        owner.improvements.push(Improvement::Hearth4);
+        owner.pet = Some(Animal::Sheep);
+        owner.farm[14].stable = true;
+        owner.farm[14].stable_animal = Some(Animal::Sheep);
+        actual.public.players[1].supply.food = 3;
+        let plans = vec![FeedingPlan::default(); 2];
+        let mut preview = actual.clone();
+        preview.feed_after_fields(&plans).unwrap();
+        actual
+            .finish_harvest_feeding(&plans, &[None, None])
+            .unwrap();
+        assert_eq!(preview.public.players, actual.public.players);
+        let after = &preview.public.players[0];
+        assert_eq!(after.supply.food, 0);
+        assert_eq!(after.begging, 0);
+        assert_eq!(after.animal_count(Animal::Sheep), 2);
+        assert_eq!(BreedingPlan::simple(after).births.len(), 1);
+        assert_eq!(preview.public.players[1].begging, 1);
     }
 
     #[test]

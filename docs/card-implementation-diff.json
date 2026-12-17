@@ -3,7 +3,7 @@
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
     "code_cards": 445,
-    "default_registry_cards": 429,
+    "default_registry_cards": 433,
     "code_definitions": 451,
     "ledger_rows": 840,
     "preliminary_rows": 840,
@@ -22,7 +22,7 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 16,
+      "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 5,
       "preliminary-says-unimplemented": 393,
@@ -438,10 +438,6 @@
     ],
     "code_ids_not_in_default_registry": [
       "A036",
-      "A040",
-      "B030",
-      "B038",
-      "B100",
       "B149",
       "C016",
       "C035",
@@ -454,12 +450,7 @@
       "E036",
       "E096"
     ],
-    "two_player_ab_only": [
-      "A040",
-      "B030",
-      "B038",
-      "B100"
-    ],
+    "two_player_ab_only": [],
     "high_risk_cards": {
       "A005": "in-code",
       "D159": "in-ledger-only"
@@ -2246,7 +2237,9 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "new_mechanism_card_definitions"
+      ],
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
@@ -2259,14 +2252,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -8189,7 +8180,9 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "new_mechanism_card_definitions"
+      ],
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
@@ -8202,14 +8195,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -8420,7 +8411,9 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "new_mechanism_card_definitions"
+      ],
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
@@ -8433,14 +8426,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -10610,7 +10601,9 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "new_mechanism_card_definitions"
+      ],
       "enclosing_functions": [
         "new_mechanism_card_definitions"
       ],
@@ -10622,14 +10615,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -26129,6 +26120,7 @@
     "cards_dir": "src/cards/*.rs (test modules and comments removed)",
     "registry": "src/registry.rs build_default_registry",
     "registered_pool_functions": [
+      "new_mechanism_card_definitions",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
       "verified_b_afterworker_simple_cards",
@@ -26158,7 +26150,9 @@
     ],
     "reachable_pool_functions": [
       "card",
+      "def",
       "minor",
+      "new_mechanism_card_definitions",
       "occupation",
       "scoring",
       "verified_after_worker_space_cards",

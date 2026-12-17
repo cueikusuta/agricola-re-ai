@@ -37,7 +37,7 @@ fn start() -> Game {
     // B003 uses ID-sorted draws. Deal the owner only D095 and six later
     // genuine occupations, while the opponent keeps the ordinary A/B hand.
     let pool = agricola_re_ai::cards::card_set_for_game(2, true);
-    let own = ["D143", "D144", "D146", "E107", "E117", "D164"];
+    let own = ["E110", "E111", "E113", "E107", "E117", "E118"];
     for id in own {
         cards
             .definitions

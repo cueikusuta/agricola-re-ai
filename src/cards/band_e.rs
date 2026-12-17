@@ -3246,7 +3246,7 @@ mod verified_band_e_tests {
         for (kind, owner, actor) in [
             (
                 CardKind::Occupation,
-                vec!["D143", "A085", "E098"],
+                vec!["D100", "A085", "E098"],
                 vec!["B121"],
             ),
             (CardKind::MinorImprovement, vec!["E066"], vec!["A042"]),
@@ -3301,7 +3301,7 @@ mod verified_band_e_tests {
         // R2: the actor buys A042. R3: the owner takes starting player back.
         // R4: the last worker uses Forest with A042 and B121 in play.
         let sequence = [
-            lesson("D143"),
+            lesson("D100"),
             take(Space::ClayPit),
             take(Space::Forest),
             take(Space::DayLaborer),

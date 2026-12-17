@@ -15,7 +15,7 @@ fn board_with_occupations(prior: bool, extra: &[&str]) -> Game {
     // than the contrasting prior occupation which is played in round one.
     let mut occupations = vec![PRODIGY.to_owned()];
     if prior {
-        occupations.push("D143".to_owned());
+        occupations.push("D100".to_owned());
     }
     occupations.extend(extra.iter().map(|id| (*id).to_owned()));
     occupations.extend(
@@ -122,7 +122,7 @@ fn two_improvements(prior: bool, extra: &[&str]) -> Game {
     work(&mut g, Space::Fishing, Detail::None);
     assert_eq!((g.public.round, g.public.active_player), (3, 0));
     if prior {
-        work(&mut g, Space::Lessons, lessons("D143"));
+        work(&mut g, Space::Lessons, lessons("D100"));
         work(&mut g, Space::Fishing, Detail::None);
     }
     assert_eq!(
