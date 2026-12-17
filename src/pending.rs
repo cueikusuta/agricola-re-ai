@@ -664,6 +664,11 @@ impl PendingDecision {
     /// source and the dispatch context; an unrelated custom choice still has
     /// no default. Interactive callers continue to receive the decision.
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if crate::round_boundary::acquirer_offer(self).is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "choice": "decline" }),
+            });
+        }
         if self.is_b109_occupation_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "confirmed": false }),

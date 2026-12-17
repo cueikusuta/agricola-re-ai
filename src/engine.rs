@@ -22,6 +22,7 @@ mod baking;
 pub(crate) use baking::bake_bread_max;
 use baking::*;
 mod animals;
+pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
 pub(crate) use animals::rearrange_animals;
 use animals::*;
@@ -840,6 +841,7 @@ pub(crate) enum PostWorkMode<'a> {
 #[derive(Clone, Copy)]
 enum WorkResolution {
     Live { allow_pause: bool },
+    LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
     ReplayComplete,
 }
@@ -2524,6 +2526,22 @@ impl Game {
             .map(|_| ())
     }
 
+    /// Web retains owner E102 offers at the new round without switching
+    /// unrelated post-work decisions to a different execution mode.
+    pub(crate) fn apply_web_round_boundary(
+        &mut self,
+        action: Action,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<Transition> {
+        self.apply_work_with_pause_options(
+            action.canonical_market_detail(),
+            None,
+            None,
+            policy,
+            WorkResolution::LiveWebRoundBoundary,
+        )
+    }
+
     /// Read-only, transactional validation using the exact same engine path as
     /// `apply`. Human input and AI selections share this validator; it never
     /// modifies `self` and rejects illegal details before any state change.
@@ -2845,7 +2863,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
-            WorkResolution::ReplayComplete => (false, false),
+            WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
         if !self.available_spaces().contains(&action.space)
@@ -3132,6 +3150,11 @@ impl Game {
                 let Transition::Paused(ref pending) = current else {
                     return Ok(current);
                 };
+                if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                    && crate::round_boundary::acquirer_offer(pending).is_some()
+                {
+                    return Ok(current);
+                }
                 let Some(default) = pending.headless_default_resolution() else {
                     *self = original;
                     return Err("round-start decision requires a player choice".into());
