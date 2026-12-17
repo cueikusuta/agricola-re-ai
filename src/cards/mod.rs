@@ -950,6 +950,22 @@ pub enum CardEffect {
     /// A065 ペレット種子: after an unconditional sow action, gain `amount` of `good`.
     /// Fired from the after-worker scan when the action space is a sow space and
     /// the action detail confirms a sow occurred (not bake-only).
+    /// `trigger: before_bake_bread`: immediately before the owner executes a
+    /// Bake Bread action, grant `amount` of `good` for each of the owner's
+    /// family members currently occupying an accumulation space (e.g. B067 手押し台車).
+    BeforeBakeGainPerAccumulationWorker {
+        good: Good,
+        amount: u32,
+    },
+    /// `trigger: before_bake_bread`: immediately before the owner executes a
+    /// Bake Bread action, optionally exchange `pay_amount` of `pay_good` for
+    /// `gain_amount` of `gain_good` (e.g. D066 陶磁器).
+    BeforeBakeOptionalExchange {
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+    },
     AfterSowGain {
         good: Good,
         amount: u32,
@@ -2746,6 +2762,10 @@ impl CardEffect {
             CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
                 "after_animal_acquisition_bonus_points"
             }
+            CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => {
+                "before_bake_gain_per_accumulation_worker"
+            }
+            CardEffect::BeforeBakeOptionalExchange { .. } => "before_bake_optional_exchange",
             CardEffect::AfterSowGain { .. } => "after_sow_gain",
             CardEffect::AfterSowGainPerDistinctCrop { .. } => "after_sow_gain_per_distinct_crop",
             CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => {
@@ -3614,6 +3634,14 @@ pub enum CardRequirement {
         crop: Crop,
         number: u8,
     },
+    /// B033 暖炉 (Mantlepiece): prerequisite 「レンガか石の家」 — the owner no
+    /// longer lives in a wooden house (clay or stone). The negated mirror of
+    /// [`CardRequirement::HouseIs`]; the same "no longer wooden" condition the
+    /// A045 防火用貯水池 / A120 レンガ大工 handlers judge internally. With the
+    /// three-value [`House`] ladder, `HouseIsNot(Wood)` is exactly "clay or
+    /// stone". Appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    HouseIsNot(House),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -4100,6 +4128,8 @@ impl CardSet {
                         // so it reports the neutral unit like the other
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
+                        CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
+                        CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
                             amount,
                             upgrade_amount,
@@ -5677,6 +5707,7 @@ fn prerequisites_met_in_context(
                     .count()
                     == usize::from(*number)
             }
+            CardRequirement::HouseIsNot(house) => player.house != *house,
         }
     })
 }
