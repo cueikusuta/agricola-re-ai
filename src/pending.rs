@@ -644,6 +644,40 @@ impl OwnerPlowSource {
 }
 
 impl PendingDecision {
+    /// A B109 occupation hook produces its offer while executing the action,
+    /// before the engine has a completed action and state hash to stamp it.
+    pub(crate) fn is_b109_occupation_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B109"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("after_worker_optional")
+                    && payload.get("action").and_then(serde_json::Value::as_str)
+                        == Some("optional_food_per_occupation")
+        )
+    }
+
+    /// The batch policy may decline C142's voluntary bundle. Check both the
+    /// source and the dispatch context; an unrelated custom choice still has
+    /// no default. Interactive callers continue to receive the decision.
+    pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_b109_occupation_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("after_worker_optional_bundle_gain")
+        {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        self.kind.default_resolution()
+    }
+
     pub(crate) fn is_a149_room_offer(&self) -> bool {
         matches!(
             &self.kind,

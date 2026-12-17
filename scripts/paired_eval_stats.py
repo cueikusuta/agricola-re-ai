@@ -132,7 +132,7 @@ def _draft_summary(rows: list[dict], draft: str, cards: str, players: int) -> di
         events = row.get("draft_timeouts")
         if (
             row["card_set_count"] < 20 * players
-            or row.get("draft_ruleset_id") != "paired-2p-10-7-right-v1"
+            or row.get("draft_ruleset_id") != f"paired-{players}p-10-7-right-v1"
             or row.get("draft_policy_id") != "card_value@draft-ai-v1"
             or row.get("draft_replay_verified") is not True
             or type(limit) is not int or not 1 <= limit <= 60000

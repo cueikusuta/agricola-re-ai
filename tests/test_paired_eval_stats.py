@@ -609,8 +609,8 @@ class PairedStatsTests(unittest.TestCase):
 class PairedStatsCardConditionTests(unittest.TestCase):
     """The card condition is validated, reported, and never silently pooled."""
 
-    def verified_rows(self, **overrides):
-        rows = fixture(blocks=2, players=2)
+    def verified_rows(self, players=2, **overrides):
+        rows = fixture(blocks=2, players=players)
         for row in rows:
             row["cards"] = "verified_basic_2p"
             row["card_set_count"] = 30
@@ -620,13 +620,13 @@ class PairedStatsCardConditionTests(unittest.TestCase):
                 row[key] = value
         return rows
 
-    def draft_rows(self):
-        rows = self.verified_rows(card_set_count=59)
+    def draft_rows(self, players=2):
+        rows = self.verified_rows(players=players, card_set_count=max(59, 20 * players))
         for row in rows:
             block = row["block_index"]
             row.update(
                 draft="10_7",
-                draft_ruleset_id="paired-2p-10-7-right-v1",
+                draft_ruleset_id=f"paired-{players}p-10-7-right-v1",
                 draft_policy_id="card_value@draft-ai-v1",
                 draft_pick_budget_ms=10000,
                 draft_start_player=block,
@@ -639,9 +639,9 @@ class PairedStatsCardConditionTests(unittest.TestCase):
             )
         return rows
 
-    def draft_report(self, rows):
+    def draft_report(self, rows, players=2):
         return validate_and_report(
-            rows, players=2, seed_start=1000, first_block=0, blocks=2,
+            rows, players=players, seed_start=1000, first_block=0, blocks=2,
             candidate="eval", baseline="random", opponent="greedy",
             extra=False, cards="verified_basic_2p", draft="10_7", iterations=100,
         )
@@ -652,6 +652,16 @@ class PairedStatsCardConditionTests(unittest.TestCase):
         self.assertEqual(report["draft_blocks"], 2)
         self.assertEqual(report["draft_timeout_count"], 1)
         self.assertEqual(report["draft_timeout_rate"], 1 / 28)
+
+    def test_draft_metadata_uses_the_real_number_of_players(self):
+        for players in (3, 4):
+            with self.subTest(players=players):
+                rows = self.draft_rows(players=players)
+                report = self.draft_report(rows, players=players)
+                self.assertEqual(report["draft_ruleset_id"], f"paired-{players}p-10-7-right-v1")
+                rows[-1]["draft_ruleset_id"] = "paired-2p-10-7-right-v1"
+                with self.assertRaisesRegex(ValueError, "invalid draft metadata"):
+                    self.draft_report(rows, players=players)
 
     def test_draft_cannot_be_pooled_with_ordinary_deals_or_different_drafts(self):
         with self.assertRaisesRegex(ValueError, "draft"):

@@ -2622,7 +2622,7 @@ impl Game {
                 )?
             {
                 if !allow_pause {
-                    let Some(default) = before_decision.kind.default_resolution() else {
+                    let Some(default) = before_decision.headless_default_resolution() else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                 .into(),
@@ -2646,7 +2646,7 @@ impl Game {
                         let Transition::Paused(ref second) = transition else {
                             return Ok(transition);
                         };
-                        let Some(next_default) = second.kind.default_resolution() else {
+                        let Some(next_default) = second.headless_default_resolution() else {
                             return Err(
                                 "action paused on a pending decision; apply cannot represent an                                  interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
                                     .into(),
@@ -2694,7 +2694,7 @@ impl Game {
                 // re-run hash stay exact. Every other decision keeps the
                 // precise Err below: `next` is NOT committed, so the game is
                 // byte-for-byte unchanged.
-                let Some(default) = pending.kind.default_resolution() else {
+                let Some(default) = pending.headless_default_resolution() else {
                     return Err(
                         "action paused on a pending decision; apply cannot represent an \
                          interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -2722,7 +2722,7 @@ impl Game {
                     let Transition::Paused(ref second) = transition else {
                         return Ok(transition);
                     };
-                    let Some(next_default) = second.kind.default_resolution() else {
+                    let Some(next_default) = second.headless_default_resolution() else {
                         return Err(
                             "action paused on a pending decision; apply cannot represent an \
                              interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
@@ -2821,6 +2821,17 @@ impl Game {
                 after,
             });
         }
+        // Unlike post-work offers, B109 opens during occupation play. It
+        // becomes answerable only after placement has fully settled.
+        if next.pending.as_ref().is_some_and(|pending| {
+            pending.is_b109_occupation_offer() && pending.state_hash_before.is_empty()
+        }) {
+            let action_hash = next.state_hash();
+            let pending = next.pending.as_mut().expect("B109 offer exists");
+            pending.id = next.next_decision_id;
+            next.next_decision_id += 1;
+            pending.state_hash_before = action_hash;
+        }
         let transition = next
             .pending
             .as_ref()
@@ -2834,7 +2845,7 @@ impl Game {
                 let Transition::Paused(ref pending) = current else {
                     return Ok(current);
                 };
-                let Some(default) = pending.kind.default_resolution() else {
+                let Some(default) = pending.headless_default_resolution() else {
                     *self = original;
                     return Err("round-start decision requires a player choice".into());
                 };

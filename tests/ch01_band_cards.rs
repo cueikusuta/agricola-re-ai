@@ -277,16 +277,22 @@ fn ch01_cards_registry_event_index_populated() {
 fn pool_deals_ch01_cards() {
     let registry = build_default_registry().expect("default registry builds");
 
-    // Since all cards are Unverified, none should be in the official pool
     for players in [2usize, 3, 4] {
         let pool = CardPool::new(&registry, players);
-        for id in ["A155", "B122", "B142", "B144"] {
+        let live = agricola_re_ai::cards::card_set_for_game(players, true);
+        for (id, minimum) in [("A155", 4), ("B122", 2), ("B142", 3), ("B144", 3)] {
             let card_id = registry
                 .card_id(id)
                 .unwrap_or_else(|| panic!("{id} in registry"));
-            assert!(
+            assert_eq!(
                 pool.contains(card_id),
-                "{id} must be in the shared pool at {players} players (unverified)"
+                players >= minimum,
+                "{id} at {players}p"
+            );
+            assert_eq!(
+                live.definition(id).is_some(),
+                players >= minimum,
+                "{id} at {players}p"
             );
         }
     }

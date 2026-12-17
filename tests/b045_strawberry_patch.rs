@@ -176,8 +176,7 @@ fn b045_definition_and_player_count_eligibility_match_the_contract() {
     }
     assert_eq!(card.effects[2], CardEffect::StartRoundCollectOwnRoundSpace);
 
-    // B045 is eligible at 2/3/4 players, but remains unverified: experimental
-    // pools may use the implementation while official pools stay fail-closed.
+    // Live eligibility is separate from official verification metadata.
     let registry = build_default_registry().expect("default registry builds");
     let card_id = registry.card_id("B045").expect("B045 registry id");
     let review = registry.review(card_id).expect("B045 review metadata");
@@ -187,7 +186,9 @@ fn b045_definition_and_player_count_eligibility_match_the_contract() {
     assert_eq!(review.eligible_at_4, Eligibility::Yes);
     for players in 2..=4 {
         assert!(CardPool::new(&registry, players).contains(card_id));
-        assert!(!CardPool::new(&registry, players).contains(card_id));
+        assert!(agricola_re_ai::cards::card_set_for_game(players, true)
+            .definition("B045")
+            .is_some());
     }
 }
 
