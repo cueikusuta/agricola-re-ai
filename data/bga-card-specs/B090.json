@@ -20,8 +20,8 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3167",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-17",
+        "note": "third-party BGA wiki card page (?p=3167, cardlist_258); effect re-checked verbatim on 2026-12-17: アクションスペース「小麦の種」が占有された状態で、アクションスペース「農地」を使うたびに、畑1を追加で耕せる。 — the tracked space is 農地 (Farmland), the gate is the occupied 小麦の種 (Grain Seeds) space, and the extra plow is optional"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -39,24 +39,39 @@
   },
   "effects": [
     {
-      "trigger": "on_use_cultivation",
-      "conditions": [],
-      "steps": [
+      "trigger": "after_worker_space",
+      "conditions": [
         {
-          "operation": "plow_field",
-          "target": "owner",
+          "predicate": "worker_space_used",
           "params": {
-            "condition": "grain_seeds_occupied",
-            "extra_fields": 1
+            "spaces": [
+              "farmland"
+            ]
+          }
+        },
+        {
+          "predicate": "space_occupied_this_round",
+          "params": {
+            "space": "grain_seeds"
           }
         }
       ],
-      "optional": false,
-      "frequency": "always",
+      "steps": [
+        {
+          "operation": "plow_field",
+          "target": "board",
+          "params": {
+            "amount": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "While the Grain Seeds action space is occupied (a worker stands on it this round), each use of the Farmland action space may plow 1 additional field. Implemented in src/cards/band_b.rs as CardEffect::PlowFieldIfSpaceOccupied (trigger after_worker_space + farmland, required_occupied grain_seeds, optional) riding the shared PendingKind::PlowFields offer machinery of the PlowField foundation; the occupancy predicate is not yet a registered vocabulary term."
     }
   ],
   "post_play": {
@@ -67,11 +82,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "B090-grain-seeds-occupied",
-      "B090-grain-seeds-free"
+      "B090-grain-seeds-occupied-declined",
+      "B090-grain-seeds-free",
+      "B090-cultivation-not-triggered"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "AI source comparison (BGA wiki re-check 2026-12-17)",
+    "checked_on": "2026-12-17",
     "implementation_status": "not_started",
-    "notes": "While the Grain Seeds action space is occupied, each time you use the Cultivation action space, you may plow 1 additional field."
+    "notes": "Rule resolved from the primary transcription: the ledger card_text and the BGA wiki ?p=3167 (re-checked 2026-12-17, verbatim match) both print 農地 (Farmland) as the tracked space while the Grain Seeds space is occupied, with an optional 1-field extra plow (耕せる). The earlier spec row wrongly named the Cultivation space with an out-of-vocabulary on_use_cultivation trigger and optional:false; that contradicted the transcription, so the effect row was rewritten to the implemented wiring (after_worker_space + farmland, optional, decision_owner) — the pending-fix wording recorded for B090 in docs/open-pr-triage-2026-12-04.md (PR #558). Ledger implementation_status stays not_started together with this spec record (B053/B056/B158 precedent: the status-consistency gate allows not_started alongside the new definition and owning tests)."
   }
 }

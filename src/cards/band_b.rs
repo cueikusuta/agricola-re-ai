@@ -2150,6 +2150,236 @@ mod verified_band_b_tests {
             assert!(pending.is_none());
         }
     }
+
+    // B090 組合の鋤手 (Cooperative Plower): free occupation, 0 points. While
+    // the Grain Seeds action space is occupied, each Farmland use may plow
+    // 1 additional field. Ledger card_text (BGA wiki ?p=3167, re-checked
+    // 2026-12-17): the tracked space is 農地 (Farmland), not Cultivation, and
+    // 耕せる makes the extra plow optional.
+    #[test]
+    fn b090_definition_is_occupancy_gated_optional_farmland_plow() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B090").expect("B090 missing from band_b");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::PlowFieldIfSpaceOccupied {
+                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
+                    spaces: vec![Space::Farmland],
+                },
+                required_occupied: Space::GrainSeeds,
+                amount: 1,
+                cost: None,
+            }]
+        );
+    }
+
+    /// Drive the production after-worker dispatch for B090 with an explicit
+    /// round used-space set (the Grain Seeds occupancy gate reads it) and
+    /// return the offered pending decision, if any.
+    fn b090_pending_offer(
+        used_spaces: &[Space],
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("B090".into());
+        let mut cards = crate::cards::CardState::default();
+        let mut players = vec![owner];
+        let used: std::collections::BTreeSet<Space> = used_spaces.iter().copied().collect();
+        let mut event_budget = 100u32;
+        let mut card_uses = std::collections::BTreeMap::new();
+        let card_use_limits = std::collections::BTreeMap::new();
+        let mut pending = None;
+        let mut delayed_well = std::collections::BTreeMap::new();
+        let mut well_food_schedule = std::collections::BTreeMap::new();
+        let mut accumulations = std::collections::BTreeMap::new();
+        crate::card_events::dispatch_after_worker(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut vec![],
+            &mut delayed_well,
+            1,
+            0,
+            &used,
+            &mut accumulations,
+            &std::collections::BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &mut std::collections::BTreeMap::new(),
+            &card_use_limits,
+            &mut pending,
+            true,
+            &mut well_food_schedule,
+        )
+        .expect("B090 after-worker dispatch must succeed");
+        pending
+    }
+
+    #[test]
+    fn b090_offers_one_extra_plow_only_while_grain_seeds_is_occupied() {
+        use crate::pending::PendingKind;
+
+        // Occupied Grain Seeds: the Farmland use is offered the extra plow
+        // through the shared PendingKind::PlowFields machinery.
+        let pending = b090_pending_offer(&[Space::GrainSeeds], Space::Farmland)
+            .expect("occupied Grain Seeds must offer the extra plow");
+        match &pending.kind {
+            PendingKind::PlowFields {
+                source_card,
+                amount,
+                valid_sites,
+                ..
+            } => {
+                assert_eq!(source_card, "B090");
+                assert_eq!(*amount, 1);
+                assert!(!valid_sites.is_empty());
+            }
+            other => panic!("expected a PlowFields offer, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn b090_stays_silent_when_grain_seeds_is_free_or_cultivation_is_used() {
+        // Grain Seeds unused this round: no offer on Farmland.
+        assert!(b090_pending_offer(&[], Space::Farmland).is_none());
+        // An unrelated used space does not satisfy the occupancy gate.
+        assert!(b090_pending_offer(&[Space::Forest], Space::Farmland).is_none());
+        // Occupancy holds but the card tracks 農地 (Farmland) only —
+        // Cultivation stays out of scope per the ledger card_text.
+        assert!(b090_pending_offer(&[Space::GrainSeeds], Space::Cultivation).is_none());
+        // Sanity: the same used set still offers on Farmland.
+        assert!(b090_pending_offer(&[Space::GrainSeeds], Space::Farmland).is_some());
+    }
+
+    /// Full production path: the opponent occupies Grain Seeds, the owner
+    /// plows via Farmland, and the offer is accepted or declined; the next
+    /// round starts with Grain Seeds free and must not offer anything.
+    #[test]
+    fn b090_game_extra_plow_tracks_grain_seeds_occupancy_and_is_optional() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Config;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::Game;
+
+        for (accept, expected_after_bonus) in [(true, 2usize), (false, 1usize)] {
+            let set = card_set_for_game(2, true);
+            let mut hands = vec![vec!["B090".to_string()], vec![]];
+            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                let mut rest = set
+                    .definitions
+                    .iter()
+                    .filter(|c| c.kind == kind && c.id != "B090");
+                for (seat, hand) in hands.iter_mut().enumerate() {
+                    let count = if seat == 0 {
+                        // Seat 0's seventh occupation slot is B090 itself.
+                        if kind == CardKind::Occupation {
+                            6
+                        } else {
+                            7
+                        }
+                    } else {
+                        7
+                    };
+                    hand.extend(rest.by_ref().take(count).map(|c| c.id.clone()));
+                }
+            }
+            let mut g = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 3,
+                    additional_action_space_enabled: false,
+                },
+                set,
+                hands,
+                0,
+            )
+            .expect("B090 game setup");
+
+            // Round 1: owner plays B090 via Lessons, the opponent occupies
+            // Grain Seeds, the owner's second worker takes Farmland.
+            g.apply_with_decisions(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B090".into(),
+                },
+            })
+            .expect("play B090");
+            g.apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .expect("opponent occupies Grain Seeds");
+            let tr = g
+                .apply_with_decisions(Action {
+                    space: Space::Farmland,
+                    detail: Detail::Plow { cell: 1 },
+                })
+                .expect("farmland action with occupied Grain Seeds");
+            match &tr {
+                Transition::Paused(paused) => match &paused.kind {
+                    PendingKind::PlowFields {
+                        source_card,
+                        amount,
+                        ..
+                    } => {
+                        assert_eq!(source_card, "B090");
+                        assert_eq!(*amount, 1);
+                    }
+                    other => panic!("expected a B090 PlowFields offer, got {other:?}"),
+                },
+                other => panic!("expected Paused for the occupied Grain Seeds, got {other:?}"),
+            }
+            let resolved = g
+                .resolve_pending_and_resume(PendingResolution::PlowFields {
+                    site_indices: if accept { vec![0] } else { vec![] },
+                })
+                .expect("resolve the B090 offer");
+            assert!(matches!(resolved, Transition::Completed));
+            assert_eq!(
+                g.public.players[0].farm_fields(),
+                expected_after_bonus,
+                "accept={accept} must end round 1 with {expected_after_bonus} fields"
+            );
+
+            // Seat 1's last worker closes round 1; the round boundary runs
+            // inside the placement, so round 2 begins with everyone home.
+            g.apply_with_decisions(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .expect("opponent closes round 1");
+            assert_eq!(g.public.round, 2);
+
+            // Round 2: Grain Seeds is free this round — Farmland completes
+            // without an offer and only the base plow lands.
+            let tr2 = g
+                .apply_with_decisions(Action {
+                    space: Space::Farmland,
+                    detail: Detail::Plow { cell: 4 },
+                })
+                .expect("farmland action with free Grain Seeds");
+            assert!(
+                matches!(tr2, Transition::Completed),
+                "free Grain Seeds must not offer the extra plow"
+            );
+            assert_eq!(
+                g.public.players[0].farm_fields(),
+                expected_after_bonus + 1,
+                "round 2 adds only the base Farmland plow"
+            );
+        }
+    }
 }
 
 /// Test module for verified_b_afterworker_simple_cards (B017, B047, B051, B060, B063).

@@ -6,31 +6,63 @@
       "id": "B090-grain-seeds-occupied",
       "scope": "effect_only",
       "setup": {
-        "card_played": true,
         "grain_seeds_occupied": true,
-        "fields": 2
+        "empty_spaces": 2
       },
       "action": {
-        "use_cultivation": true
+        "use_space": "farmland",
+        "plow_extra": 1
       },
       "expected": {
-        "fields_plowed": 2
-      }
+        "fields_delta": 1
+      },
+      "notes": "While the Grain Seeds space is occupied, each Farmland use may plow 1 additional field on top of the action's own plow."
+    },
+    {
+      "id": "B090-grain-seeds-occupied-declined",
+      "scope": "effect_only",
+      "setup": {
+        "grain_seeds_occupied": true,
+        "empty_spaces": 2
+      },
+      "action": {
+        "use_space": "farmland",
+        "plow_extra": 0
+      },
+      "expected": {
+        "fields_delta": 0
+      },
+      "notes": "Plowing the additional field is optional (耕せる); the owner may decline."
     },
     {
       "id": "B090-grain-seeds-free",
       "scope": "effect_only",
       "setup": {
-        "card_played": true,
         "grain_seeds_occupied": false,
-        "fields": 2
+        "empty_spaces": 2
       },
       "action": {
-        "use_cultivation": true
+        "use_space": "farmland"
       },
       "expected": {
-        "fields_plowed": 1
-      }
+        "fields_delta": 0
+      },
+      "notes": "No offer while the Grain Seeds space is free this round."
+    },
+    {
+      "id": "B090-cultivation-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "grain_seeds_occupied": true,
+        "empty_spaces": 2
+      },
+      "action": {
+        "use_space": "cultivation"
+      },
+      "expected": {
+        "fields_delta": 0
+      },
+      "notes": "The ledger card_text (BGA wiki ?p=3167) tracks 農地 (Farmland) only; the Cultivation space does not trigger the extra plow."
     }
   ]
 }
