@@ -6,14 +6,15 @@
       "id": "B048-normal",
       "scope": "effect_only",
       "setup": {
-        "food_on_card": 2
+        "food_on_card": 0
       },
       "action": {
         "play": "B048"
       },
       "expected": {
         "food_on_card": 2
-      }
+      },
+      "notes": "Playing Forest Stone places 2 food from the general supply onto the card."
     },
     {
       "id": "B048-wood",
@@ -30,6 +31,21 @@
       }
     },
     {
+      "id": "B048-wood-empty-card",
+      "scope": "effect_only",
+      "setup": {
+        "food_on_card": 0
+      },
+      "action": {
+        "use_space": "copse"
+      },
+      "expected": {
+        "food_on_card": 0,
+        "food_delta": 0
+      },
+      "notes": "Using a wood accumulation space when 0 food is on the card grants 0 food."
+    },
+    {
       "id": "B048-stone",
       "scope": "effect_only",
       "setup": {
@@ -41,6 +57,20 @@
       "expected": {
         "food_on_card": 2
       }
+    },
+    {
+      "id": "B048-eastern-quarry",
+      "scope": "effect_only",
+      "setup": {
+        "food_on_card": 1
+      },
+      "action": {
+        "use_space": "eastern_quarry"
+      },
+      "expected": {
+        "food_on_card": 3
+      },
+      "notes": "Eastern Quarry also qualifies as a stone accumulation space and adds 2 food onto the card."
     }
   ]
 }

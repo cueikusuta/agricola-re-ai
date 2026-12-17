@@ -1,4 +1,54 @@
 use super::*;
+use crate::cards::CardEffect;
+use std::sync::LazyLock;
+
+// Player-only baking entry points use the same immutable printed definitions
+// as the standard deals. Build this index once, never once per bake.
+static LIVESTOCK_BAKING_REWARDS: LazyLock<BTreeMap<String, Vec<(Animal, u32)>>> =
+    LazyLock::new(|| {
+        crate::cards::default_registry()
+            .iter()
+            .filter_map(|card| {
+                let rates: Vec<_> = card
+                    .effects
+                    .iter()
+                    .filter_map(|effect| match *effect {
+                        CardEffect::AfterBakeBreadGainIfAnimal { animal, amount } => {
+                            Some((animal, amount))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                (!rates.is_empty()).then(|| (card.external_id.clone(), rates))
+            })
+            .collect()
+    });
+
+fn baking_food_after_livestock_rewards(p: &Player, food: u32, remaining_grain: u32) -> Result<u32> {
+    p.played_cards
+        .iter()
+        .filter_map(|id| LIVESTOCK_BAKING_REWARDS.get(id))
+        .flatten()
+        .filter(|(animal, _)| {
+            // The effect checks what is still kept after the conversion.
+            // Grain-backed housing (C086) loses its most recent occupants
+            // when its capacity falls; the worker transaction releases them.
+            let displaced = p
+                .card_animal_holdings
+                .iter()
+                .filter(|holding| {
+                    holding.capacity == crate::card_animal_hold::SlotCapacity::PerGrainInSupply
+                })
+                .flat_map(|holding| holding.animals.iter().skip(remaining_grain as usize))
+                .filter(|&occupant| occupant == animal)
+                .count() as u32;
+            p.animal_count(*animal) > displaced
+        })
+        .try_fold(food, |food, &(_, amount)| {
+            food.checked_add(amount)
+                .ok_or_else(|| "food count overflow".into())
+        })
+}
 
 pub(super) fn can_bake(p: &Player) -> bool {
     p.supply.grain > 0
@@ -45,8 +95,22 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
             .checked_add(entry.grain.checked_mul(rate).ok_or("food count overflow")?)
             .ok_or("food count overflow")?;
     }
-    p.supply.pay(Good::Grain, total)?;
-    p.supply.gain(Good::Food, food);
+    if total == 0 {
+        return Ok(());
+    }
+    let remaining_grain = p
+        .supply
+        .grain
+        .checked_sub(total)
+        .ok_or("insufficient Grain")?;
+    let food = baking_food_after_livestock_rewards(p, food, remaining_grain)?;
+    let resulting_food = p
+        .supply
+        .food
+        .checked_add(food)
+        .ok_or("food count overflow")?;
+    p.supply.grain = remaining_grain;
+    p.supply.food = resulting_food;
     Ok(())
 }
 
@@ -119,12 +183,16 @@ pub(crate) fn bake_bread_max(p: &mut Player) -> Result<(u32, u32)> {
                     .iter()
                     .copied()
                     .find(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
-            })
-            .ok_or("no baking improvement available")?;
-        allocation.push(BakeAllocation {
-            improvement: card,
-            grain: left,
-        });
+            });
+        if let Some(improvement) = card {
+            allocation.push(BakeAllocation {
+                improvement,
+                grain: left,
+            });
+        }
+    }
+    if allocation.is_empty() {
+        return Err("no baking improvement available".into());
     }
     let grain_baked = allocation.iter().map(|a| a.grain).sum();
     // Food is measured from the canonical `bake_allocated` rates rather than
