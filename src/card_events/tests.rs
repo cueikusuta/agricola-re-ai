@@ -6838,3 +6838,61 @@ fn d064_round_end_bakes_only_when_possible_within_oven_capacity() {
         assert_eq!(card_uses.values().sum::<u32>(), uses);
     }
 }
+
+#[test]
+fn harvest_vegetable_bonuses_count_only_slots_that_yield_in_this_phase() {
+    use crate::card_field::{
+        harvest_card_fields, register_card_field, resow_card_field_free, CardFieldCrop,
+        CardFieldSpec,
+    };
+
+    let set = CardSet {
+        definitions: crate::cards::card_set_for_game(4, true).definitions,
+    };
+    let mut ctx = Ctx::new();
+    let p = &mut ctx.players[0];
+    p.played_cards.extend(["C106".into(), "B058".into()]);
+    p.supply.vegetable = 8;
+    p.farm[5].tile = Tile::Field {
+        crop: Some(Crop::Vegetable),
+        remaining: 2,
+    };
+    for (id, planting) in [
+        ("veg-field", Some(CardFieldCrop::Vegetable)),
+        ("grain-field", Some(CardFieldCrop::Grain)),
+        ("empty-field", None),
+    ] {
+        register_card_field(p, CardFieldSpec::standard(id)).unwrap();
+        if let Some(crop) = planting {
+            resow_card_field_free(p, id, 0, crop).unwrap();
+        }
+    }
+    let harvest = harvest_card_fields(&mut p.clone());
+    assert_eq!(harvest.len(), 2); // one vegetable and one grain
+    assert_eq!(crate::cards::vegetable_yield(p), 2); // farm plus card, not all supply
+    let mut legacy = p.clone();
+    let mut helper = p.clone();
+    let food_before = p.supply.food;
+    dispatch_harvest_field(
+        &set,
+        0,
+        &mut ctx.cards,
+        &mut ctx.players,
+        &mut vec![],
+        &mut BTreeMap::new(),
+        4,
+        &BTreeSet::new(),
+        &BTreeMap::new(),
+        &mut ctx.budget,
+        &mut ctx.uses,
+        &ctx.limits,
+        &mut None,
+    )
+    .unwrap();
+    super::legacy::harvest_field_rewards_legacy(&set, &mut legacy).unwrap();
+    crate::cards::harvest_field_rewards(&set, &mut helper).unwrap();
+    for player in [&ctx.players[0], &legacy, &helper] {
+        assert_eq!(player.supply.food, food_before + 4);
+        assert_eq!(player.supply.vegetable, 8);
+    }
+}

@@ -3814,7 +3814,14 @@ impl Game {
                     .map(|(_, sites)| crate::pending::PendingResolution::PlowFields {
                         site_indices: sites.to_vec(),
                     })
-            } else if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. }) {
+            } else if matches!(pending.kind, crate::pending::PendingKind::BuildRooms { .. })
+                || (pending.player == id
+                    && pending.b166_purchase().is_some()
+                    && matches!(
+                        construction,
+                        Some(crate::pending::PendingResolution::Custom { .. })
+                    ))
+            {
                 construction.take().cloned()
             } else {
                 None
