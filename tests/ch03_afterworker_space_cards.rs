@@ -1351,7 +1351,7 @@ fn a056_headless_apply_declines_and_continues() {
     // The Forest grant (3 wood in a fresh 2-player round 1) is kept; the
     // declined exchange changes nothing beyond it.
     assert!(
-        game.public.players[owner].supply.wood >= wood_before + 1,
+        game.public.players[owner].supply.wood > wood_before,
         "the Forest grant must land: {}",
         game.public.players[owner].supply.wood
     );
