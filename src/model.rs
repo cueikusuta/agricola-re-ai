@@ -6037,31 +6037,49 @@ impl Game {
                     _ => &[][..],
                 };
                 let mut projected = self.public.players[pending.player].clone();
-                for &site in sites {
-                    if !valid_sites.contains(&site) {
+                if sites.len() >= 2 && projected.played_cards.iter().any(|id| id == "A014") {
+                    if !sites.iter().all(|site| valid_sites.contains(site)) {
                         return Err("chosen room site was not offered by the A149 action".into());
                     }
-                    if wood_sites.contains(&site) {
-                        crate::engine::build_room_with_payment(
+                    crate::engine::build_room_bundle(
+                        &mut projected,
+                        sites,
+                        wood_sites,
+                        *reed_discount_per_room,
+                        Some(&self.card_set),
+                        Some(self.public.round),
+                        false,
+                    )
+                    .map_err(|e| format!("A149 room build failed: {e}"))?;
+                } else {
+                    for &site in sites {
+                        if !valid_sites.contains(&site) {
+                            return Err(
+                                "chosen room site was not offered by the A149 action".into()
+                            );
+                        }
+                        if wood_sites.contains(&site) {
+                            crate::engine::build_room_with_payment(
+                                &mut projected,
+                                site,
+                                *reed_discount_per_room,
+                                Some(&self.card_set),
+                            )?;
+                            continue;
+                        }
+                        if !crate::engine::can_build_room_with_reed_discount(
+                            &projected,
+                            *reed_discount_per_room,
+                        ) {
+                            return Err("room is not affordable during the A149 action".into());
+                        }
+                        crate::engine::build_room_with_reed_discount(
                             &mut projected,
                             site,
                             *reed_discount_per_room,
-                            Some(&self.card_set),
-                        )?;
-                        continue;
+                        )
+                        .map_err(|e| format!("A149 room build failed: {e}"))?;
                     }
-                    if !crate::engine::can_build_room_with_reed_discount(
-                        &projected,
-                        *reed_discount_per_room,
-                    ) {
-                        return Err("room is not affordable during the A149 action".into());
-                    }
-                    crate::engine::build_room_with_reed_discount(
-                        &mut projected,
-                        site,
-                        *reed_discount_per_room,
-                    )
-                    .map_err(|e| format!("A149 room build failed: {e}"))?;
                 }
                 if !sites.is_empty() {
                     crate::card_events::award_pending_room_build_gains(
