@@ -917,6 +917,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C039 アトリエボート (Studio Boat): minor improvement costing 1 wood,
+        // 0 printed points, prerequisite 1 occupation. Each use of Traveling
+        // Players grants 1 bonus point; in 1-3 player games this card also acts
+        // as a Traveling Players accumulation space (see `StudioBoatSpaceState`).
+        CardDefinition {
+            use_limit: None,
+            id: "C039".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerBonusPoints {
+                    space: Some(Space::TravelingPlayers),
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C082 よろず屋 (General Store): cost 1 wood + 1 clay; 1 point;
         // after using Day Laborer, may pay 2 food to gain 1 wood, 1 clay,
         // 1 reed, and 1 stone.
@@ -981,6 +1002,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C052 猟師の帽子 (Huntsman's Hat): 1 reed, prereq cooking improvement, 1 pt.
+        // For each new wild boar gained from an action space effect, also gain 1 food.
+        CardDefinition {
+            use_limit: None,
+            id: "C052".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasCookingImprovement,
+                },
+                CardEffect::AfterWorkerGainPerNewAnimal {
+                    spaces: vec![Space::PigMarket, Space::AnimalMarket],
+                    animal: crate::model::Animal::Boar,
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 #[cfg(test)]
@@ -3297,5 +3339,47 @@ mod verified_band_c_tests {
             err.contains("pending decision"),
             "unexpected error from C126 Day Laborer: {err}"
         );
+    }
+
+    #[test]
+    fn c039_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "C039"),
+            "C039 must be registered from verified_band_c_cards"
+        );
+    }
+
+    #[test]
+    fn c039_studio_boat_traveling_players_bonus_and_virtual_space() {
+        use crate::anytime_free_action_ops::StudioBoatSpaceState;
+        let cards = verified_band_c_cards();
+        let def = cards
+            .iter()
+            .find(|c| c.id == "C039")
+            .expect("C039 must exist");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Wood, 1)]);
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerBonusPoints {
+                space: Some(Space::TravelingPlayers),
+                amount: 1,
+            }
+        )));
+
+        let mut space = StudioBoatSpaceState::default();
+        space.replenish(2);
+        space.replenish(3);
+        assert_eq!(space.accumulated_food, 2);
+        let mut supply = crate::model::Supply::default();
+        let (food, bp) = space.use_space(2, &mut supply).unwrap();
+        assert_eq!((food, bp), (2, 1));
+        assert_eq!(supply.get(Good::Food), 2);
+        assert_eq!(space.accumulated_food, 0);
+        // 4-player games do not activate the virtual space.
+        space.replenish(4);
+        assert_eq!(space.accumulated_food, 0);
+        assert!(space.use_space(4, &mut supply).is_err());
     }
 }
