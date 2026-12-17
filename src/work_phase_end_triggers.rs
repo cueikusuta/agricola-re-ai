@@ -34,7 +34,7 @@ impl WorkPhaseEndSnapshot {
 pub enum WorkPhaseEndPredicate {
     /// Player placed at least one new item onto a farmyard space this work phase (e.g. B140).
     AtLeastOneNewFarmyardItem,
-    /// Player occupies both specified action spaces (e.g. B158 Forest+Copse, E020 Grain+Veg).
+    /// Player occupies both specified action spaces (e.g. B158 Forest+Grove, E020 Grain+Veg).
     BothSpacesOccupied(Space, Space),
     /// Player occupies strictly one of the two specified action spaces (e.g. D142 ClayPit XOR ReedBank).
     ExactlyOneSpaceOccupied(Space, Space),
@@ -302,7 +302,7 @@ mod tests {
     fn b158_both_spaces_and_d142_xor_spaces() {
         let b158 = WorkPhaseEndRule {
             card_id: "B158".to_string(),
-            predicate: WorkPhaseEndPredicate::BothSpacesOccupied(Space::Forest, Space::Copse),
+            predicate: WorkPhaseEndPredicate::BothSpacesOccupied(Space::Forest, Space::Grove),
             round_window: None,
             effect: WorkPhaseEndEffect::GainGood {
                 good: Good::Food,
@@ -330,7 +330,7 @@ mod tests {
             1
         );
 
-        snap.occupied_spaces.push(Space::Copse);
+        snap.occupied_spaces.push(Space::Grove);
         snap.occupied_spaces.push(Space::ReedBank);
         assert_eq!(
             evaluate_player_rules(&snap, std::slice::from_ref(&b158)).len(),
