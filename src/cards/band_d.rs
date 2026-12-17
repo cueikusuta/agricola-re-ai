@@ -42,12 +42,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::d099_earthenware_potter(),
             }],
         ),
-        card(
-            "D139",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::HardCluster6Card],
-        ),
         // D057 卸売市場 (Wholesale Market): costs 1 wood + 2 vegetables, 3 VP;
         // on play, place 1 food on each remaining round space.
         CardDefinition {
