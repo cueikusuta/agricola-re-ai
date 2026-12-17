@@ -11,51 +11,98 @@
     "playable": "yes",
     "ban_status": "none",
     "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
     "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3223", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3223",
+        "language": "ja",
+        "checked_on": "2026-12-13",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 B034 entry; confirms once-per-game trigger on accommodating all animals taken from an accumulation space, and that not accommodating all animals (including cooking) neither triggers nor voids the effect"
+      }
     ]
   },
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [ { "predicate": "no_livestock", "params": {}, "negate": false } ],
+    "prerequisites": [
+      {
+        "predicate": "no_livestock_on_farm",
+        "params": {},
+        "negate": false
+      }
+    ],
     "printed_points": 0,
     "alternative_cost_notes": null
   },
   "effects": [
     {
-      "trigger": "first_time_all_livestock_fed_from_accumulation",
-      "conditions": [],
+      "trigger": "after_animal_accommodation",
+      "conditions": [
+        {
+          "predicate": "all_accumulated_animals_accommodated",
+          "params": {}
+        }
+      ],
       "steps": [
         {
-          "operation": "gain_resource",
+          "operation": "gain_points",
           "target": "owner",
-          "params": { "good": "bonus_points", "amount": 1 }
+          "params": {
+            "points": {
+              "op": "custom",
+              "args": [
+                "count",
+                "animals_accommodated_this_event"
+              ]
+            }
+          }
         }
       ],
       "optional": false,
-      "frequency": "once",
-      "duration": "instant",
+      "frequency": "once_per_game",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "First time all livestock gained from accumulation spaces are accommodated on farm: gain bonus points equal to number of such animals"
+      "notes": "Once per game, the first time after playing this card that the owner takes animals from an accumulation space and accommodates all of them on their farm, gain 1 bonus point per such animal. Failing to accommodate all taken animals (e.g. cooking or letting some run away) neither triggers nor voids the card."
     }
   ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Stays in play area"
+  },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "prerequisites[0]: no_livestock predicate needs implementation",
-      "effects[0].trigger: first_time_all_livestock_fed_from_accumulation needs formal trigger definition",
-      "effects[0].steps[0].params: bonus point amount equals number of animals accommodated (dynamic)"
+      "play.prerequisites[0]: V02 predicate no_livestock_on_farm lacks CardRequirement engine support",
+      "effects[0].steps[0].params.points: event-scoped count source animals_accommodated_this_event is not yet registered in core count vocabulary or Rust engine",
+      "effects[0].trigger: after_animal_accommodation / all_accumulated_animals_accommodated once_per_game hook lacks Rust engine support"
     ],
-    "test_case_ids": ["B034-livestock-accommodated"],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "test_case_ids": [
+      "B034-livestock-accommodated",
+      "B034-partial-accommodation-keeps-active",
+      "B034-second-time-no-trigger",
+      "B034-prereq-fail"
+    ],
+    "checked_by": "Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-13",
     "implementation_status": "not_started",
-    "notes": "Cost: free. Prereq: no livestock on farm. 0 points. Effect: first time all accumulation-space livestock are accommodated, gain bonus points = number of animals. Complex trigger and dynamic points need formalization."
+    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3223): free, 0 VP, prerequisite 0 animals on farm. Mandatory once-per-game bonus points equal to the number of animals taken from an accumulation space the first time all such animals are accommodated on the farm; intentionally not accommodating all of them (e.g. cooking with a Fireplace) neither triggers nor voids the effect. Fixed spec trigger to after_animal_accommodation and operation to gain_points. Kept needs_resolution pending V02 no_livestock_on_farm, event-scoped animal count, and accommodation hook engine support."
   }
 }

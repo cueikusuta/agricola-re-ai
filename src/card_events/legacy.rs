@@ -167,6 +167,10 @@ pub fn apply_on_play_effects_legacy(
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
+                // C129 Second Spouse: occupancy-sharing gate read live by
+                // engine `passive_shared_space_allowed`; nothing to set on
+                // play.
+                crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 // A026 Sleeping Corner / A085 Homekeeper / A087 Conservator:
                 // flags are set here so Path 3 matches Path 1 and the engine path.
                 crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -208,7 +212,8 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
                 | crate::cards::PassiveRule::ForbidOccupationPlay
                 | crate::cards::PassiveRule::ConstructionReedForWood
-                | crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
+                crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 crate::cards::PassiveRule::RenovationReedDiscount(n) => {
                     player.renovation_reed_discount += n
                 }
