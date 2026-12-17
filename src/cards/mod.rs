@@ -2258,6 +2258,18 @@ pub enum CardEffect {
     StockProtectorFencing {
         wood: u32,
     },
+    /// Immediately before each harvest (`trigger: before_harvest`), the owner
+    /// may discard 1 grain from each of `grain_count` **distinct** standing
+    /// grain fields to gain `boar_count` wild boars (B165 獲物調達人 / Game
+    /// Provider: 1/3/4 grain from separate fields -> 1/2/3 wild boars).
+    /// Executed plan-driven via `FeedingPlan::b165_grain_fields` before the
+    /// harvest field phase; the event dispatcher scan stays dormant.
+    /// Appended at the enum tail so existing serde variants and content hashes
+    /// remain byte-identical.
+    BeforeHarvestDiscardFieldGrainForBoars {
+        /// `(distinct_grain_fields_to_discard, boars_gained)` tiers.
+        tiers: Vec<(u32, u32)>,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2354,18 +2366,6 @@ pub enum AnytimeActionKind {
     },
     /// Trade an animal kept on the farm, with explicit housing for any replacement.
     ExchangeFarmAnimal(crate::action_timing_ops::FarmAnimalExchangeRule),
-    /// Immediately before each harvest (`trigger: before_harvest`), the owner
-    /// may discard 1 grain from each of `grain_count` **distinct** standing
-    /// grain fields to gain `boar_count` wild boars (B165 獲物調達人 / Game
-    /// Provider: 1/3/4 grain from separate fields -> 1/2/3 wild boars).
-    /// Executed plan-driven via `FeedingPlan::b165_grain_fields` before the
-    /// harvest field phase; the event dispatcher scan stays dormant.
-    /// Appended at the enum tail so existing serde variants and content hashes
-    /// remain byte-identical.
-    BeforeHarvestDiscardFieldGrainForBoars {
-        /// `(distinct_grain_fields_to_discard, boars_gained)` tiers.
-        tiers: Vec<(u32, u32)>,
-    },
 }
 
 /// V10 anytime free-action specification attached to a card via
