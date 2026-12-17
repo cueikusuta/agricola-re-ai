@@ -3825,7 +3825,7 @@ mod verified_b_afterworker_simple_tests {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Tile};
         let mut set = verified_basic_card_set(2).unwrap();
-        let b163 = verified_b_afterworker_simple_cards()
+        let b163 = verified_band_b_cards()
             .into_iter()
             .find(|c| c.id == "B163")
             .unwrap();
