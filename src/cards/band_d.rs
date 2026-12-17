@@ -1083,6 +1083,30 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D083 残飯 (Pigswill): minor improvement, 0 points. Cost is the OR
+        // cost itself — BGA wiki (agricola.cloudfree.jp cardlist_587, the
+        // ?p=2838 redirect) 基本情報 lists コスト「2 飯/1 小麦」 and 条件「ー」,
+        // so there is no separate base resource cost; the ledger's base-cost
+        // column stays `unknown` for the same reason (same shape as A004
+        // 幅木). Each use of 柵の建設 (Fencing) grants 1 additional boar via
+        // the shared after-worker animal-placement decision (identical shape
+        // to C147 牛の飼育士; the gained boar is placed through the standard
+        // AnimalPlan vocabulary: pastures, empty stables, pet slot, discard).
+        card(
+            "D083",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
+                },
+                CardEffect::AfterWorkerGainAnimal {
+                    space: Space::Fencing,
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ],
+        ),
         // D088 石臼職人 (Millwright): on play +1 grain; substitute up to 2 building resources with 1 grain each.
         card(
             "D088",
@@ -1370,6 +1394,55 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::SoleFivePeople,
                 },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D162 レンガ焼き (Clay Firer): 4-player occupation, no cost, 0 VP
+        // (spec eligibility 2:no / 3:no / 4:yes, agricola.cloudfree.jp ?p=2759).
+        // On play, immediately gain 2 clay (レンガ; the project vocabulary maps
+        // レンガ to Good::Clay, see band_b B-bank comments). Afterwards the
+        // owner may, unlimited times on their own turn (before or after work),
+        // exchange 2 clay -> 1 stone or 3 clay -> 2 stone; chained conversions
+        // are allowed (5 clay -> 3 stone). Wired through the shared V10
+        // Anytime Exchange mechanism with allow_batch_quantity per the
+        // normalized profile in docs/vocab-design/anytime-free-actions.md §5.3;
+        // pure-domain mirror: d_stone_and_trigger_ops::apply_brick_burner_*.
+        CardDefinition {
+            use_limit: None,
+            id: "D162".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Clay,
+                    amount: 2,
+                },
+                CardEffect::Anytime(crate::cards::AnytimeSpec {
+                    allowed_windows: vec![
+                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                    ],
+                    frequency: crate::cards::AnytimeFrequency::Unlimited,
+                    commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                    triggers_downstream: false,
+                    action: crate::cards::AnytimeActionKind::Exchange {
+                        rates: vec![
+                            crate::cards::AnytimeExchangeRate {
+                                cost: vec![(Good::Clay, 2)],
+                                gain: vec![(Good::Stone, 1)],
+                            },
+                            crate::cards::AnytimeExchangeRate {
+                                cost: vec![(Good::Clay, 3)],
+                                gain: vec![(Good::Stone, 2)],
+                            },
+                        ],
+                        allow_batch_quantity: true,
+                    },
+                }),
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
@@ -3980,6 +4053,15 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d157_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D157"),
+            "D157 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
     fn d033_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -4003,6 +4085,31 @@ mod verified_band_d_tests {
         assert!(
             registry.iter().any(|c| c.external_id == "D111"),
             "D111 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
+    fn d157_sole_five_people_cross_player_scoring() {
+        let defs = verified_band_d_three_plus_player_cards();
+        let mut p0 = Player::new(0, 0);
+        let mut p1 = Player::new(1, 0);
+        let mut p2 = Player::new(2, 0);
+        p0.played_cards.push("D157".into());
+        p0.family = 5;
+        p1.family = 4;
+        p2.family = 3;
+        assert_eq!(
+            crate::cards::compute_cross_player_end_game_bonuses(
+                &[p0.clone(), p1.clone(), p2.clone()],
+                &defs
+            ),
+            vec![3, 0, 0]
+        );
+        // Another player also has 5 family members -> no bonus.
+        p1.family = 5;
+        assert_eq!(
+            crate::cards::compute_cross_player_end_game_bonuses(&[p0, p1, p2], &defs),
+            vec![0, 0, 0]
         );
     }
 
@@ -4341,5 +4448,611 @@ mod verified_band_d_tests {
         assert_eq!(game.public.players[0].supply.wood, 0);
         assert_eq!(game.public.players[0].supply.vegetable, 0);
         assert_eq!(game.public.players[0].supply.food, food_before + 1);
+    }
+
+    // --- D083 残飯 (Pigswill) --------------------------------------------
+
+    /// Printed definition: minor improvement with no base cost — the OR cost
+    /// (2 food / 1 grain) rides on `OnPlayPayAlternativeCost` — 0 points, the
+    /// Fencing after-worker boar grant, played-area destination.
+    #[test]
+    fn d083_definition_alternative_cost_and_fencing_boar() {
+        let set = set();
+        let card = set.definition("D083").expect("D083 defined");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayPayAlternativeCost {
+                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
+                },
+                CardEffect::AfterWorkerGainAnimal {
+                    space: Space::Fencing,
+                    animal: Animal::Boar,
+                    amount: 1,
+                },
+            ]
+        );
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+    }
+
+    /// The production after-worker dispatcher: the owner's Fencing use must
+    /// pause on the shared animal-placement decision (boar, 1) while every
+    /// other space and every other actor's use stays silent. The boar is not
+    /// a supply good, so the owner state itself is unchanged until the
+    /// placement decision is resolved.
+    #[test]
+    fn d083_owner_fencing_use_offers_boar_placement() {
+        use crate::card_events::dispatch_after_worker;
+        use crate::cards::CardState;
+        use crate::pending::{PendingDecision, PendingKind};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        fn dispatch(
+            set: &CardSet,
+            owner: &Player,
+            actor: usize,
+            space: Space,
+        ) -> (Player, Option<PendingDecision>) {
+            let mut cards = CardState::default();
+            let mut players = vec![owner.clone(), Player::new(1, 0)];
+            let mut market: Vec<crate::model::Improvement> = vec![];
+            let mut delayed_well = BTreeMap::new();
+            let mut event_budget = 64u32;
+            let mut card_uses = BTreeMap::new();
+            let mut card_uses_game = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending: Option<PendingDecision> = None;
+            let used_spaces = BTreeSet::new();
+            let mut accumulations = BTreeMap::new();
+            let animal_accumulations = BTreeMap::new();
+            dispatch_after_worker(
+                set,
+                actor,
+                space,
+                None,
+                &mut cards,
+                &mut players,
+                &mut market,
+                &mut delayed_well,
+                1,
+                0,
+                &used_spaces,
+                &mut accumulations,
+                &animal_accumulations,
+                &mut event_budget,
+                &mut card_uses,
+                &mut card_uses_game,
+                &card_use_limits,
+                &mut pending,
+                false,
+                &mut BTreeMap::new(),
+            )
+            .expect("dispatch must succeed");
+            (players[0].clone(), pending)
+        }
+
+        let set = set();
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("D083".into());
+
+        let (owner_after, pending) = dispatch(&set, &owner, 0, Space::Fencing);
+        assert!(matches!(
+            &pending
+                .expect("the owner's Fencing use must pause for placement")
+                .kind,
+            PendingKind::ChooseAnimalPlacement {
+                animal: Animal::Boar,
+                amount: 1,
+                ..
+            }
+        ));
+        assert_eq!(
+            owner_after.supply, owner.supply,
+            "the gained boar is not a supply good"
+        );
+
+        let (_, other_space_pending) = dispatch(&set, &owner, 0, Space::Forest);
+        assert!(
+            other_space_pending.is_none(),
+            "only the Fencing space triggers D083"
+        );
+        let (_, other_actor_pending) = dispatch(&set, &owner, 1, Space::Fencing);
+        assert!(
+            other_actor_pending.is_none(),
+            "another player's Fencing use must not trigger the owner's D083"
+        );
+    }
+
+    /// Two-player engine game with one `D083` in seat 0's minor slot (same
+    /// recipe as `d055_engine_game`).
+    fn d083_engine_game() -> Game {
+        let mut card_set = verified_basic_card_set(2).expect("verified basic card set");
+        card_set.definitions.push(
+            verified_band_d_cards()
+                .into_iter()
+                .find(|c| c.id == "D083")
+                .expect("D083 in band D"),
+        );
+        let card_set = card_set
+            .projected_for_players(2)
+            .expect("projected 2p card set");
+
+        let occs: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .take(14)
+            .collect();
+        let minors: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "D083")
+            .map(|c| c.id.clone())
+            .take(13)
+            .collect();
+        assert_eq!(occs.len(), 14);
+        assert_eq!(minors.len(), 13);
+
+        let mut hand0 = Vec::with_capacity(14);
+        hand0.extend(occs[0..7].iter().cloned());
+        hand0.push("D083".to_owned());
+        hand0.extend(minors[0..6].iter().cloned());
+
+        let hand1: Vec<String> = occs[7..14]
+            .iter()
+            .chain(minors[6..13].iter())
+            .cloned()
+            .collect();
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            card_set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("explicit 7+7 hands")
+    }
+
+    /// Play path: the plain `PlayMinor` detail is rejected because the OR
+    /// cost demands a choice; each chosen option pays exactly its own goods,
+    /// and D083 stays in the played area (ongoing card, not a pass-left
+    /// one-shot).
+    #[test]
+    fn d083_play_pays_chosen_alternative_cost_and_stays_in_played_area() {
+        let mut game = d083_engine_game();
+        game.public.players[0].supply.set(Good::Food, 3);
+        game.public.players[0].supply.set(Good::Grain, 1);
+
+        let rejected = game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D083".into(),
+            },
+        });
+        assert!(
+            rejected.is_err(),
+            "the OR cost requires the PlayMinorChoice detail"
+        );
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "D083".into(),
+                option: 0,
+            },
+        })
+        .expect("play D083 with 2 food");
+        assert_eq!(game.public.players[0].supply.food, 1, "2 food paid");
+        assert_eq!(game.public.players[0].supply.grain, 1, "grain untouched");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D083"));
+        assert!(
+            !game.cards.hands[1].iter().any(|id| id == "D083"),
+            "D083 is an ongoing card and must not pass left"
+        );
+
+        // Return the card to the hand and replay it with the grain option.
+        game.cards.hands[0].push("D083".to_owned());
+        game.public.players[0]
+            .played_cards
+            .retain(|id| id != "D083");
+        game.public.used.remove(&Space::MeetingPlace);
+        game.public.workers_placed[0] = 0;
+        game.public.active_player = 0;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "D083".into(),
+                option: 1,
+            },
+        })
+        .expect("play D083 with 1 grain");
+        assert_eq!(game.public.players[0].supply.grain, 0, "1 grain paid");
+        assert_eq!(game.public.players[0].supply.food, 1, "food untouched");
+    }
+
+    /// Full chain on the real work path: play D083, use 柵の建設 (Fencing) to
+    /// build a pasture — the use pauses on the boar-placement decision and
+    /// the owner's plan places the gained boar in that new pasture.
+    #[test]
+    fn d083_fencing_use_pauses_and_places_gained_boar_in_new_pasture() {
+        use crate::engine::AnimalPlan;
+        use crate::model::RoundCard;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let mut game = d083_engine_game();
+        game.public.players[0].supply.set(Good::Food, 3);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "D083".into(),
+                option: 0,
+            },
+        })
+        .expect("play D083 with 2 food");
+
+        // Re-use the round for the Fencing placement; reveal Fencing in case
+        // the shuffled stage-1 deck has not revealed it in round 1 yet.
+        if !game.public.revealed.contains(&RoundCard::Fencing) {
+            game.public.revealed.push(RoundCard::Fencing);
+        }
+        game.public.workers_placed[0] = 0;
+        game.public.active_player = 0;
+        game.public.players[0].supply.set(Good::Wood, 8);
+
+        let Transition::Paused(pending) = game
+            .apply_with_decisions(Action {
+                space: Space::Fencing,
+                detail: Detail::Fence {
+                    pastures: vec![vec![6]],
+                },
+            })
+            .expect("Fencing placement")
+        else {
+            panic!("D083 must pause for the boar placement decision");
+        };
+        assert!(matches!(
+            &pending.kind,
+            PendingKind::ChooseAnimalPlacement {
+                animal: Animal::Boar,
+                amount: 1,
+                ..
+            }
+        ));
+
+        game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
+            plan: AnimalPlan {
+                animal: Animal::Boar,
+                to_pastures: vec![(0, 1)],
+                to_stables: vec![],
+                pet: false,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            },
+        })
+        .expect("place the gained boar");
+        assert_eq!(game.public.players[0].pastures.len(), 1);
+        assert_eq!(
+            game.public.players[0].pastures[0].animal,
+            Some(Animal::Boar)
+        );
+        assert_eq!(game.public.players[0].pastures[0].quantity, 1);
+    }
+
+    // ---------------- D162 レンガ焼き (Clay Firer) ----------------
+
+    fn d162_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_d_three_plus_player_cards(),
+        }
+    }
+
+    /// Printed definition: 4-player-only occupation, no cost, 0 points, on-play
+    /// 2 clay and the V10 anytime multi-rate exchange profile from
+    /// docs/vocab-design/anytime-free-actions.md §5.3.
+    #[test]
+    fn d162_definition_matches_bga_spec() {
+        let set = d162_set();
+        let card = set.definition("D162").expect("D162 implemented");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert_eq!(card.cost, vec![]);
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::OnPlayGain {
+                good: Good::Clay,
+                amount: 2
+            }
+        )));
+        let anytime = card
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                CardEffect::Anytime(spec) => Some(spec),
+                _ => None,
+            })
+            .expect("D162 carries a V10 anytime exchange");
+        assert_eq!(
+            anytime.allowed_windows,
+            vec![
+                crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+            ]
+        );
+        assert_eq!(anytime.frequency, crate::cards::AnytimeFrequency::Unlimited);
+        assert_eq!(
+            anytime.commit_boundary,
+            crate::cards::CommitBoundary::ReversibleUntilBarrier
+        );
+        assert!(!anytime.triggers_downstream);
+        match &anytime.action {
+            crate::cards::AnytimeActionKind::Exchange {
+                rates,
+                allow_batch_quantity,
+            } => {
+                assert_eq!(rates.len(), 2);
+                assert_eq!(
+                    rates[0],
+                    crate::cards::AnytimeExchangeRate {
+                        cost: vec![(Good::Clay, 2)],
+                        gain: vec![(Good::Stone, 1)],
+                    }
+                );
+                assert_eq!(
+                    rates[1],
+                    crate::cards::AnytimeExchangeRate {
+                        cost: vec![(Good::Clay, 3)],
+                        gain: vec![(Good::Stone, 2)],
+                    }
+                );
+                assert!(*allow_batch_quantity);
+            }
+            other => panic!("unexpected anytime action: {other:?}"),
+        }
+    }
+
+    /// Contract case D162-on-play-clay: playing D162 immediately grants 2 clay.
+    #[test]
+    fn d162_grants_two_clay_on_play() {
+        let set = d162_set();
+        let mut hand = vec!["D162".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "D162", CardKind::Occupation, 1, 0)
+            .expect("D162 should be playable");
+        assert_eq!(p.supply.clay, 2, "playing D162 immediately grants 2 clay");
+        assert!(p.played_cards.iter().any(|id| id == "D162"));
+    }
+
+    /// Minimal engine fixture for the V10 anytime exchange: D162 in play for
+    /// the active player, PAD hands so every seat drafts 7/7 like the
+    /// `tests/v10_anytime_free_actions_foundation.rs` harness.
+    fn d162_engine_game(seed: u64, players: usize) -> Game {
+        let mut defs = verified_band_d_three_plus_player_cards();
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(); players];
+        let mut pad_idx = 0usize;
+        for hand in &mut hands {
+            for _ in 0..7 {
+                let id = format!("PAD_OCC_{pad_idx}");
+                pad_idx += 1;
+                defs.push(CardDefinition {
+                    use_limit: None,
+                    id: id.clone(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+            for _ in 0..7 {
+                let id = format!("PAD_MIN_{pad_idx}");
+                pad_idx += 1;
+                defs.push(CardDefinition {
+                    use_limit: None,
+                    id: id.clone(),
+                    kind: CardKind::MinorImprovement,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+        }
+        // D162 stays outside the 7/7 draft hands: `give_played_d162` moves it
+        // from the undealt pool straight into the owner's played area, exactly
+        // like the v10 foundation harness.
+        let set = CardSet { definitions: defs };
+        let config = Config {
+            players,
+            seed,
+            additional_action_space_enabled: false,
+        };
+        Game::with_cards_and_hands_with_start_player(config, set, hands, 0)
+            .expect("create game with custom card set")
+    }
+
+    fn give_played_d162(game: &mut Game, player: usize) {
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "D162");
+        }
+        game.cards.undealt.retain(|id| id != "D162");
+        if !game.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "D162")
+        {
+            game.public.players[player]
+                .played_cards
+                .push("D162".to_owned());
+        }
+    }
+
+    fn d162_exchange_move() -> crate::engine::FreeAction {
+        crate::engine::FreeAction::CardAnytime {
+            card_id: "D162".into(),
+            effect_index: 2,
+            payload: crate::engine::AnytimePayload::RateMix(vec![(0, 1)]),
+        }
+    }
+
+    /// Contract cases D162-clay-to-stone-exchange (2->1) and
+    /// D162-exchange-3-clay-to-2-stone (3->2) through the real V10 engine path.
+    #[test]
+    fn d162_anytime_exchanges_two_and_three_clay() {
+        // With 2 clay only the 2->1 rate is affordable; with 3 clay both
+        // rates are offered (2->1 and 3->2).
+        for (clay, affordable_rates, rate, expected_stone) in
+            [(2u32, 1usize, 0usize, 1u32), (3, 2, 1, 2)]
+        {
+            let mut game = d162_engine_game(seed_for_case(clay), 4);
+            let p = game.public.active_player;
+            give_played_d162(&mut game, p);
+            game.public.players[p].supply.clay = clay;
+
+            let legal = game.legal_anytime_actions(p);
+            let matching = legal
+                .iter()
+                .filter(|free| {
+                    matches!(
+                        free,
+                        crate::engine::FreeAction::CardAnytime { card_id, .. } if card_id == "D162"
+                    )
+                })
+                .count();
+            assert_eq!(
+                matching, affordable_rates,
+                "{affordable_rates} D162 exchange rate(s) must be affordable with {clay} clay"
+            );
+
+            let free = crate::engine::FreeAction::CardAnytime {
+                card_id: "D162".into(),
+                effect_index: 2,
+                payload: crate::engine::AnytimePayload::RateMix(vec![(rate as u8, 1)]),
+            };
+            game.apply_free(p, free).expect("exchange must succeed");
+            assert_eq!(game.public.players[p].supply.clay, 0);
+            assert_eq!(
+                game.public.players[p].supply.stone, expected_stone,
+                "{clay} clay must exchange for {expected_stone} stone"
+            );
+        }
+    }
+
+    fn seed_for_case(clay: u32) -> u64 {
+        100 + u64::from(clay)
+    }
+
+    /// Contract case D162-exchange-chained-5-clay: conversions have no
+    /// per-round cap, so 5 clay becomes 3 stone (3->2 then 2->1); the same
+    /// outcome is also reachable as one batched rate mix because
+    /// allow_batch_quantity is true.
+    #[test]
+    fn d162_chained_exchanges_convert_five_clay_into_three_stone() {
+        let mut game = d162_engine_game(200, 4);
+        let p = game.public.active_player;
+        give_played_d162(&mut game, p);
+        game.public.players[p].supply.clay = 5;
+
+        // Chained: 3 clay -> 2 stone, then 2 clay -> 1 stone.
+        game.apply_free(
+            p,
+            crate::engine::FreeAction::CardAnytime {
+                card_id: "D162".into(),
+                effect_index: 2,
+                payload: crate::engine::AnytimePayload::RateMix(vec![(1, 1)]),
+            },
+        )
+        .expect("3->2 exchange must succeed");
+        assert_eq!(game.public.players[p].supply.clay, 2);
+        assert_eq!(game.public.players[p].supply.stone, 2);
+
+        game.apply_free(p, d162_exchange_move())
+            .expect("2->1 exchange must succeed");
+        assert_eq!(game.public.players[p].supply.clay, 0);
+        assert_eq!(game.public.players[p].supply.stone, 3);
+
+        // Batched one-shot equivalent: 5 clay -> 3 stone in a single free
+        // action (rate mix of both tiers).
+        let mut game = d162_engine_game(201, 4);
+        let p = game.public.active_player;
+        give_played_d162(&mut game, p);
+        game.public.players[p].supply.clay = 5;
+        game.apply_free(
+            p,
+            crate::engine::FreeAction::CardAnytime {
+                card_id: "D162".into(),
+                effect_index: 2,
+                payload: crate::engine::AnytimePayload::RateMix(vec![(0, 1), (1, 1)]),
+            },
+        )
+        .expect("batched 5->3 exchange must succeed");
+        assert_eq!(game.public.players[p].supply.clay, 0);
+        assert_eq!(game.public.players[p].supply.stone, 3);
+    }
+
+    /// Contract case D162-insufficient-clay (scope legal_play): with fewer
+    /// than 2 clay no exchange is offered and a hand-crafted submission is
+    /// rejected with full rollback.
+    #[test]
+    fn d162_insufficient_clay_is_rejected_and_rolled_back() {
+        let mut game = d162_engine_game(300, 4);
+        let p = game.public.active_player;
+        let other = 1;
+        give_played_d162(&mut game, p);
+        game.public.players[p].supply.clay = 1;
+
+        assert!(
+            game.legal_anytime_actions(p).iter().all(|free| {
+                !matches!(
+                    free,
+                    crate::engine::FreeAction::CardAnytime { card_id, .. }
+                        if card_id == "D162"
+                )
+            }),
+            "no D162 exchange may be offered with 1 clay"
+        );
+
+        let hash_before = game.state_hash();
+        assert!(game.apply_free(p, d162_exchange_move()).is_err());
+        assert_eq!(game.public.players[p].supply.clay, 1);
+        assert_eq!(game.public.players[p].supply.stone, 0);
+        assert_eq!(
+            game.state_hash(),
+            hash_before,
+            "failed exchange must roll back"
+        );
+
+        // Only the owner may use the card: another player gains nothing.
+        game.public.players[other].supply.clay = 2;
+        assert!(
+            game.legal_anytime_actions(other).is_empty(),
+            "the exchange belongs to the D162 owner only"
+        );
     }
 }
