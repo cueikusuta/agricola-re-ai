@@ -39,6 +39,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "A124".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                rounds: vec![5, 6, 7],
+                good: Good::Stone,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A057 搾乳施設 (Milking Parlor): only each species' highest satisfied tier.
         CardDefinition {
             use_limit: None,

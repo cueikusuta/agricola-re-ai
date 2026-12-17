@@ -4658,16 +4658,24 @@ CARDS = {
     },
     "A124": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("before_worker_space", [gain("stone", 1)],
                    cond=[cond("round_space_in", values=[5, 6, 7])],
                    freq="every_use", dur="permanent"),
         ],
-        "notes": "Before using an action space card on rounds 5-7: 1 stone.",
+        "notes": (
+            "Earn 1 stone before using a card revealed in slots 5-7, even in a later round. "
+            "Farmland is a fixed board space and never qualifies. The owner may pay for "
+            "the current action with this stone."
+        ),
         "tests": [
-            case("A124-normal", {"round": 5}, {"use_space": "farmland"}, {"stone_delta": 1}),
-            case("A124-not-triggered", {"round": 8}, {"use_space": "farmland"},
+            case("A124-normal", {"round": 5, "revealed_round": 5},
+                 {"use_space": "western_quarry"}, {"stone_bonus_delta": 1}),
+            case("A124-not-triggered", {"round": 5}, {"use_space": "farmland"},
                  {"stone_delta": 0}),
+            case("A124-previously-revealed", {"round": 8, "revealed_round": 5},
+                 {"use_space": "western_quarry"}, {"stone_bonus_delta": 1}),
         ],
     },
     "A126": {
