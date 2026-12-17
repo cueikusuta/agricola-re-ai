@@ -1857,6 +1857,52 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d032_final_harvest_counts_goods_on_owners_card_fields() {
+        use crate::card_field::{
+            register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+        };
+        use crate::model::{Config, Game};
+
+        let card_set = set();
+        for (round, farm_goods, expected_snapshot, expected_bonus) in
+            [(13, 5, None, 0), (14, 4, Some(6), 0), (14, 5, Some(7), 2)]
+        {
+            let mut game = Game::new(Config::default());
+            game.public.round = round;
+            for (seat, player) in game.public.players.iter_mut().enumerate() {
+                player.played_cards.push("D032".into());
+                register_card_field(player, CardFieldSpec::vegetable_only("C070")).unwrap();
+                resow_card_field_free(player, "C070", 0, CardFieldCrop::Vegetable).unwrap();
+                if seat == 0 {
+                    player.farm[2].tile = Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: 3,
+                    };
+                    player.farm[3].tile = Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: farm_goods - 3,
+                    };
+                    // Stock is deliberately above the scoring threshold, but it is not standing in fields.
+                    player.supply.grain = 10;
+                }
+            }
+
+            game.harvest_fields().unwrap();
+
+            let owner = &game.public.players[0];
+            assert_eq!(owner.field_goods_before_final_harvest, expected_snapshot);
+            assert_eq!(owner.total_card_field_goods(), 1);
+            assert_eq!(end_game_bonus(&card_set, owner), expected_bonus);
+            let other = &game.public.players[1];
+            assert_eq!(
+                other.field_goods_before_final_harvest,
+                (round == 14).then_some(2)
+            );
+            assert_eq!(end_game_bonus(&card_set, other), 0);
+        }
+    }
+
+    #[test]
     fn d032_cost_is_one_wood_and_absent_from_two_player_preset() {
         let set = set();
         let card = set.definition("D032").unwrap();
@@ -3412,7 +3458,7 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d098_negotiating_envoy_collects_all_board_goods_only_before_final_harvest() {
+    fn d098_transactor_collects_only_building_resources_before_final_harvest() {
         let mut set = verified_basic_card_set(2).unwrap();
         for def in verified_band_d_cards() {
             if def.id == "D098" && set.definition("D098").is_none() {
@@ -3452,6 +3498,16 @@ mod verified_band_d_tests {
         game.public.accumulations.clear();
         game.public.accumulations.insert(Space::Forest, 3);
         game.public.accumulations.insert(Space::ClayPit, 2);
+        game.public.accumulations.insert(Space::Fishing, 4);
+        crate::accum_hetero_ops::place_good_on_space(
+            &mut game.public,
+            2,
+            Space::GrainUtilization,
+            Good::Stone,
+            2,
+            crate::accum_hetero_ops::ItemSource::GeneralSupply,
+        )
+        .unwrap();
         crate::accum_hetero_ops::place_good_on_space(
             &mut game.public,
             2,
@@ -3505,9 +3561,31 @@ mod verified_band_d_tests {
         let wood_before = game.public.players[0].supply.wood;
         let clay_before = game.public.players[0].supply.clay;
         let grain_before = game.public.players[0].supply.grain;
+        let stone_before = game.public.players[0].supply.stone;
 
-        // Round 14 (final) harvest: D098 collects all board goods (accumulations + extra goods),
-        // leaving animal accumulations untouched.
+        // Overflow cannot partially remove goods from either board store.
+        let mut saturated = game.search_clone();
+        saturated.public.round = 14;
+        saturated.public.players[0].supply.stone = u32::MAX;
+        assert!(saturated
+            .run_harvest_from_stage(
+                crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+                &feeding,
+                &breeding,
+                None,
+                true,
+            )
+            .is_err());
+        assert_eq!(saturated.public.accumulations, game.public.accumulations);
+        assert_eq!(
+            saturated.public.space_extra_goods,
+            game.public.space_extra_goods
+        );
+        assert_eq!(saturated.public.players[0].supply.wood, wood_before);
+        assert_eq!(saturated.public.players[0].supply.stone, u32::MAX);
+
+        // Both native and added building resources are taken; the grain,
+        // fishing food, and animals remain on the board.
         game.public.round = 14;
         game.run_harvest_from_stage(
             crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
@@ -3519,9 +3597,13 @@ mod verified_band_d_tests {
         .unwrap();
         assert_eq!(game.public.players[0].supply.wood, wood_before + 3);
         assert_eq!(game.public.players[0].supply.clay, clay_before + 2);
-        assert_eq!(game.public.players[0].supply.grain, grain_before + 1);
-        assert!(game.public.accumulations.is_empty());
-        assert!(game.public.space_extra_goods.is_empty());
+        assert_eq!(game.public.players[0].supply.grain, grain_before);
+        assert_eq!(game.public.players[0].supply.stone, stone_before + 2);
+        assert_eq!(game.public.accumulations.get(&Space::Fishing), Some(&4));
+        assert_eq!(
+            game.public.space_extra_goods[&Space::GrainUtilization],
+            std::collections::BTreeMap::from([(Good::Grain, 1)])
+        );
         assert_eq!(
             game.public.animal_accumulations.get(&Space::SheepMarket),
             Some(&2)
