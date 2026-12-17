@@ -558,20 +558,60 @@ pub(crate) fn campaigner_income(
     }
 }
 
+pub(crate) fn knapper_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Space,
+) -> u32 {
+    if !player.played_cards.iter().any(|id| id == "A124") {
+        return 0;
+    }
+    defs.iter()
+        .find(|card| card.id == "A124")
+        .and_then(|card| {
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::BeforeWorkerGainIfRevealedInRounds {
+                    rounds,
+                    good: Good::Stone,
+                    amount,
+                } if rounds.iter().any(|&slot| {
+                    slot.checked_sub(1)
+                        .and_then(|index| public.revealed.get(usize::from(index)))
+                        .is_some_and(|card| Space::from(*card) == space)
+                }) =>
+                {
+                    Some(*amount)
+                }
+                _ => None,
+            })
+        })
+        .unwrap_or_default()
+}
+
 pub(crate) fn placement_payer<'a>(
     defs: &[crate::cards::CardDefinition],
     p: &'a Player,
     public: &PublicState,
+    space: Option<Space>,
 ) -> std::borrow::Cow<'a, Player> {
     let food = campaigner_income(defs, p, public);
-    if food > 0 {
-        if let Some(total) = p.supply.food.checked_add(food) {
-            let mut credited = p.clone();
-            credited.supply.food = total;
-            return std::borrow::Cow::Owned(credited);
-        }
+    let stone = space.map_or(0, |space| knapper_income(defs, p, public, space));
+    if food == 0 && stone == 0 {
+        return std::borrow::Cow::Borrowed(p);
     }
-    std::borrow::Cow::Borrowed(p)
+    match (
+        p.supply.food.checked_add(food),
+        p.supply.stone.checked_add(stone),
+    ) {
+        (Some(food), Some(stone)) => {
+            let mut credited = p.clone();
+            credited.supply.food = food;
+            credited.supply.stone = stone;
+            std::borrow::Cow::Owned(credited)
+        }
+        _ => std::borrow::Cow::Borrowed(p),
+    }
 }
 
 /// Wrapper for `construction::can_renovate_with_cost` with a distinct name
@@ -1768,6 +1808,7 @@ impl Game {
             &self.card_set.definitions,
             &self.public.players[self.public.active_player],
             &self.public,
+            None,
         );
         let me = payer.as_ref();
         let players = self.config.players;
@@ -1943,7 +1984,15 @@ impl Game {
                         )
                 }
                 Space::Cultivation => available_field(me) || can_sow(me),
-                Space::HouseRedevelopment | Space::FarmRedevelopment => can_renovate(me),
+                Space::HouseRedevelopment | Space::FarmRedevelopment => {
+                    let payer = placement_payer(
+                        &self.card_set.definitions,
+                        &self.public.players[self.public.active_player],
+                        &self.public,
+                        Some(s),
+                    );
+                    can_renovate(&payer)
+                }
                 _ => true,
             }
         });
@@ -2399,6 +2448,7 @@ impl Game {
             &self.card_set.definitions,
             &self.public.players[active],
             &self.public,
+            Some(space),
         );
         let me = payer.as_ref();
         let mut hints = DetailHints::default();
@@ -4620,6 +4670,7 @@ impl Game {
             &self.card_set,
             &mut self.public,
             before.id,
+            action.space,
             &mut self.event_budget,
             &self.card_use_limits,
         )?;
