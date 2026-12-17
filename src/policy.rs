@@ -1018,6 +1018,12 @@ fn card_priority(
                                 }
                                 | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }
+                | CardEffect::BeforeBakeGainPerAccumulationWorker { good, amount }
+                | CardEffect::BeforeBakeOptionalExchange {
+                    gain_good: good,
+                    gain_amount: amount,
+                    ..
+                }
                 | CardEffect::AfterRoomBuildGain { good, amount, .. }
                 | CardEffect::AfterSowGain { good, amount, .. }
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
@@ -1448,6 +1454,12 @@ fn card_priority(
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
                                 CardEffect::OnPlayImmediateAction { .. } => 0,
+                                CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+                                | CardEffect::OnPlayAddGoodToSingleRemainingFields
+                                | CardEffect::OnPlayPlowZigzagField
+                                | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                                | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                                | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => 0,
                                 CardEffect::OnPlayAddStoneToEmptyFields { .. }
                                 | CardEffect::OnPlayPayAlternativeCost { .. }
                                 | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
@@ -1737,6 +1749,7 @@ fn card_priority(
                                 } => card_animal_value(*animal) * i64::from(*amount),
                                 CardEffect::AfterStableOrdinalGain { .. } => 6,
                                 CardEffect::OtherPlayerReactionCard { .. } => 10,
+                                CardEffect::OtherPlayerInterruptCard { .. } => 10,
                                 CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
@@ -1804,6 +1817,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
                                     ..
                                 } => 3,
+                                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    ..
+                                } => 2,
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }

@@ -617,6 +617,63 @@ pub fn dispatch_play_with_accumulations_and_space(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    // B109 Paper Maker: whenever an occupation is played while B109 is already
+    // in play, offer paying 1 wood to gain 1 food per occupation already in play.
+    if pending.is_none()
+        && card_set
+            .definition(new_card_id)
+            .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+    {
+        let occ_before = players[player]
+            .played_cards
+            .iter()
+            .filter(|id| {
+                id.as_str() != new_card_id
+                    && card_set
+                        .definition(id)
+                        .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+            })
+            .count();
+        if occ_before > 0 {
+            'b109_scan: for id in &players[player].played_cards {
+                if id.as_str() == new_card_id {
+                    continue;
+                }
+                if let Some(def) = card_set.definition(id) {
+                    for effect in &def.effects {
+                        if let CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                            give,
+                            give_amount,
+                            food_per_occupation,
+                        } = effect
+                        {
+                            if players[player].supply.get(*give) >= *give_amount {
+                                *pending = Some(PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::Custom {
+                                        source_card: id.clone(),
+                                        payload: serde_json::json!({
+                                            "type": "after_worker_optional",
+                                            "card": "B109",
+                                            "action": "optional_food_per_occupation",
+                                            "cost_good": give,
+                                            "cost_amount": give_amount,
+                                            "food_gain": (occ_before as u32)
+                                                .saturating_mul(*food_per_occupation),
+                                        }),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({}),
+                                ));
+                                break 'b109_scan;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
@@ -2616,10 +2673,15 @@ pub fn dispatch_round_end_with_accumulations(
     Ok(Transition::Completed)
 }
 
-/// Scan the acting player's played cards from `start_card_index` for pre-work
-/// triggers (such as `CardEffect::PlowField { trigger: BeforeUnconditionalSow, .. }`,
-/// e.g., D017 Drill Harrow). Returns `Ok(Some((decision, next_card_index)))` on
-/// the first firing card, or `Ok(None)` when no before-work trigger fires.
+/// Scan the acting player's played cards for pre-work triggers.
+///
+/// Stage `Actor` first runs the before-sow plow scan
+/// (`CardEffect::PlowField { trigger: BeforeUnconditionalSow, .. }`, e.g.
+/// D017 Drill Harrow) from `start_card_index`; when that scan is exhausted
+/// it falls through, in the same call, to the `before_bake_bread` optional
+/// exchange scan (e.g. D066 Potter Ceramics, PR #1154 foundation) when the
+/// action detail actually bakes. Stage `ActorBake` skips the plow scan.
+/// Returns `(decision, next_stage, next_card_index, next_owner)`.
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_before_work_step(
     card_set: &CardSet,
@@ -2630,58 +2692,135 @@ pub fn dispatch_before_work_step(
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
+    stage: crate::pending::BeforeWorkStage,
     start_card_index: usize,
-) -> Result<Option<(PendingDecision, usize)>, String> {
+    start_owner: usize,
+) -> Result<
+    Option<(
+        PendingDecision,
+        crate::pending::BeforeWorkStage,
+        usize,
+        usize,
+    )>,
+    String,
+> {
     if !card_set.enabled() || actor >= players.len() {
         return Ok(None);
     }
-    for (card_idx, card_id) in players[actor]
-        .played_cards
-        .iter()
-        .enumerate()
-        .skip(start_card_index)
+    if stage == crate::pending::BeforeWorkStage::Actor {
+        for (card_idx, card_id) in players[actor]
+            .played_cards
+            .iter()
+            .enumerate()
+            .skip(start_card_index)
+        {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
+                    amount,
+                    once_per_game,
+                    cost,
+                    ..
+                } = effect
+                {
+                    let hook = crate::sow_hooks::BeforeSowHook {
+                        card_id: card_id.clone(),
+                        require_unconditional: true,
+                        optional: true,
+                        sub_action: crate::sow_hooks::BeforeSowSubAction::PlowField {
+                            amount: *amount,
+                            cost: *cost,
+                            once_per_game: *once_per_game,
+                        },
+                    };
+                    let mut actor_snapshot = players[actor].clone();
+                    let crate::sow_hooks::BeforeSowOutcome::Suspended(decision) =
+                        crate::sow_hooks::evaluate_before_sow_hook(
+                            &hook,
+                            actor,
+                            action,
+                            &mut actor_snapshot,
+                            card_uses_game,
+                        )?
+                    else {
+                        continue;
+                    };
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                    if *once_per_game {
+                        *card_uses_game.entry(card_id.clone()).or_insert(0) += 1;
+                    }
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::Actor,
+                        card_idx + 1,
+                        start_owner,
+                    )));
+                }
+            }
+        }
+    }
+    if matches!(
+        stage,
+        crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
+    ) && crate::engine::is_bake_bread_detail(&action.detail)
     {
-        let Some(card) = card_set.definition(card_id) else {
-            continue;
-        };
-        for effect in &card.effects {
-            if let CardEffect::PlowField {
-                trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
-                amount,
-                once_per_game,
-                cost,
-                ..
-            } = effect
-            {
-                let hook = crate::sow_hooks::BeforeSowHook {
-                    card_id: card_id.clone(),
-                    require_unconditional: true,
-                    optional: true,
-                    sub_action: crate::sow_hooks::BeforeSowSubAction::PlowField {
-                        amount: *amount,
-                        cost: *cost,
-                        once_per_game: *once_per_game,
-                    },
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let (pay_good, pay_amount, gain_good, gain_amount) = match effect {
+                    CardEffect::BeforeBakeOptionalExchange {
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => (*pay_good, *pay_amount, *gain_good, *gain_amount),
+                    CardEffect::BeforeBakeBreadOptionalExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        ..
+                    } => (*give, *give_amount, *receive, *receive_amount),
+                    _ => continue,
                 };
-                let mut actor_snapshot = players[actor].clone();
-                let crate::sow_hooks::BeforeSowOutcome::Suspended(decision) =
-                    crate::sow_hooks::evaluate_before_sow_hook(
-                        &hook,
-                        actor,
-                        action,
-                        &mut actor_snapshot,
-                        card_uses_game,
-                    )?
-                else {
+                if players[actor].supply.get(pay_good) < pay_amount {
                     continue;
-                };
+                }
                 consume_budget(event_budget)?;
                 let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
-                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
-                if *once_per_game {
-                    *card_uses_game.entry(card_id.clone()).or_insert(0) += 1;
-                }
-                return Ok(Some((decision, card_idx + 1)));
+                check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                let auto_take =
+                    gain_good == crate::model::Good::Grain && players[actor].supply.grain == 0;
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BeforeWorkerExchange {
+                        source_card: card_id.clone(),
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                        auto_take,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "stage": "actor_bake",
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::OtherPlayers,
+                    start_card_index,
+                    0,
+                )));
             }
         }
     }
