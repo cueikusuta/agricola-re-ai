@@ -351,11 +351,11 @@ fn c142_player_count_eligibility() {
         Some(agricola_re_ai::card_pool::Eligibility::Yes)
     );
     assert!(
-        !CardPool::new(&registry, 2, true).contains(card_id),
+        !CardPool::new(&registry, 2).contains(card_id),
         "C142 must not be in the experimental 2-player pool"
     );
-    assert!(CardPool::new(&registry, 3, true).contains(card_id));
-    assert!(CardPool::new(&registry, 4, true).contains(card_id));
+    assert!(CardPool::new(&registry, 3).contains(card_id));
+    assert!(CardPool::new(&registry, 4).contains(card_id));
     assert!(
         verified_basic_card_set(2)
             .unwrap()
@@ -379,4 +379,41 @@ fn c142_public_tag() {
         "after_worker_optional_bundle_gain",
         "public tag must name the effect without exposing card text"
     );
+}
+
+#[test]
+fn c142_headless_declines_the_bundle_but_interactive_keeps_the_decision() {
+    use agricola_re_ai::engine::{Action, Detail};
+    let mut interactive = Game::with_cards(
+        Config {
+            players: 4,
+            seed: 22,
+            additional_action_space_enabled: false,
+        },
+        agricola_re_ai::cards::card_set_for_game(4, true),
+    )
+    .unwrap();
+    let seat = interactive.public.active_player;
+    interactive.public.players[seat]
+        .played_cards
+        .push("C142".into());
+    let mut automatic = interactive.clone();
+    let action = Action {
+        space: Space::GrainSeeds,
+        detail: Detail::None,
+    };
+    let Transition::Paused(pending) = interactive.apply_with_decisions(action.clone()).unwrap()
+    else {
+        panic!("interactive owner should have a real choice")
+    };
+    assert_eq!(pending.player, seat);
+    interactive
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: json!({ "confirmed": false }),
+        })
+        .unwrap();
+    automatic.apply(action).unwrap();
+    assert!(!automatic.has_pending());
+    assert_eq!(automatic.state_hash(), interactive.state_hash());
+    assert_eq!(automatic.public.players, interactive.public.players);
 }
