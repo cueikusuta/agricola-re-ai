@@ -48,7 +48,7 @@ pub use dispatch::{
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start,
     dispatch_work_phase_start_with_accumulations, trigger_wares_salesman_for_building_resources,
 };
-pub(crate) use dispatch::{dispatch_any_wood_room_build, dispatch_other_player_renovation};
+pub(crate) use dispatch::{dispatch_other_player_renovation, dispatch_room_build_rewards};
 
 use crate::card_zones::CardMoveCtx;
 use crate::cards::{
@@ -249,6 +249,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::AfterAnyWorkerOthersGain { .. } => TriggerPhase::After,
         CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
+        | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => TriggerPhase::After,

@@ -1330,12 +1330,12 @@ impl Game {
         crate::field_sow_special_ops::resolve_next_paid_plow_offer(player, decision)
     }
 
-    pub(crate) fn dispatch_wood_room_build_rewards(
+    pub(crate) fn dispatch_room_build_rewards(
         &mut self,
         actor: usize,
         previous: &Player,
     ) -> Result<()> {
-        crate::card_events::dispatch_any_wood_room_build(
+        crate::card_events::dispatch_room_build_rewards(
             &self.card_set,
             actor,
             previous,
@@ -1396,7 +1396,7 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
-        self.dispatch_wood_room_build_rewards(player, previous)?;
+        self.dispatch_room_build_rewards(player, previous)?;
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -4101,7 +4101,7 @@ impl Game {
         let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
         next.execute_free(player, &free)?;
         if is_card_anytime {
-            next.dispatch_wood_room_build_rewards(player, &self.public.players[player])?;
+            next.dispatch_room_build_rewards(player, &self.public.players[player])?;
         }
         next.free_actions_this_turn = next
             .free_actions_this_turn

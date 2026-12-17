@@ -567,6 +567,7 @@ function cardEffectLabel(effect){
  if(t==="OnPlayGain")return "使用時："+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfPlayerCount")return v.players+"人対戦で出したとき："+good(v.good)+v.amount+"個";
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
+ if(t==="AfterRoomBuildPerRoomFoodPoints")return "レンガの部屋を新しく増築すると、1部屋につき食料"+v.food+"・ボーナス"+v.points+"点（改築は対象外）";
  if(t==="AfterAnyWoodRoomBuildGain")return "誰かが木の部屋を1部屋以上増築するたび："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerGain")return space(v.space)+"使用後："+good(v.good)+v.amount+"個";
  if(t==="AfterWorkerSpaceBuildRooms")return space(v.space)+"使用後：部屋建築（各部屋の葦−"+v.reed_discount_per_room+"）";

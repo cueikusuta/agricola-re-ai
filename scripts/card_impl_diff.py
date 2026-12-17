@@ -79,6 +79,7 @@ VARIANT_FAMILIES = (
     ("AfterOtherPlayerRenovation", "after_renovation"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
+    ("AfterRoomBuildPerRoomFoodPoints", "build_room"),
     ("AfterOccupation", "after_occupation"),
     ("BeforeBakeBread", "before_bake_bread"),
     ("BeforeBakeGain", "before_bake_bread"),
