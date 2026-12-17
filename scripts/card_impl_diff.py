@@ -409,6 +409,12 @@ def variant_family(variant: str) -> str:
     return "other"
 
 
+def variant_families(variant: str) -> tuple[str, ...]:
+    if variant == "StockProtectorFencing":
+        return ("before_worker_space", "after_worker_space")
+    return (variant_family(variant),)
+
+
 def requirement_constraints(text: str) -> dict[str, object]:
     """Player window and raw `CardRequirement` uses declared by one card."""
     minimum = [int(value) for value in re.findall(r"MinimumPlayers\s*\(\s*(\d+)\s*\)", text)]
@@ -1219,9 +1225,10 @@ def compare_cards(
             if spec_kind and spec_kind != primary["kind"]:
                 findings.append("kind-differs-from-spec")
             code_hooks = {
-                variant_family(variant)
+                family
                 for entry in entries
                 for variant in entry["variants"]
+                for family in variant_families(variant)
             }
             code_hooks -= {"post_play", "prerequisite"}
             if any(entry["effects_state"] == "unresolved" for entry in entries):
@@ -1288,9 +1295,10 @@ def compare_cards(
                 "points_spec": spec_points_value,
                 "hooks_code": sorted(
                     {
-                        variant_family(variant)
+                        family
                         for entry in entries
                         for variant in entry["variants"]
+                        for family in variant_families(variant)
                     }
                 ),
                 "effects_state": sorted({entry["effects_state"] for entry in entries}),
