@@ -94,7 +94,7 @@
   ],
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
-  "notes": "animal_of_owned_type (D084) used on give side for '1 animal of any type you own'. Exchange with points in receive (C063 precedent). Third-party BGA wiki check only; not official Lookout verification."
+  "implementation_status": "in_progress",
+  "notes": "animal_of_owned_type (D084) used on give side for '1 animal of any type you own'. Exchange with points in receive (C063 precedent). Third-party BGA wiki check only; not official Lookout verification. The round-start exchange handler is dormant, so this remains in_progress."
  }
 }

@@ -172,9 +172,9 @@ fn a134_full_judgment_reuses_pasture_capacity_with_stables() {
 fn a134_requires_three_or_four_players() {
     let registry = build_default_registry().unwrap();
     let a134 = registry.card_id("A134").expect("A134 must be registered");
-    let pool2 = CardPool::new(&registry, 2, true);
-    let pool3 = CardPool::new(&registry, 3, true);
-    let pool4 = CardPool::new(&registry, 4, true);
+    let pool2 = CardPool::new(&registry, 2);
+    let pool3 = CardPool::new(&registry, 3);
+    let pool4 = CardPool::new(&registry, 4);
     assert!(!pool2.contains(a134), "A134 is not eligible at 2 players");
     assert!(pool3.contains(a134), "A134 is eligible at 3 players");
     assert!(pool4.contains(a134), "A134 is eligible at 4 players");

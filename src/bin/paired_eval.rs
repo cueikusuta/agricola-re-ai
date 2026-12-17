@@ -14,14 +14,14 @@
 //! `--cards` selects the card condition. M13 compares cardless and
 //! implemented-card conditions as separate experiments, so the condition, the
 //! deck size and the deck content hash are recorded on every row and the
-//! aggregator refuses to pool them. Only the built-in, two-player A/B pool is
-//! available; no unverified card can enter a deck here.
+//! aggregator refuses to pool them. Card-enabled games use the same implemented
+//! pool filtered for the requested player count as ordinary play.
 //!
 //! With `--draft 10_7 --cards verified` a block shares one simultaneous draft,
 //! including its publicly drawn start player, across both arms and all seats.
 //! The separate pick deadline replaces late picks, not whole games (#676).
 #![recursion_limit = "256"]
-use agricola_re_ai::cards::{verified_basic_card_set, CardSet};
+use agricola_re_ai::cards::{card_set_for_game, CardSet};
 use agricola_re_ai::decision_budget::{percentile_ms, DecisionBudgetSpec, DecisionTimings};
 use agricola_re_ai::draft::{Direction, DraftMode, DraftRuleset, DraftSetup};
 use agricola_re_ai::draft_ai::{decision_rng, DraftAiKind};
@@ -73,7 +73,7 @@ impl Cards {
             "none" => Ok(Cards::None),
             // Both spellings are accepted so the GitHub Actions input can be
             // forwarded verbatim to this CLI and to the aggregation script.
-            "verified" | "verified_basic_2p" => Ok(Cards::Verified),
+            "implemented" | "verified" | "verified_basic_2p" => Ok(Cards::Verified),
             _ => Err(format!("unsupported card condition: {name}")),
         }
     }
@@ -135,18 +135,6 @@ fn option<'a>(values: &'a BTreeMap<String, String>, key: &str) -> Result<&'a str
         .get(key)
         .map(String::as_str)
         .ok_or_else(|| format!("missing --{key}"))
-}
-
-/// The built-in verified pool is two-player only, so enabling it in a
-/// three- or four-player experiment must fail before any game runs.
-fn check_card_condition(cards: Cards, players: usize) -> Result<(), String> {
-    if cards.is_enabled() && players != 2 {
-        return Err(
-            "the verified card pool currently supports two players only (see verified_basic_card_set)"
-                .into(),
-        );
-    }
-    Ok(())
 }
 
 fn optional_option<'a>(values: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
@@ -566,7 +554,6 @@ fn parse_options_from(args: impl Iterator<Item = String>) -> Result<Options, Str
             return Err("--detail-reserve-ms must be at most half of --decision-budget-ms".into());
         }
     }
-    check_card_condition(cards, players)?;
     Ok(Options {
         players,
         seed_start,
@@ -615,7 +602,7 @@ fn prepare_block(
         return Ok((Game::with_cards(config, cards.clone())?, Map::new()));
     };
     let mut ruleset = DraftRuleset::explicit(
-        "paired-2p-10-7-right-v1",
+        format!("paired-{}p-10-7-right-v1", config.players),
         Direction::Right,
         Direction::Right,
         true,
@@ -761,10 +748,7 @@ fn run(options: &Options) -> Result<(), String> {
     // actually resolved, so a record cannot claim a reserve that did not run.
     // The deck is built once and validated by the same gate the game uses, so
     // every arm and seat of an experiment provably shares one pool.
-    let card_set = match options.cards {
-        Cards::None => CardSet::default(),
-        Cards::Verified => verified_basic_card_set(options.players)?,
-    };
+    let card_set = card_set_for_game(options.players, options.cards.is_enabled());
     let card_set_hash = card_set.content_hash();
     let card_set_count = card_set.definitions.len();
     let card_details = CardChoiceDetails;
@@ -1090,20 +1074,6 @@ mod tests {
         let legacy = Game::new(config.clone());
         let explicit = Game::with_cards(config, CardSet::default()).unwrap();
         assert_eq!(legacy.state_hash(), explicit.state_hash());
-    }
-
-    #[test]
-    fn verified_cards_are_rejected_outside_two_players() {
-        for players in [2, 3, 4] {
-            assert!(check_card_condition(Cards::None, players).is_ok());
-        }
-        assert!(check_card_condition(Cards::Verified, 2).is_ok());
-        for players in [3, 4] {
-            assert!(
-                check_card_condition(Cards::Verified, players).is_err(),
-                "an unverifiable pool must fail closed at {players} players"
-            );
-        }
     }
 
     fn settings(mode: SearchMode, mcts: usize, puct: usize) -> SearchSettings {

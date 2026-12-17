@@ -6,45 +6,125 @@
       "id": "C070-field",
       "scope": "effect_only",
       "setup": {
-        "card_field": true
+        "card_played": false
       },
       "action": {
         "play": "C070"
       },
       "expected": {
-        "card_field": "vegetables_only"
-      }
+        "card_played": true,
+        "card_field": {
+          "counts_as_fields": 1,
+          "allowed_crops": [
+            "vegetable"
+          ],
+          "sow_harvest_like": "vegetable",
+          "is_farmyard_tile": false
+        }
+      },
+      "notes": "The card becomes 1 field that only accepts vegetables and is not a farmyard grid cell."
+    },
+    {
+      "id": "C070-grain-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "card_played": true,
+        "owner_grain": 1
+      },
+      "action": {
+        "sow": [
+          {
+            "cell": "card:C070",
+            "crop": "grain"
+          }
+        ]
+      },
+      "expected": {
+        "action_rejected": true,
+        "card_field_goods": []
+      },
+      "notes": "Vegetables only: sowing grain on this card is illegal."
     },
     {
       "id": "C070-cook",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "card_field_vegetable": 1,
-        "food": 0
+        "owner_food": 0
       },
       "action": {
         "run_harvest": true,
-        "convert": true
+        "convert_from_card": [
+          {
+            "good": "vegetable",
+            "amount": 1
+          }
+        ]
       },
       "expected": {
-        "food_delta": 4,
-        "card_field_vegetable_delta": -1
-      }
+        "owner_food_delta": 4,
+        "card_field_vegetable": 0
+      },
+      "notes": "Each harvested vegetable may be turned into 4 food immediately."
     },
     {
-      "id": "C070-timing-pending",
+      "id": "C070-decline-conversion",
       "scope": "effect_only",
       "setup": {
+        "card_played": true,
         "card_field_vegetable": 1
       },
       "action": {
         "run_harvest": true,
-        "convert": true
+        "convert_from_card": []
       },
       "expected": {
-        "review_status": "needs_resolution"
+        "owner_food_delta": 0,
+        "vegetable_delta": 1
       },
-      "notes": "Fail-closed: the card-as-field harvest hook has no established trigger."
+      "notes": "The conversion is optional; declining keeps the vegetable."
+    },
+    {
+      "id": "C070-two-vegetables",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "card_field_vegetable": 2
+      },
+      "action": {
+        "run_harvest": true,
+        "convert_from_card": [
+          {
+            "good": "vegetable",
+            "amount": 2
+          }
+        ]
+      },
+      "expected": {
+        "owner_food_delta": 8,
+        "card_field_vegetable": 0
+      },
+      "notes": "4 food per vegetable, so two vegetables give 8 food."
+    },
+    {
+      "id": "C070-plow-adjacency",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "farmyard": {
+          "fields": [
+            2
+          ]
+        }
+      },
+      "action": {
+        "plow": 3
+      },
+      "expected": {
+        "plow_adjacent_to_card_rejected": true
+      },
+      "notes": "The card field is not a farmyard tile, so it cannot serve as the adjacency source for a new field."
     }
   ]
 }

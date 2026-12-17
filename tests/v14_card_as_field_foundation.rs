@@ -171,3 +171,44 @@ fn empty_card_fields_preserve_v5_state_hash_and_validation_catches_tampering() {
     });
     assert!(validate_card_fields(&p).is_err());
 }
+
+#[test]
+fn save_load_requires_card_fields_to_match_the_recorded_game() {
+    use agricola_re_ai::engine::{Action, Detail};
+    use agricola_re_ai::model::Space;
+
+    let mut game = Game::new(Config::default());
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let honest = game.save_json().unwrap();
+    assert_eq!(
+        Game::load_json(&honest).unwrap().save_json().unwrap(),
+        honest
+    );
+
+    for seat in 0..game.public.players.len() {
+        for planted in [false, true] {
+            let mut inconsistent = game.clone();
+            let player = &mut inconsistent.public.players[seat];
+            register_card_field(player, CardFieldSpec::vegetable_only("C070")).unwrap();
+            if planted {
+                player.card_fields[0].slots[0] = Some(CardFieldPlanting {
+                    crop: CardFieldCrop::Vegetable,
+                    remaining: 2,
+                });
+            }
+            validate_card_fields(player).unwrap();
+            let saved = inconsistent.save_json().unwrap();
+            let Err(error) = Game::load_json(&saved) else {
+                panic!("a structurally valid field without a recorded action must not load");
+            };
+            assert!(
+                error.contains("card fields differ from logged action replay"),
+                "{error}"
+            );
+        }
+    }
+}

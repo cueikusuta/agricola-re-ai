@@ -206,6 +206,17 @@ fn every_round_scores_only_unstarted_stages_including_zero_in_round_fourteen() {
         work(&mut played, action);
         assert_eq!(score(&played, 0), expected);
         assert_eq!(score(&played, 1), 0);
+        // The occupation restriction still activates, even when the
+        // separate award has no points to give.
+        let expected_uses = 1 + u32::from(expected > 0);
+        assert_eq!(
+            played.public.card_uses.get("E101:CardPlayed"),
+            Some(&expected_uses)
+        );
+        assert_eq!(
+            played.event_budget,
+            agricola_re_ai::model::DEFAULT_EVENT_BUDGET - expected_uses
+        );
         assert!(played.public.players[0]
             .played_cards
             .iter()

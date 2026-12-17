@@ -92,6 +92,10 @@ pub struct HarvestBonusExchangeRule {
     /// (e.g. `Some(4)` for D099 Earthenware Potter).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_play_round: Option<u8>,
+    /// Optional good granted to every OTHER player when the exchange is accepted
+    /// (e.g. `Some((Good::Food, 1))` for C029 Beer Table).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_players_gain: Option<(Good, u32)>,
 }
 
 impl HarvestBonusExchangeRule {
@@ -105,6 +109,7 @@ impl HarvestBonusExchangeRule {
             points_per_exchange: 1,
             cap: HarvestExchangeCap::Fixed(1),
             max_play_round: None,
+            other_players_gain: None,
         }
     }
 
@@ -119,6 +124,22 @@ impl HarvestBonusExchangeRule {
             points_per_exchange: 1,
             cap: HarvestExchangeCap::UpToFamilySize,
             max_play_round: Some(4),
+            other_players_gain: None,
+        }
+    }
+
+    /// Preset for `C029` Beer Table (ビアテーブル): at the end of each harvest's
+    /// field phase, optionally pay 1 grain for 2 bonus points, and every other
+    /// player gains 1 food.
+    pub fn c029_beer_table() -> Self {
+        Self {
+            card_id: "C029".to_owned(),
+            phase: HarvestBonusPhase::FieldPhase,
+            cost_per_exchange: vec![(Good::Grain, 1)],
+            points_per_exchange: 2,
+            cap: HarvestExchangeCap::Fixed(1),
+            max_play_round: None,
+            other_players_gain: Some((Good::Food, 1)),
         }
     }
 }

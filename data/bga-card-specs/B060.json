@@ -90,7 +90,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Free cost. Optional: pay 1 grain on Fishing to place 1 food on next 6 round spaces. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }
