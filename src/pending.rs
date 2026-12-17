@@ -9,7 +9,7 @@ use crate::breeding::BreedingPlan;
 use crate::card_events::TriggerPhase;
 use crate::engine::Action;
 use crate::harvest::FeedingPlan;
-use crate::model::{Good, Player};
+use crate::model::{Good, Player, Space};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -52,9 +52,11 @@ pub struct ChainPosition {
 #[serde(rename_all = "snake_case")]
 pub enum ChainStep {
     AfterHarvestBake,
+    AfterBakeBread,
     AfterClayConstruction,
     AfterWorker,
     AfterCardPlay,
+    AfterMinorFromHand,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -85,6 +87,20 @@ pub struct PlacementSnapshot {
     pub animal_accumulations: BTreeMap<crate::model::Space, u32>,
 }
 
+// The internally tagged Continuation buffers the player's map keys as
+// strings. Let JSON decode the snapshot again so numeric keys (notably
+// round_space_deliveries) get the same validation as on the live board.
+fn deserialize_previous_player<'de, D>(deserializer: D) -> Result<Player, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    if !deserializer.is_human_readable() {
+        return Player::deserialize(deserializer);
+    }
+    let snapshot = serde_json::Value::deserialize(deserializer)?;
+    serde_json::from_value(snapshot).map_err(serde::de::Error::custom)
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -95,6 +111,7 @@ pub struct WorkCompletion {
     pub action: Action,
     /// Pre-action snapshot of the acting player. The clay-construction
     /// trigger compares against it, so it must survive the pause.
+    #[serde(deserialize_with = "deserialize_previous_player")]
     pub previous_player: Player,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<PlacementSnapshot>,
@@ -105,6 +122,10 @@ pub struct WorkCompletion {
     pub harvest_plans: Option<Vec<FeedingPlan>>,
     /// Explicit breeding plans, same contract as `harvest_plans`.
     pub breeding_plans: Option<Vec<BreedingPlan>>,
+    /// The worker detail did not contain the D095 oven purchase's baking plan:
+    /// retain just the fact that it baked before any later card pause.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub site_manager_baked: bool,
     /// Pre-action state hash for the work event's `before` field when the
     /// game records events; empty string otherwise.
     pub logged_before: String,
@@ -314,7 +335,9 @@ pub enum PendingKind {
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
     /// D003: legal choices for one optional planting.
-    FurrowsSow { options: Vec<crate::engine::Plant> },
+    FurrowsSow {
+        options: Vec<crate::engine::Plant>,
+    },
     /// A wood-for-reed option is affordable. Never spend wood as a default.
     RenovationPayment {
         source_card: String,
@@ -326,6 +349,37 @@ pub enum PendingKind {
     HarvestFeedingPlans,
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
+    /// D095: the purchase is required when an option exists.
+    SiteManagerPurchase {
+        options: Vec<SiteManagerOption>,
+    },
+    FinalHarvestBonus {
+        card_id: String,
+        maximum: u32,
+    },
+    /// A095 釣り師 (Angler): the granted "Major or Minor Improvement" action.
+    /// Unlike [`PendingKind::ImprovementAction`] (A023), which can only offer
+    /// market majors, this decision offers BOTH kinds in one list: majors
+    /// standing in the improvement market and minor improvements sitting in
+    /// the owner's hand (minors are `CardDefinition`s, not market entries).
+    /// `None` (an explicit decline) is a legal answer only when
+    /// `declinable` is set — the spec's `optional: false` action is
+    /// mandatory, but an action with no legal candidate must still resolve
+    /// without pausing (A023 precedent). Appended at the enum tail so
+    /// pre-A095 saves keep loading.
+    MajorOrMinorImprovementAction {
+        /// Source card ID (always `"A095"`).
+        source_card: String,
+        /// Majors from the market and minors from the owner's hand, in offer
+        /// order. The chosen position addresses this list; the entry itself
+        /// names its improvement by stable ID / hand card ID, so a stale
+        /// decision can never play a different improvement.
+        options: Vec<MajorOrMinorOption>,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether an empty answer (decline) is accepted.
+        declinable: bool,
+    },
 }
 
 /// A single gain option.
@@ -352,6 +406,39 @@ pub struct ImprovementOption {
     pub cost: BTreeMap<Good, u32>,
     /// Whether this improvement costs at least 1 stone.
     pub costs_stone: bool,
+}
+
+/// A legal D095 market purchase and its exact payment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteManagerOption {
+    pub improvement: crate::model::Improvement,
+    pub mode: crate::engine::PurchaseMode,
+    pub plan: crate::model::CostSubstitutionPlan,
+    pub cost: BTreeMap<Good, u32>,
+}
+
+/// One candidate of a [`PendingKind::MajorOrMinorImprovementAction`] (A095).
+/// A major improvement names the market entry by its STABLE `Improvement::id()`
+/// (never by a market position: the market shrinks as improvements are bought,
+/// so a stored position could name a different card); a minor improvement names
+/// the hand card by ID. The engine re-resolves both against the live state at
+/// resolution time, so a tampered or stale decision is refused instead of
+/// silently playing something else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MajorOrMinorOption {
+    /// A major improvement standing in the market, with the cost the owner
+    /// would pay right now (discounts applied).
+    Major {
+        improvement_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
+    /// A minor improvement in the owner's hand, with the cost the owner would
+    /// pay right now (discounts applied).
+    Minor {
+        card_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
 }
 
 /// A pending decision awaiting resolution.
@@ -405,6 +492,11 @@ pub enum PendingResolution {
     /// A023: chosen improvement index.
     ImprovementAction {
         improvement_index: usize,
+    },
+    /// A095: chosen candidate position in the offered `options` list, or
+    /// `None` to decline (legal only for a declinable decision).
+    MajorOrMinorImprovementAction {
+        option: Option<usize>,
     },
     /// A024: confirmed to take the bake bread action.
     BakeBread {
@@ -465,6 +557,76 @@ pub enum PendingResolution {
     HarvestBreedingPlans {
         plans: Vec<crate::breeding::BreedingPlan>,
     },
+    SiteManagerPurchase {
+        option_index: usize,
+        baking: Vec<crate::engine::BakeAllocation>,
+    },
+    FinalHarvestBonus {
+        count: u32,
+    },
+}
+
+/// Optional single-field offers this Web editor can present. The formal engine
+/// still validates the selected farm cell and payment at resolution time.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum OwnerPlowSource {
+    SeedAlmanac,
+    MolePlow,
+    ReclamationPlow,
+}
+
+impl OwnerPlowSource {
+    pub(crate) fn offer(pending: &PendingDecision) -> Option<(Self, &[usize])> {
+        let PendingKind::PlowFields {
+            source_card,
+            valid_sites,
+            amount: 1,
+            once_per_game,
+            trigger_space,
+            cost,
+        } = &pending.kind
+        else {
+            return None;
+        };
+        if valid_sites.is_empty() {
+            return None;
+        }
+        let source = match (source_card.as_str(), cost, trigger_space, once_per_game) {
+            ("E018", Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT), _, false) => {
+                Self::SeedAlmanac
+            }
+            ("C020", None, Space::Farmland | Space::Cultivation, false) => Self::MolePlow,
+            ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
+                Self::ReclamationPlow
+            }
+            _ => return None,
+        };
+        Some((source, valid_sites))
+    }
+}
+
+impl PendingDecision {
+    pub(crate) fn is_a149_room_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::BuildRooms {
+                source_card,
+                trigger_space: Space::TravelingPlayers,
+                ..
+            } if source_card == "A149"
+        )
+    }
+
+    /// A committed grant belongs to the actor of its real work continuation.
+    pub(crate) fn is_a149_room_grant(&self) -> bool {
+        self.is_a149_room_offer()
+            && matches!(
+                &self.continuation,
+                Continuation::PostWork { player, completion, .. }
+                    if *player == self.player
+                        && completion.action.space == Space::TravelingPlayers
+            )
+    }
 }
 
 impl PendingKind {
@@ -501,6 +663,12 @@ impl PendingKind {
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
             }),
+            Self::SiteManagerPurchase { options } if !options.is_empty() => {
+                Some(PendingResolution::SiteManagerPurchase {
+                    option_index: 0,
+                    baking: Vec::new(),
+                })
+            }
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
             // B016: the optional (printed "may") stable build is DECLINED on
@@ -533,12 +701,25 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::FinalHarvestBonus { .. } => {
+                Some(PendingResolution::FinalHarvestBonus { count: 0 })
+            }
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
                     chosen_follow_up: None,
                     sites: Vec::new(),
                 })
+            }
+            // A095: the mandatory "Major or Minor Improvement" action grants
+            // one improvement. The handler only ever offers candidates the
+            // owner can actually pay for, so the ONE-SHOT headless path takes
+            // the first candidate (the A023 precedent). A decline is not the
+            // headless default: the printed action is not optional, so a
+            // legal candidate must be taken. An empty list never reaches this
+            // method (the handler resolves it without pausing).
+            Self::MajorOrMinorImprovementAction { .. } => {
+                Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
             }
             _ => None,
         }
@@ -679,6 +860,31 @@ impl PendingDecision {
                     Err("invalid improvement index".into())
                 }
             }
+            (
+                PendingKind::MajorOrMinorImprovementAction {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // A chosen candidate must be one the decision offered (the
+                // engine maps the position back to the market entry / hand card
+                // it was built from, so the list is never stale by index).
+                // Declining is legal only when the decision says so: A095's
+                // printed action is mandatory, but an action with no legal
+                // candidate resolves without a decision at all.
+                match option {
+                    None if *declinable => Ok(()),
+                    None => Err("this improvement action must be taken, not declined".into()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid major-or-minor improvement index".into()),
+                }
+            }
+            (
+                PendingKind::SiteManagerPurchase { options },
+                PendingResolution::SiteManagerPurchase { option_index, .. },
+            ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
@@ -734,6 +940,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::FinalHarvestBonus { maximum, .. },
+                PendingResolution::FinalHarvestBonus { count },
+            ) if count <= maximum => Ok(()),
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
@@ -848,6 +1058,14 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange { .. },
+                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange { .. },
+                PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
@@ -1970,6 +2188,7 @@ mod tests {
                     placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
+                    site_manager_baked: false,
                     logged_before: String::new(),
                 }),
             },
@@ -2060,6 +2279,7 @@ mod tests {
                     placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
+                    site_manager_baked: false,
                     logged_before: String::new(),
                 }),
             },
