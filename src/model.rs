@@ -3465,6 +3465,41 @@ impl Game {
                     &[],
                 )?;
             }
+        }
+        // E102 acts at the start of the round, not before round-start
+        // income. Its owner may take the Well payment before buying.
+        // Leave the existing timing for every other seat and for checks
+        // explicitly printed "before the start" (such as C111) unchanged.
+        if let Some(due) = self.delayed_well.get_mut(&self.public.round) {
+            due.retain(|&id| {
+                let player = &mut self.public.players[id];
+                if player.played_cards.iter().any(|card| card == "E102") {
+                    player.supply.gain(Good::Food, 1);
+                    false
+                } else {
+                    true
+                }
+            });
+            if let Some(mirror) = self.public.well_food_schedule.get_mut(&self.public.round) {
+                mirror.retain(|&id| {
+                    !self.public.players[id]
+                        .played_cards
+                        .iter()
+                        .any(|card| card == "E102")
+                });
+            }
+        }
+        if matches!(
+            crate::round_boundary::start_acquirer_offers(self)?,
+            Transition::Paused(_)
+        ) {
+            return Ok(());
+        }
+        self.finish_round_opening().map(|_| ())
+    }
+
+    fn finish_round_opening(&mut self) -> Result<Transition, String> {
+        if self.card_set.enabled() {
             // Work-phase-start triggers (A076 わら粘土「各労働フェイズのはじめに」):
             // a distinct, later point than the round-start dispatch. The
             // preparation phase (round card reveal + accumulation refill) is
@@ -3514,8 +3549,7 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
-        self.queue_due_round_space()?;
-        Ok(())
+        self.queue_due_round_space()
     }
 
     /// A granted minor is a hand play, not a worker placement. If the owner
@@ -4054,7 +4088,17 @@ impl Game {
         let transition = match continuation {
             crate::pending::Continuation::None => Transition::Completed,
             crate::pending::Continuation::RoundBoundary(cont) => {
-                match crate::round_boundary::resume_round_boundary(self, *cont) {
+                let transition = crate::round_boundary::resume_round_boundary(self, *cont)
+                    .and_then(|transition| {
+                        if matches!(transition, Transition::Completed)
+                            && crate::round_boundary::acquirer_offer(&pending).is_some()
+                        {
+                            self.finish_round_opening()
+                        } else {
+                            Ok(transition)
+                        }
+                    });
+                match transition {
                     Err(err) => {
                         *self = state_snapshot;
                         return Err(err);
@@ -5738,6 +5782,11 @@ impl Game {
                         let resolution: crate::round_boundary::RoundBoundaryResolution =
                             serde_json::from_value(payload.clone())
                                 .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
+                        if let Some(offer) = crate::round_boundary::acquirer_offer(pending) {
+                            return crate::round_boundary::resolve_acquirer(
+                                self, &offer, resolution,
+                            );
+                        }
                         let beneficiary = pending.player;
                         let _ = crate::round_boundary::apply_offer_resolution(
                             &mut self.public.players[beneficiary],
