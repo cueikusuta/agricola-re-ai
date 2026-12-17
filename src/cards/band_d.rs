@@ -3875,6 +3875,15 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d157_reachable_through_the_default_registry() {
+        let registry = build_default_registry().expect("default registry");
+        assert!(
+            registry.iter().any(|c| c.external_id == "D157"),
+            "D157 must be registered from verified_band_d_cards"
+        );
+    }
+
+    #[test]
     fn d111_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -3931,6 +3940,31 @@ mod verified_band_d_tests {
             RetrainingSwap::JoineryToPottery
         )
         .is_err());
+    }
+
+    #[test]
+    fn d157_sole_five_people_cross_player_scoring() {
+        let defs = verified_band_d_three_plus_player_cards();
+        let mut p0 = Player::new(0, 0);
+        let mut p1 = Player::new(1, 0);
+        let mut p2 = Player::new(2, 0);
+        p0.played_cards.push("D157".into());
+        p0.family = 5;
+        p1.family = 4;
+        p2.family = 3;
+        assert_eq!(
+            crate::cards::compute_cross_player_end_game_bonuses(
+                &[p0.clone(), p1.clone(), p2.clone()],
+                &defs
+            ),
+            vec![3, 0, 0]
+        );
+        // Another player also has 5 family members -> no bonus.
+        p1.family = 5;
+        assert_eq!(
+            crate::cards::compute_cross_player_end_game_bonuses(&[p0, p1, p2], &defs),
+            vec![0, 0, 0]
+        );
     }
 
     #[test]
