@@ -730,9 +730,13 @@ pub(super) fn effect_condition_holds(
                 && player.supply.get(*good) > player.supply.get(*than)
         }
         CardEffect::SpecialBreed { .. }
-        | CardEffect::NonHarvestRoundEndChooseExchange { .. }
-        | CardEffect::NonHarvestRoundEndBakeBread => {
+        | CardEffect::NonHarvestRoundEndChooseExchange { .. } => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
+        }
+        CardEffect::NonHarvestRoundEndBakeBread => {
+            trigger.site == EventKind::RoundEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && crate::engine::can_bake_bread(player)
         }
         CardEffect::AfterWorkerSpaceAddSameCropToFields { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced

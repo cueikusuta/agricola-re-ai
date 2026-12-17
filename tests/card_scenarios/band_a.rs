@@ -1209,22 +1209,25 @@ fn a143_stone_discount_improvements_rooms_renovation() {
 fn a145_after_harvest_vs_non_harvest_round() {
     // Harvest round (round 4) -> +1 reed
     {
-        let mut s = Scenario::new(2);
+        let mut s = Scenario::new(3);
         s.set_round(4)
             .place_played_card(0, "A145")
             .set_good(0, Good::Reed, 0)
             .set_good(0, Good::Food, 10)
-            .set_good(1, Good::Food, 10);
+            .set_good(1, Good::Food, 10)
+            .set_good(2, Good::Food, 10);
         s.must_apply(Space::Forest, Detail::None);
         s.must_apply(Space::ClayPit, Detail::None);
         s.must_apply(Space::DayLaborer, Detail::None);
         s.must_apply(Space::Fishing, Detail::None);
+        s.must_apply(Space::ReedBank, Detail::None);
+        s.must_apply(Space::GrainSeeds, Detail::None);
         assert_eq!(s.good(0, Good::Reed), 1);
     }
 
     // Non-harvest round (round 1) -> 0 reed
     {
-        let mut s = Scenario::new(2);
+        let mut s = Scenario::new(3);
         s.set_round(1)
             .place_played_card(0, "A145")
             .set_good(0, Good::Reed, 0);
@@ -1232,6 +1235,8 @@ fn a145_after_harvest_vs_non_harvest_round() {
         s.must_apply(Space::ClayPit, Detail::None);
         s.must_apply(Space::DayLaborer, Detail::None);
         s.must_apply(Space::Fishing, Detail::None);
+        s.must_apply(Space::ReedBank, Detail::None);
+        s.must_apply(Space::GrainSeeds, Detail::None);
         assert_eq!(s.good(0, Good::Reed), 0);
     }
 }

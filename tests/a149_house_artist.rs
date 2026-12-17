@@ -219,7 +219,7 @@ fn a149_identity_cost_points_prerequisites_and_four_player_eligibility() {
         (4, agricola_re_ai::card_pool::Eligibility::Yes),
     ] {
         assert_eq!(review.eligibility_at(players), Some(expected));
-        let pool = CardPool::new(&registry, players, true);
+        let pool = CardPool::new(&registry, players);
         assert_eq!(pool.contains(card_id), players == 4);
     }
     assert!(registry
