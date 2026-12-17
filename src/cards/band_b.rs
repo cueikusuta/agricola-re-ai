@@ -4,7 +4,7 @@ use super::{
     CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
     ScoreBonusRule,
 };
-use crate::model::{Animal, Good, Space};
+use crate::model::{Animal, Good, House, Space};
 
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
@@ -27,6 +27,78 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B094".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StockProtectorFencing { wood: 2 }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B111".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house: House::Clay,
+                food: 2,
+                points: 1,
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
+                CardEffect::AfterWorkerOptionalBuySpecificAnimal {
+                    space: Space::GrainSeeds,
+                    animal: Animal::Cattle,
+                    food_cost: 1,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 4,
+            effects: vec![CardEffect::PlayCostPerFamilyMember {
+                goods: vec![(Good::Clay, 1), (Good::Food, 1)],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayPlaceOnRoundSpaces {
+                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![2, 5, 8, 10]),
+                    payloads: vec![crate::model::RoundSpacePayload::Animal {
+                        animal: Animal::Sheep,
+                        amount: 1,
+                    }],
+                    action: None,
+                    from_supply: false,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B158 森林地区管理 (District Manager), 4+: the owner has to
         // use both Forest and Grove during this same work phase.
         CardDefinition {
@@ -46,6 +118,52 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B104 夢羊病者 (Sheep Walker): only sheep already on the farm
+        // may be traded. A boar must have a legal place after payment.
+        CardDefinition {
+            use_limit: None,
+            id: "B104".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
+                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: super::AnytimeFrequency::Unlimited,
+                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: super::AnytimeActionKind::ExchangeFarmAnimal(
+                    crate::action_timing_ops::FarmAnimalExchangeRule::b104_sheep_exchange(),
+                ),
+            })],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
+        // owner's turn each exchange is a separate, repeatable free action.
+        CardDefinition {
+            use_limit: None,
+            id: "B080".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
+                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
+                frequency: super::AnytimeFrequency::Unlimited,
+                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: super::AnytimeActionKind::Exchange {
+                    rates: crate::action_timing_ops::TieredAnytimeExchangeRule::b080_hard_porcelain()
+                        .rates
+                        .into_iter()
+                        .map(|r| super::AnytimeExchangeRate {
+                            cost: vec![(r.give_good, r.give_amount)],
+                            gain: vec![(r.receive_good, r.receive_amount)],
+                        })
+                        .collect(),
+                    allow_batch_quantity: false,
+                },
+            })],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B075 木工作業場 (Wood Workshop): one occupation, one clay.
         // The wood credit applies only to later improvement commitments.
@@ -849,9 +967,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // Reed Bank accumulation space grants 1 grain and 1 wood in addition
         // to the space's own payout (agricola.cloudfree.jp ?p=3217; ledger
         // card_text: 累積スペース「漁」か「葦原」を使うたびに、追加で小麦1と
-        // 木材1). The gain is the plain owner-only AfterWorkerGain resolved
-        // after the core action; one row per (space, good) pair because the
-        // variant is single-space.
+        // 木材1). The two goods are one printed payout, not orderable effects.
         CardDefinition {
             use_limit: None,
             id: "B040".to_owned(),
@@ -862,25 +978,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::Fishing,
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Grain,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerGain {
-                    space: Space::ReedBank,
-                    good: Good::Wood,
-                    amount: 1,
+                CardEffect::AfterWorkerGainBundle {
+                    spaces: vec![Space::Fishing, Space::ReedBank],
+                    goods: vec![(Good::Grain, 1), (Good::Wood, 1)],
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1379,8 +1479,7 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
         },
         // B034 特別な餌 (Special Food): free minor improvement, 0 VP, prerequisite: no livestock.
         // First time all livestock gained from an accumulation space are accommodated on the farm,
-        // gain bonus points equal to the number of animals (modeled in
-        // `anytime_free_action_ops::SpecialFoodState`).
+        // gain bonus points equal to the number taken on that action.
         CardDefinition {
             use_limit: None,
             id: "B034".to_owned(),
@@ -2850,6 +2949,36 @@ mod verified_b_afterworker_simple_tests {
     }
 
     #[test]
+    fn b060_headless_fishing_declines_the_grain_payment() {
+        let config = crate::model::Config::default();
+        let mut game =
+            crate::model::Game::with_cards(config, crate::cards::card_set_for_game(2, true))
+                .unwrap();
+        let seat = game.public.active_player;
+        game.public.players[seat].played_cards.push("B060".into());
+        game.public.players[seat].supply.grain = 1;
+        let action = crate::engine::Action {
+            space: Space::Fishing,
+            detail: crate::engine::Detail::None,
+        };
+        let mut headless = game.clone();
+        let crate::pending::Transition::Paused(pending) =
+            game.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("the interactive payment must remain available")
+        };
+        assert_eq!(pending.player, seat);
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .unwrap();
+        headless.apply(action).unwrap();
+        assert!(!headless.has_pending());
+        assert_eq!(headless.public.players[seat].supply.grain, 1);
+        assert_eq!(headless.state_hash(), game.state_hash());
+    }
+
+    #[test]
     fn b060_not_triggered_by_other_spaces() {
         let s = set();
         let mut well = BTreeMap::new();
@@ -3471,16 +3600,26 @@ mod verified_b_afterworker_simple_tests {
         // Round 2: play 2nd occupation -> B109 pauses for 1 wood -> 1 food
         let food_before = game.public.players[0].supply.get(Good::Food);
         let wood_before = game.public.players[0].supply.get(Good::Wood);
-        game.apply_with_plans(
-            Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation { card_id: occ1 },
-            },
-            None,
-            None,
-            &crate::harvest::SimpleHarvestDetails,
-        )
-        .expect("2nd occupation triggers B109 pending decision");
+        let action = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id: occ1 },
+        };
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless B109 declines");
+        assert!(!headless.has_pending());
+        assert_eq!(headless.public.players[0].supply.wood, wood_before);
+
+        game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+            .expect("2nd occupation triggers B109 pending decision");
+        let mut declined = game.clone();
+        declined
+            .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            })
+            .expect("decline B109 through the real engine");
+        assert_eq!(declined.state_hash(), headless.state_hash());
         assert!(game.pending.is_some());
         let pending = game.pending.clone().unwrap();
         crate::card_events::apply_after_worker_optional_decision(
