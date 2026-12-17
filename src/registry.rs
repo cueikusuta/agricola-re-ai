@@ -821,6 +821,7 @@ impl CardRegistryBuilder {
                     crate::cards::PlowFieldTrigger::OnPlay
                     | crate::cards::PlowFieldTrigger::AfterMinorFromHand => EventKind::CardPlayed,
                     crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
+                    | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
                     | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
                     | crate::cards::PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
                         EventKind::WorkerPlaced
