@@ -40,6 +40,18 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             vec![(Good::Wood, 2)],
             vec![CardEffect::EndGameBonus { rule: ScoreBonusRule::OffsetNegativePoints }],
         ),
+        // C033 緑化計画 (Greening Plan): at end-game scoring, 2/4/5/6+ empty
+        // plowed fields score 1/2/3/5 bonus points. The tiered table and the
+        // 3-food cost live in `end_scoring_c031_c033_ops`; the empty-field
+        // count is the shared `bonus_scoring_ops::empty_field_indices`.
+        card(
+            "C033",
+            minor,
+            vec![(Good::Food, 3)],
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::EmptyFieldsTiered,
+            }],
+        ),
         card(
             "C158",
             occupation,
@@ -2514,6 +2526,75 @@ mod verified_band_c_tests {
         let mut p = Player::new(0, 0);
         p.supply.vegetable = 6;
         assert_eq!(end_game_bonus(&set, &p), 0);
+    }
+
+    /// C033 緑化計画 (Greening Plan) end-game scoring: 2/4/5/6+ empty
+    /// plowed fields score 1/2/3/5 bonus points; 0-1 empty fields score
+    /// nothing and the tier never accumulates past 5.
+    #[test]
+    fn c033_end_game_scores_tiered_empty_fields() {
+        let set = set();
+        let bonus_with_empty = |empty: usize| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C033".into());
+            for cell in p.farm.iter_mut().take(empty) {
+                cell.tile = field(None, 0);
+            }
+            end_game_bonus(&set, &p)
+        };
+        assert_eq!(bonus_with_empty(0), 0);
+        assert_eq!(bonus_with_empty(1), 0, "1 empty field: no bonus");
+        assert_eq!(bonus_with_empty(2), 1, "2 empty fields: 1 point");
+        assert_eq!(bonus_with_empty(3), 1, "3 empty fields: still 1 point");
+        assert_eq!(bonus_with_empty(4), 2, "4 empty fields: 2 points");
+        assert_eq!(bonus_with_empty(5), 3, "5 empty fields: 3 points");
+        assert_eq!(bonus_with_empty(6), 5, "6 empty fields: 5 points");
+        assert_eq!(bonus_with_empty(9), 5, "extra empty fields add nothing");
+    }
+
+    /// Planted fields are not empty for C033, and the card scores nothing
+    /// while it is not in the played area.
+    #[test]
+    fn c033_planted_fields_and_unowned_card_do_not_score() {
+        let set = set();
+        let mut planted = Player::new(0, 0);
+        planted.played_cards.push("C033".into());
+        for cell in planted.farm.iter_mut().take(6) {
+            cell.tile = field(Some(Crop::Grain), 1);
+        }
+        assert_eq!(
+            end_game_bonus(&set, &planted),
+            0,
+            "fields with a growing crop are not empty"
+        );
+
+        let mut unowned = Player::new(0, 0);
+        for cell in unowned.farm.iter_mut().take(6) {
+            cell.tile = field(None, 0);
+        }
+        assert_eq!(
+            end_game_bonus(&set, &unowned),
+            0,
+            "C033 must be in the played area to score"
+        );
+    }
+
+    /// C033 is a 3-food minor improvement with 0 printed points whose only
+    /// effect is the tiered empty-field end-game bonus.
+    #[test]
+    fn c033_definition_matches_printed_cost_and_effect() {
+        let set = set();
+        let card = set.definition("C033").expect("C033 missing from band_c");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 3)]);
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::EmptyFieldsTiered
+            }
+        )));
     }
 
     #[test]
