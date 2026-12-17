@@ -3269,6 +3269,17 @@ impl Game {
         {
             return Err("saved material deliveries differ from logged action replay".into());
         }
+        // A restriction changes future legal crops even when the field is empty.
+        // Check each seat's markers against the recorded actions, not the save stamp.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| saved.vegetable_only_fields != actual.vegetable_only_fields)
+        {
+            return Err("saved vegetable-only fields differ from logged action replay".into());
+        }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
         // Absent for pre-Step3 saves, which therefore keep loading unchanged.
@@ -6441,14 +6452,16 @@ pub fn validate_player_state(
             }
         }
     }
-    // B068 マメ畑 (Beanfield): every vegetable-only marker must sit on a real
-    // field tile, so a tampered save cannot make an ordinary cell vegetable-only.
-    if player
-        .vegetable_only_fields
-        .iter()
-        .any(|&i| i >= FARM_CELLS || !matches!(player.farm[i].tile, Tile::Field { .. }))
-    {
-        return Err("vegetable-only marker outside a field".into());
+    // B068 (Beanfield): a vegetable-only field may be empty or grow vegetables.
+    for &cell in &player.vegetable_only_fields {
+        match player.farm.get(cell).map(|cell| &cell.tile) {
+            Some(Tile::Field {
+                crop: Some(Crop::Grain),
+                ..
+            }) => return Err("grain on a vegetable-only field".into()),
+            Some(Tile::Field { .. }) => {}
+            _ => return Err("vegetable-only marker outside a field".into()),
+        }
     }
     crate::card_field::validate_card_fields(player)?;
     if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {
