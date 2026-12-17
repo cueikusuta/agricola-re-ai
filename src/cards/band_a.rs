@@ -3903,8 +3903,8 @@ mod a084_silage_tests {
 mod a126_master_workman_tests {
     use super::verified_band_a_cards;
     use crate::cards::{CardEffect, CardKind, CardSet};
-    use crate::engine::{Action, Detail};
-    use crate::model::{Animal, AnimalPlan, Config, Game, Good, RoundCard, Space, Tile};
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Good, RoundCard, Space, Tile};
 
     /// Two-player game with A126 already in seat 0's played area. The plain
     /// occupation play path is shared engine code; these tests pin the effect.
