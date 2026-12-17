@@ -594,6 +594,11 @@ pub(super) fn handle_major_improvement_free_from_card(
     else {
         return Err("Piggy Bank free build: the improvement market is empty".into());
     };
+    let supply =
+        crate::cards::payer_before_improvement_cost(&ctx.card_set.definitions, ctx.player)?
+            .supply
+            .clone();
+    ctx.player.supply = supply;
     let item = ctx.improvement_market.remove(index);
     remove_card_counter(
         ctx.card_accumulations,
