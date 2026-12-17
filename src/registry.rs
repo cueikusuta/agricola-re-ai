@@ -552,7 +552,9 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterHarvestBakeGain { .. } => EventKind::Bake,
                 crate::cards::CardEffect::AfterWorkerGainIfUsed { .. }
-                | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => {
+                | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
+                | crate::cards::CardEffect::AfterWorkerGainPerNewAnimal { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::OnPlayGainAnimal { .. } => EventKind::CardPlayed,
@@ -565,6 +567,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayBuildFireplace
                 | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                 | crate::cards::CardEffect::OnPlayFurrows
+                | crate::cards::CardEffect::OnPlayCarriageTrip
                 | crate::cards::CardEffect::OnPlayRenovate { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::AfterWorkerGainAnimal { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
@@ -990,6 +993,11 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterOccupationGain { amount, .. }
                         | crate::cards::CardEffect::HarvestFieldGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainIfUsed { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
                             amount,
                             ..
@@ -1157,6 +1165,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayBuildFireplace
                         | crate::cards::CardEffect::OnPlaySiteManagerPurchase
                         | crate::cards::CardEffect::OnPlayFurrows
+                        | crate::cards::CardEffect::OnPlayCarriageTrip
                         | crate::cards::CardEffect::OnPlayRenovate { .. } => 1,
                         // A140: the amount is read from the public
                         // accumulations at resolution time, not fixed here.
