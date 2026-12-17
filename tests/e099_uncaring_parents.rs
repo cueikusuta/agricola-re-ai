@@ -162,8 +162,12 @@ fn e099_grants_one_bonus_point_per_harvest_tail_in_a_stone_house_only() {
         "E099 must not fire in a clay house"
     );
 
-    // The bonus points count at final scoring (restore Stone house so room VP matches score_before).
-    game.public.players[0].house = House::Stone;
+    // The bonus points count at final scoring. score_before was taken with
+    // the default Wood house (0 room VP), so restore Wood here: the room VP
+    // delta is then 0 and the total delta is exactly E099's 3 bonus points.
+    // (Restoring Stone instead would add 2 room VP per room and skew the
+    // delta; the clay no-fire case is already asserted above.)
+    game.public.players[0].house = House::Wood;
     let score_after = score(&game.public.players[0]).total;
     assert_eq!(score_after - score_before, 3);
 }
