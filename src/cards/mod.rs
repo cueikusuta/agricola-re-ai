@@ -4438,7 +4438,7 @@ impl CardSet {
                             .iter()
                             .map(|option| {
                                 option.receive_food
-                                    + option.receive_points
+                                    + option.receive_points.max(0) as u32
                                     + if option.receive_animal { 1 } else { 0 }
                             })
                             .max()
