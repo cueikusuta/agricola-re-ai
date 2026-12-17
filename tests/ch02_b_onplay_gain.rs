@@ -153,6 +153,7 @@ fn dispatch_chapter_card(set: &CardSet, player: &mut Player, id: &str) {
     }
 
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![id.to_owned()], vec![]],
         ..Default::default()
     };
@@ -305,12 +306,12 @@ fn b054_cost_boundary_requires_the_printed_wood() {
     let card = chapter_card("B054");
     let mut player = player_with(Good::Wood, 1);
     assert!(
-        can_play(&set, &card, &player, 0, 0),
+        can_play(&set, &card, &player, 1, 0),
         "exactly 1 wood must make B054 playable"
     );
     player.supply.wood = 0;
     assert!(
-        !can_play(&set, &card, &player, 0, 0),
+        !can_play(&set, &card, &player, 1, 0),
         "the printed 1-wood cost is still required"
     );
 }
@@ -321,7 +322,7 @@ fn b117_occupation_is_free_to_play() {
     let card = chapter_card("B117");
     let player = Player::new(0, 0);
     assert!(
-        can_play(&set, &card, &player, 0, 0),
+        can_play(&set, &card, &player, 1, 0),
         "occupations carry no printed cost, so B117 must be playable with empty supply"
     );
 }
@@ -369,7 +370,7 @@ fn b151_and_b160_player_count_guard_boundary() {
             .card_id(id)
             .unwrap_or_else(|| panic!("{id} must have a CardId"));
         for (players, expected) in [(2usize, false), (3, false), (4, true)] {
-            let pool = CardPool::new(&registry, players, true);
+            let pool = CardPool::new(&registry, players);
             assert_eq!(
                 pool.contains(card_id),
                 expected,

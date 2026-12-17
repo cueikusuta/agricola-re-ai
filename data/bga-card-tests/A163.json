@@ -9,10 +9,10 @@
         "person_number": 1
       },
       "action": {
-        "use_space": "traveling_players"
+        "use_space": "resource_market"
       },
       "expected": {
-        "clay_delta": 1
+        "wood_delta": 1
       }
     },
     {
@@ -22,7 +22,7 @@
         "person_number": 5
       },
       "action": {
-        "use_space": "traveling_players"
+        "use_space": "resource_market"
       },
       "expected": {
         "stone_delta": 1

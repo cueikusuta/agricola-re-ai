@@ -31,47 +31,105 @@
       }
     },
     {
-      "id": "A020-cost-round3",
-      "scope": "effect_only",
+      "id": "A020-r1-missing-grain",
+      "scope": "legal_play",
       "setup": {
-        "grain": 1,
-        "round": 3
+        "round": 1,
+        "grain": 0,
+        "food": 1
       },
       "action": {
         "play": "A020"
       },
       "expected": {
+        "play_legal": false,
+        "grain_delta": 0,
+        "food_delta": 0
+      }
+    },
+    {
+      "id": "A020-r3-grain-only",
+      "scope": "legal_play",
+      "setup": {
+        "round": 3,
+        "grain": 1,
+        "food": 1
+      },
+      "action": {
+        "play": "A020"
+      },
+      "expected": {
+        "play_legal": true,
         "grain_delta": -1,
         "food_delta": 0
       }
     },
     {
-      "id": "A020-cost-round4",
-      "scope": "effect_only",
+      "id": "A020-r4-missing-food",
+      "scope": "legal_play",
       "setup": {
+        "round": 4,
         "grain": 1,
-        "food": 1,
-        "round": 4
+        "food": 0
       },
       "action": {
         "play": "A020"
       },
       "expected": {
+        "play_legal": false,
+        "grain_delta": 0,
+        "food_delta": 0
+      }
+    },
+    {
+      "id": "A020-r4-surcharge",
+      "scope": "legal_play",
+      "setup": {
+        "round": 4,
+        "grain": 1,
+        "food": 1
+      },
+      "action": {
+        "play": "A020"
+      },
+      "expected": {
+        "play_legal": true,
         "grain_delta": -1,
         "food_delta": -1
       }
     },
     {
-      "id": "A020-window-closed",
-      "scope": "effect_only",
+      "id": "A020-r5-last-round",
+      "scope": "legal_play",
       "setup": {
-        "round": 6
+        "round": 5,
+        "grain": 1,
+        "food": 1
       },
       "action": {
         "play": "A020"
       },
       "expected": {
-        "playable": false
+        "play_legal": true,
+        "grain_delta": -1,
+        "food_delta": -1
+      }
+    },
+    {
+      "id": "A020-r6-too-late",
+      "scope": "legal_play",
+      "setup": {
+        "round": 6,
+        "grain": 1,
+        "food": 1
+      },
+      "action": {
+        "play": "A020"
+      },
+      "expected": {
+        "play_legal": false,
+        "grain_delta": 0,
+        "food_delta": 0
       }
     }
   ]

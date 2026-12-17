@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "card_id": "E101",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "はみだし者",
+    "name_en": "Blighter"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2652",
+        "language": "ja",
+        "checked_on": "2026-11-30",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E101.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-15",
+        "note": "Printed card face: 1+, once at play for each unstarted stage, and no more occupations for this owner."
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-15",
+        "note": "Lookout 2016 revised rules, pp. 6 and 9: each stage ends in a harvest; the current stage has already begun."
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "count",
+              "args": [
+                "remaining_stages"
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Awards 1 bonus point per unstarted full stage (vocabulary V02 remaining_stages = 5 - completed_harvest: rounds 1-4 -> 5, 5-7 -> 4, 8-9 -> 3, 10-11 -> 2, 12-13 -> 1, 14 -> 0)."
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "forbid_action",
+            "action": "play_occupation"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Permanent lock preventing the owner from playing any further occupation via action spaces or card effects (vocabulary V05 forbid_action: play_occupation); minor and major improvements remain playable."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "E101-stages-left-early",
+      "E101-stages-left-mid",
+      "E101-stages-left-final",
+      "E101-stage-boundary-r4-vs-r5",
+      "E101-no-occupations-after-play",
+      "E101-minor-improvement-still-allowed",
+      "E101-blocks-card-triggered-occupation"
+    ],
+    "checked_by": "AI printed-card and rulebook comparison",
+    "checked_on": "2026-12-15",
+    "implementation_status": "tested",
+    "notes": "Printed 1+ on the E101 card face. Play awards only for future stages (5 through 0). The owner cannot play any later occupation, independent of cost or whether a worker is used. The occupation is available in the unified pool at 2–4 seats."
+  }
+}

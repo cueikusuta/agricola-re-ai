@@ -10,8 +10,9 @@
         "play": "E165"
       },
       "expected": {
-        "wild_boar_delta": 1
-      }
+        "boar_delta": 1
+      },
+      "notes": "Playing E165 immediately grants 1 wild boar."
     },
     {
       "id": "E165-major",
@@ -21,8 +22,22 @@
         "build_major_improvement": true
       },
       "expected": {
-        "wild_boar_delta": 1
-      }
+        "boar_delta": 1
+      },
+      "notes": "Building a major improvement grants 1 wild boar."
+    },
+    {
+      "id": "E165-major-via-renovation",
+      "scope": "effect_only",
+      "setup": {},
+      "action": {
+        "space": "house_redevelopment",
+        "build_major_improvement": true
+      },
+      "expected": {
+        "boar_delta": 1
+      },
+      "notes": "Building a major improvement via House Redevelopment also grants 1 wild boar."
     },
     {
       "id": "E165-minor",
@@ -32,9 +47,9 @@
         "play_minor_improvement": true
       },
       "expected": {
-        "wild_boar_delta": 0
+        "boar_delta": 0
       },
-      "notes": "Minor improvements do not trigger the card"
+      "notes": "Minor improvements do not trigger the card."
     }
   ]
 }

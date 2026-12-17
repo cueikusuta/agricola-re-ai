@@ -1,5 +1,5 @@
 //! Replaceable AI and subaction detail policies. Only Observation is accepted.
-use crate::decision_budget::{DecisionBudgetSpec, DecisionOutcome};
+use crate::decision_budget::{DecisionBudget, DecisionBudgetSpec, DecisionOutcome};
 use crate::engine::{Action, AnimalPlan, BakeAllocation, Detail, Plant};
 use crate::harvest::{HarvestDetailPolicy, SimpleHarvestDetails};
 use crate::model::*;
@@ -89,10 +89,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
             }
         }
         Space::FarmExpansion => {
-            if p.supply.reed >= crate::engine::room_build_reed_cost(p)
-                && p.supply.wood >= 5
-                && p.family == p.rooms() as u8
-            {
+            if p.supply.reed >= 2 && p.supply.wood >= 5 && p.family == p.rooms() as u8 {
                 70
             } else {
                 9
@@ -161,6 +158,7 @@ fn empty_room_target(p: &Player) -> Option<usize> {
     (0..FARM_CELLS).find(|&i| {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
+            && !crate::cards::future_site_locked(p, i)
             && neighbors(i)
                 .iter()
                 .any(|&j| matches!(p.farm[j].tile, Tile::Room))
@@ -184,7 +182,8 @@ fn empty_field_target(p: &Player) -> Option<usize> {
     (0..FARM_CELLS).find(|&i| {
         matches!(p.farm[i].tile, Tile::Empty)
             && !p.farm[i].stable
-            && (p.fields() == 0
+            && !crate::cards::future_site_locked(p, i)
+            && (p.farm_fields() == 0
                 || neighbors(i)
                     .iter()
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
@@ -204,16 +203,18 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
     }
     let mut result = vec![];
     for cell in fields {
-        if gr > 0 {
+        if gr > 0 && !p.vegetable_only_fields.contains(&cell) {
             result.push(Plant {
                 cell,
                 crop: Crop::Grain,
+                extra: false,
             });
             gr -= 1
         } else if ve > 0 {
             result.push(Plant {
                 cell,
                 crop: Crop::Vegetable,
+                extra: false,
             });
             ve -= 1
         }
@@ -258,7 +259,12 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
     plan
 }
 fn improvement_choice(obs: &Observation) -> Option<Improvement> {
-    let p = &obs.public.players[obs.player_id];
+    let payer = crate::cards::payer_before_improvement_cost(
+        &obs.card_definitions,
+        &obs.public.players[obs.player_id],
+    )
+    .ok()?;
+    let p = payer.as_ref();
     let market = &obs.public.improvement_market;
     market
         .iter()
@@ -294,6 +300,214 @@ fn choice_gain_value(
 }
 
 /// Index of the best on-play choice option for the owner.
+/// Build a deterministic, legal round-space selection from the player's
+/// observation. Selection policy lives here, outside the rules engine.
+fn policy_card_field_sites(player: &Player, maximum: u8) -> Vec<usize> {
+    let mut farm = player.clone();
+    let mut cells = Vec::new();
+    for _ in 0..maximum {
+        let Some(cell) = (0..farm.farm.len())
+            .find(|&cell| crate::engine::plow_at(&mut farm, cell, true).is_ok())
+        else {
+            break;
+        };
+        cells.push(cell);
+    }
+    cells
+}
+
+fn card_play_detail(
+    obs: &Observation,
+    space: Space,
+    card_id: String,
+    occupation: bool,
+    fee: u32,
+) -> Option<Detail> {
+    use crate::cards::{CardEffect, RoundSpaceTargets};
+    use crate::model::RoundSpacePayload;
+    let card = obs
+        .card_definitions
+        .iter()
+        .find(|card| card.id == card_id)?;
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        &obs.public.players[obs.player_id],
+        &obs.public,
+        Some(space),
+    );
+    let player = payer.as_ref();
+    if !occupation {
+        if let Some(first_payload) = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { first, .. } => Some(*first),
+            _ => None,
+        }) {
+            return Some(Detail::PlayMinorRoundSpaceOrder {
+                card_id,
+                first_payload,
+            });
+        }
+    }
+    let mut supply = crate::cards::projected_card_supply(
+        &obs.card_definitions,
+        card,
+        player,
+        fee,
+        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
+        None,
+    )
+    .ok()?;
+    if !occupation {
+        if let Some(maximum) = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlowUpTo { maximum, .. } => Some(*maximum),
+            _ => None,
+        }) {
+            let cells = policy_card_field_sites(player, maximum);
+            return Some(Detail::PlayMinorWithPlow { card_id, cells });
+        }
+    }
+    if !occupation {
+        let mut projected = player.clone();
+        projected.supply = supply.clone();
+        for effect in &card.effects {
+            let option = match effect {
+                CardEffect::OnPlayChoiceGain { options } => choice_index(&projected, options),
+                CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => projected
+                    .farm
+                    .iter()
+                    .filter(|cell| {
+                        cell.stable
+                            && !matches!(cell.tile, Tile::Pasture { .. })
+                            && cell.stable_animal.is_none()
+                    })
+                    .count()
+                    .min(*max_stables as usize),
+                CardEffect::OnPlayPayAlternativeCost { options } => {
+                    (0..options.len()).find(|&option| {
+                        crate::cards::validate_minor_choice(card, &projected, option).is_ok()
+                    })?
+                }
+                CardEffect::OnPlayBuyAnimalWithFood { options } => {
+                    (0..=options.len()).rev().find(|&option| {
+                        crate::cards::validate_minor_choice(card, &projected, option).is_ok()
+                    })?
+                }
+                CardEffect::OnPlayExchangeUpTo { .. }
+                | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => 0,
+                _ => continue,
+            };
+            return Some(Detail::PlayMinorChoice { card_id, option });
+        }
+    }
+    let mut selected = None;
+    // E139 ウサギ飼い: the placed food amount grows with the chosen round's
+    // offset, so the deterministic policy chooses the last round (14) for
+    // the maximum amount. In round 14 there is no future round to choose
+    // and the plain occupation detail resolves as a no-op.
+    if occupation
+        && obs.public.round < 14
+        && card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayPlaceFoodOnChosenFutureRound))
+    {
+        selected = Some(vec![14]);
+    }
+    for effect in &card.effects {
+        let CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets,
+            payloads,
+            from_supply,
+            ..
+        } = effect
+        else {
+            continue;
+        };
+        let (candidates, min, max) = match targets {
+            RoundSpaceTargets::ChooseOffsets { offsets, min, max } => (
+                offsets
+                    .iter()
+                    .filter_map(|o| obs.public.round.checked_add(*o))
+                    .filter(|r| *r > obs.public.round && *r <= 14)
+                    .collect::<Vec<_>>(),
+                *min,
+                *max,
+            ),
+            RoundSpaceTargets::ChooseConsecutive { min, max } => (
+                ((u16::from(obs.public.round) + 1)..=14)
+                    .map(|r| r as u8)
+                    .collect(),
+                *min,
+                *max,
+            ),
+            RoundSpaceTargets::ChooseFutureOdd { min, max } => (
+                ((u16::from(obs.public.round) + 1)..=14)
+                    .filter(|r| r % 2 == 1)
+                    .map(|r| r as u8)
+                    .collect(),
+                *min,
+                *max,
+            ),
+            _ => continue,
+        };
+        if selected.is_some() {
+            return None;
+        }
+        let mut rounds = Vec::new();
+        let mut stables = player.stables_committed();
+        for (index, round) in candidates.into_iter().take(usize::from(max)).enumerate() {
+            let payload = if payloads.len() == 1 {
+                payloads.first()
+            } else {
+                payloads.get(index)
+            }?;
+            if *from_supply {
+                match payload {
+                    RoundSpacePayload::Good { good, amount }
+                        if supply.pay(*good, *amount).is_err() =>
+                    {
+                        break
+                    }
+                    RoundSpacePayload::Stable if stables >= 4 => break,
+                    RoundSpacePayload::Stable => stables += 1,
+                    _ => {}
+                }
+            }
+            rounds.push(round);
+        }
+        if rounds.len() < usize::from(min)
+            || targets
+                .validate_selection(obs.public.round, &rounds)
+                .is_err()
+        {
+            return None;
+        }
+        selected = Some(rounds);
+    }
+    Some(match (occupation, selected) {
+        (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
+        (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) => {
+            if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
+                    Some((*max_round, goods))
+                }
+                _ => None,
+            }) {
+                if obs.public.round <= max_round && !goods.is_empty() {
+                    let option = goods
+                        .iter()
+                        .enumerate()
+                        .max_by_key(|(_, g)| player.supply.get(**g))
+                        .map_or(0, |(idx, _)| idx);
+                    return Some(Detail::PlayOccupationChoice { card_id, option });
+                }
+            }
+            Detail::PlayOccupation { card_id }
+        }
+        (false, None) => Detail::PlayMinor { card_id },
+    })
+}
+
 fn choice_index(
     player: &crate::model::Player,
     options: &[crate::cards::ChoiceGainOption],
@@ -312,7 +526,14 @@ fn choice_index(
 
 impl DetailPolicy for SimpleDetails {
     fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
-        let p = &obs.public.players[obs.player_id];
+        let payer = crate::engine::placement_payer(
+            &obs.card_definitions,
+            &obs.public.players[obs.player_id],
+            &obs.public,
+            Some(space),
+        );
+        let p = payer.as_ref();
+        let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
         let card_set = crate::cards::CardSet {
             definitions: obs.card_definitions.clone(),
         };
@@ -341,18 +562,17 @@ impl DetailPolicy for SimpleDetails {
                         obs.card_definitions.iter().any(|card| {
                             card.id == **id
                                 && card.kind == crate::cards::CardKind::Occupation
-                                && crate::cards::cards_playable(
+                                && crate::cards::can_play_in_context(
                                     &card_set,
                                     card,
                                     p,
+                                    play_context,
                                     fee,
-                                    obs.public.round,
-                                    &obs.public.players,
                                 )
                         })
                     })?
                     .clone();
-                Detail::PlayOccupation { card_id }
+                card_play_detail(obs, space, card_id, true, fee)?
             }
             Space::Forest
             | Space::ClayPit
@@ -381,31 +601,39 @@ impl DetailPolicy for SimpleDetails {
                     Detail::None
                 }
             }
-            Space::Farmland => Detail::Plow {
-                cell: empty_field_target(p)?,
-            },
-            Space::FarmExpansion => {
-                if p.supply.reed >= crate::engine::room_build_reed_cost(p)
-                    && p.supply.get(match p.house {
-                        House::Wood => Good::Wood,
-                        House::Clay => Good::Clay,
-                        House::Stone => Good::Stone,
-                    }) >= 5
-                {
-                    if let Some(cell) = empty_room_target(p) {
-                        Detail::Build {
-                            rooms: vec![cell],
-                            stables: vec![],
-                        }
-                    } else if p.supply.wood >= 2 {
-                        Detail::Build {
-                            rooms: vec![],
-                            stables: vec![stable_target(p)?],
-                        }
-                    } else {
-                        return None;
+            Space::Farmland => {
+                let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
+                    .then(|| crate::engine::skimmer_plow_pairs(p).next())
+                    .flatten();
+                if let Some(cells) = pair {
+                    Detail::PlowTwo { cells }
+                } else {
+                    Detail::Plow {
+                        cell: empty_field_target(p)?,
                     }
-                } else if p.supply.wood >= 2 {
+                }
+            }
+            Space::FarmExpansion => {
+                let room = if crate::engine::can_build_room_with_reed_discount(p, 0) {
+                    empty_room_target(p)
+                } else {
+                    None
+                };
+                if let Some(cell) = room {
+                    Detail::Build {
+                        rooms: vec![cell],
+                        stables: vec![],
+                    }
+                } else if let Some(rooms) =
+                    crate::engine::affordable_room_bundle(p, 0, Some(obs.public.round))
+                {
+                    Detail::Build {
+                        rooms,
+                        stables: vec![],
+                    }
+                } else if p.supply.wood >= 2
+                    || (p.supply.clay >= 1 && p.played_cards.iter().any(|id| id == "C056"))
+                {
                     Detail::Build {
                         rooms: vec![],
                         stables: vec![stable_target(p)?],
@@ -415,6 +643,8 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Fencing => {
+                let payer = crate::engine::fencing_payer(&obs.card_definitions, p)?;
+                let p = payer.as_ref();
                 if let Some(group) = small_pasture(p) {
                     Detail::Fence {
                         pastures: vec![group],
@@ -445,7 +675,36 @@ impl DetailPolicy for SimpleDetails {
                     .supply
                     .grain
                     .saturating_sub(plant.iter().filter(|x| x.crop == Crop::Grain).count() as u32);
-                let mut remaining = if plant.is_empty() { unplanted_grain } else { 0 };
+                let mut remaining = if plant.is_empty() {
+                    // B067 can make baking legal even with no grain in hand.
+                    // Count only the acting player's visible accumulation workers,
+                    // before they place the baking worker.
+                    let workers = obs
+                        .public
+                        .space_occupant_owner
+                        .iter()
+                        .filter(|&(&space, &owner)| {
+                            owner == obs.player_id
+                                && space.is_accumulation_space(obs.public.players.len(), true)
+                        })
+                        .count() as u32;
+                    let guaranteed_grain = p
+                        .played_cards
+                        .iter()
+                        .filter_map(|id| card_set.definition(id))
+                        .flat_map(|card| &card.effects)
+                        .filter_map(|effect| match effect {
+                            crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                                good: Good::Grain,
+                                amount,
+                            } => Some(amount.saturating_mul(workers)),
+                            _ => None,
+                        })
+                        .fold(0u32, u32::saturating_add);
+                    unplanted_grain.saturating_add(guaranteed_grain)
+                } else {
+                    0
+                };
                 let mut baking = Vec::new();
                 for (improvement, cap) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)]
                 {
@@ -473,17 +732,33 @@ impl DetailPolicy for SimpleDetails {
                         });
                     }
                 }
+                if plant.is_empty() && baking.is_empty() {
+                    return None;
+                }
                 Detail::SowDetailed {
                     plantings: plant,
                     baking,
                 }
             }
             Space::Cultivation => {
-                let cell = empty_field_target(p);
-                let plant = plantings(p, cell);
-                Detail::Cultivate {
-                    plow: cell,
-                    plantings: plant,
+                let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
+                    .then(|| crate::engine::skimmer_plow_pairs(p).next())
+                    .flatten();
+                if let Some(cells) = pair {
+                    let mut projected = p.clone();
+                    for cell in cells {
+                        crate::engine::plow_at(&mut projected, cell, true).ok()?;
+                    }
+                    Detail::CultivateTwo {
+                        cells,
+                        plantings: plantings(&projected, None),
+                    }
+                } else {
+                    let cell = empty_field_target(p);
+                    Detail::Cultivate {
+                        plow: cell,
+                        plantings: plantings(p, cell),
+                    }
                 }
             }
             Space::MajorImprovement => {
@@ -500,34 +775,17 @@ impl DetailPolicy for SimpleDetails {
                             obs.card_definitions.iter().any(|card| {
                                 card.id == **id
                                     && card.kind == crate::cards::CardKind::MinorImprovement
-                                    && crate::cards::cards_playable(
+                                    && crate::cards::can_play_in_context(
                                         &card_set,
                                         card,
                                         p,
+                                        play_context,
                                         0,
-                                        obs.public.round,
-                                        &obs.public.players,
                                     )
                             })
                         })?
                         .clone();
-                    // C007-style choice cards: pick the better on-play gain
-                    // option (per-animal amounts resolve against the owner's
-                    // current state) and pass the choice as action data.
-                    if let Some(card) = card_set.definition(&card_id) {
-                        if let Some(crate::cards::CardEffect::OnPlayChoiceGain { options }) =
-                            card.effects.iter().find(|e| {
-                                matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                            })
-                        {
-                            let option = choice_index(p, options);
-                            return Some(Action {
-                                space,
-                                detail: Detail::PlayMinorChoice { card_id, option },
-                            });
-                        }
-                    }
-                    Detail::PlayMinor { card_id }
+                    card_play_detail(obs, space, card_id, false, 0)?
                 }
             }
             Space::HouseRedevelopment | Space::FarmRedevelopment => Detail::Renovate {
@@ -584,12 +842,16 @@ fn card_priority(
     card: &crate::cards::CardDefinition,
     player: &Player,
     fee: u32,
-    round: u8,
+    context: crate::cards::CardPlayContext<'_>,
 ) -> Option<i64> {
     use crate::cards::CardEffect;
+    let round = context.round();
     let mut after = player.clone();
     let mut hand = vec![card.id.clone()];
-    crate::cards::play(set, &mut hand, &mut after, &card.id, card.kind, fee, round).ok()?;
+    crate::cards::play_in_context(
+        set, &mut hand, &mut after, &card.id, card.kind, context, fee,
+    )
+    .ok()?;
     let mut value = i64::from(after.card_points - player.card_points) * 6;
     for good in [
         Good::Food,
@@ -606,37 +868,75 @@ fn card_priority(
     let horizon = i64::from(15u8.saturating_sub(round)).min(5);
     for effect in &card.effects {
         value += match effect {
-            // Issue #595 card-on-counter storage: value is the goods
-            // already counted via the on-play gains above; neutral here.
-            CardEffect::PlaceGoodsOnCard { .. }
-            | CardEffect::PlaceFieldTilesOnCard { .. }
-            | CardEffect::PlaceFencesOnCard { .. }
-            | CardEffect::AddGoodsToCard { .. }
-            | CardEffect::TakeGoodsFromCard { .. }
-            | CardEffect::RestockGoodsOnCard { .. }
-            | CardEffect::PlowFieldTilesFromCard { .. }
-            | CardEffect::GainPerGoodsOnCard { .. }
-            | CardEffect::EntrepreneurRoundStartExchange => 0,
                 // Exact gains and discounted costs were simulated above.
                                 CardEffect::OnPlayGain { .. }
+                                | CardEffect::OnPlayGainAnimal { .. }
+                | CardEffect::OnPlayGainChoice { .. }
                                 | CardEffect::OnPlayGainPerStored { .. }
                                 | CardEffect::OnPlayGainIfHouse { .. }
                                 | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
                                 | CardEffect::OnPlayGainIfRoomCount { .. }
+                                | CardEffect::OnPlayGainByEmptyFields { .. }
+                                | CardEffect::OnPlayGainByAnimalTiers { .. }
                                 | CardEffect::OnPlayGainIfRemainingRounds { .. }
                                 | CardEffect::OnPlayGainPerImprovementPlayed { .. }
                                 | CardEffect::OnPlayGainEachWithAtLeast { .. }
-                                // D007: cards::play has no round context, so the
-                                // projection cannot value the exact-round gain.
+                                | CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | CardEffect::OnPlayGainIfRound { .. }
+                                | CardEffect::OnPlayGainIfPlayerCount { .. }
+                                // The single-player projection cannot update the opponents.
+                                | CardEffect::OnPlayGainEachOtherPlayer { .. }
+                                // This projection has no improvement market;
+                                // do not pretend the paid Fireplace is a gain.
+                                | CardEffect::OnPlayBuildFireplace
+                                | CardEffect::OnPlaySiteManagerPurchase
+                                // The headless default declines without choosing a crop.
+                                | CardEffect::OnPlayFurrows
+                                | CardEffect::OnPlayCarriageTrip
+                                // A006 納屋: the owned-pair gains are simulated
+                                // exactly by the cards::play projection above.
+                                | CardEffect::OnPlayGainPerMatchingImprovement { .. }
+                                | CardEffect::OnPlayScheduleNonWoodHouse { .. }
                                 | CardEffect::Prerequisite { .. }
+                                | CardEffect::AdditionalPlayCostInRounds { .. } | CardEffect::PlayCostPerFamilyMember { .. }
                                 | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
-                                // End-of-work-phase trigger chapter (t_7b45f356)
-                                | CardEffect::WorkPhaseEndOfferSow { .. }
-                                | CardEffect::WorkPhaseEndOfferRenovate { .. } => 0,
+                                | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
+                                // This static estimate does not predict whether a player bakes.
+                                | CardEffect::AfterBakeBreadGainIfAnimal { .. }
+                                // t_45273004: conditional before/after-worker
+                                // gains are not simulated by the projection
+                                // (the round-card condition needs game state
+                                // the value projection does not model).
+                                | CardEffect::BeforeWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
+                                | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+                                | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
+                                | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+                                | CardEffect::AfterWorkerRoundGatedGain { .. }
+                                | CardEffect::AfterWorkerChoiceGain { .. } => 0,
+                | CardEffect::PlaceClayOnUnusedFarmyard
+                | CardEffect::FreePlayRoundOneLaborStart
+                | CardEffect::AfterWorkerBonusPoints { .. }
+                | CardEffect::OpenAirFarmer
+                | CardEffect::AfterClaySpacePlaceClayToPlow
+                | CardEffect::AfterReedBankExchangeReedForVegetable
+                | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
+                | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 0,
+                CardEffect::BeforeWorkerGainIfAccumulatedWood { food, .. } => {
+                    card_good_value(Good::Food) * i64::from(*food) * horizon
+                }
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
+                CardEffect::AnimalHolding { .. } => {
+                    // Bounded heuristic: one animal worth ~4 points per
+                    // remaining round (scoring + breeding value).
+                    horizon * 4
+                }
+                CardEffect::AfterWorkerGainBundle { spaces, goods } => {
+                    goods.iter().map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                        .sum::<i64>() * (spaces.len() as i64) * horizon
+                }
                 CardEffect::AfterWorkerGain { good, amount, .. }
                 | CardEffect::StartRoundGain { good, amount, .. }
                 | CardEffect::StartRoundGainIfFoodAtLeastRound { good, amount, .. }
@@ -662,26 +962,163 @@ fn card_priority(
                                 // A052: conditional on a standing pig-market accumulation;
                                 // value at the same conditional discount as A140/E111.
                                 CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { good, amount, .. } => {
-                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
-                                }
+                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                }
+                                                                // t_128d1f02 action-space trigger chapter: the pre-placement
+                                                                // accumulation counts and worker ordinals these cards read are
+                                                                // board state this heuristic cannot see, so value the largest
+                                                                // tier row at the same conditional discount as A052.
+                                                                CardEffect::AfterWorkerOrdinalAccumulationGain { tiers, .. } => {
+                                                                    let best = tiers
+                                                                        .iter()
+                                                                        .map(|(_, row)| {
+                                                                                                                                                    row.iter()
+                                                                                .map(|(good, amount)| {
+                                                                                    card_good_value(*good) * i64::from(*amount)
+                                                                                })
+                                                                                .sum::<i64>()
+                                                                        })
+                                                                        .max()
+                                                                        .unwrap_or(0);
+                                                                    best * horizon / 2
+                                                                }
+                                                                CardEffect::AfterWorkerAccumulationCountGain { tiers, .. } => {
+                                                                    let best = tiers
+                                                                        .iter()
+                                                                        .map(|(_, row)| {
+                                                                            row.iter()
+                                                                                .map(|(good, amount)| {
+                                                                                    card_good_value(*good) * i64::from(*amount)
+                                                                                })
+                                                                                .sum::<i64>()
+                                                                        })
+                                                                        .max()
+                                                                        .unwrap_or(0);
+                                                                    best * horizon / 2
+                                                                }
+                                                                CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => {
+                                                                    tiers.iter().map(|tier| card_good_value(tier.reward_good)
+                                                                        * i64::from(tier.reward_amount))
+                                                                        .max().unwrap_or(0) * horizon / 2
+                                                                }
+                                                                CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { gains, .. }
+                                                                | CardEffect::AfterWorkerGainIfStockAtMost { gains, .. } => {
+                                                                    gains
+                                                                        .iter()
+                                                                        .map(|(good, amount)| {
+                                                                            card_good_value(*good) * i64::from(*amount)
+                                                                        })
+                                                                        .sum::<i64>()
+                                                                        * horizon
+                                                                        / 2
+                                                                }
+                                                                // One animal at most, and only while the owner keeps
+                                                                // none at home: value a quarter of the animal.
+                                                                CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
+                                                                | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { animal, .. } => {
+                                                                    card_animal_value(*animal) * horizon / 4
+                                                                }
+                                                                // Rarely fires at the cap: value a quarter of the
+                                                                // cap's worth of food.
+                                                                CardEffect::AfterWorkerGainPerMarketAnimal { good, cap, .. } => {
+                                                                    card_good_value(*good) * i64::from(*cap) * horizon / 4
+                                                                }
+                                                                // Counting baking improvements the owner owns is
+                                                                // outside this heuristic; assume one.
+                                                                CardEffect::AfterWorkerGainPerBakingImprovement { good, amount, .. } => {
+                                                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                                                }
                                 // C068 書棚: fixed gain per occupation played; similar heuristic to
                                 // PerFoodCost but without food-cost scaling.
                                 | CardEffect::AfterOccupationGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // E089 厩大工: free stable at 2nd/3rd/5th/7th occupation.
+                                CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
+                                    i64::try_from(counts.len()).unwrap_or(1) * 18
+                                }
+                                CardEffect::AfterWorkerGainPerNewAnimal { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                }
+                                CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
+                                    good,
+                                    amount,
+                                    ..
+                                } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterWorkerGainIfUsed { good, amount, .. }
-                                                                | CardEffect::HarvestFieldGain { good, amount, .. }
+                                | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed {
+                                    good,
+                                    amount,
+                                }
+                                | CardEffect::HarvestFieldGain { good, amount, .. }
                 | CardEffect::AfterClayConstructionGain { good, amount }
+                | CardEffect::BeforeBakeGainPerAccumulationWorker { good, amount }
+                | CardEffect::BeforeBakeOptionalExchange {
+                    gain_good: good,
+                    gain_amount: amount,
+                    ..
+                }
+                | CardEffect::AfterRoomBuildGain { good, amount, .. }
+                | CardEffect::AfterSowGain { good, amount, .. }
                 // D081 屋根梯子's printed stone follows the clay-bonus shape
                 // (halved: at most two renovations per game, one stone each).
                 | CardEffect::AfterRenovationGain { good, amount }
-                | CardEffect::AfterOtherRenovationGain { good, amount }
+                // A120 レンガ大工: the renovation half of the round-space
+                // placement family. Its scheduled clay arrives once per
+                // round over the coming rounds (and only once per game), so
+                // it is valued like D081's clay-bonus shape: a single
+                // payload of `amount` at the recurring discount.
+                | CardEffect::AfterRenovationPlaceOnRoundSpaces { good, amount, .. }
+                | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { good, amount, .. }
+                | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { good, amount, .. }
+                | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { good, amount, .. }
+                | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { good, amount, .. }
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
                                 | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                // B134 名家録の編纂者: the printed table pays food + bonus
+                // points (3/2/1 by renovation round); value each unit like
+                // food and halve like the other renovation follow-ups (at
+                // most one stone renovation per game).
+                CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
+                    food,
+                    points,
+                    ..
+                } => {
+                    card_good_value(Good::Food) * i64::from(*food + *points) * horizon / 2
+                }
+                CardEffect::AfterSowGainPerDistinctCrop { amount }
+                | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
+                    // Heuristic: ~1.5 distinct crops per sow action on average
+                    card_good_value(Good::Food) * i64::from(*amount) * 3 / 2 * horizon / 2
+                }
+                // C084 ライ麦飼料 family (A084/C084/D167): one newborn
+                // animal per non-harvest round that fires: average animal
+                // value minus the grain paid each time, for the remaining
+                // horizon (same shape as the other recurring-gain arms).
+                CardEffect::SpecialBreed { grain, .. } => {
+                    (card_animal_value(Animal::Boar)
+                        - card_good_value(Good::Grain) * i64::from(*grain))
+                        * horizon
+                }
+                CardEffect::NonHarvestRoundEndChooseExchange { options } => {
+                    let best_gain = options
+                        .iter()
+                        .map(|(g, ga, r, ra)| {
+                            card_good_value(*r) * i64::from(*ra)
+                                - card_good_value(*g) * i64::from(*ga)
+                        })
+                        .max()
+                        .unwrap_or(0)
+                        .max(0);
+                    best_gain * horizon / 2
+                }
+                CardEffect::NonHarvestRoundEndBakeBread => {
+                    card_good_value(Good::Food) * horizon / 2
+                }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
                                 // cannot read; approximate with a typical mid-game
@@ -696,13 +1133,17 @@ fn card_priority(
                                         .sum();
                                     (owner_value + card_good_value(*others_good) * i64::from(*others_amount)) * horizon / 4
                                 }
-                                CardEffect::AfterWorkerPayToScheduleFood { pay_good, pay_amount, rounds, .. } => {
-                                    // Net value: the food reserved over the next
-                                    // rounds minus the grain paid to reserve it.
-                                    let food_value = card_good_value(Good::Food) * i64::from(*rounds);
-                                    let pay_cost = card_good_value(*pay_good) * i64::from(*pay_amount);
-                                    (food_value - pay_cost) * horizon / 4
-                                }
+                CardEffect::OnPlayFirstOccupationImprovementBonus
+                | CardEffect::OnPlayUnstartedStageBonus => {
+                    (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
+                }
+                CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. } => {
+                    i64::from(*amount) * 8
+                }
+                CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { goods, .. } => {
+                    i64::from(goods.iter().map(|g| player.supply.get(*g)).max().unwrap_or(0)) * 4
+                }
+                CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => 8,
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.
@@ -719,10 +1160,97 @@ fn card_priority(
                         crate::cards::CountKind::FamilyMembers => 3, // ~3 family members
                         crate::cards::CountKind::MajorImprovementsBottomRow => 1,
                         crate::cards::CountKind::SownFields => 2, // ~2 sown fields
-                        crate::cards::CountKind::GrainFields => 1,
-                        crate::cards::CountKind::VegetableFields => 1,
+                        crate::cards::CountKind::GrowingCropFields(_) => 1,
                     };
                     card_good_value(*good) * i64::from(*amount) * avg_count
+                }
+                // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
+                // C103/E102) and the work-phase-start card (A076): the printed
+                // gains are small fixed amounts once per round, valued at the
+                // same horizon as the other round-start family.
+                CardEffect::StartRoundGainIfStoneStock {
+                    good,
+                    amount,
+                    round14_good,
+                    round14_amount,
+                } => {
+                    let typical_good_value = |g: &Good| card_good_value(*g);
+                    typical_good_value(good).max(typical_good_value(round14_good))
+                        * i64::from((*amount).max(*round14_amount))
+                        * horizon
+                        / 2
+                }
+                CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount }
+                | CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
+                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                }
+                CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
+                    // One stable per round costs 1 wood on the printed card, so
+                    // the saved wood is the value of the ability.
+                    card_good_value(Good::Wood) * i64::from(*wood_cost) * horizon / 4
+                }
+                CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => offers
+                    .iter()
+                    .map(|offer| {
+                        card_good_value(offer.gain_good) * i64::from(offer.gain_amount)
+                            - card_good_value(Good::Food) * i64::from(offer.cost_food)
+                    })
+                    .max()
+                    .unwrap_or(0)
+                    * 3
+                    / 2,
+                CardEffect::StartRoundChooseExchange { options } => options
+                    .iter()
+                    .flat_map(|o| o.receive.iter())
+                    .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                    .max()
+                    .unwrap_or(0)
+                    / 2,
+                CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
+                    card_good_value(Good::Wood) * horizon / 2
+                }
+                CardEffect::WorkPhaseStartOptionalExchange { receive, .. } => receive
+                    .iter()
+                    .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                    .sum::<i64>()
+                    .max(0)
+                    / 2,
+                // D066/C061 bake-bread exchanges: net value per use (receive
+                // minus give, plus the printed bonus points), halved like
+                // the work-phase-start optional exchange.
+                CardEffect::BeforeBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                }
+                | CardEffect::AfterBakeBreadOptionalExchange {
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                } => {
+                    let gain = card_good_value(*receive) * i64::from(*receive_amount);
+                    let cost = card_good_value(*give) * i64::from(*give_amount);
+                    ((gain - cost) + i64::from(*bonus_points) * 4).max(0) / 2
+                }
+                CardEffect::WorkPhaseStartGain {
+                    good,
+                    amount,
+                    house,
+                    rooms,
+                } => {
+                    let base = card_good_value(*good) * i64::from(*amount) * horizon;
+                    if house.is_some() || rooms.is_some() {
+                        base / 2
+                    } else {
+                        base
+                    }
+                }
+                CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => {
+                    i64::from(*points) * 6 * horizon / 2
                 }
                 CardEffect::Passive { .. } => horizon * 5,
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
@@ -731,7 +1259,7 @@ fn card_priority(
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 CardEffect::AfterHarvestBakeGain { amount } => i64::from(*amount) * horizon,
-                                CardEffect::AfterHarvestGain { good, amount, .. }
+                                                                CardEffect::AfterHarvestGain { good, amount, .. }
                                 | CardEffect::AfterHarvestGainIfAtLeast { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
@@ -755,12 +1283,6 @@ fn card_priority(
                                                                 CardEffect::HarvestFieldOptionalExchange { gain, gain_amount, .. } => {
                                                                                                                                     card_good_value(*gain) * i64::from(*gain_amount) * horizon / 2
                                                                                                                                 }
-
-                                // E091: 1 food buys 1 plowed field each harvest,
-                                // capped at one purchase per field phase.
-                                CardEffect::HarvestFieldPayFoodToPlow => {
-                                    (6 - card_good_value(Good::Food)) * horizon / 2
-                                }
                                                                                                                                 // OnPlayExchange (A036/D009): value the receive resources.
                                                                 // A036: food -> points (1 point ≈ 1 food value).
                                                                 // D009: sheep -> boar + cattle (1 boar + 1 cattle ≈ 2 sheep value).
@@ -780,44 +1302,7 @@ fn card_priority(
                                                                                                                                     let good_val = good.map(card_good_value).unwrap_or(0);
                                                                                                                                     good_val * i64::from(*amount) * horizon
                                                                                                                                 }
-                                                                                                                                // C019 耕運鋤: each stacked tile becomes a field on a
-                                                                // Farmland use, so it is worth roughly one field's crop
-                                                                // potential; the stacking half has no separate value.
-                                                                CardEffect::CardFieldTiles { .. } => 0,
-                                                                CardEffect::AfterWorkerPlowCardTiles { max_per_use, .. } => {
-                                                                    card_good_value(Good::Food) * i64::from(*max_per_use) * horizon / 2
-                                                                }
-                                                                // C041 農産店: pay 1 food for one printed receive set
-                                                                // (2 different resources or 1 vegetable), after feeding,
-                                                                // once per harvest; value the widest printed set at the
-                                                                // usual conditional half-weight.
-                                                                CardEffect::AfterFeedingOptionalExchange { receive_options, .. } => {
-                                                                    let best = receive_options
-                                                                        .iter()
-                                                                        .map(|option| {
-                                                                            option
-                                                                                .iter()
-                                                                                .map(|good| card_good_value(*good))
-                                                                                .sum::<i64>()
-                                                                        })
-                                                                        .max()
-                                                                        .unwrap_or(0);
-                                                                    (best - card_good_value(Good::Food)).max(0) * horizon / 2
-                                                                }
-                                                                // C049 ビール屋台: 1 grain -> 5 food per empty
-                                                                // unfenced stable, once per harvest; value a single
-                                                                // exchange at the usual conditional discount.
-                                                                CardEffect::HarvestFeedingGrainPerEmptyStable {
-                                                                    grain,
-                                                                    food_per_stable,
-                                                                } => {
-                                                                    (card_good_value(Good::Food) * i64::from(*food_per_stable)
-                                                                        - card_good_value(Good::Grain) * i64::from(*grain))
-                                                                        .max(0)
-                                                                        * horizon
-                                                                        / 2
-                                                                }
-                                                                // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
+                                                                                                                                // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
                                                                                                                                 CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                                                                                                     let max_food = options.iter().map(|o| o.receive_food).max().unwrap_or(0);
                                                                                                                                     let max_points = options.iter().map(|o| o.receive_points).max().unwrap_or(0);
@@ -825,9 +1310,62 @@ fn card_priority(
                                                                                                                                     let animal_val = if has_animal { card_animal_value(Animal::Sheep) } else { 0 };
                                                                                                                                     (card_good_value(Good::Food) * i64::from(max_food) + animal_val + i64::from(max_points)) * horizon / 2
                                                                                                                                 }
-                                                                // New variants for market followup cards (PR #393)
+                                                                                                                                // E083 牧人の笛: conditional per-harvest animal gain (needs an
+                                                                                                                                // empty unfenced stable), so valued at half the animal worth.
+                                                                                                                                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { animal, amount, .. } => {
+                                                                                                                                    card_animal_value(*animal) * i64::from(*amount) * horizon / 2
+                                                                                                                                }
+                                                                                                                                // New variants for market followup cards (PR #393)
+                                // New variants for market followup cards (PR #393)
+                                // New variants for after_worker_space simple gain cards (B017, B047, B051, B060, B063)
+                                CardEffect::AfterWorkerSpendPlowField { .. } => horizon * 4, // plowing is valuable
+                                CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                    horizon * 3
+                                }
+                                CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => {
+                                    horizon * 5
+                                }
+                                CardEffect::AfterWorkerScheduleFood { rounds, .. } => {
+                                    // Each use places 1 food on each of N future rounds
+                                    card_good_value(Good::Food) * i64::from(*rounds) * horizon / 4
+                                }
+                                CardEffect::AfterWorkerGainPerAnimal { good, per, .. } => {
+                                    // Approximate with 2 animals mid-game
+                                    card_good_value(*good) * i64::from(*per) * 2 * horizon / 4
+                                }
+                                CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => {
+                                    120 * horizon / 4
+                                }
+                                CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => {
+                                    (card_good_value(Good::Wood) + card_good_value(Good::Reed))
+                                        * horizon
+                                        / 4
+                                }
+                                CardEffect::AfterWorkerPayToScheduleFood { pay_good, pay_amount, rounds, .. } => {
+                                    // Net value: food gained minus grain paid
+                                    let food_value = card_good_value(Good::Food) * i64::from(*rounds);
+                                    let pay_cost = card_good_value(*pay_good) * i64::from(*pay_amount);
+                                    (food_value - pay_cost) * horizon / 4
+                                }
+                                CardEffect::AfterWorkerOptionalExchange { give, give_amount, receive, receive_amount, .. } => {
+                                    // Net value per use
+                                    let gain = card_good_value(*receive) * i64::from(*receive_amount);
+                                    let cost = card_good_value(*give) * i64::from(*give_amount);
+                                    (gain - cost) * horizon / 4
+                                }
+                                CardEffect::StockProtectorFencing { wood } => card_good_value(Good::Wood) * i64::from(*wood) * horizon / 4,
+                                CardEffect::AfterOtherPlayerFifthPersonGain { good, amount } => card_good_value(*good) * i64::from(*amount),
+                                CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
+                                CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
-                                | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
+                                | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
+                                | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
+                                | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount, .. }
+                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
                                 }
@@ -841,9 +1379,13 @@ fn card_priority(
                                     card_good_value(*base_good) * i64::from(*base_amount) * horizon / 4
                                 }
                                 CardEffect::HarvestStartGain { good, amount } => {
-                                    // Unconditional harvest-start gain (E061).
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestStartGainAnimalByFencedStables => horizon * 3,
+                                CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
+                                    good,
+                                    amount,
+                                } => card_good_value(*good) * i64::from(*amount) * horizon / 2,
                                 CardEffect::HarvestStartGainIfFields { good, amount, .. } => {
                                                                     // Conditional on field count; optimistic half-weight
                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
@@ -857,10 +1399,6 @@ fn card_priority(
                                                                                                                                     // Draw occupation, play for food_cost or pass left.
                                                                                                                                     // Heuristic: ~1 occupation value - food_cost
                                                                                                                                     10 - i64::from(*food_cost)
-                                                                                                                                }
-                                                                                                                                CardEffect::OnPlayPickAndPlayOccupation { .. } => 12,
-                                                                                                                                CardEffect::OnPlayGainPerMatchingImprovement { pairs } => {
-                                                                                                                                    pairs.iter().map(|(_, g)| card_good_value(*g)).sum::<i64>() / 2
                                                                                                                                 }
                                                                                                                                 CardEffect::OnPlayGainByHandOccupationCount { bands, .. } => {
                                                                                                                                     // Gain 1 resource based on hand occupation count.
@@ -902,19 +1440,6 @@ fn card_priority(
                                     // Plow fields; each field is worth ~3 food equivalent
                                     3 * i64::from(*amount) * horizon / 2
                                 }
-                                CardEffect::AfterWorkerSpaceOptionalPlow {
-                                    amount, cost, ..
-                                } => {
-                                    // Optional extra plow; each field is worth ~3 food
-                                    // equivalent, minus the printed price.
-                                    let value = 3 * i64::from(*amount) * horizon / 2;
-                                    match cost {
-                                        Some((good, price)) => {
-                                            value - card_good_value(*good) * i64::from(*price)
-                                        }
-                                        None => value,
-                                    }
-                                }
                                 CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                                     // Family growth (worth ~12) + food
                                     12 + card_good_value(Good::Food) * i64::from(*food_amount)
@@ -927,6 +1452,27 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // A095 釣り師: a granted "Major or Minor
+                                // Improvement" action. It is worth an
+                                // improvement the owner still has to pay for,
+                                // so it is valued like the unconditional
+                                // improvement action above (no stone
+                                // requirement) rather than as a free gain.
+                                CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
+                                    ..
+                                } => horizon * 5,
+                                CardEffect::AfterWorkerSpaceBuildRooms {
+                                    reed_discount_per_room,
+                                    ..
+                                } => {
+                                    // The extra room-building action is useful only when the
+                                    // owner has room materials and an open site; value its reed
+                                    // savings at a conditional, once-per-round estimate.
+                                    card_good_value(Good::Reed)
+                                        * i64::from(*reed_discount_per_room)
+                                        * horizon
+                                        / 2
+                                }
                                 // C083/C147 (main b876a46/f03d65b): animal gain variants from main.
                                 CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { good, amount, .. } => {
                                     // D065 麦ふるい: conditional on harvesting 2+ grain this
@@ -934,8 +1480,7 @@ fn card_priority(
                                     // conditional arms.
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
-                                CardEffect::OnPlayGainAnimal { animal, amount, .. }
-                                                                | CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
+                                CardEffect::AfterWorkerGainAnimal { animal, amount, .. } => {
                                                                     card_animal_value(*animal) * i64::from(*amount) * horizon
                                                                 }
                                                                 // A002 移動耕作 / B068 マメ畑 / C017 新しい畑: a free field is
@@ -943,24 +1488,25 @@ fn card_priority(
                                                                 CardEffect::OnPlayPlowField { fields, .. } => {
                                                                     card_good_value(Good::Food) * i64::from(*fields) * horizon / 2
                                                                 }
-                                                                // C018 回転鋤: the plowed field is worth one field's crop
-                                                                // potential; the discarded stack is a board-state
-                                                                // conversion this heuristic cannot value, so only the
-                                                                // plow half counts (same discount as OnPlayPlowField).
-                                                                CardEffect::FieldClearAndPlow { plow_amount, .. } => {
-                                                                    card_good_value(Good::Food) * i64::from(*plow_amount) * horizon / 2
-                                                                }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
-                                CardEffect::OnPlayChoiceGain { .. } => 0,
-                                CardEffect::OnPlayAddStoneToEmptyFields { .. } => 0,
-                                CardEffect::OnPlayAddGoodToSingleGoodFields { .. } => 0,
-                                CardEffect::OnPlayPlaceFoodOnNextRoundSpacesPerPlantedField {
-                                    ..
-                                } => 0,
-                                CardEffect::OnPlayGainIfPlayerCount { good, amount, .. } => {
-                                    card_good_value(*good) * i64::from(*amount) / 2
-                                }
+                                CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
+                                | CardEffect::OnPlayAddGoodToSingleRemainingFields
+                                | CardEffect::OnPlayPlowZigzagField
+                                | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                                | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
+                                | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => 0,
+                                CardEffect::OnPlayAddStoneToEmptyFields { .. }
+                                | CardEffect::OnPlayPayAlternativeCost { .. }
+                                | CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople
+                                | CardEffect::OnPlayExchangeAnimal { .. }
+                                | CardEffect::OnPlayGainWoodPerAccumulationSpace
+                                | CardEffect::OnPlayBuyAnimalWithFood { .. }
+                                | CardEffect::OnPlayExchangeUpTo { .. }
+                                | CardEffect::OnPlaySowCrop { .. }
+                                | CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => 0,
                                 // PostPlayPassLeft is a zone move with no valuation.
                                 CardEffect::PostPlayPassLeft => 0,
                                 CardEffect::AfterImprovementPlayedGain { good, amount, .. } => {
@@ -983,66 +1529,6 @@ fn card_priority(
                                 | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                                 | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 0,
                                 CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 0,
-                                CardEffect::AfterWorkerOptionalBundleExchange {
-                                    cost,
-                                    gain,
-                                    ..
-                                } => {
-                                    let gain_val: i64 = gain
-                                        .iter()
-                                        .map(|(g, n)| card_good_value(*g) * i64::from(*n))
-                                        .sum();
-                                    let cost_val: i64 = cost
-                                        .iter()
-                                        .map(|(g, n)| card_good_value(*g) * i64::from(*n))
-                                        .sum();
-                                    gain_val.saturating_sub(cost_val).max(0) * horizon / 2
-                                }
-                                CardEffect::HarvestStartOptionalFamilyGrowth { .. } => horizon * 3,
-                                CardEffect::OnPlayOptionalBakeBread => {
-                                    card_good_value(Good::Food) * 2
-                                }
-                                CardEffect::HarvestFeedingOptionalBakeBread => {
-                                    card_good_value(Good::Food) * horizon
-                                }
-                                CardEffect::AfterHarvestOptionalExchange {
-                                    cost_good,
-                                    cost_amount,
-                                    gain_good,
-                                    gain_amount,
-                                } => {
-                                    let gain_v =
-                                        card_good_value(*gain_good) * i64::from(*gain_amount);
-                                    let cost_v =
-                                        card_good_value(*cost_good) * i64::from(*cost_amount);
-                                    gain_v.saturating_sub(cost_v).max(0) * horizon / 2
-                                }
-                                CardEffect::AfterWorkerChoiceExchange { options, .. } => {
-                                    let best = options
-                                        .iter()
-                                        .map(|opt| {
-                                            let reward = match opt.gain {
-                                                crate::cards::WorkerChoiceReward::Good {
-                                                    good,
-                                                    amount,
-                                                } => card_good_value(good) * i64::from(amount),
-                                                crate::cards::WorkerChoiceReward::Animal {
-                                                    animal,
-                                                    amount,
-                                                    ..
-                                                } => card_animal_value(animal) * i64::from(amount),
-                                            };
-                                            let paid: i64 = opt
-                                                .cost
-                                                .iter()
-                                                .map(|(g, n)| card_good_value(*g) * i64::from(*n))
-                                                .sum();
-                                            reward.saturating_sub(paid)
-                                        })
-                                        .max()
-                                        .unwrap_or(0);
-                                    best.max(0) * horizon / 2
-                                }
                                 // B114/A157/A049/C067: conditional round-start gains
                                 // (B114 family+rooms, A157 Lessons occupants, A049
                                 // accumulation grew, C067 non-harvest + pasture
@@ -1058,73 +1544,343 @@ fn card_priority(
                                                                     ..
                                                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
                                                                 // A001/C002/E001: a free stable carries the same
-                                                                // ongoing value as a built one (~2 wood saved +
-                                                                // 2-animal capacity); E001's 3-stable "up to"
-                                                                // counts each site.
-                                                                CardEffect::OnPlayBuildStable { amount, .. } => {
-                                                                    card_good_value(crate::model::Good::Wood)
-                                                                        * i64::from(*amount)
-                                                                        * 2
-                                                                }
-
-                // Issue #580 granted sub-actions: no AI scoring weight yet.
-                crate::cards::CardEffect::AfterWorkerSpaceSow { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceBuildRoomOrRenovate { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceRenovateDiscount { .. }
-                | crate::cards::CardEffect::AfterWorkerSpacePlayOccupation { .. }
-                | crate::cards::CardEffect::AfterWorkerSpaceBuildFences { .. } => 1,
-                                // D144/D160/D163/D166/D168: the heuristic sees
-                                // only the card, never the trigger, so it values
-                                // one expected grant per remaining round at half
-                                // weight instead of simulating the condition.
-                                CardEffect::AfterWorkerGainAnySpace { good, amount, .. }
-                                | CardEffect::AfterWorkerGainIfSpaceRevealedInRound {
-                                    good,
+                                                                                                // ongoing value as a built one (~2 wood saved +
+                                                                                                // 2-animal capacity); E001's 3-stable "up to"
+                                                                                                // counts each site.
+                                                                                                CardEffect::OnPlayBuildStable { amount, .. } => {
+                                                                                                    card_good_value(crate::model::Good::Wood)
+                                                                                                        * i64::from(*amount)
+                                                                                                        * 2
+                                                                                                }
+                                                                                                CardEffect::OnPlayRenovate { cost, .. } => match cost {
+                                                                                                    crate::cards::RenovateCost::FreeBuildingResources => 18,
+                                                                                                    crate::cards::RenovateCost::DiscountOneBuildingResource => 8,
+                                                                                                    crate::cards::RenovateCost::Normal => 4,
+                                                                                                },
+                                                                                                // B-band ch01 remaining effects (B054/B117/B160)
+                                                                                                // B054 肥料運搬車: one food per stable after each Sow;
+                                                                                                // the heuristic cannot count sow actions, so value
+                                                                                                // one gain per remaining round at a conditional
+                                                                                                // half-weight like the sibling conditional arms.
+                                                                                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
+                                                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                                                }
+                                                                                                // E079: one stone per sow action at a conditional half-weight;
+                                                                                                // E071: one extra crop token per pasture-adjacent sown field,
+                                                                                                // valued like one conditional grain-equivalent gain.
+                                                                                                CardEffect::AfterSowGainIfSownAtLeast { good, amount, .. } => {
+                                                                                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                                                                                }
+                                                                                                CardEffect::AfterSowExtraCropOnPastureAdjacent { amount } => {
+                                                                                                    i64::from(*amount) * horizon / 2
+                                                                                                }
+                                                                                                // B117 情報屋 / B160 飲み屋の亭主: conditional
+                                                                                                // end-of-work-phase gains; value one grant per
+                                                                                                // remaining round at the same conditional
+                                                                                                // half-weight as the E111 conditional arm.
+                                                                                                | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan {
+                                                                                                                                    gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                }
+                                                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                                                                                                                                    good: gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                // Round-space placement chapter
+                                // (A019/A044/A047/B020/B045/D043): the scheduled
+                                // goods arrive over the coming rounds, so each
+                                // payload is valued at the per-remaining-round
+                                // discount the sibling scheduled-food arm
+                                // (`AfterWorkerScheduleFood`) uses. The field
+                                // tiles are worth the same free field an
+                                // `OnPlayPlowField` is worth, and the
+                                // collection half of the pair grants nothing
+                                // new (it is what pays the schedule).
+                                CardEffect::OnPlayPlaceAlternatingPayloads {
+                                    rounds,
+                                    first,
+                                    second,
+                                } => {
+                                    let payload_value = |payload: &RoundSpacePayload| match payload {
+                                        RoundSpacePayload::Good { good, amount } => {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        }
+                                        RoundSpacePayload::Animal { animal, amount } => {
+                                            card_animal_value(*animal) * i64::from(*amount)
+                                        }
+                                        _ => 0,
+                                    };
+                                    let first_count = u32::from(*rounds).div_ceil(2);
+                                    let second_count = u32::from(*rounds) / 2;
+                                    (payload_value(first) * i64::from(first_count)
+                                        + payload_value(second) * i64::from(second_count))
+                                        * horizon
+                                        / 4
+                                }
+                                CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. } => payloads
+                                    .iter()
+                                    .map(|payload| match payload {
+                                        crate::model::RoundSpacePayload::Good { good, amount } => {
+                                            card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                        }
+                                        RoundSpacePayload::Animal { animal, amount } => {
+                                            card_animal_value(*animal)
+                                                * i64::from(*amount)
+                                                * horizon
+                                                / 4
+                                        }
+                                        crate::model::RoundSpacePayload::FieldTile => {
+                                            card_good_value(Good::Food) * horizon / 2
+                                        }
+                                        // These are not unconditional grants;
+                                        // their value depends on their future action.
+                                        crate::model::RoundSpacePayload::Stable
+                                        | crate::model::RoundSpacePayload::Room
+                                        | crate::model::RoundSpacePayload::Marker => 0,
+                                    })
+                                    .sum(),
+                                CardEffect::StartRoundCollectOwnRoundSpace => 0,
+                                // A041 キッチンスライサー: 2 wood + 1 vegetable per
+                                // fireplace -> hearth upgrade. The heuristic cannot
+                                // count upgrades, so value one upgrade's bundle at
+                                // the conditional half-weight the sibling
+                                // conditional arms use.
+                                CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
+                                    (card_good_value(Good::Wood) * i64::from(*wood)
+                                        + card_good_value(Good::Vegetable) * i64::from(*vegetable))
+                                        * horizon
+                                        / 2
+                                }
+                                CardEffect::AfterRenovationInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                    ..
+                                } => {
+                                    if rounds.rounds.iter().any(|&r| r >= round) {
+                                        goods
+                                            .iter()
+                                            .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                            .sum::<i64>()
+                                            + i64::from(*points) * 6
+                                    } else {
+                                        0
+                                    }
+                                }
+                                CardEffect::OnPlayGainInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                } => {
+                                    if rounds.matches(round) {
+                                        goods
+                                            .iter()
+                                            .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                            .sum::<i64>()
+                                            + i64::from(*points) * 6
+                                    } else {
+                                        0
+                                    }
+                                }
+                                CardEffect::StartRoundGainInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                }
+                                | CardEffect::AfterWorkerGainInRounds {
+                                    rounds,
+                                    goods,
+                                    points,
+                                    ..
+                                } => {
+                                    let remaining = rounds
+                                        .rounds
+                                        .iter()
+                                        .filter(|&&r| r >= round)
+                                        .count()
+                                        as i64;
+                                    let per_hit = goods
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum::<i64>()
+                                        + i64::from(*points) * 6;
+                                    per_hit * remaining
+                                }
+                                CardEffect::OnPlayPlaceOnCard { .. }
+                                | CardEffect::AfterWorkerPlaceOnCard { .. }
+                                | CardEffect::AfterWorkerGainFromCard { .. }
+                                | CardEffect::AfterRenovationRestockCard { .. }
+                                | CardEffect::CardEmptyTrigger { .. }
+                                | CardEffect::CardThresholdTrigger { .. }
+                                | CardEffect::EndGameScoreFromCard { .. }
+                                | CardEffect::OnPlayOccupationGainAllFromCard { .. }
+                                | CardEffect::StartRoundGainFromCard { .. }
+                                | CardEffect::FeedingPhaseGainFromCard { .. }
+                                | CardEffect::AfterHarvestPlaceOnCard { .. }
+                                | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
+                                | CardEffect::AfterWorkerPlowExtraFromCard { .. }
+                                | CardEffect::OnPlayPlaceFencesOnCard { .. }
+                                | CardEffect::BuildFenceFreeFromCard { .. }
+                                | CardEffect::StartRoundCardChoice { .. }
+                                | CardEffect::AfterCardPlayGainFromCard { .. }
+                                | CardEffect::AfterMajorImprovementPlaceOnCard { .. }
+                                | CardEffect::AfterAnyWorkerPlaceOnCard { .. }
+                                | CardEffect::MajorImprovementFreeFromCard { .. }
+                                | CardEffect::AfterRoomBuildPlaceOnCard { .. }
+                                | CardEffect::BeforeCookingImprovementMoveFromCard { .. }
+                                | CardEffect::AfterAnyImprovementPlaceOnCard { .. }
+                                | CardEffect::FeedingPhaseGainPerCardCounter { .. }
+                                | CardEffect::GrowFamilyNoRoom
+                                | CardEffect::MoveAllCardCounterToSupply { .. }
+                                | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+                                | CardEffect::Anytime(_) => 0,
+                                CardEffect::PlowField { amount, .. } => {
+                                    card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
+                                }
+                                CardEffect::AfterImprovementGain { good, amount, .. } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon
+                                }
+                                CardEffect::AfterImprovementChooseGain { options } => options
+                                    .iter()
+                                    .map(|(good, amount)| {
+                                        card_good_value(*good) * i64::from(*amount)
+                                    })
+                                    .max()
+                                    .unwrap_or(0)
+                                    * horizon,
+                                CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
+                                    let net = card_good_value(Good::Wood)
+                                        * (2i64 - i64::from(*wood_cost)).max(0);
+                                    net * i64::from(*amount) * horizon / 4
+                                }
+                                CardEffect::AfterFenceBuildExchange {
+                                    wood_amount,
+                                    fence_amount,
+                                    food_amount,
+                                    points,
+                                } => {
+                                    let gain = card_good_value(Good::Food)
+                                        * i64::from(*food_amount)
+                                        + i64::from(*points) * 6;
+                                    let cost = card_good_value(Good::Wood)
+                                        * i64::from(*wood_amount)
+                                        + i64::from(*fence_amount) * 10;
+                                    (gain - cost).max(0) * horizon / 4
+                                }
+                                CardEffect::AfterFencePlaceSheepOnLargePasture {
                                     amount,
                                     ..
-                                } => card_good_value(*good) * i64::from(*amount) * horizon,
-                                CardEffect::AfterOtherPlayerFirstPersonFamilyGrowthGain {
+                                } => card_animal_value(crate::model::Animal::Sheep) * i64::from(*amount),
+                                CardEffect::AfterFenceNewPastureGain { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount)
+                                }
+                                CardEffect::AfterStableBuiltGainFood { amount, .. } => {
+                                    card_good_value(Good::Food) * i64::from(*amount) * 2
+                                }
+                                CardEffect::AfterTurnMultipleStablesGainAnimal {
+                                    animal,
+                                    amount,
+                                    ..
+                                } => card_animal_value(*animal) * i64::from(*amount),
+                                CardEffect::AfterStableOrdinalGain { .. } => 6,
+                                CardEffect::OtherPlayerReactionCard { .. } => 10,
+                                CardEffect::OtherPlayerInterruptCard { .. } => 10,
+                                CardEffect::OnPlayGainPerRemainingRound {
                                     good,
                                     amount,
+                                    bonus_points,
+                                } => {
+                                    let remaining = i64::from(14u8.saturating_sub(round));
+                                    remaining
+                                        * (card_good_value(*good) * i64::from(*amount)
+                                            + i64::from(*bonus_points) * 6)
                                 }
-                                | CardEffect::AfterOtherPlayerStoneConstructionGain {
-                                    good,
-                                    amount,
-                                } => card_good_value(*good) * i64::from(*amount) * horizon / 2,
-                                CardEffect::AfterStableBuildGainAnimal { animal, .. }
-                                | CardEffect::AfterStableOrdinalGainAnimal { animal, .. } => {
-                                    card_animal_value(*animal)
+                                CardEffect::AfterOccupationPlayOrderReward { rewards } => {
+                                    let played_occ = crate::cards::occupation_count(set, player);
+                                    let upcoming = rewards.get(played_occ..).unwrap_or(&[]);
+                                    let total: i64 = upcoming
+                                        .iter()
+                                        .take(3)
+                                        .map(|reward| match reward {
+                                            crate::cards::OccupationOrderReward::Gain {
+                                                good,
+                                                amount,
+                                            } => card_good_value(*good) * i64::from(*amount),
+                                            crate::cards::OccupationOrderReward::PlowField {
+                                                amount,
+                                            } => card_good_value(Good::Food) * i64::from(*amount) * 2,
+                                        })
+                                        .sum();
+                                    total * horizon.min(6) / 6
                                 }
-                                                                // Issue #574: A054's round-end payment and
-                                                                // dynamic costs are not play-time gains.
-                                                                CardEffect::RoundEndPayOrBegging { .. } => 0,
-                                                                CardEffect::DynamicCost(_) => 0,
-                                                                // B033 暖炉: complete rounds left = 14 - round
-                                                                // (2016 glossary: the current round is not
-                                                                // "complete"); bonus points weigh like card points.
-                                                                CardEffect::OnPlayGainPointsPerRoundsLeft {
-                                                                    points_per_round,
-                                                                } => {
-                                                                    i64::from(*points_per_round)
-                                                                        * i64::from(14u8.saturating_sub(round))
-                                                                        * 6
-                                                                }
-                                                                // E155 空想家: the round<=4 bundle needs the round
-                                                                // context the cards::play projection lacks (D007
-                                                                // contract) and is valued at 0 here.
-                                                                CardEffect::OnPlayGainIfRoundAtMost { .. } => 0,
-                                                            };
+                                CardEffect::OnPlayGainBySpace {
+                                    good, other_amount, ..
+                                } => card_good_value(*good) * i64::from(*other_amount),
+                                CardEffect::OnPlayPlowUpTo { maximum, .. } =>
+                                    policy_card_field_sites(player, *maximum).len() as i64 * 9,
+                                CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
+                                CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
+                                    ..
+                                } => 2,
+                                // No guaranteed gain: the owner needs standing crops and pays once.
+                                CardEffect::HarvestFieldOptionalAddCrop { .. }
+                                | CardEffect::SkipNextHarvest
+                                | CardEffect::ReplantLastCropAfterHarvest
+                                | CardEffect::StableFertilizerExtraHarvest
+                                | CardEffect::SowYieldDelta { .. }
+                                | CardEffect::HarvestFieldBonusExchange { .. }
+                                | CardEffect::HarvestFinalBonusExchange { .. } => 0,
+                                // E139: the policy chooses round 14, so the
+                                // food amount is the remaining-round count.
+                                CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
+                                    card_good_value(Good::Food)
+                                        * i64::from(14u8.saturating_sub(round))
+                                }
+                                CardEffect::AfterWorkerOptionalMultiExchange {
+                                    give,
+                                    give_amount,
+                                    gains,
+                                    ..
+                                } => {
+                                    let gain_val: i64 = gains
+                                        .iter()
+                                        .map(|(g, a)| card_good_value(*g) * i64::from(*a))
+                                        .sum();
+                                    let cost_val = card_good_value(*give) * i64::from(*give_amount);
+                                    (gain_val - cost_val).max(0) * horizon.min(4) / 4
+                                }
+                                CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood {
+                                    ..
+                                } => 3,
+                                CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                                    ..
+                                } => 2,
+                                CardEffect::EndScoringGainVegetablesByCardSets => {
+                                    card_good_value(crate::model::Good::Vegetable)
+                                }
+                                };
     }
     Some(value)
 }
 
 fn preferred_card(
     obs: &Observation,
+    space: Space,
     kind: crate::cards::CardKind,
     fee: u32,
+    after_family_growth: bool,
 ) -> Option<(String, i64)> {
-    let player = obs.public.players.get(obs.player_id)?;
+    let payer = crate::engine::placement_payer(
+        &obs.card_definitions,
+        obs.public.players.get(obs.player_id)?,
+        &obs.public,
+        Some(space),
+    );
+    let player = payer.as_ref();
+    let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
     let set = crate::cards::CardSet {
         definitions: obs.card_definitions.clone(),
     };
@@ -1132,103 +1888,47 @@ fn preferred_card(
         .iter()
         .filter_map(|id| {
             let card = set.definition(id)?;
+            let mut grown;
+            let player = if after_family_growth
+                && card
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, crate::cards::CardEffect::PlayCostPerFamilyMember { .. }))
+            {
+                grown = player.clone();
+                grown.family = grown.family.checked_add(1)?;
+                &grown
+            } else {
+                player
+            };
             if card.kind != kind
-                || !crate::cards::cards_playable(
-                    &set,
-                    card,
-                    player,
-                    fee,
-                    obs.public.round,
-                    &obs.public.players,
-                )
+                || !crate::cards::can_play_in_context(&set, card, player, play_context, fee)
             {
                 return None;
             }
-            Some((
-                id,
-                card_priority(&set, card, player, fee, obs.public.round)?,
-            ))
+            Some((id, card_priority(&set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
         .map(|(id, priority)| (id.clone(), priority))
 }
 
-/// D026 / E024 passive scope: which major improvements may be built with a
-/// Minor Improvement (MeetingPlace) action via a played AllowMajorViaMinor
-/// card. Queried from played card definitions — no persistent Player state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MajorViaMinorScope {
-    /// E024 野心: any major improvement in the market.
-    Any,
-    /// D026 大工の敷地: Joinery and Well only.
-    JoineryAndWell,
-    /// E091 畑作り: Joinery only.
-    Joinery,
-}
-
-fn allow_major_via_minor_scope(obs: &Observation) -> Option<MajorViaMinorScope> {
-    let p = &obs.public.players[obs.player_id];
-    let mut any_major = false;
-    let mut joinery_and_well_only = false;
-    let mut joinery_only = false;
-    for card_id in &p.played_cards {
-        let Some(card) = obs.card_definitions.iter().find(|c| c.id == *card_id) else {
-            continue;
-        };
-        for e in &card.effects {
-            match e {
-                crate::cards::CardEffect::Passive {
-                    rule:
-                        crate::cards::PassiveRule::AllowMajorViaMinor {
-                            joinery_and_well_only: only,
-                        },
-                } => {
-                    if *only {
-                        joinery_and_well_only = true;
-                    } else {
-                        any_major = true;
-                    }
-                }
-                crate::cards::CardEffect::Passive {
-                    rule: crate::cards::PassiveRule::JoineryViaMinor,
-                } => joinery_only = true,
-                _ => {}
-            }
-        }
-    }
-    match (any_major, joinery_and_well_only, joinery_only) {
-        (true, _, _) => Some(MajorViaMinorScope::Any),
-        (false, true, _) => Some(MajorViaMinorScope::JoineryAndWell),
-        (false, false, true) => Some(MajorViaMinorScope::Joinery),
-        _ => None,
-    }
-}
-
-/// Deterministic major-improvement buy on MeetingPlace via the passive,
-/// reusing the same ranking as `improvement_choice`.
+/// Deterministic major-improvement buy on MeetingPlace via played
+/// `AllowMajorViaMinor` / `AllowMajorViaMinorScoped` passives, reusing the
+/// same ranking as `improvement_choice` and consulting resolved prices
+/// (overrides + scoped/global discounts).
 fn major_via_minor_buy(obs: &Observation, p: &Player) -> Option<Action> {
-    let scope = allow_major_via_minor_scope(obs)?;
     let market = &obs.public.improvement_market;
-    let improvement = match scope {
-        MajorViaMinorScope::Any => market
-            .iter()
-            .copied()
-            .filter(|&i| crate::engine::affordable(p, i))
-            .max_by_key(|&i| improvement_buy_value(i))?,
-        MajorViaMinorScope::JoineryAndWell => [Improvement::Joinery, Improvement::Well]
-            .into_iter()
-            .filter(|&i| market.contains(&i) && crate::engine::affordable(p, i))
-            .max_by_key(|&i| improvement_buy_value(i))?,
-        // E091 畑作り: the Joinery major, and nothing else.
-        MajorViaMinorScope::Joinery => {
-            let i = Improvement::Joinery;
-            if market.contains(&i) && crate::engine::affordable(p, i) {
-                i
-            } else {
-                return None;
-            }
-        }
-    };
+    let improvement = market
+        .iter()
+        .copied()
+        .filter(|&i| {
+            crate::cards::major_via_minor_allowed_for_defs(
+                &obs.card_definitions,
+                &p.played_cards,
+                i,
+            ) && crate::engine::affordable_with_cards(&obs.card_definitions, p, i, true)
+        })
+        .max_by_key(|&i| improvement_buy_value(i))?;
     Some(Action {
         space: Space::MeetingPlace,
         detail: Detail::Buy {
@@ -1270,10 +1970,10 @@ impl DetailPolicy for CardChoiceDetails {
                 } else {
                     1
                 };
-                let (card_id, _) = preferred_card(obs, CardKind::Occupation, fee)?;
+                let (card_id, _) = preferred_card(obs, space, CardKind::Occupation, fee, false)?;
                 return Some(Action {
                     space,
-                    detail: Detail::PlayOccupation { card_id },
+                    detail: card_play_detail(obs, space, card_id, true, fee)?,
                 });
             }
             Space::MeetingPlace => {
@@ -1284,65 +1984,44 @@ impl DetailPolicy for CardChoiceDetails {
                     return Some(action);
                 }
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0, false)
                 {
                     if priority >= 12 {
-                        // Choice cards (C007) need the choice as action data.
-                        if let Some(card) = (crate::cards::CardSet {
-                            definitions: obs.card_definitions.clone(),
-                        })
-                        .definition(&card_id)
-                        {
-                            if let Some(crate::cards::CardEffect::OnPlayChoiceGain { .. }) =
-                                card.effects.iter().find(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                                })
-                            {
-                                return None;
-                            }
-                        }
                         return Some(Action {
                             space,
-                            detail: Detail::PlayMinor { card_id },
+                            detail: card_play_detail(obs, space, card_id, false, 0)?,
                         });
                     }
                 }
             }
             Space::MajorImprovement => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0, false)
                 {
                     if priority >= 12 {
-                        // Choice cards (C007) need the choice as action data.
-                        if let Some(card) = (crate::cards::CardSet {
-                            definitions: obs.card_definitions.clone(),
-                        })
-                        .definition(&card_id)
-                        {
-                            if let Some(crate::cards::CardEffect::OnPlayChoiceGain { .. }) =
-                                card.effects.iter().find(|e| {
-                                    matches!(e, crate::cards::CardEffect::OnPlayChoiceGain { .. })
-                                })
-                            {
-                                return None;
-                            }
-                        }
                         return Some(Action {
                             space,
-                            detail: Detail::PlayMinor { card_id },
+                            detail: card_play_detail(obs, space, card_id, false, 0)?,
                         });
                     }
                 }
             }
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
                 if let Some((card_id, priority)) =
-                    preferred_card(obs, CardKind::MinorImprovement, 0)
+                    preferred_card(obs, space, CardKind::MinorImprovement, 0, true)
                 {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: Detail::GrowWithMinor { card_id },
-                        });
+                        let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
+                            Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
+                            Some(Detail::PlayMinorChoice { card_id, option })
+                                if card_id == "C044" =>
+                            {
+                                Detail::PlayMinorChoice { card_id, option }
+                            }
+                            Some(Detail::PlayMinor { .. }) => Detail::GrowWithMinor { card_id },
+                            _ => Detail::None,
+                        };
+                        return Some(Action { space, detail });
                     }
                 }
             }
@@ -1512,7 +2191,7 @@ pub fn play_to_end_with_budget(
         )?;
         on_decision(outcome);
         let chosen = action.space;
-        crate::policy::apply_for_ai(game, action, harvest_policy)
+        apply_policy_action(game, action, harvest_policy)
             .map_err(|e| format!("policy action {:?} failed: {}", chosen, e))?;
     }
     if game.public.finished {
@@ -1522,105 +2201,116 @@ pub fn play_to_end_with_budget(
     }
 }
 
-/// AI-side automatic resolution for a paused pending decision.
-///
-/// The rule engine (Issue #268) pauses the post-work card chain on a
-/// `PendingKind::ChooseAnimalPlacement` (C147 牛の飼育師: taking CattleMarket
-/// with the occupation played grants 1 cattle that must be placed). The
-/// engine deliberately exposes the decision instead of choosing; the AI
-/// policy layer is the production side that decides. This derives the
-/// placement from public state only — pastures with capacity, empty
-/// unfenced stables, then the free pet slot, discard overflow — by reusing
-/// the same `auto_animal_plan` derivation the no-pause C083 (OnPlayGainAnimal)
-/// path applies, so both paths agree for identical farms.
-///
-/// Only kinds the AI can decide from public information are auto-resolved;
-/// anything else returns `None` and the caller surfaces the pause as an
-/// error (the previous production behaviour).
-pub fn auto_pending_resolution(
-    game: &Game,
-    pending: &crate::pending::PendingDecision,
-) -> Option<crate::pending::PendingResolution> {
-    match &pending.kind {
-        crate::pending::PendingKind::ChooseAnimalPlacement { animal, amount, .. } => {
-            let p = &game.public.players[pending.player];
-            let plan = crate::card_events::auto_animal_plan(p, *animal, *amount);
-            Some(crate::pending::PendingResolution::ChooseAnimalPlacement { plan })
-        }
-        _ => None,
-    }
-}
-
-/// Apply one AI action, auto-resolving the pending decisions it pauses on.
-///
-/// This is the production AI's apply path. The one-shot
-/// `Game::apply_with_harvest_policy` rejects a pause before any commit
-/// (R2-P0-2); the play loop, MCTS playouts and self-play episodes never had a
-/// resolver, so a C147 owner taking CattleMarket stopped the whole episode
-/// with `Err("action paused on a pending decision; ...")`. This helper keeps
-/// the no-pause contract byte-identical — the fast path is still a plain
-/// `apply_with_harvest_policy` call — and only when that call raises the
-/// pause error does it re-run the action on the pause-allowing
-/// `apply_with_plans` path (state is still untouched at that point, by the
-/// R2-P0-2 no-commit contract) and drives the committed pause through
-/// resolution and resume using [`auto_pending_resolution`]. Pause-capable
-/// kinds loop until the action completes; unresolvable kinds return the
-/// original pause error.
-pub fn apply_for_ai(
+/// C126 is a voluntary exchange, not permission to guess a human's answer.
+/// The simulation policy takes the printed effects in order, retaining the
+/// wood and clay and declining the optional stone. Use the same transactions
+/// as a player so the log contains every choice and can be replayed.
+pub(crate) fn apply_policy_action(
     game: &mut Game,
     action: Action,
     harvest_policy: &dyn HarvestDetailPolicy,
 ) -> Result<(), String> {
-    const PAUSE_ERR: &str = "action paused on a pending decision";
-    match game.apply_with_harvest_policy(action.clone(), harvest_policy) {
-        Ok(()) => Ok(()),
-        Err(e) if e.contains(PAUSE_ERR) => {
-            // Static review P2 (transactional half): the pause-allowing retry
-            // path COMMITS a paused mid-action state (work event included)
-            // before the kind check can discover a pause the AI cannot
-            // resolve. On any `Err` from the retry, restore the snapshot so
-            // the caller gets the byte-identical pre-action game back — state
-            // AND log, no pending left — the same R2-P0-2 no-commit rule the
-            // one-shot path already enforces.
-            let snapshot = game.clone();
-            match apply_for_ai_paused(game, action, harvest_policy) {
-                Ok(()) => Ok(()),
-                Err(retry_error) => {
-                    *game = snapshot;
-                    Err(format!("{} (retry: {})", e, retry_error))
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    let actor = game.public.active_player;
+    if action.space != Space::DayLaborer
+        || !game.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "C126")
+    {
+        if !game.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "E122")
+        {
+            return game.apply_with_harvest_policy(action, harvest_policy);
+        }
+        let mut first = game.clone();
+        let original_error = match first.apply_with_harvest_policy(action.clone(), harvest_policy) {
+            Ok(()) => {
+                *game = first;
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+        // The strict path can commit one of its existing defaults and still
+        // fail at a later pause. Retry from the original, not the trial.
+        // Harvest resume uses the built-in details. Do not substitute these
+        // for the caller's own feeding and breeding policy.
+        if game.will_harvest_after_work() && !harvest_policy.permits_default_resume_harvest() {
+            return Err(original_error);
+        }
+        let mut next = game.clone();
+        let answer = match next.apply_with_plans(action, None, None, harvest_policy) {
+            Ok(Transition::Paused(decision)) if decision.player == actor => {
+                let PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } = &decision.kind
+                else {
+                    return Err(original_error);
+                };
+                if source_card != "E122" {
+                    return Err(original_error);
+                }
+                let supply = &next.public.players[actor].supply;
+                options
+                    .iter()
+                    .filter(|choice| matches!(choice.good, Good::Wood | Good::Clay))
+                    .min_by_key(|choice| (supply.get(choice.good), choice.good != Good::Wood))
+                    .cloned()
+            }
+            _ => return Err(original_error),
+        };
+        let Some(chosen) = answer else {
+            return Err(original_error);
+        };
+        return match next.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen }) {
+            Ok(Transition::Completed) => {
+                *game = next;
+                Ok(())
+            }
+            Ok(Transition::Paused(_)) => Err(original_error),
+            Err(error) => Err(error),
+        };
+    }
+
+    // Commit only if the entire action can be resolved without another
+    // player's input. Interactive and strict one-shot APIs remain unchanged.
+    let mut next = game.clone();
+    let mut step = next.apply_with_plans(action, None, None, harvest_policy)?;
+    for _ in 0..DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(ref decision) = step else {
+            *game = next;
+            return Ok(());
+        };
+        let answer = match &decision.kind {
+            PendingKind::ChooseTriggerOrder { triggers, .. }
+                if decision.player == actor && triggers.iter().any(|(id, _, _)| id == "C126") =>
+            {
+                PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
                 }
             }
-        }
-        Err(e) => Err(e),
-    }
-}
-
-/// The pause-allowing continuation of [`apply_for_ai`]: drive the committed
-/// pause through resolution and resume until the action completes. An
-/// unresolvable pending kind surfaces the pause as an `Err`; the caller
-/// restores the snapshot, so the game must be treated as unchanged.
-fn apply_for_ai_paused(
-    game: &mut Game,
-    action: Action,
-    harvest_policy: &dyn HarvestDetailPolicy,
-) -> std::result::Result<(), String> {
-    let mut transition = game.apply_with_plans(action, None, None, harvest_policy)?;
-    loop {
-        match transition {
-            crate::pending::Transition::Completed => return Ok(()),
-            crate::pending::Transition::Paused(pending) => {
-                let resolution = auto_pending_resolution(game, &pending).ok_or_else(|| {
-                    "action paused on a pending decision with no AI resolution".to_string()
-                })?;
-                // Static review P2 (policy half): the resumed completion must
-                // generate any missing feeding/breeding plans with the
-                // CALLER's harvest policy, never a silently substituted
-                // `SimpleHarvestDetails`.
-                transition =
-                    game.resolve_pending_and_resume_with_policy(resolution, harvest_policy)?;
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if decision.player == actor
+                && source_card == "C126"
+                && payload["type"] == "after_worker_optional"
+                && payload["action"] == "optional_exchange" =>
+            {
+                PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                }
             }
-        }
+            _ => decision
+                .headless_default_resolution()
+                .ok_or("policy action needs a player decision")?,
+        };
+        step = next.resolve_pending_and_resume(answer)?;
     }
+    Err("policy action did not converge".into())
 }
 
 /// Resolve exactly one decision under an optional whole-decision budget.
@@ -1642,12 +2332,46 @@ pub fn resolve_decision(
     rng: &mut ChaCha8Rng,
     decision_budget: Option<DecisionBudgetSpec>,
 ) -> Result<(Action, DecisionOutcome), String> {
+    resolve_decision_with_clock(
+        obs,
+        legal,
+        space_policy,
+        detail_policy,
+        rng,
+        decision_budget.map(|spec| spec.resolve()),
+    )
+}
+
+/// Use an already-started budget, including a caller's observation and
+/// candidate preparation in the same clock. Clock-free callers are unchanged.
+pub(crate) fn resolve_decision_with_clock(
+    obs: &Observation,
+    legal: &[Space],
+    space_policy: &dyn SpacePolicy,
+    detail_policy: &dyn DetailPolicy,
+    rng: &mut ChaCha8Rng,
+    budget: Option<DecisionBudget>,
+) -> Result<(Action, DecisionOutcome), String> {
+    let decision_start = Instant::now();
+    // A manual D066 bake is a real action, but its optional exchange is not
+    // a guaranteed source of grain for the automatic detail policy.
+    let filtered;
+    let legal = if legal.contains(&Space::GrainUtilization)
+        && fallback_detail(obs, Space::GrainUtilization).is_none()
+    {
+        filtered = legal
+            .iter()
+            .copied()
+            .filter(|space| *space != Space::GrainUtilization)
+            .collect::<Vec<_>>();
+        filtered.as_slice()
+    } else {
+        legal
+    };
     if legal.is_empty() {
         return Err("no legal move".into());
     }
     let acting = obs.player_id;
-    let budget = decision_budget.map(|spec| spec.resolve());
-    let decision_start = Instant::now();
     let selected = space_policy.select_with_deadline(
         obs,
         legal,
@@ -1685,8 +2409,9 @@ pub fn resolve_decision(
         None => return Err("detail policy declined".into()),
     };
     let detail_ns = detail_start.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-    let elapsed_ns = decision_start
-        .elapsed()
+    let elapsed_ns = budget
+        .map(|clock| clock.elapsed())
+        .unwrap_or_else(|| decision_start.elapsed())
         .as_nanos()
         .min(u128::from(u64::MAX)) as u64;
     let budget_ms = budget.map(|budget| budget.limit_ms()).unwrap_or(0);
@@ -1713,13 +2438,187 @@ pub fn resolve_decision(
 }
 
 #[cfg(test)]
-#[path = "policy_c147_pending_tests.rs"]
-mod c147_pending_tests;
-
-#[cfg(test)]
 mod card_choice_tests {
     use super::*;
     use crate::cards::{CardDefinition, CardEffect, CardKind};
+
+    #[test]
+    fn e122_cpu_records_its_own_gain_without_removing_the_human_choice() {
+        use crate::model::Config;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut hands = vec![Vec::new(); 2];
+        for (kind, chosen) in [
+            (CardKind::Occupation, "E122"),
+            (CardKind::MinorImprovement, "A016"),
+        ] {
+            let mut ids: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind)
+                .map(|card| card.id.clone())
+                .collect();
+            let first = ids.iter().position(|id| id == chosen).unwrap();
+            ids.swap(0, first);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend_from_slice(&ids[seat * 7..(seat + 1) * 7]);
+            }
+        }
+        let mut original = (0..100)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 2,
+                        seed,
+                        ..Config::default()
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                g.public
+                    .revealed
+                    .contains(&crate::model::RoundCard::MajorImprovement)
+                    .then_some(g)
+            })
+            .expect("seed revealing Major Improvement in R1");
+        original
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "E122".into(),
+                },
+            })
+            .unwrap();
+        original
+            .apply(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A016".into(),
+            },
+        };
+        let saved = original.save_json().unwrap();
+        assert!(original.apply(action.clone()).is_err());
+        assert_eq!(original.save_json().unwrap(), saved);
+
+        let mut human = original.clone();
+        let Transition::Paused(offer) = human.apply_with_decisions(action.clone()).unwrap() else {
+            panic!("interactive E122 must pause")
+        };
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &offer.kind
+        else {
+            panic!("expected the printed gain choice")
+        };
+        assert_eq!(source_card, "E122");
+        assert_eq!(options.len(), 2);
+        let wood = options
+            .iter()
+            .find(|option| option.good == Good::Wood)
+            .unwrap()
+            .clone();
+        let clay = options
+            .iter()
+            .find(|option| option.good == Good::Clay)
+            .unwrap()
+            .clone();
+        let mut manual_clay = human.clone();
+        manual_clay
+            .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen: clay })
+            .unwrap();
+        assert_eq!(manual_clay.public.players[0].supply.clay, 2);
+
+        human
+            .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen: wood })
+            .unwrap();
+        apply_policy_action(&mut original, action, &crate::harvest::SimpleHarvestDetails).unwrap();
+        let ai = original.save_json().unwrap();
+        assert_eq!(human.save_json().unwrap(), ai);
+        assert_eq!(Game::load_json(&ai).unwrap().save_json().unwrap(), ai);
+
+        // From the same legal setup, let the other player take the start
+        // marker in R3. The fixture E122 owner then works last in R4.
+        let mut last = Game::load_json(&saved).unwrap();
+        for space in [
+            Space::GrainSeeds,
+            Space::DayLaborer,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::MeetingPlace,
+            Space::ClayPit,
+            Space::Fishing,
+            Space::Fishing,
+            Space::DayLaborer,
+            Space::ReedBank,
+        ] {
+            last.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A016".into(),
+            },
+        };
+        assert_eq!((last.public.round, last.public.active_player), (4, 0));
+        assert!(last.will_harvest_after_work());
+        let mut interactive = last.clone();
+        let Transition::Paused(offer) = interactive.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("E122 still pauses on the final worker")
+        };
+        assert!(
+            matches!(&offer.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
+        );
+        let saved = last.save_json().unwrap();
+        struct CustomHarvest;
+        impl HarvestDetailPolicy for CustomHarvest {
+            fn plan_feeding(&self, _: &Observation) -> crate::harvest::FeedingPlan {
+                panic!("an unsupported continuation must not invoke the custom policy")
+            }
+        }
+        assert!(apply_policy_action(&mut last, action.clone(), &CustomHarvest).is_err());
+        assert_eq!(last.save_json().unwrap(), saved);
+
+        let PendingKind::ChooseGain { options, .. } = &offer.kind else {
+            unreachable!();
+        };
+        let supply = &interactive.public.players[0].supply;
+        let chosen = options
+            .iter()
+            .min_by_key(|choice| (supply.get(choice.good), choice.good != Good::Wood))
+            .unwrap()
+            .clone();
+        assert!(matches!(
+            interactive
+                .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen })
+                .unwrap(),
+            Transition::Completed
+        ));
+        apply_policy_action(&mut last, action, &crate::harvest::SimpleHarvestDetails).unwrap();
+        assert_eq!(last.public.round, 5);
+        let cpu_save = last.save_json().unwrap();
+        assert_eq!(interactive.save_json().unwrap(), cpu_save);
+        assert_eq!(
+            Game::load_json(&cpu_save).unwrap().save_json().unwrap(),
+            cpu_save
+        );
+    }
 
     #[test]
     fn card_choice_uses_best_affordable_known_card_not_first() {
@@ -1827,6 +2726,46 @@ mod card_choice_tests {
     }
 
     #[test]
+    fn round_space_detail_uses_the_same_discounted_cost_as_card_play() {
+        use crate::cards::{
+            CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundSpaceTargets,
+        };
+        use crate::model::{RoundSpaceAction, RoundSpacePayload};
+        let game = Game::new(Config::default());
+        let mut obs = game.observation(game.public.active_player).unwrap();
+        obs.public.players[obs.player_id].supply.wood = 0;
+        obs.public.players[obs.player_id].improvement_wood_discount = 1;
+        let mut card = CardDefinition {
+            id: "discount-fixture".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+            effects: vec![],
+        };
+        obs.card_definitions.push(card.clone());
+        assert!(matches!(
+            card_play_detail(&obs, Space::MeetingPlace, card.id.clone(), false, 0),
+            Some(Detail::PlayMinor { .. })
+        ));
+        card.effects.push(CardEffect::OnPlayPlaceOnRoundSpaces {
+            targets: RoundSpaceTargets::ChooseOffsets {
+                offsets: vec![3],
+                min: 1,
+                max: 1,
+            },
+            payloads: vec![RoundSpacePayload::Stable],
+            action: Some(RoundSpaceAction::BuildStable),
+            from_supply: true,
+        });
+        obs.card_definitions[0] = card.clone();
+        assert!(
+            matches!(card_play_detail(&obs, Space::MeetingPlace, card.id, false, 0), Some(Detail::PlayMinorWithRoundSpaces { rounds, .. }) if rounds == [4])
+        );
+    }
+
+    #[test]
     fn simple_details_can_choose_existing_pasture_if_no_open_stable_site() {
         let game = Game::new(Config::default());
         let mut obs = game.observation(game.public.active_player).unwrap();
@@ -1851,6 +2790,29 @@ mod card_choice_tests {
                 stables: vec![14],
             }
         );
+    }
+
+    #[test]
+    fn simple_details_uses_c056_clay_for_an_affordable_stable() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        let player = &mut game.public.players[seat];
+        player.played_cards.push("C056".into());
+        player.supply.wood = 1;
+        player.supply.clay = 1;
+        assert!(game.legal_spaces().contains(&Space::FarmExpansion));
+        let observation = game.observation(seat).unwrap();
+        let decision = SimpleDetails
+            .produce(&observation, Space::FarmExpansion)
+            .expect("C056 makes a clay stable affordable");
+        assert!(
+            matches!(decision.detail, Detail::Build { ref rooms, ref stables }
+            if rooms.is_empty() && stables.len() == 1)
+        );
+        game.apply(decision).unwrap();
+        assert_eq!(game.public.players[seat].supply.clay, 0);
+        assert_eq!(game.public.players[seat].supply.wood, 1);
     }
 
     #[test]

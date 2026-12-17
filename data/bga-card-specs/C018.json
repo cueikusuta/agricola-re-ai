@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "anytime",
       "conditions": [
         {
           "predicate": "cultivated_fields_at_least",
@@ -61,7 +61,11 @@
             "kind": "discard_field_goods_plow_one",
             "requires_cultivated_fields": 3,
             "fields_to_clear": 1,
-            "plow_amount": 1
+            "plow_amount": 1,
+            "window": "anytime",
+            "frequency": "unlimited",
+            "source_is_cultivated_field": true,
+            "plowed_field_any_empty_farmyard_space": true
           }
         }
       ],
@@ -70,8 +74,8 @@
       "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none",
-      "notes": "At any time (wiki: いつでも) with at least 3 cultivated fields: discard all goods on one field and plow 1 field. Trigger 'anytime' not in vocabulary; modeled as passive with cultivated_fields_at_least condition."
+      "decision_owner": "owner",
+      "notes": "At any time while no PendingDecision is open (V10 anytime free action): with at least 3 cultivated fields, discard every good on one of those cultivated fields and plow 1 field."
     }
   ],
   "post_play": {
@@ -80,16 +84,15 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[0].trigger: 'anytime' (いつでも) trigger not in vocabulary; free-action API for hand-boundary, consecutive execution, cancellation, replay hash undefined"
+      "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714); the card is wired only for the own-turn windows (OwnTurnBeforeWork / OwnTurnAfterWork)"
     ],
     "test_case_ids": [
       "C018-normal",
-      "C018-boundary",
-      "C018-timing-pending"
+      "C018-boundary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
-    "notes": "Cost: 2 wood. Implemented in src/cards/band_c.rs as the dormant CardEffect::FieldClearAndPlow definition (passive every_use/optional, cultivated_fields_at_least 3) plus the explicit handler card_events::apply_field_clear_and_plow (field_ops::clear_field discard + the engine's plow vocabulary). The 'anytime' trigger is still not in the vocabulary: the effect is never fired automatically (C018-timing-pending keeps automatic execution blocked) and review.status stays needs_resolution until the free-action API (hand boundary, consecutive execution, cancellation, replay hash) is specified. Verified via BGA Wiki (wiki_literature - complex card with anytime trigger). Source: https://agricola.cloudfree.jp/?p=3071 (ja, 2026-11-16). 条件なし。コスト：2木。効果：いつでも、栽培中の畑が3つ以上あれば、そのうちの1つの畑の品物を全て捨てて、畑1を耕せる。プレイエリアに残る。"
+    "implementation_status": "tested",
+    "notes": "Cost: 2 wood. Printed points: 0. Implemented in src/cards/band_c.rs as CardEffect::Anytime (AnytimeActionKind::ClearFieldAndPlow, own-turn windows) and wired through the V10 free-action engine (legal_anytime_actions / apply_free): with 3+ planted fields, the owner discards the whole crop stack of one planted field and plows one adjacent empty farm space. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time action during the harvest stays open (PR #681 review P1-3, Issue #714)."
   }
 }

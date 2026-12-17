@@ -24,8 +24,10 @@ use crate::engine::{Action, Detail};
             let completion = Box::new(crate::pending::WorkCompletion {
                 action: Action { space: Space::Forest, detail: Detail::None },
                 previous_player: game.public.players[player].clone(),
+                placement: None,
                 harvest_plans: None,
                 breeding_plans: None,
+                site_manager_baked: false,
                 logged_before: String::new(),
             });
             let resume = PostWorkResume {
@@ -145,8 +147,10 @@ use crate::engine::{Action, Detail};
         let completion = Box::new(crate::pending::WorkCompletion {
             action: Action { space: Space::Forest, detail: Detail::None },
             previous_player: game.public.players[player].clone(),
+            placement: None,
             harvest_plans: None,
             breeding_plans: None,
+            site_manager_baked: false,
             logged_before: String::new(),
         });
         let resume = PostWorkResume {
@@ -888,8 +892,10 @@ fn p1_2_atomicity_extended_error_paths() {
         let completion = Box::new(WorkCompletion {
             action: Action { space: Space::Forest, detail: Detail::None },
             previous_player: game.public.players[player].clone(),
+            placement: None,
             harvest_plans: None,
             breeding_plans: None,
+            site_manager_baked: false,
             logged_before: String::new(),
         });
         let resume = PostWorkResume {
@@ -1010,9 +1016,11 @@ fn p1_2_post_resolution_inner_failure_atomicity() {
     let completion = Box::new(WorkCompletion {
         action: Action { space: Space::Forest, detail: Detail::None },
         previous_player: game.public.players[player].clone(),
+        placement: None,
         // Invalid harvest plan count (5 plans for 2 players) -> post-take failure.
         harvest_plans: Some(vec![FeedingPlan::default(); 5]),
         breeding_plans: None,
+        site_manager_baked: false,
         logged_before: String::new(),
     });
     let resume = PostWorkResume {

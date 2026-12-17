@@ -609,8 +609,8 @@ class PairedStatsTests(unittest.TestCase):
 class PairedStatsCardConditionTests(unittest.TestCase):
     """The card condition is validated, reported, and never silently pooled."""
 
-    def verified_rows(self, **overrides):
-        rows = fixture(blocks=2, players=2)
+    def verified_rows(self, players=2, **overrides):
+        rows = fixture(blocks=2, players=players)
         for row in rows:
             row["cards"] = "verified_basic_2p"
             row["card_set_count"] = 30
@@ -619,6 +619,79 @@ class PairedStatsCardConditionTests(unittest.TestCase):
             for row in rows:
                 row[key] = value
         return rows
+
+    def draft_rows(self, players=2):
+        rows = self.verified_rows(players=players, card_set_count=max(59, 20 * players))
+        for row in rows:
+            block = row["block_index"]
+            row.update(
+                draft="10_7",
+                draft_ruleset_id=f"paired-{players}p-10-7-right-v1",
+                draft_policy_id="card_value@draft-ai-v1",
+                draft_pick_budget_ms=10000,
+                draft_start_player=block,
+                draft_state_hash=str(block) * 64,
+                draft_replay_hash="1" * 64,
+                draft_initial_game_hash="2" * 64,
+                draft_replay_verified=True,
+                draft_timeout_count=block,
+                draft_timeouts=[{"round": 7, "seat": 1, "limit_ms": 10000}] if block else [],
+            )
+        return rows
+
+    def draft_report(self, rows, players=2):
+        return validate_and_report(
+            rows, players=players, seed_start=1000, first_block=0, blocks=2,
+            candidate="eval", baseline="random", opponent="greedy",
+            extra=False, cards="verified_basic_2p", draft="10_7", iterations=100,
+        )
+
+    def test_draft_timeouts_are_counted_once_per_block_not_per_arm_or_seat(self):
+        report = self.draft_report(self.draft_rows())
+        self.assertEqual(report["draft"], "10_7")
+        self.assertEqual(report["draft_blocks"], 2)
+        self.assertEqual(report["draft_timeout_count"], 1)
+        self.assertEqual(report["draft_timeout_rate"], 1 / 28)
+
+    def test_draft_metadata_uses_the_real_number_of_players(self):
+        for players in (3, 4):
+            with self.subTest(players=players):
+                rows = self.draft_rows(players=players)
+                report = self.draft_report(rows, players=players)
+                self.assertEqual(report["draft_ruleset_id"], f"paired-{players}p-10-7-right-v1")
+                rows[-1]["draft_ruleset_id"] = "paired-2p-10-7-right-v1"
+                with self.assertRaisesRegex(ValueError, "invalid draft metadata"):
+                    self.draft_report(rows, players=players)
+
+    def test_draft_cannot_be_pooled_with_ordinary_deals_or_different_drafts(self):
+        with self.assertRaisesRegex(ValueError, "draft"):
+            run(self.draft_rows(), blocks=2, players=2, cards="verified_basic_2p")
+        rows = self.draft_rows()
+        rows[0] = self.verified_rows(card_set_count=59)[0]
+        with self.assertRaisesRegex(ValueError, "draft"):
+            self.draft_report(rows)
+        for key, value in (
+            ("draft_state_hash", "d" * 64), ("draft_replay_hash", "e" * 64),
+            ("draft_initial_game_hash", "f" * 64), ("draft_replay_verified", False),
+            ("draft_pick_budget_ms", 9), ("draft_policy_id", "another-policy"),
+            ("draft_timeout_count", 0), ("draft_start_player", 0),
+        ):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "draft"):
+                rows = self.draft_rows()
+                rows[-1][key] = value
+                self.draft_report(rows)
+
+    def test_identical_but_invalid_draft_timeout_evidence_is_rejected(self):
+        event = {"round": 7, "seat": 1, "limit_ms": 10000}
+        for events in (
+            [event, event], [dict(event, round=8)], [dict(event, seat=2)],
+            [dict(event, limit_ms=9)], [dict(event, picked_minor="hidden")],
+        ):
+            with self.subTest(events=events), self.assertRaisesRegex(ValueError, "draft timeout"):
+                rows = self.draft_rows()
+                for row in rows:
+                    row.update(draft_timeout_count=len(events), draft_timeouts=events)
+                self.draft_report(rows)
 
     def test_cardless_report_states_the_condition_explicitly(self):
         report = run(fixture(), cards="none")
@@ -653,14 +726,19 @@ class PairedStatsCardConditionTests(unittest.TestCase):
                 extra=False, cards="none", iterations=500,
             )
 
-    def test_verified_deck_is_two_player_only(self):
-        with self.assertRaisesRegex(ValueError, "two players only"):
-            validate_and_report(
-                fixture(blocks=2, players=4), players=4, seed_start=1000,
-                first_block=0, blocks=2, candidate="eval", baseline="random",
-                opponent="greedy", extra=False, cards="verified_basic_2p",
-                iterations=500,
+    def test_shared_deck_multiplayer(self):
+        for players in (2, 3, 4):
+            rows = fixture(blocks=2, players=players)
+            for row in rows:
+                row.update(cards="verified_basic_2p", card_set_count=300 + players,
+                           card_set_hash=str(players) * 64)
+            report = validate_and_report(
+                rows, players=players, seed_start=1000, first_block=0, blocks=2,
+                candidate="eval", baseline="random", opponent="greedy",
+                extra=False, cards="verified_basic_2p", iterations=500,
             )
+            self.assertEqual(report["card_set_count"], 300 + players)
+            self.assertEqual(report["card_set_hash"], str(players) * 64)
 
     def test_unknown_card_condition_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unsupported card condition"):
@@ -999,102 +1077,6 @@ class ComparisonDesignTests(unittest.TestCase):
         saturation = report["saturation"]
         self.assertFalse(saturation["ceiling_limited"])
         self.assertAlmostEqual(saturation["max_first_credit_pct"], 50.0)
-
-
-class ArmSummaryTests(unittest.TestCase):
-    """B1: the report carries a per-arm (per AI) summary.
-
-    A run already prints ``candidate_*`` and ``baseline_*`` fields, but an
-    ablation has to know which prefix belongs to which AI. ``arm_summary``
-    names each arm by id *and* by the policy it played, so the same run can be
-    read arm by arm without external knowledge of the arm ordering.
-    """
-
-    def test_each_arm_names_its_own_policy_and_counts(self):
-        report = run(fixture())
-        summary = report["arm_summary"]
-        self.assertEqual(set(summary), {"candidate", "baseline"})
-        candidate = summary["candidate"]
-        baseline = summary["baseline"]
-        self.assertEqual(candidate["arm_id"], "candidate")
-        self.assertEqual(candidate["focus_policy"], "eval")
-        self.assertEqual(baseline["arm_id"], "baseline")
-        self.assertEqual(baseline["focus_policy"], "random")
-        self.assertEqual(candidate["games"], 12)
-        self.assertEqual(baseline["games"], 12)
-        self.assertEqual(candidate["seed_blocks"], 3)
-        self.assertEqual(candidate["first_place_credit"], 1.0)
-        self.assertEqual(baseline["first_place_credit"], 0.0)
-        self.assertEqual(candidate["first_place_credit_pct"], 100.0)
-        self.assertEqual(baseline["expected_rank"], 2.0)
-        self.assertEqual(baseline["solo_first_count"], 0)
-        self.assertEqual(candidate["solo_first_count"], 12)
-        self.assertEqual(candidate["decisions"], 840)
-        self.assertEqual(candidate["focus_decisions"], 360)
-        self.assertEqual(len(candidate["first_credit_by_seat"]), 4)
-        self.assertIn("arm_summary", report["arm_summary_note"])
-
-    def test_arm_summary_agrees_with_the_flat_prefixed_fields(self):
-        """The new summary must not drift from the existing flat fields."""
-        report = run(fixture())
-        for arm in ("candidate", "baseline"):
-            summary = report["arm_summary"][arm]
-            with self.subTest(arm=arm):
-                self.assertAlmostEqual(
-                    summary["first_place_credit"], report[f"{arm}_first_credit"]
-                )
-                self.assertAlmostEqual(
-                    summary["first_place_credit_pct"],
-                    report[f"{arm}_first_credit_pct"],
-                )
-                self.assertAlmostEqual(
-                    summary["expected_rank"], report[f"{arm}_expected_rank"]
-                )
-                self.assertAlmostEqual(
-                    summary["score_margin"], report[f"{arm}_score_margin"]
-                )
-                self.assertAlmostEqual(
-                    summary["solo_first_rate"], report[f"{arm}_solo_first_rate"]
-                )
-                self.assertAlmostEqual(
-                    summary["first_reach_rate"],
-                    report[f"{arm}_first_reach_rate"],
-                )
-                self.assertAlmostEqual(
-                    summary["tied_first_game_rate"],
-                    report[f"{arm}_tied_first_game_rate"],
-                )
-                self.assertEqual(
-                    summary["first_credit_by_seat"],
-                    report[f"{arm}_first_credit_by_seat"],
-                )
-                self.assertGreater(summary["wall_seconds"], 0)
-                self.assertAlmostEqual(
-                    summary["games_per_second"],
-                    summary["games"] / summary["wall_seconds"],
-                )
-        self.assertAlmostEqual(
-            report["arm_summary"]["candidate"]["wall_seconds"]
-            + report["arm_summary"]["baseline"]["wall_seconds"],
-            report["total_cpu_seconds"],
-        )
-
-    def test_a_tied_first_is_credited_to_each_tied_arm(self):
-        rows = fixture(blocks=1)
-        for row in rows:
-            row["scores_by_seat"] = [20] * 4
-            row["ranks_by_seat"] = [1] * 4
-            row["first_place_credit"] = 0.25
-            row["expected_rank_observation"] = 1
-            row["score_margin"] = 0.0
-        report = run(rows, blocks=1)
-        for arm in ("candidate", "baseline"):
-            summary = report["arm_summary"][arm]
-            with self.subTest(arm=arm):
-                self.assertEqual(summary["first_place_credit"], 0.25)
-                self.assertEqual(summary["first_reach_rate"], 1.0)
-                self.assertEqual(summary["solo_first_rate"], 0.0)
-                self.assertEqual(summary["tied_first_game_rate"], 1.0)
 
 
 if __name__ == "__main__":

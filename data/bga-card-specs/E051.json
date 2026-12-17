@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 E051 entry: before playing an occupation, gain food equal to the amount on this card (from general supply; card food is not removed)."
       }
     ]
   },
@@ -73,7 +79,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "on_play_occupation",
+      "trigger": "before_pay_occupation_cost",
       "conditions": [],
       "steps": [
         {
@@ -87,17 +93,17 @@
                 "food_on_card"
               ]
             },
-            "source": "card"
+            "source": "general_supply"
           }
         }
       ],
       "optional": false,
       "frequency": "every_use",
-      "duration": "instant",
+      "duration": "permanent",
       "snapshot": "before_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "Gained each time before you play an occupation."
+      "notes": "Before paying for each occupation, gain food from the general supply equal to its counters. Leave every counter on the card."
     }
   ],
   "post_play": {
@@ -111,8 +117,8 @@
       "E051-occupation"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Each Fishing use places 1 food from the general supply on this card; before playing an occupation you gain all the food on it. | Issue #595 engine: Implemented via AddGoodsToCard(WorkerSpaces[fishing], food 1 from supply) + pre-payment TakeGoodsFromCard(BeforeOccupationPlayed, All) moved before the occupation cost payment."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "Fishing puts 1 food from the general supply here. Before the occupation fee, copy that count to the owner’s food without removing markers. The current E051 print supplies the timing and non-consumption; predecessor G44435 wording (compiled at https://agricola.no/wp-content/uploads/2024/07/compendium.pdf#page=260) expressly places the credit before payment. Rust: tests/e051_whale_oil.rs."
   }
 }

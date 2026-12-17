@@ -71,11 +71,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E008-normal"
+      "E008-normal",
+      "E008-cost-and-pass"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Gain 1 vegetable; pass left."
   }
 }

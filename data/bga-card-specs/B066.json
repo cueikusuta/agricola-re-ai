@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost 2 wood; prereq 2 occupations. Place 1 grain on each remaining round space of rounds 5, 8, 11, 14. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "Cost 2 wood; prereq 2 occupations (read as at least 2 in play). Place 1 grain on each remaining round space of rounds 5, 8, 11, 14; the owner gains that grain at the beginning of each marked round. Rust implementation: OnPlayPlaceOnRoundSpaces with RoundSpaceTargets::Absolute plus StartRoundCollectOwnRoundSpace in src/cards/band_b.rs, scenario tests in tests/b066_sack_cart.rs. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

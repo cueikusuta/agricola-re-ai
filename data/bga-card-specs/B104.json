@@ -39,7 +39,7 @@
   },
   "effects": [
     {
-      "trigger": "any_time",
+      "trigger": "anytime",
       "conditions": [
         {
           "predicate": "has_sheep_on_farm",
@@ -63,7 +63,7 @@
       ],
       "optional": true,
       "frequency": "unlimited",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki card page. Anytime exchange 1 farm sheep for 1 boar/vegetable/stone. Sheep must be on farm."
   }
 }

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1 p.44; English card text and rulings"
       }
     ]
   },
@@ -109,11 +115,12 @@
       "E162-move",
       "E162-discard",
       "E162-none",
-      "E162-all-types"
+      "E162-all-types",
+      "E162-no-food-anywhere"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Round start: move 1 food onto the card or discard 1 food from it; doing either grants 1 building resource of a type not currently held. Status: needs_resolution due to the missing-type selection and the food source ambiguity. Third-party BGA wiki cross-check only; not official Lookout verification. | Issue #595 engine: Both resolved: food moved onto the card comes from the owner stock; the not-owned building material is chosen deterministically as the first of wood/clay/reed/stone with count 0. If the owner has no food in stock, 1 food is discarded from the card instead; if neither is possible, nothing happens and no reward is granted."
+    "checked_on": "2026-12-14",
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1 p.44 / BGA wiki ?p=2591）: 各ラウンド開始時（round_start、任意・1回）、所有者の個人ストックから食料1をカード上へ移動するか、カード上の食料1を一般ストックへ破棄できる。どちらかを行った場合、現在所持数0の建築資材（木・レンガ・葦・石）から1種を選んで1個得る（4種すべて所持している場合も移動・破棄自体は実行可能で獲得0）。カード上の食料は個人ストック外であり給餌等には使えない。残課題は V07・V02・round_start 決定チャネルの語彙・基盤不足のみ。"
   }
 }

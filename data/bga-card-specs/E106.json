@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "card_id": "E106",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "急ぎの売り手",
+    "name_en": "Emergency Seller"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2647",
+        "language": "ja",
+        "checked_on": "2026-11-30",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-30",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "building_resource",
+                "amount": {
+                  "op": "per",
+                  "args": [
+                    {
+                      "op": "count",
+                      "args": [
+                        "person"
+                      ]
+                    },
+                    1
+                  ]
+                }
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": {
+                  "op": "custom",
+                  "args": [
+                    "food_from_building_resources",
+                    {
+                      "wood": 2,
+                      "clay": 2,
+                      "reed": 3,
+                      "stone": 3
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "On play, you may immediately turn as many building resources into food as you have people: each wood or clay becomes 2 food, each reed or stone becomes 3 food."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps[0].params.give: the cap on the number of converted materials (equal to the family size and shared across wood/clay/reed/stone) cannot be expressed by the exchange operation's fixed give list; A036 caps a single good only, so the shared-cap semantics need an engine decision",
+      "effects[0].steps[0].params.receive: the food amount depends on which material types are converted (2 food per wood/clay, 3 per reed/stone), so one fixed receive list cannot express the per-type rates; C055 splits rates into separate one-per-harvest exchanges, which would break the shared family-size cap, so a custom rate-table expression is used as a placeholder",
+      "V04 player choice: the owner-selected material/rate combination must be carried through the action detail and the same plan validated for payment; this non-Rust-only replacement does not include that engine contract",
+      "bga.eligibility: E-deck eligibility for 2/3/4 players remains unknown; the cited BGA pages do not establish player-count eligibility"
+    ],
+    "test_case_ids": [
+      "E106-convert-mixed-materials",
+      "E106-cap-at-family-size",
+      "E106-no-building-resources"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-30",
+    "implementation_status": "not_started",
+    "notes": "On play, may immediately turn up to family-size building resources into food: wood/clay to 2 food each, reed/stone to 3 food each. Stays in played area. Player-count eligibility and the shared-cap, player-selected exchange plan remain unresolved; this non-Rust-only replacement includes no Rust engine or executable tests."
+  }
+}

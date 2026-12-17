@@ -20,14 +20,32 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2800",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "BGA wiki card page; renovating to clay house costs exactly 1 clay + 1 reed; building each clay room costs 3 clay + 2 reed"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 D121 entry: renovating to clay costs exactly 1 clay and 1 reed; each clay room costs 3 clay and 2 reed"
+      },
+      {
+        "url": "https://fr.boardgamearena.com/bug?id=51354",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #51354 (Fixed by Tisaac/vincentt): confirms D121 stacks with Bricklayer (C122) — clay renovation 0 clay + 1 reed, clay room 1 clay + 2 reed"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=53451",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #53451 (Fixed by Tisaac): confirms D121 stacks with Brushwood Collector (B145) for both clay renovation and clay room building"
       }
     ]
   },
@@ -38,28 +56,7 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "ongoing",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "action": "Renovation to brick house costs exactly 1 brick + 1 reed. Building a brick room costs 3 brick + 2 reed."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
-        }
-      ],
-      "optional": false,
-      "frequency": "continuous",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
     "notes": "Occupation stays in play area"
@@ -67,17 +64,19 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: cost replacement for renovation (brick house 1 brick+1 reed) needs formal discount_cost params",
-      "effects: cost replacement for building brick room (3 brick+2 reed) needs formal discount_cost params",
-      "effects: interaction with 'レンガの柱' (Brick Pillar) noted as not combining; needs clarification in engine"
+      "vocabulary/V04: discount_cost lacks finalized cost_override (fixed base-cost replacement for clay_renovation = 1 clay + 1 reed total regardless of room count, and clay_room = 3 clay + 2 reed per room)",
+      "vocabulary/V04: base-cost override precedence and non_stacking_with (does not combine with other base-cost replacements like Clay Supports D015 on the same room, while stacking before relative discounts like Bricklayer C122 and substitutions like Brushwood Collector B145) is not yet formalized in core vocabulary/engine"
     ],
     "test_case_ids": [
       "D121-renovation-cost",
-      "D121-build-brick-room-cost"
+      "D121-build-clay-room-cost",
+      "D121-stacks-with-bricklayer",
+      "D121-stacks-with-brushwood-collector",
+      "D121-non-stacking-with-clay-supports"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. Replaces renovation cost to brick house with 1 brick+1 reed; replaces brick room build cost with 3 brick+2 reed. Cost replacement so does not combine with Brick Pillar. Status: needs_resolution due to cost formalization gaps."
+    "notes": "Rule semantics confirmed via Compendium v4.1, BGA wiki (?p=2800), and BGA bugs #51354 / #53451: sets new base cost for renovating wood -> clay to exactly 1 clay + 1 reed total (regardless of room count), and each clay room build to 3 clay + 2 reed. Does not stack with other base-cost overrides (e.g. Clay Supports D015) for the same room, but relative discounts (Bricklayer C122) and substitutions (Brushwood Collector B145) apply on top of the overridden base cost. Normalized 'brick' -> 'clay' per Issue #423; kept effects:null and needs_resolution pending V04 cost_override vocabulary. See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }
