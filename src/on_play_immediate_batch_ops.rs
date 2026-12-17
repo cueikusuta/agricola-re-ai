@@ -1,7 +1,7 @@
 //! On-play immediate actions, exchanges, purchases, and constructions
 //! (Issue #573 / Kanban `t_b3cca13c`, 15 cards):
 //! - `A027` 窯置き場 (Oven Site)
-//! - `B088` 成功者 (Achiever / High Flyer)
+//! - `B088` 成功者 (Achiever / High Flyer) — deferred, see below
 //! - `B123` 屋根付け (Roofer)
 //! - `B127` 女たらし (Lothario)
 //! - `B167` 厩舎長 (Stable Master)
@@ -10,11 +10,22 @@
 //! - `C165` 獲物捕り (Game Catcher)
 //! - `D095` 現場監督 (Site Manager)
 //! - `E078` 手品 (Sleight of Hand)
-//! - `E094` 預言者 (Prophet)
-//! - `E097` 受益者 (Beneficiary)
+//! - `E094` 預言者 (Prophet) — deferred, see below
+//! - `E097` 受益者 (Beneficiary) — deferred, see below
 //! - `E106` 急ぎの売り手 (Hasty Seller)
 //! - `E127` 勤勉な農夫 (Diligent Farmer)
 //! - `E138` 家畜の専門家 (Livestock Expert)
+//!
+//! `B088` / `E094` / `E097` are NOT defined in `src/cards` (not distributed):
+//! their follow-up grants (Build Fences after the renovate steps; extra
+//! occupation / minor-improvement play for `E097`) need the shared
+//! grant_action base (`PendingKind::GrantAction` BuildFences and the
+//! occupation-play grant, PR #917), and fence-edge selection is a player
+//! decision that an immediate effect cannot express. Until that base lands in
+//! main, only their renovate / prerequisite steps are implemented here as
+//! helpers, and the specs record the grants as unresolved
+//! (`data/bga-card-specs/{B088,E094,E097}.json`; rule decision 2026-12-18,
+//! option A).
 
 use serde::{Deserialize, Serialize};
 
@@ -255,6 +266,10 @@ pub fn apply_a027_oven_site(
 }
 
 /// `B088` 成功者: if house has exactly 2 rooms, renovate immediately for free (`Wood->Clay` or `Clay->Stone`).
+///
+/// Renovation step only. The printed follow-up Build Fences grant is deferred
+/// until the shared grant_action base (PR #917) lands in main; the card is not
+/// defined in `src/cards` yet (see the module docs).
 pub fn apply_b088_achiever_renovate(player: &mut Player) -> bool {
     if player.rooms() != 2 {
         return false;
@@ -437,6 +452,10 @@ pub fn apply_e078_sleight_of_hand(
 }
 
 /// `E094` 預言者: perform immediate normal-cost Renovate (`1 Reed + rooms * (Clay|Stone)`).
+///
+/// Renovation step only. The printed follow-up Build Fences grant is deferred
+/// until the shared grant_action base (PR #917) lands in main; the card is not
+/// defined in `src/cards` yet (see the module docs).
 pub fn apply_e094_prophet_renovate(player: &mut Player) -> bool {
     let rooms = player.rooms() as u32;
     let (next_house, mat) = match player.house {
@@ -453,6 +472,11 @@ pub fn apply_e094_prophet_renovate(player: &mut Player) -> bool {
 }
 
 /// `E097` 受益者: returns `true` if `player` has exactly 3 occupations in front (eligible for bonus play).
+///
+/// Prerequisite/eligibility check only. The printed extra occupation /
+/// minor-improvement play grant is deferred until the shared grant_action
+/// base (occupation-play grant, PR #917) lands in main; the card is not
+/// defined in `src/cards` yet (see the module docs).
 pub fn e097_is_third_occupation(card_set: &CardSet, player: &Player) -> bool {
     let occ_count = player
         .played_cards
@@ -538,6 +562,9 @@ pub fn resolve_immediate_on_play(
                 add_good(player, Good::Wood, 2);
             }
         }
+        // B088/E094/E097 have no `src/cards` definition yet (grant portions
+        // deferred to the grant_action base, PR #917); the arms below only
+        // run their renovate / eligibility steps.
         ImmediateOnPlayKind::B088AchieverRenovate => {
             apply_b088_achiever_renovate(player);
         }
