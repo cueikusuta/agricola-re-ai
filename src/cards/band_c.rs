@@ -3577,6 +3577,11 @@ mod verified_band_c_tests {
             },
         })
         .expect("playing C109 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("player 1 turn succeeds");
         let err = game
             .apply(Action {
                 space: Space::MeetingPlace,
