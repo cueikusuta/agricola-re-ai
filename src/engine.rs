@@ -421,6 +421,7 @@ pub enum AnytimePayload {
     RateMix(Vec<(u8, u32)>),
     FarmCells(Vec<usize>),
     ActionDetail(Box<Detail>),
+    FarmAnimalExchange(crate::action_timing_ops::FarmAnimalExchangeChoice),
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
@@ -3585,6 +3586,17 @@ impl Game {
                     continue;
                 }
                 match &spec.action {
+                    crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
+                        if rule.card_id == *card_id {
+                            for choice in rule.legal_choices(p, &self.card_set.definitions) {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::FarmAnimalExchange(choice),
+                                });
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
@@ -6017,6 +6029,19 @@ impl Game {
         }
 
         match &spec.action {
+            crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
+                let AnytimePayload::FarmAnimalExchange(choice) = payload else {
+                    return Err("expected farm animal exchange choice".into());
+                };
+                if rule.card_id != card_id {
+                    return Err("farm animal exchange card mismatch".into());
+                }
+                rule.apply_choice(
+                    &mut self.public.players[id],
+                    choice,
+                    &self.card_set.definitions,
+                )?;
+            }
             crate::cards::AnytimeActionKind::Exchange {
                 rates,
                 allow_batch_quantity,
