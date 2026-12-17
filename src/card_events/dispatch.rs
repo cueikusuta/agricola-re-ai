@@ -1,5 +1,103 @@
 use super::*;
 
+fn is_building_resource(good: Good) -> bool {
+    matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+}
+
+/// Building resources converted to food by a Major Improvement (for E144 Wares Salesman).
+pub fn building_resources_converted_to_food_by_improvement(
+    imp: crate::model::Improvement,
+) -> &'static [Good] {
+    use crate::model::Improvement;
+    match imp {
+        Improvement::Joinery => &[Good::Wood],
+        Improvement::Pottery => &[Good::Clay],
+        Improvement::Basketry => &[Good::Reed],
+        _ => &[],
+    }
+}
+
+/// Building resources converted to food by a Minor Improvement or Occupation
+/// (for E144 Wares Salesman).
+pub fn building_resources_converted_to_food_by_card(
+    card: &crate::cards::CardDefinition,
+) -> Vec<Good> {
+    let mut goods = Vec::new();
+    let mut push_unique = |g: Good| {
+        if is_building_resource(g) && !goods.contains(&g) {
+            goods.push(g);
+        }
+    };
+    if card.id == "E054" {
+        for g in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+            push_unique(g);
+        }
+    }
+    for eff in &card.effects {
+        match eff {
+            CardEffect::AfterWorkerOptionalExchange {
+                give,
+                receive: Good::Food,
+                ..
+            } => push_unique(*give),
+            CardEffect::OnPlayExchange { give, receive, .. } => {
+                if receive.contains(&crate::cards::ExchangeResource::Good(Good::Food)) {
+                    for r in give {
+                        if let crate::cards::ExchangeResource::Good(g) = r {
+                            push_unique(*g);
+                        }
+                    }
+                }
+            }
+            CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
+                for opt in options {
+                    if opt.receive_food > 0 {
+                        for &(g, amt) in &opt.give {
+                            if amt > 0 {
+                                push_unique(g);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    goods
+}
+
+/// E144 セールスマン (Wares Salesman): whenever any player plays/builds a card
+/// or Major Improvement that converts a building resource to food, every
+/// player with an active `OnAnyPlayerBuildingResourceConverterPlayed` card
+/// gains 1 of that building resource (choosing 1 if multiple apply) and 1 Reed.
+pub fn trigger_wares_salesman_for_building_resources(
+    players: &mut [Player],
+    card_set: &CardSet,
+    goods: &[Good],
+    chosen_override: Option<Good>,
+) {
+    if goods.is_empty() {
+        return;
+    }
+    let chosen = chosen_override
+        .filter(|g| goods.contains(g))
+        .unwrap_or(goods[0]);
+    for p in players.iter_mut() {
+        let has_salesman = p.played_cards.iter().any(|cid| {
+            card_set.definition(cid).is_some_and(|def| {
+                def.effects
+                    .iter()
+                    .any(|e| matches!(e, CardEffect::OnAnyPlayerBuildingResourceConverterPlayed))
+            })
+        });
+        if has_salesman {
+            p.supply.set(chosen, p.supply.get(chosen).saturating_add(1));
+            p.supply
+                .set(Good::Reed, p.supply.get(Good::Reed).saturating_add(1));
+        }
+    }
+}
+
 // Dispatch the after-sow trigger (`EventKind::AfterSow`) for the player who
 // just resolved a Sow. The engine's sow sites (`engine::execute_work`:
 // GrainUtilization / Cultivation) call this right after `engine::sow`
@@ -519,6 +617,63 @@ pub fn dispatch_play_with_accumulations_and_space(
 ) -> Result<(), String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
+    // B109 Paper Maker: whenever an occupation is played while B109 is already
+    // in play, offer paying 1 wood to gain 1 food per occupation already in play.
+    if pending.is_none()
+        && card_set
+            .definition(new_card_id)
+            .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+    {
+        let occ_before = players[player]
+            .played_cards
+            .iter()
+            .filter(|id| {
+                id.as_str() != new_card_id
+                    && card_set
+                        .definition(id)
+                        .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+            })
+            .count();
+        if occ_before > 0 {
+            'b109_scan: for id in &players[player].played_cards {
+                if id.as_str() == new_card_id {
+                    continue;
+                }
+                if let Some(def) = card_set.definition(id) {
+                    for effect in &def.effects {
+                        if let CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
+                            give,
+                            give_amount,
+                            food_per_occupation,
+                        } = effect
+                        {
+                            if players[player].supply.get(*give) >= *give_amount {
+                                *pending = Some(PendingDecision::new(
+                                    0,
+                                    player,
+                                    crate::pending::PendingKind::Custom {
+                                        source_card: id.clone(),
+                                        payload: serde_json::json!({
+                                            "type": "after_worker_optional",
+                                            "card": "B109",
+                                            "action": "optional_food_per_occupation",
+                                            "cost_good": give,
+                                            "cost_amount": give_amount,
+                                            "food_gain": (occ_before as u32)
+                                                .saturating_mul(*food_per_occupation),
+                                        }),
+                                    },
+                                    String::new(),
+                                    serde_json::json!({}),
+                                ));
+                                break 'b109_scan;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.
@@ -812,6 +967,40 @@ pub fn dispatch_play_with_accumulations_and_space(
                     }
                 }
             }
+            // E089 厩大工 (Stallwright): after playing the 2nd, 3rd, 5th, or
+            // 7th occupation (including this card itself), build 1 stable for
+            // free. Scans all played cards including the newly placed card.
+            let occ_count = u8::try_from(crate::cards::occupation_count(ctx.card_set, ctx.player))
+                .unwrap_or(u8::MAX);
+            for id in &played {
+                let Some(card) = card_set.definition(id) else {
+                    continue;
+                };
+                for effect in &card.effects {
+                    if let CardEffect::AfterOccupationBuildStableAtCounts { counts, wood_cost } =
+                        effect
+                    {
+                        if counts.contains(&occ_count) {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            if let Some(cell) = crate::engine::free_stable_site_candidates(
+                                ctx.player,
+                                crate::cards::StablePlacementScope::AnySite,
+                            )
+                            .into_iter()
+                            .next()
+                            {
+                                crate::engine::build_free_stable(ctx.player, cell, *wood_cost)?;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -910,46 +1099,49 @@ pub fn dispatch_play_with_accumulations_and_space(
     // This ensures points are added before they might be subtracted for pass-left cards.
     if let Some(card) = card_set.definition(new_card_id) {
         crate::cards::update_card_points_on_play(&mut players[player], card.points)?;
+        let converted = building_resources_converted_to_food_by_card(card);
+        if !converted.is_empty() {
+            trigger_wares_salesman_for_building_resources(players, card_set, &converted, None);
+        }
     }
 
     // Post-play destination (2016 Lookout: printed "pass left" cards move to
     // the left neighbour's hand after play). Runs after every phase so the
     // card leaves the played area only once its own on-play effects resolved.
+    // The shared helper accepts both definition encodings (`post_play` field
+    // and the legacy `PostPlayPassLeft` effect), uses the canonical clockwise
+    // left-neighbour seat, and adjusts `card_points` atomically.
     if let Some(card) = card_set.definition(new_card_id) {
-        if matches!(
-            card.post_play,
-            crate::cards::PostPlayDestination::LeftNeighborHand
-        ) && players.len() >= 2
-            // D002 and D003 finish their pending choice before passing left
-            // in the normal worker path; other play routes still pass here.
-            && !(matches!(
+        // D002 and D003 finish their pending choice before passing left
+        // in the normal worker path; other play routes still pass here.
+        let deferred =
+            matches!(
                 played_on_space,
-                Some(Space::MeetingPlace | Space::MajorImprovement
-                    | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth)
-            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(card, &players[player],card_set)
-                || crate::on_play_real_actions::can_defer_furrows(card, &players[player])))
-        {
-            let left = (player + 1) % players.len();
-            // Use canonical move_card API for zone transition (Issue #266).
+                Some(
+                    Space::MeetingPlace
+                        | Space::MajorImprovement
+                        | Space::FamilyGrowthWithRoom
+                        | Space::ModestFamilyGrowth
+                )
+            ) && (crate::on_play_real_actions::can_defer_dwelling_plan(
+                card,
+                &players[player],
+                card_set,
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
+        if !deferred {
+            let num_players = players.len();
             let mut move_ctx = CardMoveCtx {
                 cards,
                 players,
                 improvement_market,
             };
-            move_card(
+            crate::card_zones::handle_post_play_destination(
                 &mut move_ctx,
+                card_set,
+                player,
                 new_card_id,
-                CardZone::Played { player },
-                CardZone::Hand { player: left },
+                num_players,
             )?;
-            // The card left the owner's played area, so its printed points
-            // (possibly negative) leave the owner's card_points cache with
-            // it (validate_card_points invariant). Points were already added
-            // above, so this subtraction is now safe.
-            players[player].card_points = players[player]
-                .card_points
-                .checked_sub(card.points)
-                .ok_or("card points underflow on pass-left")?;
         }
     }
     Ok(())
@@ -1686,6 +1878,141 @@ pub fn dispatch_start_round_with_accumulations(
     Ok(Transition::Completed)
 }
 
+/// Resolve shared construction rewards once per successful action. E049
+/// pays its owners once on a wooden build; B111 pays only the actor per room.
+pub(crate) fn dispatch_room_build_rewards(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let owner = &mut players[actor];
+    for id in &previous.played_cards {
+        let Some(card) = card_set.definition(id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let CardEffect::AfterRoomBuildPerRoomFoodPoints {
+                house,
+                food,
+                points,
+            } = *effect
+            else {
+                continue;
+            };
+            let rooms = rooms_built_of_material(previous, owner, house);
+            if rooms == 0 {
+                continue;
+            }
+            let gain_food = rooms.checked_mul(food).ok_or("room food overflow")?;
+            let gain_points = rooms
+                .checked_mul(points)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or("room points overflow")?;
+            let food_after = owner
+                .supply
+                .food
+                .checked_add(gain_food)
+                .ok_or("food overflow")?;
+            let points_after = owner
+                .bonus_points
+                .checked_add(gain_points)
+                .ok_or("points overflow")?;
+            consume_budget(event_budget)?;
+            check_card_use(
+                card_uses,
+                id,
+                EventKind::ClayConstruction,
+                card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+            )?;
+            owner.supply.food = food_after;
+            owner.bonus_points = points_after;
+        }
+    }
+    if rooms_built_of_material(previous, &players[actor], House::Wood) == 0 {
+        return Ok(());
+    }
+    for seat in crate::room_renovation_events::dispatch_order_from_actor(players.len(), actor) {
+        let owner = &mut players[seat];
+        // A card acquired by the same action does not observe an earlier build.
+        let played = if seat == actor {
+            &previous.played_cards
+        } else {
+            &owner.played_cards
+        };
+        for id in played {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterAnyWoodRoomBuildGain { good, amount } = *effect {
+                    let next = owner
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    consume_budget(event_budget)?;
+                    check_card_use(
+                        card_uses,
+                        id,
+                        EventKind::ClayConstruction,
+                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                    )?;
+                    owner.supply.set(good, next);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Award the other seats' mandatory gains once when the actor actually
+/// changed house material, before the actor's pending renovation benefits.
+pub(crate) fn dispatch_other_player_renovation(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if previous.house == players[actor].house {
+        return Ok(());
+    }
+    for (seat, owner) in players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        for id in &owner.played_cards {
+            let Some(card) = card_set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::AfterOtherPlayerRenovationGain { good, amount } = *effect {
+                    let supply = owner
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    consume_budget(event_budget)?;
+                    check_card_use(
+                        card_uses,
+                        id,
+                        EventKind::ClayConstruction,
+                        card_use_limits.get(id).copied().unwrap_or(u32::MAX),
+                    )?;
+                    owner.supply.set(good, supply);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 // Dispatch AfterClayConstruction phase when a major improvement is purchased.
 // If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 // for post-work chain integration (Issue #270).
@@ -1750,6 +2077,15 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
+    dispatch_other_player_renovation(
+        card_set,
+        player,
+        previous,
+        players,
+        event_budget,
+        card_uses,
+        card_use_limits,
+    )?;
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let mut ctx = DispatchContext {
@@ -2481,10 +2817,15 @@ pub fn dispatch_round_end_with_accumulations(
     Ok(Transition::Completed)
 }
 
-/// Scan the acting player's played cards from `start_card_index` for pre-work
-/// triggers (such as `CardEffect::PlowField { trigger: BeforeUnconditionalSow, .. }`,
-/// e.g., D017 Drill Harrow). Returns `Ok(Some((decision, next_card_index)))` on
-/// the first firing card, or `Ok(None)` when no before-work trigger fires.
+/// Scan the acting player's played cards for pre-work triggers.
+///
+/// Stage `Actor` first runs the before-sow plow scan
+/// (`CardEffect::PlowField { trigger: BeforeUnconditionalSow, .. }`, e.g.
+/// D017 Drill Harrow) from `start_card_index`; when that scan is exhausted
+/// it falls through, in the same call, to the `before_bake_bread` optional
+/// exchange scan (e.g. D066 Potter Ceramics, PR #1154 foundation) when the
+/// action detail actually bakes. Stage `ActorBake` skips the plow scan.
+/// Returns `(decision, next_stage, next_card_index, next_owner)`.
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_before_work_step(
     card_set: &CardSet,
@@ -2495,58 +2836,135 @@ pub fn dispatch_before_work_step(
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
+    stage: crate::pending::BeforeWorkStage,
     start_card_index: usize,
-) -> Result<Option<(PendingDecision, usize)>, String> {
+    start_owner: usize,
+) -> Result<
+    Option<(
+        PendingDecision,
+        crate::pending::BeforeWorkStage,
+        usize,
+        usize,
+    )>,
+    String,
+> {
     if !card_set.enabled() || actor >= players.len() {
         return Ok(None);
     }
-    for (card_idx, card_id) in players[actor]
-        .played_cards
-        .iter()
-        .enumerate()
-        .skip(start_card_index)
+    if stage == crate::pending::BeforeWorkStage::Actor {
+        for (card_idx, card_id) in players[actor]
+            .played_cards
+            .iter()
+            .enumerate()
+            .skip(start_card_index)
+        {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::PlowField {
+                    trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
+                    amount,
+                    once_per_game,
+                    cost,
+                    ..
+                } = effect
+                {
+                    let hook = crate::sow_hooks::BeforeSowHook {
+                        card_id: card_id.clone(),
+                        require_unconditional: true,
+                        optional: true,
+                        sub_action: crate::sow_hooks::BeforeSowSubAction::PlowField {
+                            amount: *amount,
+                            cost: *cost,
+                            once_per_game: *once_per_game,
+                        },
+                    };
+                    let mut actor_snapshot = players[actor].clone();
+                    let crate::sow_hooks::BeforeSowOutcome::Suspended(decision) =
+                        crate::sow_hooks::evaluate_before_sow_hook(
+                            &hook,
+                            actor,
+                            action,
+                            &mut actor_snapshot,
+                            card_uses_game,
+                        )?
+                    else {
+                        continue;
+                    };
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                    if *once_per_game {
+                        *card_uses_game.entry(card_id.clone()).or_insert(0) += 1;
+                    }
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::Actor,
+                        card_idx + 1,
+                        start_owner,
+                    )));
+                }
+            }
+        }
+    }
+    if matches!(
+        stage,
+        crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
+    ) && crate::engine::is_bake_bread_detail(&action.detail)
     {
-        let Some(card) = card_set.definition(card_id) else {
-            continue;
-        };
-        for effect in &card.effects {
-            if let CardEffect::PlowField {
-                trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
-                amount,
-                once_per_game,
-                cost,
-                ..
-            } = effect
-            {
-                let hook = crate::sow_hooks::BeforeSowHook {
-                    card_id: card_id.clone(),
-                    require_unconditional: true,
-                    optional: true,
-                    sub_action: crate::sow_hooks::BeforeSowSubAction::PlowField {
-                        amount: *amount,
-                        cost: *cost,
-                        once_per_game: *once_per_game,
-                    },
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let (pay_good, pay_amount, gain_good, gain_amount) = match effect {
+                    CardEffect::BeforeBakeOptionalExchange {
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                    } => (*pay_good, *pay_amount, *gain_good, *gain_amount),
+                    CardEffect::BeforeBakeBreadOptionalExchange {
+                        give,
+                        give_amount,
+                        receive,
+                        receive_amount,
+                        ..
+                    } => (*give, *give_amount, *receive, *receive_amount),
+                    _ => continue,
                 };
-                let mut actor_snapshot = players[actor].clone();
-                let crate::sow_hooks::BeforeSowOutcome::Suspended(decision) =
-                    crate::sow_hooks::evaluate_before_sow_hook(
-                        &hook,
-                        actor,
-                        action,
-                        &mut actor_snapshot,
-                        card_uses_game,
-                    )?
-                else {
+                if players[actor].supply.get(pay_good) < pay_amount {
                     continue;
-                };
+                }
                 consume_budget(event_budget)?;
                 let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
-                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
-                if *once_per_game {
-                    *card_uses_game.entry(card_id.clone()).or_insert(0) += 1;
-                }
-                return Ok(Some((decision, card_idx + 1)));
+                check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
+                let auto_take =
+                    gain_good == crate::model::Good::Grain && players[actor].supply.grain == 0;
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BeforeWorkerExchange {
+                        source_card: card_id.clone(),
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                        auto_take,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "stage": "actor_bake",
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::OtherPlayers,
+                    start_card_index,
+                    0,
+                )));
             }
         }
     }

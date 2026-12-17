@@ -140,49 +140,12 @@ pub(super) fn handle_harvest_field_gain(
             };
             u32::from(has(Some(Crop::Grain)) && has(Some(Crop::Vegetable)) && has(None))
         }
-        crate::cards::HarvestFieldRule::VegetablesHarvested => {
-            // Same definition as cards::vegetable_yield: the dispatcher runs
-            // before crops are removed, so growing vegetable fields equal the
-            // vegetables this field phase will yield (one per field).
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(Crop::Vegetable),
-                            remaining: 1..,
-                        }
-                    )
-                })
-                .count() as u32
-        }
-        crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.farm.iter().any(|cell| {
-            matches!(
-                cell.tile,
-                crate::model::Tile::Field {
-                    crop: Some(Crop::Grain),
-                    ..
-                }
-            )
-        })),
+        crate::cards::HarvestFieldRule::VegetablesHarvested => crate::cards::vegetable_yield(p),
+        crate::cards::HarvestFieldRule::HasWheatField => u32::from(p.has_growing_wheat_field()),
         crate::cards::HarvestFieldRule::FieldCountThresholds {
             thresholds,
             amounts,
-        } => {
-            let fields = p
-                .farm
-                .iter()
-                .filter(|cell| matches!(cell.tile, crate::model::Tile::Field { .. }))
-                .count() as u32;
-            let mut best = 0;
-            for (threshold, gained) in thresholds.iter().zip(amounts.iter()) {
-                if fields >= *threshold {
-                    best = *gained;
-                }
-            }
-            best
-        }
+        } => crate::cards::harvest_field_count_reward(p, thresholds, amounts),
         crate::cards::HarvestFieldRule::LastGrainTaken
         | crate::cards::HarvestFieldRule::LastVegetableTaken => {
             let crop = if rule == &crate::cards::HarvestFieldRule::LastGrainTaken {
@@ -190,18 +153,7 @@ pub(super) fn handle_harvest_field_gain(
             } else {
                 Crop::Vegetable
             };
-            p.farm
-                .iter()
-                .filter(|cell| {
-                    matches!(
-                        cell.tile,
-                        crate::model::Tile::Field {
-                            crop: Some(found),
-                            remaining: 1,
-                        } if found == crop
-                    )
-                })
-                .count() as u32
+            p.fields_with_last_crop(crop)
         }
         crate::cards::HarvestFieldRule::Fixed => 1,
         // D063 段地 (Lynchet): one step per harvested field tile orthogonally
