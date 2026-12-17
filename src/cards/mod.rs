@@ -2269,6 +2269,27 @@ pub enum CardEffect {
     },
 }
 
+/// The action spaces that both accumulate a building resource and hand out
+/// that building resource: Forest / Copse / Grove (wood), Clay Pit / Hollow
+/// (clay), Reed Bank (reed) and Western / Eastern Quarry (stone). E140
+/// 荷馬車の運転手 counts the building resources a player takes from these
+/// spaces, so the list is the single definition of "building resource
+/// accumulation space" in the code base. The Resource Market also pays a
+/// building material, but it is not an accumulation space (its payout is a
+/// fixed transaction, not an accumulating pile), so it is deliberately absent.
+pub fn building_resource_accumulation_spaces() -> Vec<Space> {
+    vec![
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::ClayPit,
+        Space::Hollow,
+        Space::ReedBank,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+    ]
+}
+
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
 /// owner plays their Nth occupation of the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

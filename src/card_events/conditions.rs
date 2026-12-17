@@ -1087,7 +1087,7 @@ pub(super) fn effect_condition_holds(
                 })
                 && player
                     .card_play_rounds
-                    .get(_card_id)
+                    .get(card_id)
                     .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
         }
         #[cfg(test)]

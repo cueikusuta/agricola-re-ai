@@ -4774,7 +4774,7 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             player,
@@ -4860,7 +4860,7 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        play_from_hand(&mut ctx, player, card_id)?;
+                        play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
