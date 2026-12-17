@@ -483,10 +483,16 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
 }
 
 fn can_sow(p: &Player) -> bool {
-    p.farm
-        .iter()
-        .any(|c| matches!(c.tile, Tile::Field { crop: None, .. }))
-        && (p.supply.grain > 0 || p.supply.vegetable > 0)
+    p.farm.iter().enumerate().any(|(i, cell)| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) && (p.supply.vegetable > 0
+            || (p.supply.grain > 0 && !p.vegetable_only_fields.contains(&i)))
+    })
 }
 fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
     i.is_cooking()
