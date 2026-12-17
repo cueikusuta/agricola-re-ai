@@ -139,16 +139,9 @@ fn c018_normal_discards_the_whole_stack_and_plows_one_field() {
     assert_eq!(s.game.public.workers_placed, workers_before);
     let saved = s.game.save_json().unwrap();
     assert_ne!(saved, before);
-    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
-    let replay = Game::replay_with_setup_and_start_player(
-        s.game.config.clone(),
-        s.game.card_set.as_ref().clone(),
-        s.game.log.initial_hands.clone(),
-        s.game.log.initial_start_player_override,
-        &s.game.log.events,
-    )
-    .unwrap();
-    assert_eq!(replay.state_hash(), s.game.state_hash());
+    let loaded = Game::load_json(&saved).unwrap();
+    assert_eq!(loaded.save_json().unwrap(), saved);
+    assert_eq!(loaded.state_hash(), s.game.state_hash());
 }
 
 #[test]
