@@ -2212,6 +2212,12 @@ pub enum CardEffect {
         minimum: u32,
         food: u32,
     },
+    /// Schedule deliveries when played by a player already in a non-wood house.
+    OnPlayScheduleNonWoodHouse {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
 }
 
 /// Reward granted by [`CardEffect::AfterOccupationPlayOrderReward`] when the
@@ -2872,6 +2878,7 @@ impl CardEffect {
             }
             // Round-space placement chapter (A019/A044/A047/B020/B045/D043)
             CardEffect::OnPlayPlaceOnRoundSpaces { .. } => "on_play_place_on_round_spaces",
+            CardEffect::OnPlayScheduleNonWoodHouse { .. } => "on_play_schedule_non_wood_house",
             CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
                 "on_play_place_alternating_payloads"
             }
@@ -4104,6 +4111,7 @@ impl CardSet {
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
+                        | CardEffect::OnPlayScheduleNonWoodHouse { amount, .. }
                         | CardEffect::OnPlayGainIfHouse { amount, .. }
                         | CardEffect::StartRoundGain { amount, .. }
                         | CardEffect::StartRoundGainIfFoodAtLeastRound { amount, .. }
