@@ -343,6 +343,51 @@ pub fn apply_whisky_distiller_action(
     }
 }
 
+/// Validation errors for C003 Carriage Trip (馬車旅行).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CarriageTripError {
+    NoUnplacedPerson,
+}
+
+/// Outcome of playing C003 Carriage Trip (馬車旅行).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriageTripOutcome {
+    pub placed_extra_person: bool,
+    pub remaining_unplaced_people: u8,
+    pub passed_to_seat: Option<usize>,
+}
+
+/// Resolves C003 Carriage Trip (馬車旅行):
+/// requires at least 1 unplaced person; if played during the work phase, immediately places 1
+/// additional unplaced person; then passes the card to the left neighbor's hand (clockwise next
+/// seat when `player_count >= 2`).
+pub fn apply_carriage_trip_on_play(
+    in_work_phase: bool,
+    unplaced_people: &mut u8,
+    owner_seat: usize,
+    player_count: usize,
+) -> Result<CarriageTripOutcome, CarriageTripError> {
+    if *unplaced_people == 0 {
+        return Err(CarriageTripError::NoUnplacedPerson);
+    }
+    let placed_extra_person = if in_work_phase {
+        *unplaced_people -= 1;
+        true
+    } else {
+        false
+    };
+    let passed_to_seat = if player_count >= 2 {
+        Some((owner_seat + 1) % player_count)
+    } else {
+        None
+    };
+    Ok(CarriageTripOutcome {
+        placed_extra_person,
+        remaining_unplaced_people: *unplaced_people,
+        passed_to_seat,
+    })
+}
+
 /// Swap choice for D027 Retraining (再教育) at the end of a renovation turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RetrainingSwap {
@@ -379,6 +424,40 @@ pub fn apply_retraining_major_swap(
     player_improvements.push(to);
     improvement_market.push(from);
     Ok(())
+}
+
+/// State of the virtual Traveling Players ("小劇場") accumulation space provided
+/// by C039 Studio Boat (アトリエボート) in 1-3 player games.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StudioBoatSpaceState {
+    pub accumulated_food: u32,
+}
+
+impl StudioBoatSpaceState {
+    /// Replenishes 1 food at the start of a round (active only in 1-3 player games).
+    pub fn replenish(&mut self, player_count: usize) {
+        if player_count <= 3 {
+            self.accumulated_food = self.accumulated_food.saturating_add(1);
+        }
+    }
+
+    /// Uses the virtual Traveling Players space in a 1-3 player game:
+    /// collects all accumulated food and returns `(food_gained, bonus_points_for_owner)`.
+    pub fn use_space(
+        &mut self,
+        player_count: usize,
+        supply: &mut Supply,
+    ) -> Result<(u32, i32), String> {
+        if player_count > 3 {
+            return Err(
+                "C039 virtual Traveling Players space is only active in 1-3 player games".into(),
+            );
+        }
+        let food = self.accumulated_food;
+        self.accumulated_food = 0;
+        supply.set(Good::Food, supply.get(Good::Food).saturating_add(food));
+        Ok((food, 1))
+    }
 }
 
 /// One-shot state tracker for B034 Special Food (特別な餌).

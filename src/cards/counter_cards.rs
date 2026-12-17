@@ -419,14 +419,14 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
-        // E051 鯨油 (Whale Oil): each Fishing, place 1 food on card from supply;
-        // before playing an occupation, gain all food from card.
+        // E051 鯨油 (Whale Oil): each Fishing, place 1 food on the card from general supply;
+        // before paying to play an occupation, gain that much food without removing counters.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "E051".to_owned(),
             kind: minor,
-            cost: vec![],
+            cost: vec![(Good::Wood, 1)],
             points: 0,
             effects: vec![
                 CardEffect::AfterWorkerPlaceOnCard {
@@ -434,7 +434,9 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                     good: Good::Food,
                     amount: 1,
                 },
-                CardEffect::OnPlayOccupationGainAllFromCard { good: Good::Food },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::BeforeOccupationCostCopyFoodCounter,
+                },
             ],
         },
         // E052 小部屋 (Cubbyhole): each room built, place 1 food per room on card;
