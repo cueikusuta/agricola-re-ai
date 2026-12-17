@@ -5693,11 +5693,10 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
     if !prerequisites_met_in_context(set, card, player, context) {
         return Err("cannot pay card costs or prerequisites are unmet".into());
     }
-    let mut temp_player = player.clone();
     player.supply = projected_card_supply(
         &set.definitions,
         card,
-        &temp_player,
+        player,
         extra_food,
         context.round(),
         substitution_plan,
