@@ -9,11 +9,11 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 416,
-    "cards_with_hard_findings": 19,
-    "cards_with_informational_findings_only": 396,
+    "cards_with_hard_findings": 18,
+    "cards_with_informational_findings_only": 397,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 10,
+      "cost-differs-from-spec": 9,
       "cost-modelled-as-requirement": 2,
       "duplicate-id-across-builders": 4,
       "effect-hook-differs-from-spec": 144,
@@ -29,7 +29,7 @@
       "spec-cost-not-comparable": 4
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 10,
+      "cost-differs-from-spec": 9,
       "duplicate-id-across-builders": 4,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
@@ -24008,7 +24008,12 @@
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
-      "cost_code": [],
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
       "cost_spec": [
         {
           "good": "wood",
@@ -24046,13 +24051,10 @@
       "declared": "コード内に定義あり（配布対象要照合）",
       "review_status": "unverified",
       "findings": [
-        "effect-hook-differs-from-spec",
-        "cost-differs-from-spec"
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
         ],
