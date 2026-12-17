@@ -714,6 +714,32 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B139 森林科学者 (Forest Scientist): occupation, no cost; at each
+        // round's Return Home phase, if no wood remains on the game board's
+        // wood accumulation spaces, gain 1 food — from round 5 on, 2 food
+        // instead (agricola.cloudfree.jp ?p=3118, spec B139.json, ledger row
+        // B139). 3+ players only (127-147 rule) -> the MinimumPlayers(3)
+        // guard, same as the other chapter cards. The printed effect is the
+        // `RoundEndGainIfBoardWoodEmpty` variant fired from
+        // `EventKind::RoundEnd` for every player; the board-wood condition
+        // reads the V03 wood-accumulation ledger (Forest / Copse / Grove).
+        CardDefinition {
+            use_limit: None,
+            id: "B139".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::RoundEndGainIfBoardWoodEmpty {
+                    food_rounds_1_4: 1,
+                    food_round_5_plus: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B132 地主 (Estate Master): cost 0; at every harvest field phase, if
         // every farmyard space is used, gain 1 bonus point per vegetable
         // harvested this field phase (agricola.cloudfree.jp ?p=3125).

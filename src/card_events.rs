@@ -383,6 +383,11 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
         CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
         | CardEffect::NonHarvestRoundEndBakeBread => TriggerPhase::After,
+        // B139 森林科学者 — After phase of the same round-end site
+        // (`EventKind::RoundEnd`); unlike the C084 family it fires in EVERY
+        // round's Return Home phase (harvest rounds included), and the
+        // board-wood condition is judged in the condition scan.
+        CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => TriggerPhase::After,
         // A041 キッチンスライサー: fireplace -> cooking-hearth upgrade —
         // After phase, on the same ClayConstruction site as the
         // D081/B016/A120 renovation follow-ups.
