@@ -125,7 +125,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Each time you use an accumulation space, place 1 clay from the general supply on this card; you must immediately exchange 4 clay on this card for 1 wild boar held by this card."
   }
 }

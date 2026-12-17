@@ -15,6 +15,21 @@
         "fields_delta": 1,
         "adjacency_required": false
       }
+    },
+    {
+      "id": "C017-prereq-fail",
+      "scope": "legal_play",
+      "setup": {
+        "fields": 2
+      },
+      "action": {
+        "play": "C017"
+      },
+      "expected": {
+        "play_legal": false,
+        "fields_delta": 0
+      },
+      "notes": "Prerequisite requires at least 3 fields."
     }
   ]
 }

@@ -67,7 +67,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "ルール意味論確定（公式付録§5・§6 / Compendium v4.1 / BGA wiki ?p=2763）: ラウンドスペース1〜8に配置されたアクションスペースカード（ステージ1の4枚・ステージ2の3枚・ステージ3の1枚目）を所有者が使用するたび、現在ラウンド番号を問わず共通ストックから食料1をカード上へ置く（基本ボード上のスペースおよびラウンドスペース9〜14は対象外）。カード上の食料が3個に達するたび即座に3食料すべてを個人ストックへ移す（ゲーム中何度でも繰返し可。3個未満の残余は個人ストックに入らず使用不可）。残課題は V03/V07 語彙・基盤不足に加え、現行 main の Rust 実装が現在ラウンド基準の近似である点（実装追従は別 Issue）のため fail-closed で needs_resolution を維持する。"
   }
 }

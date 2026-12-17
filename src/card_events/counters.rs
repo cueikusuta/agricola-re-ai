@@ -5,6 +5,12 @@ use super::*;
 pub(super) fn room_count_in_detail(detail: Option<&Detail>) -> u32 {
     match detail {
         Some(Detail::Build { rooms, .. }) => rooms.len() as u32,
+        Some(Detail::WithCostSubstitution { detail, .. })
+            if matches!(detail.as_ref(), Detail::WithConstructionPayment { .. }) =>
+        {
+            room_count_in_detail(Some(detail))
+        }
+        Some(Detail::WithConstructionPayment { detail, .. }) => room_count_in_detail(Some(detail)),
         _ => 0,
     }
 }
@@ -274,10 +280,23 @@ pub(super) fn handle_card_threshold_trigger(
     }
     let current = get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, *good);
     if current >= threshold {
+        // Flushing threshold effects (D158 MoveAllCardCounterToSupply, C148
+        // ExchangeCardCounterForBoarOnCard) clear the counter to 0 directly, so
+        // they must NOT stamp a monotonic `fired_key` that would block the
+        // second and subsequent 0 -> threshold cycles (V07 §3.2 F4 / §4.4).
+        let is_flushing = matches!(
+            effect,
+            CardEffect::MoveAllCardCounterToSupply { .. }
+                | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
+        );
         let fired_key = format!("{}_threshold_{}_fired", card_id, threshold);
-        let last_fired_count =
-            get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
-        let times_to_fire = (current / threshold).saturating_sub(last_fired_count);
+        let times_to_fire = if is_flushing {
+            1
+        } else {
+            let last_fired_count =
+                get_card_counter(ctx.card_accumulations, ctx.card_owner, &fired_key, *good);
+            (current / threshold).saturating_sub(last_fired_count)
+        };
 
         for _ in 0..times_to_fire {
             match effect {
@@ -335,13 +354,15 @@ pub(super) fn handle_card_threshold_trigger(
             }
         }
 
-        set_card_counter(
-            ctx.card_accumulations,
-            ctx.card_owner,
-            &fired_key,
-            *good,
-            current / threshold,
-        );
+        if !is_flushing {
+            set_card_counter(
+                ctx.card_accumulations,
+                ctx.card_owner,
+                &fired_key,
+                *good,
+                current / threshold,
+            );
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -398,7 +419,14 @@ pub(super) fn handle_start_round_gain_from_card(
     let should_trigger = match condition {
         crate::cards::RoundStartCardCondition::None => true,
         crate::cards::RoundStartCardCondition::LastInTurnOrder => {
-            ctx.card_owner == (ctx.actor + 1) % 2 // Simplified for 2-player
+            // V07 §3.2 F9: support 2/3/4 players using actual seat count
+            // (fallback to 2 when unit fixtures leave `cards.hands` empty).
+            let n = if ctx.cards.hands.len() >= 2 {
+                ctx.cards.hands.len()
+            } else {
+                2
+            };
+            ctx.card_owner == (ctx.actor + n - 1) % n
         }
     };
 
@@ -566,6 +594,11 @@ pub(super) fn handle_major_improvement_free_from_card(
     else {
         return Err("Piggy Bank free build: the improvement market is empty".into());
     };
+    let supply =
+        crate::cards::payer_before_improvement_cost(&ctx.card_set.definitions, ctx.player)?
+            .supply
+            .clone();
+    ctx.player.supply = supply;
     let item = ctx.improvement_market.remove(index);
     remove_card_counter(
         ctx.card_accumulations,
@@ -594,17 +627,32 @@ pub(super) fn handle_after_room_build_place_on_card(
         return Ok(EffectResult::Resolved);
     }
     let rooms = room_count_in_detail(trigger_data.sow_detail.as_ref());
-    let total = rooms
-        .checked_mul(amount)
-        .ok_or("room-build card bonus overflow")?;
-    add_card_counter(
+    apply_room_build_counter(
         ctx.card_accumulations,
         ctx.card_owner,
         card_id,
         *good,
-        total,
-    );
+        amount,
+        rooms,
+    )?;
     Ok(EffectResult::Resolved)
+}
+
+/// The shared E052 counter payment: ordinary Farm Expansion keeps its
+/// historical dispatch order; a granted room can supply its real room count.
+pub(crate) fn apply_room_build_counter(
+    counters: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    owner: usize,
+    card_id: &str,
+    good: Good,
+    amount: u32,
+    rooms: u32,
+) -> Result<(), String> {
+    let total = rooms
+        .checked_mul(amount)
+        .ok_or("room-build card bonus overflow")?;
+    add_card_counter(counters, owner, card_id, good, total);
+    Ok(())
 }
 
 /// C075 薪 (Firewood): before a cooking improvement is built, move up to `max`
